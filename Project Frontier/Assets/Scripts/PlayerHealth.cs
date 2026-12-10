@@ -1,0 +1,175 @@
+
+using UnityEngine;
+using System.Collections;
+
+public class PlayerHealth : MonoBehaviour
+{
+    public float maxHealth = 100f;
+    public float respawnDelay = 5f;
+    public Transform respawnPoint;
+    public Transform emergencySpawnPoint;
+    public float spawnProtectionDuration = 3f;
+    public float respawnRetryInterval = 1f;
+
+    private float currentHealth;
+    private bool isDead = false;
+    private bool isInvulnerable = false;
+
+    private DamageFlash damageFlash;
+    private SafeRespawn safeRespawn;
+
+    private PlayerMovement movement;
+    private PlayerRotation rotation;
+    private WeaponShooting shooting;
+
+    public float CurrentHealth => currentHealth;
+    public bool IsDead => isDead;
+
+    public bool IsInvulnerable =>
+        isInvulnerable ||
+        (movement != null &&
+         movement.IsDodgeInvulnerable);
+
+    void Awake()
+    {
+        damageFlash = GetComponent<DamageFlash>();
+        safeRespawn = GetComponent<SafeRespawn>();
+
+        movement = GetComponent<PlayerMovement>();
+        rotation = GetComponent<PlayerRotation>();
+        shooting = GetComponentInChildren<WeaponShooting>();
+
+        currentHealth = maxHealth;
+    }
+
+    void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.H))
+            TakeDamage(25f);
+    }
+
+    public void TakeDamage(float damage)
+    {
+        if (isDead || damage <= 0f)
+            return;
+
+        if (isInvulnerable)
+        {
+            Debug.Log("Damage blocked: spawn protection.");
+            return;
+        }
+
+        if (movement != null &&
+            movement.IsDodgeInvulnerable)
+        {
+            Debug.Log("Damage blocked: dodge protection.");
+            return;
+        }
+
+        currentHealth -= damage;
+        currentHealth = Mathf.Max(currentHealth, 0f);
+
+        Debug.Log("Player HP: " + currentHealth);
+
+        if (damageFlash != null)
+            damageFlash.PlayDamageFlash();
+
+        if (currentHealth <= 0f)
+            Die();
+    }
+
+    void Die()
+    {
+        if (isDead)
+            return;
+
+        isDead = true;
+
+        Debug.Log("Player has died!");
+
+        SetControls(false);
+
+        StartCoroutine(RespawnRoutine());
+    }
+
+    IEnumerator RespawnRoutine()
+    {
+        yield return new WaitForSeconds(respawnDelay);
+
+        if (respawnPoint == null || safeRespawn == null)
+        {
+            Debug.LogError(
+                "RespawnPoint or SafeRespawn is missing!"
+            );
+
+            yield break;
+        }
+
+        Vector3 safePosition;
+        Quaternion spawnRotation;
+
+        while (true)
+        {
+            if (safeRespawn.TryFindSafePosition(
+                respawnPoint.position,
+                out safePosition))
+            {
+                spawnRotation = respawnPoint.rotation;
+                break;
+            }
+
+            if (emergencySpawnPoint != null &&
+                safeRespawn.TryFindSafePosition(
+                    emergencySpawnPoint.position,
+                    out safePosition))
+            {
+                spawnRotation =
+                    emergencySpawnPoint.rotation;
+
+                Debug.Log("Emergency respawn used!");
+                break;
+            }
+
+            Debug.Log(
+                "No safe respawn position. Retrying..."
+            );
+
+            yield return new WaitForSeconds(
+                respawnRetryInterval
+            );
+        }
+
+        transform.position = safePosition;
+        transform.rotation = spawnRotation;
+
+        currentHealth = maxHealth;
+        isDead = false;
+        isInvulnerable = true;
+
+        SetControls(true);
+
+        Debug.Log("Player respawned safely!");
+        Debug.Log("Player HP: " + currentHealth);
+        Debug.Log("Spawn protection activated.");
+
+        yield return new WaitForSeconds(
+            spawnProtectionDuration
+        );
+
+        isInvulnerable = false;
+
+        Debug.Log("Spawn protection ended.");
+    }
+
+    void SetControls(bool enabled)
+    {
+        if (movement != null)
+            movement.enabled = enabled;
+
+        if (rotation != null)
+            rotation.enabled = enabled;
+
+        if (shooting != null)
+            shooting.enabled = enabled;
+    }
+}
