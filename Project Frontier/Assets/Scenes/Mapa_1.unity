@@ -2079,6 +2079,7 @@ GameObject:
   - component: {fileID: 1640147393}
   - component: {fileID: 1640147392}
   - component: {fileID: 1640147391}
+  - component: {fileID: 1640147395}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
@@ -2086,6 +2087,19 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1640147395
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1640147390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3309b7a901444fa8a908f16122cd2c86, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealthHud
+  playerHealth: {fileID: 1616059383}
 --- !u!114 &1640147391
 MonoBehaviour:
   m_ObjectHideFlags: 0
