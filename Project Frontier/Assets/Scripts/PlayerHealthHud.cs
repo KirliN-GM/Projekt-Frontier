@@ -6,10 +6,13 @@ using UnityEngine.UI;
 public sealed class PlayerHealthHud : MonoBehaviour
 {
     [SerializeField] private PlayerHealth playerHealth;
+    [SerializeField] private EnemySpawner enemySpawner;
 
     private RectTransform safeAreaRoot;
     private RectTransform fill;
     private TextMeshProUGUI label;
+    private TextMeshProUGUI defeatLabel;
+    private int lastDefeated = -1;
     private Rect lastSafeArea;
     private Vector2Int lastScreenSize;
     private float lastHealth = float.NaN;
@@ -28,14 +31,15 @@ public sealed class PlayerHealthHud : MonoBehaviour
         RectTransform panel = CreateRect("Player Health", safeAreaRoot);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
         panel.anchoredPosition = new Vector2(28f, -28f);
-        panel.sizeDelta = new Vector2(260f, 64f);
+        panel.sizeDelta = new Vector2(260f, enemySpawner == null ? 64f : 100f);
         AddImage(panel, new Color32(15, 24, 33, 235));
 
         RectTransform track = CreateRect("Health Track", panel);
         track.anchorMin = Vector2.zero;
         track.anchorMax = Vector2.right;
-        track.offsetMin = new Vector2(10f, 9f);
-        track.offsetMax = new Vector2(-10f, 21f);
+        float scoreHeight = enemySpawner == null ? 0f : 36f;
+        track.offsetMin = new Vector2(10f, 9f + scoreHeight);
+        track.offsetMax = new Vector2(-10f, 21f + scoreHeight);
         AddImage(track, new Color32(66, 78, 89, 255));
 
         fill = CreateRect("Health Fill", track);
@@ -46,13 +50,27 @@ public sealed class PlayerHealthHud : MonoBehaviour
         RectTransform text = CreateRect("Health Label", panel);
         text.anchorMin = Vector2.zero;
         text.anchorMax = Vector2.one;
-        text.offsetMin = new Vector2(12f, 22f);
+        text.offsetMin = new Vector2(12f, 22f + scoreHeight);
         text.offsetMax = new Vector2(-12f, -4f);
         label = text.gameObject.AddComponent<TextMeshProUGUI>();
         label.fontSize = 25f;
         label.color = Color.white;
         label.alignment = TextAlignmentOptions.MidlineLeft;
         label.raycastTarget = false;
+
+        if (enemySpawner != null)
+        {
+            RectTransform score = CreateRect("Defeated Enemies", panel);
+            score.anchorMin = Vector2.zero;
+            score.anchorMax = Vector2.right;
+            score.offsetMin = new Vector2(12f, 5f);
+            score.offsetMax = new Vector2(-12f, 39f);
+            defeatLabel = score.gameObject.AddComponent<TextMeshProUGUI>();
+            defeatLabel.fontSize = 23f;
+            defeatLabel.color = Color.white;
+            defeatLabel.alignment = TextAlignmentOptions.MidlineLeft;
+            defeatLabel.raycastTarget = false;
+        }
     }
 
     private void LateUpdate()
@@ -70,6 +88,12 @@ public sealed class PlayerHealthHud : MonoBehaviour
 
         if (playerHealth == null)
             return;
+
+        if (enemySpawner != null && enemySpawner.DefeatedEnemies != lastDefeated)
+        {
+            lastDefeated = enemySpawner.DefeatedEnemies;
+            defeatLabel.text = $"Pokonani: {lastDefeated}";
+        }
 
         float health = playerHealth.CurrentHealth;
         float maxHealth = playerHealth.maxHealth;

@@ -2100,6 +2100,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerHealthHud
   playerHealth: {fileID: 1616059383}
+  enemySpawner: {fileID: 538063666}
 --- !u!114 &1640147391
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -12,6 +12,7 @@ public class EnemyHealth : MonoBehaviour
 
     public float CurrentHealth => currentHealth;
     public bool IsDead => isDead;
+    public event System.Action Died;
 
     void Awake()
     {
@@ -61,5 +62,6 @@ public class EnemyHealth : MonoBehaviour
             enemyCollider.enabled = false;
 
         Destroy(gameObject, deathDelay);
+        Died?.Invoke();
     }
 }

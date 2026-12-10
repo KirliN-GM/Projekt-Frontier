@@ -19,6 +19,8 @@ public class EnemySpawner : MonoBehaviour
     public float spawnHeight = 1f;
     public float clearanceRadius = 0.8f;
 
+    public int DefeatedEnemies { get; private set; }
+
     private float nextSpawnTime = 0f;
 
     private List<EnemyHealth> spawnedEnemies =
@@ -53,6 +55,11 @@ public class EnemySpawner : MonoBehaviour
 
             nextSpawnTime = Time.time + spawnInterval;
         }
+    }
+
+    private void CountDefeat()
+    {
+        DefeatedEnemies++;
     }
 
     void SpawnEnemy()
@@ -97,6 +104,7 @@ public class EnemySpawner : MonoBehaviour
             EnemyHealth enemyHealth =
                 newEnemy.GetComponent<EnemyHealth>();
 
+            enemyHealth.Died += CountDefeat;
             spawnedEnemies.Add(enemyHealth);
 
             Debug.Log("Enemy spawned!");
