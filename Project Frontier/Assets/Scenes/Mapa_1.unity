@@ -1878,6 +1878,7 @@ GameObject:
   - component: {fileID: 1616059383}
   - component: {fileID: 1616059384}
   - component: {fileID: 1616059385}
+  - component: {fileID: 1616059386}
   m_Layer: 3
   m_Name: Player
   m_TagString: Player
@@ -1997,6 +1998,20 @@ MonoBehaviour:
   renderers: []
   damageColor: {r: 1, g: 0, b: 0, a: 1}
   flashDuration: 0.15
+--- !u!114 &1616059386
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1616059376}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 45d8121bed444beb998bd2421eaa47b3, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerProgression
+  firstLevelThreshold: 100
+  thresholdGrowthPercent: 8
 --- !u!114 &1616059385
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2100,7 +2115,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerHealthHud
   playerHealth: {fileID: 1616059383}
-  enemySpawner: {fileID: 538063666}
+  progression: {fileID: 1616059386}
 --- !u!114 &1640147391
 MonoBehaviour:
   m_ObjectHideFlags: 0

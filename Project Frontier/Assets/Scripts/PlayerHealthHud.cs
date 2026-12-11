@@ -6,13 +6,15 @@ using UnityEngine.UI;
 public sealed class PlayerHealthHud : MonoBehaviour
 {
     [SerializeField] private PlayerHealth playerHealth;
-    [SerializeField] private EnemySpawner enemySpawner;
+    [SerializeField] private PlayerProgression progression;
 
     private RectTransform safeAreaRoot;
     private RectTransform fill;
     private TextMeshProUGUI label;
-    private TextMeshProUGUI defeatLabel;
-    private int lastDefeated = -1;
+    private TextMeshProUGUI experienceLabel;
+    private RectTransform experienceFill;
+    private int lastExperience = -1;
+    private int lastLevel;
     private Rect lastSafeArea;
     private Vector2Int lastScreenSize;
     private float lastHealth = float.NaN;
@@ -31,15 +33,15 @@ public sealed class PlayerHealthHud : MonoBehaviour
         RectTransform panel = CreateRect("Player Health", safeAreaRoot);
         panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0f, 1f);
         panel.anchoredPosition = new Vector2(28f, -28f);
-        panel.sizeDelta = new Vector2(260f, enemySpawner == null ? 64f : 100f);
+        panel.sizeDelta = new Vector2(260f, progression == null ? 64f : 114f);
         AddImage(panel, new Color32(15, 24, 33, 235));
 
         RectTransform track = CreateRect("Health Track", panel);
         track.anchorMin = Vector2.zero;
         track.anchorMax = Vector2.right;
-        float scoreHeight = enemySpawner == null ? 0f : 36f;
-        track.offsetMin = new Vector2(10f, 9f + scoreHeight);
-        track.offsetMax = new Vector2(-10f, 21f + scoreHeight);
+        float experienceHeight = progression == null ? 0f : 50f;
+        track.offsetMin = new Vector2(10f, 9f + experienceHeight);
+        track.offsetMax = new Vector2(-10f, 21f + experienceHeight);
         AddImage(track, new Color32(66, 78, 89, 255));
 
         fill = CreateRect("Health Fill", track);
@@ -50,7 +52,7 @@ public sealed class PlayerHealthHud : MonoBehaviour
         RectTransform text = CreateRect("Health Label", panel);
         text.anchorMin = Vector2.zero;
         text.anchorMax = Vector2.one;
-        text.offsetMin = new Vector2(12f, 22f + scoreHeight);
+        text.offsetMin = new Vector2(12f, 22f + experienceHeight);
         text.offsetMax = new Vector2(-12f, -4f);
         label = text.gameObject.AddComponent<TextMeshProUGUI>();
         label.fontSize = 25f;
@@ -58,18 +60,30 @@ public sealed class PlayerHealthHud : MonoBehaviour
         label.alignment = TextAlignmentOptions.MidlineLeft;
         label.raycastTarget = false;
 
-        if (enemySpawner != null)
+        if (progression != null)
         {
-            RectTransform score = CreateRect("Defeated Enemies", panel);
+            RectTransform experienceTrack = CreateRect("Experience Track", panel);
+            experienceTrack.anchorMin = Vector2.zero;
+            experienceTrack.anchorMax = Vector2.right;
+            experienceTrack.offsetMin = new Vector2(10f, 9f);
+            experienceTrack.offsetMax = new Vector2(-10f, 17f);
+            AddImage(experienceTrack, new Color32(66, 78, 89, 255));
+
+            experienceFill = CreateRect("Experience Fill", experienceTrack);
+            experienceFill.anchorMin = Vector2.zero;
+            experienceFill.anchorMax = Vector2.one;
+            AddImage(experienceFill, new Color32(108, 182, 255, 255));
+
+            RectTransform score = CreateRect("Experience Label", panel);
             score.anchorMin = Vector2.zero;
             score.anchorMax = Vector2.right;
-            score.offsetMin = new Vector2(12f, 5f);
-            score.offsetMax = new Vector2(-12f, 39f);
-            defeatLabel = score.gameObject.AddComponent<TextMeshProUGUI>();
-            defeatLabel.fontSize = 23f;
-            defeatLabel.color = Color.white;
-            defeatLabel.alignment = TextAlignmentOptions.MidlineLeft;
-            defeatLabel.raycastTarget = false;
+            score.offsetMin = new Vector2(12f, 17f);
+            score.offsetMax = new Vector2(-12f, 49f);
+            experienceLabel = score.gameObject.AddComponent<TextMeshProUGUI>();
+            experienceLabel.fontSize = 23f;
+            experienceLabel.color = Color.white;
+            experienceLabel.alignment = TextAlignmentOptions.MidlineLeft;
+            experienceLabel.raycastTarget = false;
         }
     }
 
@@ -89,10 +103,14 @@ public sealed class PlayerHealthHud : MonoBehaviour
         if (playerHealth == null)
             return;
 
-        if (enemySpawner != null && enemySpawner.DefeatedEnemies != lastDefeated)
+        if (progression != null &&
+            (progression.Level != lastLevel || progression.Experience != lastExperience))
         {
-            lastDefeated = enemySpawner.DefeatedEnemies;
-            defeatLabel.text = $"Pokonani: {lastDefeated}";
+            lastLevel = progression.Level;
+            lastExperience = progression.Experience;
+            int threshold = progression.ExperienceToNextLevel;
+            experienceFill.anchorMax = new Vector2((float)lastExperience / threshold, 1f);
+            experienceLabel.text = $"Poz. {lastLevel}   {lastExperience}/{threshold} EXP";
         }
 
         float health = playerHealth.CurrentHealth;
