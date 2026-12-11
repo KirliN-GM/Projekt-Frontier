@@ -15,6 +15,7 @@ public sealed class PlayerHealthHud : MonoBehaviour
     private RectTransform experienceFill;
     private int lastExperience = -1;
     private int lastLevel;
+    private bool lastEnglish;
     private Rect lastSafeArea;
     private Vector2Int lastScreenSize;
     private float lastHealth = float.NaN;
@@ -104,15 +105,16 @@ public sealed class PlayerHealthHud : MonoBehaviour
             return;
 
         if (progression != null &&
-            (progression.Level != lastLevel || progression.Experience != lastExperience))
+            (progression.Level != lastLevel || progression.Experience != lastExperience || LocalGameSettings.English != lastEnglish))
         {
+            lastEnglish = LocalGameSettings.English;
             lastLevel = progression.Level;
             lastExperience = progression.Experience;
             int threshold = progression.ExperienceToNextLevel;
             experienceFill.anchorMax = new Vector2(progression.IsMaxLevel ? 1f : (float)lastExperience / threshold, 1f);
             experienceLabel.text = progression.IsMaxLevel
-                ? $"Poz. {lastLevel}   Maks. poziom"
-                : $"Poz. {lastLevel}   {lastExperience}/{threshold} EXP";
+                ? $"{LocalGameSettings.Text("Poz.", "Lv.")} {lastLevel}   {LocalGameSettings.Text("Maks. poziom", "Max level")}"
+                : $"{LocalGameSettings.Text("Poz.", "Lv.")} {lastLevel}   {lastExperience}/{threshold} EXP";
         }
 
         float health = playerHealth.CurrentHealth;

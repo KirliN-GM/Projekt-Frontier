@@ -9,7 +9,8 @@ public class VirtualJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
 
     public float handleRange = 80f;
 
-    public Vector2 InputDirection { get; private set; }
+    private Vector2 rawDirection;
+    public Vector2 InputDirection => Vector2.ClampMagnitude(rawDirection * (LocalGameSettings.Sensitivity / 100f), 1f);
 
     public void OnPointerDown(PointerEventData eventData)
     {
@@ -28,15 +29,15 @@ public class VirtualJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
         {
             Vector2 direction = position / (background.sizeDelta.x * 0.5f);
 
-            InputDirection = Vector2.ClampMagnitude(direction, 1f);
+            rawDirection = Vector2.ClampMagnitude(direction, 1f);
 
-            handle.anchoredPosition = InputDirection * handleRange;
+            handle.anchoredPosition = rawDirection * handleRange;
         }
     }
 
     public void OnPointerUp(PointerEventData eventData)
     {
-        InputDirection = Vector2.zero;
+        rawDirection = Vector2.zero;
         handle.anchoredPosition = Vector2.zero;
     }
 }

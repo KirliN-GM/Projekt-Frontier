@@ -9,6 +9,8 @@ public sealed class SoloMenu : MonoBehaviour
     [SerializeField] private ControlSettings controls;
     [SerializeField] private PlayerProgression progression;
 
+    [SerializeField] private TextMeshProUGUI fireLabel, dodgeLabel, jumpLabel;
+
     private const string NickKey = "Frontier_LocalNick";
     private const string AvatarKey = "Frontier_LocalAvatar";
     private static readonly string[] Avatars = { "Zwiadowca", "Pilot", "Strażnik" };
@@ -29,6 +31,9 @@ public sealed class SoloMenu : MonoBehaviour
 
     private void Awake()
     {
+        LocalGameSettings.ApplyQuality();
+        LocalGameSettings.ApplyVolume();
+        ApplyLanguage();
         gear = (RectTransform)transform;
         GetComponent<TextMeshProUGUI>().enabled = false;
         RectTransform plate = Box("Gear Background", gear);
@@ -91,15 +96,15 @@ public sealed class SoloMenu : MonoBehaviour
         Plate(panel, PanelColor);
         Label(panel, "Menu", 34, 196, 48);
 
-        string[] names = { "Ustawienia", "Profil", "Skrzynka", "Powiadomienia", "Aktualizacje" };
-        UnityAction[] actions = { Settings, Profile, Inbox, Notifications, Updates };
+        string[] names = { T("Ustawienia", "Settings"), T("Profil", "Profile"), T("Skrzynka", "Inbox"), T("Powiadomienia", "Notifications"), T("Aktualizacje", "Updates"), T("Prywatność", "Privacy") };
+        UnityAction[] actions = { Settings, Profile, Inbox, Notifications, Updates, Privacy };
         for (int i = 0; i < names.Length; i++)
-            AddButton(panel, names[i], (i - 2) * 132, 135, 125, actions[i], 18);
+            AddButton(panel, names[i], (i - 2.5f) * 110, 135, 107, actions[i], 16);
 
         page = Box("Page", panel);
         page.sizeDelta = new Vector2(650, 310);
         page.anchoredPosition = new Vector2(0, -40);
-        AddButton(panel, "Wróć do gry", 0, -239, 230, Close);
+        AddButton(panel, T("Wróć do gry", "Resume"), 0, -239, 230, Close);
         Settings();
     }
 
@@ -133,23 +138,70 @@ public sealed class SoloMenu : MonoBehaviour
     private void Settings()
     {
         ClearPage();
-        Label(page, "Sterowanie", 28, 83, 45);
-        TextMeshProUGUI state = Label(page, LayoutText(), 24, 27, 45);
-        if (controls != null)
-            AddButton(page, "Zamień joysticki", 0, -38, 290, () =>
-            {
-                controls.ToggleJoystickLayout();
-                state.text = LayoutText();
-            });
+        AddSettingRow(129, T("Układ joysticków", "Joystick layout"), controls == null
+            ? "—" : controls.JoysticksSwapped ? T("Zamieniony", "Swapped") : T("Standardowy", "Standard"),
+            step => { if (controls != null) controls.ToggleJoystickLayout(); });
+        string[] quality = { T("Niska", "Low"), T("Średnia", "Medium"), T("Wysoka", "High") };
+        AddSettingRow(85, T("Jakość grafiki", "Graphics quality"), quality[LocalGameSettings.Quality], step =>
+        {
+            LocalGameSettings.Set("Quality", Mathf.Clamp(LocalGameSettings.Quality + step, 0, 2));
+            LocalGameSettings.ApplyQuality();
+        });
+        AddSettingRow(41, T("Głośność ogólna", "Master volume"), $"{LocalGameSettings.Volume}%", step =>
+        {
+            LocalGameSettings.Set("Volume", Mathf.Clamp(LocalGameSettings.Volume + step * 10, 0, 100));
+            LocalGameSettings.ApplyVolume();
+        });
+        AddSettingRow(-3, T("Muzyka", "Music"), AudioStatus(LocalGameSettings.MusicMuted),
+            step => LocalGameSettings.Set("MusicMuted", LocalGameSettings.MusicMuted ? 0 : 1));
+        AddSettingRow(-47, T("Efekty", "Sound effects"), AudioStatus(LocalGameSettings.EffectsMuted),
+            step => LocalGameSettings.Set("EffectsMuted", LocalGameSettings.EffectsMuted ? 0 : 1));
+        AddSettingRow(-91, T("Czułość joysticków", "Joystick sensitivity"), $"{LocalGameSettings.Sensitivity}%", step =>
+            LocalGameSettings.Set("Sensitivity", Mathf.Clamp(LocalGameSettings.Sensitivity + step * 10, 50, 150)));
+        AddSettingRow(-135, T("Język", "Language"), T("Polski", "English"), step =>
+        {
+            LocalGameSettings.Set("English", LocalGameSettings.English ? 0 : 1);
+            ApplyLanguage();
+            Close();
+            Open();
+        }, false);
     }
 
-    private string LayoutText()
+    private void AddSettingRow(float y, string name, string value, System.Action<int> change, bool redraw = true)
     {
-        if (controls == null)
-            return "Sterowanie niedostępne";
+        RectTransform labelRoot = Box(name, page);
+        labelRoot.sizeDelta = new Vector2(280, 40);
+        labelRoot.anchoredPosition = new Vector2(-175, y);
+        Label(labelRoot, name, 22, 0, 40).alignment = TextAlignmentOptions.MidlineLeft;
 
-        return controls.JoysticksSwapped ? "Ruch: prawy • Obrót: lewy" : "Ruch: lewy • Obrót: prawy";
+        RectTransform valueRoot = Box("Value", page);
+        valueRoot.sizeDelta = new Vector2(190, 40);
+        valueRoot.anchoredPosition = new Vector2(130, y);
+        Label(valueRoot, value, 21, 0, 40);
+        AddButton(page, "<", 13, y, 42, () => { change(-1); if (redraw) Settings(); }, 20, 36);
+        AddButton(page, ">", 247, y, 42, () => { change(1); if (redraw) Settings(); }, 20, 36);
     }
+
+    private static string AudioStatus(bool muted) =>
+        muted ? T("Wyciszone", "Muted") : T("Włączone", "On");
+
+    private void Privacy()
+    {
+        ClearPage();
+        Label(page, T("Polityka prywatności", "Privacy policy"), 28, 73, 52);
+        Label(page, T("Treść polityki zostanie dodana przed publikacją.",
+            "The policy will be added before release."), 24, 0, 100);
+    }
+
+    private static string T(string polish, string english) => LocalGameSettings.Text(polish, english);
+
+    private void ApplyLanguage()
+    {
+        if (fireLabel != null) fireLabel.text = T("Ogień", "Fire");
+        if (dodgeLabel != null) dodgeLabel.text = T("Unik", "Dodge");
+        if (jumpLabel != null) jumpLabel.text = T("Skok", "Jump");
+    }
+
 
     private void Profile()
     {
@@ -162,7 +214,7 @@ public sealed class SoloMenu : MonoBehaviour
         TextMeshProUGUI initials = Label(tile, Avatars[avatar].Substring(0, 1), 33, 0, 48);
         TextMeshProUGUI badge = Label(page, Avatars[avatar], 26, 108, 48);
         badge.color = AvatarColors[avatar];
-        AddButton(page, "Zmień awatar", 0, 52, 225, () =>
+        AddButton(page, T("Zmień awatar", "Change avatar"), 0, 52, 225, () =>
         {
             avatar = (avatar + 1) % Avatars.Length;
             PlayerPrefs.SetInt(AvatarKey, avatar);
@@ -175,8 +227,8 @@ public sealed class SoloMenu : MonoBehaviour
 
         if (progression != null)
             Label(page, progression.IsMaxLevel
-                ? $"Poziom {progression.Level}   Maks. poziom"
-                : $"Poziom {progression.Level}   {progression.Experience}/{progression.ExperienceToNextLevel} EXP",
+                ? $"{T("Poziom", "Level")} {progression.Level}   {T("Maks. poziom", "Max level")}"
+                : $"{T("Poziom", "Level")} {progression.Level}   {progression.Experience}/{progression.ExperienceToNextLevel} EXP",
                 23, 0, 42);
 
         if (PlayerPrefs.HasKey(NickKey))
@@ -185,7 +237,7 @@ public sealed class SoloMenu : MonoBehaviour
             return;
         }
 
-        Label(page, "Nick można ustawić raz na tym urządzeniu.", 21, -48, 41);
+        Label(page, T("Nick można ustawić raz na tym urządzeniu.", "You can set your nickname once on this device."), 21, -48, 41);
         RectTransform field = Box("Nick", page);
         field.sizeDelta = new Vector2(300, 48);
         field.anchoredPosition = new Vector2(-95, -103);
@@ -197,12 +249,12 @@ public sealed class SoloMenu : MonoBehaviour
         input.textComponent = entry;
         input.characterLimit = 20;
         TextMeshProUGUI notice = Label(page, "", 20, -145, 35);
-        AddButton(page, "Zapisz nick", 162, -103, 158, () =>
+        AddButton(page, T("Zapisz nick", "Save nickname"), 162, -103, 158, () =>
         {
             string nickname = input.text.Trim();
             if (nickname.Length < 3)
             {
-                notice.text = "Wpisz co najmniej 3 znaki.";
+                notice.text = T("Wpisz co najmniej 3 znaki.", "Enter at least 3 characters.");
                 return;
             }
 
@@ -215,20 +267,20 @@ public sealed class SoloMenu : MonoBehaviour
     private void Inbox()
     {
         ClearPage();
-        Label(page, "Brak wiadomości", 26, 35, 54);
+        Label(page, T("Brak wiadomości", "No messages"), 26, 35, 54);
     }
 
     private void Notifications()
     {
         ClearPage();
-        Label(page, "Brak powiadomień", 26, 35, 54);
+        Label(page, T("Brak powiadomień", "No notifications"), 26, 35, 54);
     }
 
     private void Updates()
     {
         ClearPage();
-        Label(page, "Historia prototypu", 28, 90, 48);
-        Label(page, "Najnowsze — ustawienia i profil\nPoprzednie — pasek EXP i poziomy\nPierwsze — pasek zdrowia", 24, -5, 135);
+        Label(page, T("Historia prototypu", "Prototype history"), 28, 90, 48);
+        Label(page, T("Najnowsze — ustawienia i profil\nPoprzednie — pasek EXP i poziomy\nPierwsze — pasek zdrowia", "Latest — settings and profile\nPrevious — EXP and levels\nFirst — health bar"), 24, -5, 135);
     }
 
     private static RectTransform Box(string name, Transform parent)
@@ -273,15 +325,15 @@ public sealed class SoloMenu : MonoBehaviour
     }
 
     private static void AddButton(RectTransform parent, string text, float x, float y, float width,
-        UnityAction action, float fontSize = 23f)
+        UnityAction action, float fontSize = 23f, float height = 54f)
     {
         RectTransform rect = Box(text, parent);
-        rect.sizeDelta = new Vector2(width, 54);
+        rect.sizeDelta = new Vector2(width, height);
         rect.anchoredPosition = new Vector2(x, y);
         Image image = Plate(rect, ButtonColor);
         Button button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         button.onClick.AddListener(action);
-        Label(rect, text, fontSize, 0, 48);
+        Label(rect, text, fontSize, 0, height);
     }
 }

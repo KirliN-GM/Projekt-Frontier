@@ -1075,6 +1075,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SoloMenu
   controls: {fileID: 1629078349}
   progression: {fileID: 1616059386}
+  fireLabel: {fileID: 859291408}
+  dodgeLabel: {fileID: 1165193633}
+  jumpLabel: {fileID: 2044137741}
 --- !u!114 &990982721
 MonoBehaviour:
   m_ObjectHideFlags: 0
