@@ -19,8 +19,6 @@ public class EnemySpawner : MonoBehaviour
     public float spawnHeight = 1f;
     public float clearanceRadius = 0.8f;
 
-    [SerializeField, Min(0)] private int experiencePerEnemy = 25;
-
     public int DefeatedEnemies { get; private set; }
 
     private float nextSpawnTime = 0f;
@@ -62,11 +60,11 @@ public class EnemySpawner : MonoBehaviour
         }
     }
 
-    private void CountDefeat()
+    private void CountDefeat(EnemyHealth enemy)
     {
         DefeatedEnemies++;
         if (player != null && player.TryGetComponent(out PlayerProgression progression))
-            progression.GrantExperience(experiencePerEnemy);
+            progression.GrantExperience(enemy.ExperienceReward);
     }
 
     void SpawnEnemy()

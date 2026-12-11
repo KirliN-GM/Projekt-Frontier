@@ -109,18 +109,20 @@ public sealed class PlayerHealthHud : MonoBehaviour
             lastLevel = progression.Level;
             lastExperience = progression.Experience;
             int threshold = progression.ExperienceToNextLevel;
-            experienceFill.anchorMax = new Vector2((float)lastExperience / threshold, 1f);
-            experienceLabel.text = $"Poz. {lastLevel}   {lastExperience}/{threshold} EXP";
+            experienceFill.anchorMax = new Vector2(progression.IsMaxLevel ? 1f : (float)lastExperience / threshold, 1f);
+            experienceLabel.text = progression.IsMaxLevel
+                ? $"Poz. {lastLevel}   Maks. poziom"
+                : $"Poz. {lastLevel}   {lastExperience}/{threshold} EXP";
         }
 
         float health = playerHealth.CurrentHealth;
-        float maxHealth = playerHealth.maxHealth;
+        float maxHealth = playerHealth.MaxHealth;
         if (health == lastHealth && maxHealth == lastMaxHealth)
             return;
 
         float fraction = maxHealth > 0f ? Mathf.Clamp01(health / maxHealth) : 0f;
         fill.anchorMax = new Vector2(fraction, 1f);
-        label.text = $"HP  {Mathf.CeilToInt(health)} / {Mathf.CeilToInt(maxHealth)}";
+        label.text = $"HP  {Mathf.RoundToInt(health)} / {Mathf.RoundToInt(maxHealth)}";
         lastHealth = health;
         lastMaxHealth = maxHealth;
     }

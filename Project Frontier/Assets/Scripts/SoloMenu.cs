@@ -174,7 +174,10 @@ public sealed class SoloMenu : MonoBehaviour
         });
 
         if (progression != null)
-            Label(page, $"Poziom {progression.Level}   {progression.Experience}/{progression.ExperienceToNextLevel} EXP", 23, 0, 42);
+            Label(page, progression.IsMaxLevel
+                ? $"Poziom {progression.Level}   Maks. poziom"
+                : $"Poziom {progression.Level}   {progression.Experience}/{progression.ExperienceToNextLevel} EXP",
+                23, 0, 42);
 
         if (PlayerPrefs.HasKey(NickKey))
         {

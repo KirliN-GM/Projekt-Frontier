@@ -3,6 +3,9 @@ using UnityEngine;
 
 public class EnemyHealth : MonoBehaviour
 {
+    [SerializeField, Min(0)] private int experienceReward = 25;
+    public int ExperienceReward => experienceReward;
+
     public float maxHealth = 100f;
     public float deathDelay = 5f;
 
@@ -12,7 +15,7 @@ public class EnemyHealth : MonoBehaviour
 
     public float CurrentHealth => currentHealth;
     public bool IsDead => isDead;
-    public event System.Action Died;
+    public event System.Action<EnemyHealth> Died;
 
     void Awake()
     {
@@ -62,6 +65,6 @@ public class EnemyHealth : MonoBehaviour
             enemyCollider.enabled = false;
 
         Destroy(gameObject, deathDelay);
-        Died?.Invoke();
+        Died?.Invoke(this);
     }
 }

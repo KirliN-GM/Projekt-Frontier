@@ -5,6 +5,10 @@ public sealed class PlayerProgression : MonoBehaviour
     [SerializeField, Min(1)] private int firstLevelThreshold = 100;
     [SerializeField, Min(0f)] private float thresholdGrowthPercent = 8f;
 
+    [SerializeField, Min(1)] private int maxLevel = 100;
+
+    public event System.Action<int> LevelChanged;
+    public bool IsMaxLevel => Level >= maxLevel;
     public int Level { get; private set; } = 1;
     public int Experience { get; private set; }
 
@@ -20,19 +24,22 @@ public sealed class PlayerProgression : MonoBehaviour
 
     public void GrantExperience(int amount)
     {
-        if (amount <= 0)
+        if (amount <= 0 || IsMaxLevel)
             return;
 
+        int previousLevel = Level;
         long remaining = (long)Experience + amount;
         int threshold = ExperienceToNextLevel;
 
-        while (remaining >= threshold)
+        while (!IsMaxLevel && remaining >= threshold)
         {
             remaining -= threshold;
             Level++;
             threshold = ExperienceToNextLevel;
         }
 
-        Experience = (int)remaining;
+        Experience = IsMaxLevel ? 0 : (int)remaining;
+        if (Level != previousLevel)
+            LevelChanged?.Invoke(previousLevel);
     }
 }

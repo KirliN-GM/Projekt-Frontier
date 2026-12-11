@@ -2027,6 +2027,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerProgression
   firstLevelThreshold: 100
   thresholdGrowthPercent: 8
+  maxLevel: 100
 --- !u!114 &1616059385
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -11,6 +11,7 @@ public class PlayerHealth : MonoBehaviour
     public float spawnProtectionDuration = 3f;
     public float respawnRetryInterval = 1f;
 
+    private PlayerProgression progression;
     private float currentHealth;
     private bool isDead = false;
     private bool isInvulnerable = false;
@@ -22,6 +23,7 @@ public class PlayerHealth : MonoBehaviour
     private PlayerRotation rotation;
     private WeaponShooting shooting;
 
+    public float MaxHealth => maxHealth * Mathf.Pow(1.02f, progression == null ? 0 : progression.Level - 1);
     public float CurrentHealth => currentHealth;
     public bool IsDead => isDead;
 
@@ -32,6 +34,10 @@ public class PlayerHealth : MonoBehaviour
 
     void Awake()
     {
+        progression = GetComponent<PlayerProgression>();
+        if (progression != null)
+            progression.LevelChanged += ScaleHealthAfterLevelUp;
+
         damageFlash = GetComponent<DamageFlash>();
         safeRespawn = GetComponent<SafeRespawn>();
 
@@ -39,7 +45,19 @@ public class PlayerHealth : MonoBehaviour
         rotation = GetComponent<PlayerRotation>();
         shooting = GetComponentInChildren<WeaponShooting>();
 
-        currentHealth = maxHealth;
+        currentHealth = MaxHealth;
+    }
+
+    private void OnDestroy()
+    {
+        if (progression != null)
+            progression.LevelChanged -= ScaleHealthAfterLevelUp;
+    }
+
+    private void ScaleHealthAfterLevelUp(int previousLevel)
+    {
+        currentHealth = Mathf.Min(MaxHealth,
+            currentHealth * Mathf.Pow(1.02f, progression.Level - previousLevel));
     }
 
     void Update()
@@ -145,7 +163,7 @@ public class PlayerHealth : MonoBehaviour
         transform.position = safePosition;
         transform.rotation = spawnRotation;
 
-        currentHealth = maxHealth;
+        currentHealth = MaxHealth;
         isDead = false;
         isInvulnerable = true;
 
