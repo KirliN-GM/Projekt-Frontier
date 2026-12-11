@@ -96,10 +96,10 @@ public sealed class SoloMenu : MonoBehaviour
         Plate(panel, PanelColor);
         Label(panel, "Menu", 34, 196, 48);
 
-        string[] names = { T("Ustawienia", "Settings"), T("Profil", "Profile"), T("Skrzynka", "Inbox"), T("Powiadomienia", "Notifications"), T("Aktualizacje", "Updates"), T("Prywatność", "Privacy") };
-        UnityAction[] actions = { Settings, Profile, Inbox, Notifications, Updates, Privacy };
+        string[] names = { T("Ustawienia", "Settings"), T("Profil", "Profile"), T("Skrzynka", "Inbox"), T("Powiadomienia", "Notifications"), T("Aktualizacje", "Updates"), T("Prywatność", "Privacy"), T("Wsparcie", "Support") };
+        UnityAction[] actions = { Settings, Profile, Inbox, Notifications, Updates, Privacy, Support };
         for (int i = 0; i < names.Length; i++)
-            AddButton(panel, names[i], (i - 2.5f) * 110, 135, 107, actions[i], 16);
+            AddButton(panel, names[i], (i - 3) * 95, 135, 92, actions[i], 15);
 
         page = Box("Page", panel);
         page.sizeDelta = new Vector2(650, 310);
@@ -184,6 +184,91 @@ public sealed class SoloMenu : MonoBehaviour
 
     private static string AudioStatus(bool muted) =>
         muted ? T("Wyciszone", "Muted") : T("Włączone", "On");
+
+    private void Support()
+    {
+        ClearPage();
+        string[] topics =
+        {
+            T("Problem techniczny", "Technical issue"),
+            T("Zgłoś gracza", "Report a player"),
+            T("Pomysł / sugestia", "Idea / suggestion")
+        };
+        int selectedTopic = -1;
+
+        RectTransform choices = Box("Topic Choices", page);
+        Stretch(choices);
+        choices.gameObject.SetActive(false);
+
+        RectTransform form = Box("Report Form", page);
+        Stretch(form);
+        Button topicButton = AddButton(page, "", 0, 124, 440, () => ToggleTopics(), 22, 46);
+        TextMeshProUGUI caption = topicButton.GetComponentInChildren<TextMeshProUGUI>();
+        caption.text = T("Wybierz temat  ▼", "Choose a topic  ▼");
+
+        TextMeshProUGUI help = Label(form,
+            T("Opisz, co się stało. Zgłaszając gracza, podaj jego nick.",
+              "Describe what happened. When reporting a player, include their nickname."), 19, 79, 40);
+        help.textWrappingMode = TextWrappingModes.Normal;
+
+        RectTransform field = Box("Description", form);
+        field.sizeDelta = new Vector2(560, 104);
+        field.anchoredPosition = new Vector2(0, 3);
+        Image background = Plate(field, ButtonColor);
+        RectTransform viewport = Box("Text Viewport", field);
+        Stretch(viewport);
+        viewport.offsetMin = new Vector2(10, 7);
+        viewport.offsetMax = new Vector2(-10, -7);
+        viewport.gameObject.AddComponent<RectMask2D>();
+
+        TextMeshProUGUI entry = Label(viewport, "", 21, 0, 90);
+        Stretch(entry.rectTransform);
+        entry.alignment = TextAlignmentOptions.TopLeft;
+        TextMeshProUGUI placeholder = Label(viewport, T("Opis zgłoszenia", "Report description"), 21, 0, 90);
+        Stretch(placeholder.rectTransform);
+        placeholder.alignment = TextAlignmentOptions.TopLeft;
+        placeholder.color = new Color32(181, 196, 209, 255);
+
+        TMP_InputField input = field.gameObject.AddComponent<TMP_InputField>();
+        input.targetGraphic = background;
+        input.textViewport = viewport;
+        input.textComponent = entry;
+        input.placeholder = placeholder;
+        input.lineType = TMP_InputField.LineType.MultiLineNewline;
+        input.characterLimit = 1000;
+
+        TextMeshProUGUI status = Label(form, "", 18, -132, 40);
+        AddButton(form, T("Sprawdź zgłoszenie", "Check report"), 0, -75, 235, () =>
+        {
+            if (selectedTopic < 0)
+                status.text = T("Wybierz temat zgłoszenia.", "Choose a report topic.");
+            else if (input.text.Trim().Length < 10)
+                status.text = T("Wpisz co najmniej 10 znaków opisu.", "Enter at least 10 characters.");
+            else
+                status.text = T("Formularz poprawny. Wysyłka nie jest jeszcze dostępna.",
+                    "Form valid. Sending is not available yet.");
+        }, 19, 40);
+
+        for (int i = 0; i < topics.Length; i++)
+        {
+            int index = i;
+            AddButton(choices, topics[i], 0, 67 - i * 50, 440, () =>
+            {
+                selectedTopic = index;
+                caption.text = topics[index] + "  ▼";
+                status.text = "";
+                ToggleTopics();
+            }, 22, 44);
+        }
+
+        void ToggleTopics()
+        {
+            bool expand = !choices.gameObject.activeSelf;
+            choices.gameObject.SetActive(expand);
+            form.gameObject.SetActive(!expand);
+        }
+    }
+
 
     private void Privacy()
     {
@@ -324,7 +409,7 @@ public sealed class SoloMenu : MonoBehaviour
         return label;
     }
 
-    private static void AddButton(RectTransform parent, string text, float x, float y, float width,
+    private static Button AddButton(RectTransform parent, string text, float x, float y, float width,
         UnityAction action, float fontSize = 23f, float height = 54f)
     {
         RectTransform rect = Box(text, parent);
@@ -335,5 +420,6 @@ public sealed class SoloMenu : MonoBehaviour
         button.targetGraphic = image;
         button.onClick.AddListener(action);
         Label(rect, text, fontSize, 0, height);
+        return button;
     }
 }
