@@ -392,8 +392,115 @@ public sealed class SoloMenu : MonoBehaviour
     private void Inbox()
     {
         ClearPage();
-        Label(page, T("Brak wiadomości", "No messages"), 26, 35, 54);
+        Label(page, T("Skrzynka odbiorcza", "Inbox"), 28, 126, 46);
+        int visible = 0;
+        foreach (InboxMessage message in GetPreviewMessages())
+        {
+            if (PlayerPrefs.GetInt(InboxDeleteKey(message), 0) != 0)
+                continue;
+
+            float y = 62 - visible * 79;
+            string metadata = $"{message.Sender}  •  {FormatInboxDate(message)}";
+            TextMeshProUGUI metadataLabel = Label(page, metadata, 19, y + 23, 28);
+            if (PlayerPrefs.GetInt(InboxReadKey(message), 0) == 0)
+            {
+                metadataLabel.text = T("NOWA", "NEW") + "  •  " + metadata;
+                metadataLabel.color = new Color32(123, 212, 255, 255);
+            }
+            AddButton(page, InboxSubject(message), 0, y - 10, 530,
+                () => OpenMessage(message), 21, 40);
+            visible++;
+        }
+
+        if (visible == 0)
+            Label(page, T("Brak wiadomości", "No messages"), 26, 35, 54);
     }
+
+    private void OpenMessage(InboxMessage message)
+    {
+        if (PlayerPrefs.GetInt(InboxReadKey(message), 0) == 0)
+        {
+            PlayerPrefs.SetInt(InboxReadKey(message), 1);
+            PlayerPrefs.Save();
+        }
+
+        ClearPage();
+        Label(page, InboxSubject(message), 25, 121, 42);
+        Label(page, $"{message.Sender}  •  {FormatInboxDate(message)}", 19, 83, 34);
+        Label(page, message.Body, 22, 6, 116).textWrappingMode = TextWrappingModes.Normal;
+        AddButton(page, T("Wróć do skrzynki", "Back to inbox"), -128, -120, 236, Inbox, 20, 42);
+        AddButton(page, T("Usuń wiadomość", "Delete message"), 128, -120, 236,
+            () => ConfirmDeleteMessage(message), 20, 42);
+    }
+
+    private void ConfirmDeleteMessage(InboxMessage message)
+    {
+        ClearPage();
+        Label(page, T("Usunąć wiadomość?", "Delete this message?"), 28, 69, 48);
+        Label(page, InboxSubject(message), 22, 13, 46);
+        AddButton(page, T("Anuluj", "Cancel"), -100, -61, 175, () => OpenMessage(message), 22, 44);
+        AddButton(page, T("Usuń", "Delete"), 100, -61, 175, () =>
+        {
+            PlayerPrefs.SetInt(InboxDeleteKey(message), 1);
+            PlayerPrefs.Save();
+            Inbox();
+        }, 22, 44);
+    }
+
+    private static InboxMessage[] GetPreviewMessages()
+    {
+        string sender = T("Zespół Project Frontier", "Project Frontier Team");
+        return new[]
+        {
+            new InboxMessage("prototype-welcome", sender, new System.DateTime(2026, 12, 11),
+                T("Witaj w Project Frontier", "Welcome to Project Frontier"),
+                T("Dziękujemy za testowanie prototypu. To przykładowa wiadomość w lokalnej skrzynce.",
+                    "Thanks for testing the prototype. This is a sample message in the local inbox.")),
+            new InboxMessage("prototype-tip", sender, new System.DateTime(2026, 12, 10), "",
+                T("Układ joysticków możesz zmienić w ustawieniach sterowania.",
+                    "You can change your joystick layout in the control settings."))
+        };
+    }
+
+    private static string InboxSubject(InboxMessage message)
+    {
+        if (!string.IsNullOrWhiteSpace(message.Subject))
+            return message.Subject;
+
+        string[] words = message.Body.Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries);
+        const int previewWords = 5;
+        int count = Mathf.Min(words.Length, previewWords);
+        return string.Join(" ", words, 0, count) + (words.Length > count ? "…" : "");
+    }
+
+    private static string FormatInboxDate(InboxMessage message)
+    {
+        string locale = LocalGameSettings.English ? "en-US" : "pl-PL";
+        return message.Date.ToString("d", System.Globalization.CultureInfo.GetCultureInfo(locale));
+    }
+
+    private static string InboxDeleteKey(InboxMessage message) => "Frontier_InboxDeleted_" + message.Id;
+
+    private static string InboxReadKey(InboxMessage message) => "Frontier_InboxRead_" + message.Id;
+
+    private sealed class InboxMessage
+    {
+        public readonly string Id;
+        public readonly string Sender;
+        public readonly System.DateTime Date;
+        public readonly string Subject;
+        public readonly string Body;
+
+        public InboxMessage(string id, string sender, System.DateTime date, string subject, string body)
+        {
+            Id = id;
+            Sender = sender;
+            Date = date;
+            Subject = subject;
+            Body = body;
+        }
+    }
+
 
     private void Notifications()
     {
