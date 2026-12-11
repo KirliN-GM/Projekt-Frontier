@@ -16,6 +16,9 @@ public class PlayerRotation : MonoBehaviour
 
     void Update()
     {
+        if (Time.timeScale == 0f)
+            return;
+
         if (movement != null && movement.IsDodging)
             return;
 

@@ -30,6 +30,9 @@ public class EnemySpawner : MonoBehaviour
 
     void Update()
     {
+        if (Time.timeScale == 0f)
+            return;
+
         if (enemyPrefab == null || player == null)
             return;
 

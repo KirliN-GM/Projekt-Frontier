@@ -41,6 +41,9 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
+        if (Time.timeScale == 0f)
+            return;
+
         Vector3 movement = GetMovementDirection();
 
         if (Input.GetKeyDown(KeyCode.F))

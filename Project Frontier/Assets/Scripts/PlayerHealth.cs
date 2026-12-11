@@ -44,6 +44,9 @@ public class PlayerHealth : MonoBehaviour
 
     void Update()
     {
+        if (Time.timeScale == 0f)
+            return;
+
         if (Input.GetKeyDown(KeyCode.H))
             TakeDamage(25f);
     }
