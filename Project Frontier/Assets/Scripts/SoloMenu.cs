@@ -299,7 +299,7 @@ public sealed class SoloMenu : MonoBehaviour
         TextMeshProUGUI initials = Label(tile, Avatars[avatar].Substring(0, 1), 33, 0, 48);
         TextMeshProUGUI badge = Label(page, Avatars[avatar], 26, 108, 48);
         badge.color = AvatarColors[avatar];
-        AddButton(page, T("Zmień awatar", "Change avatar"), 0, 52, 225, () =>
+        AddButton(page, T("Zmień awatar", "Change avatar"), -80, 52, 225, () =>
         {
             avatar = (avatar + 1) % Avatars.Length;
             PlayerPrefs.SetInt(AvatarKey, avatar);
@@ -315,6 +315,8 @@ public sealed class SoloMenu : MonoBehaviour
                 ? $"{T("Poziom", "Level")} {progression.Level}   {T("Maks. poziom", "Max level")}"
                 : $"{T("Poziom", "Level")} {progression.Level}   {progression.Experience}/{progression.ExperienceToNextLevel} EXP",
                 23, 0, 42);
+
+        AddButton(page, T("Połączenia kont", "Account connections"), 194, 52, 200, AccountConnections, 19);
 
         if (PlayerPrefs.HasKey(NickKey))
         {
@@ -348,6 +350,44 @@ public sealed class SoloMenu : MonoBehaviour
             Profile();
         });
     }
+
+    private void AccountConnections()
+    {
+        ClearPage();
+        Label(page, T("Połączenia kont", "Account connections"), 28, 118, 42);
+        TextMeshProUGUI message = Label(page, "", 20, -74, 44);
+        AddProvider("Google", "G", new Color32(255, 255, 255, 255),
+            new Color32(66, 133, 244, 255), 60, message);
+        AddProvider("Facebook", "f", new Color32(24, 119, 242, 255), Color.white, -4, message);
+        AddButton(page, T("Wróć do profilu", "Back to profile"), 0, -128, 230, Profile, 20, 42);
+    }
+
+    private void AddProvider(string provider, string glyph, Color background, Color foreground,
+        float y, TextMeshProUGUI message)
+    {
+        Button button = AddButton(page, provider, 0, y, 480, () =>
+        {
+            message.text = T("Łączenie kont będzie dostępne w wersji online.",
+                "Account linking will be available in the online version.");
+        }, 22);
+        RectTransform row = (RectTransform)button.transform;
+        var providerLabel = row.GetComponentInChildren<TextMeshProUGUI>();
+        providerLabel.alignment = TextAlignmentOptions.MidlineLeft;
+        providerLabel.margin = new Vector4(64, 0, 0, 0);
+
+        RectTransform icon = Box(provider + " Icon", row);
+        icon.sizeDelta = new Vector2(36, 36);
+        icon.anchoredPosition = new Vector2(-210, 0);
+        Plate(icon, background, false);
+        Label(icon, glyph, 25, 0, 36).color = foreground;
+
+        RectTransform status = Box("Connection Status", row);
+        status.sizeDelta = new Vector2(165, 42);
+        status.anchoredPosition = new Vector2(143, 0);
+        Label(status, T("Niepołączone", "Not connected"), 18, 0, 42).color =
+            new Color32(191, 208, 225, 255);
+    }
+
 
     private void Inbox()
     {
