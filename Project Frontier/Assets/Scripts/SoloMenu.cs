@@ -26,6 +26,10 @@ public sealed class SoloMenu : MonoBehaviour
     private RectTransform gear;
     private RectTransform overlay;
     private RectTransform safeRoot;
+    private static readonly Vector2 MenuDesignSize = new Vector2(690, 540);
+    private RectTransform menuFrame;
+    private RectTransform menuContent;
+    private TextMeshProUGUI notificationBadge;
     private RectTransform page;
     private float previousTimeScale;
 
@@ -76,6 +80,9 @@ public sealed class SoloMenu : MonoBehaviour
         {
             safeRoot.anchorMin = min;
             safeRoot.anchorMax = max;
+            Vector2 size = menuFrame.rect.size;
+            float scale = Mathf.Min(size.x / MenuDesignSize.x, size.y / MenuDesignSize.y);
+            menuContent.localScale = new Vector3(scale, scale, 1f);
         }
     }
 
@@ -91,15 +98,30 @@ public sealed class SoloMenu : MonoBehaviour
         Plate(overlay, new Color32(0, 0, 0, 185));
         safeRoot = Box("Safe Area", overlay);
 
-        RectTransform panel = Box("Panel", safeRoot);
-        panel.sizeDelta = new Vector2(690, 540);
-        Plate(panel, PanelColor);
+        menuFrame = Box("Panel", safeRoot);
+        menuFrame.anchorMin = new Vector2(0.1f, 0.1f);
+        menuFrame.anchorMax = new Vector2(0.9f, 0.9f);
+        Plate(menuFrame, PanelColor);
+        menuContent = Box("Menu Content", menuFrame);
+        menuContent.sizeDelta = MenuDesignSize;
+        RectTransform panel = menuContent;
         Label(panel, "Menu", 34, 196, 48);
 
         string[] names = { T("Ustawienia", "Settings"), T("Profil", "Profile"), T("Skrzynka", "Inbox"), T("Powiadomienia", "Notifications"), T("Aktualizacje", "Updates"), T("Prywatność", "Privacy"), T("Wsparcie", "Support") };
         UnityAction[] actions = { Settings, Profile, Inbox, Notifications, Updates, Privacy, Support };
         for (int i = 0; i < names.Length; i++)
-            AddButton(panel, names[i], (i - 3) * 95, 135, 92, actions[i], 15);
+        {
+            Button tab = AddButton(panel, names[i], (i - 3) * 95, 135, 92, actions[i], 15);
+            if (actions[i] == (UnityAction)Notifications)
+            {
+                RectTransform badge = Box("Unread Notifications", tab.transform);
+                badge.sizeDelta = new Vector2(25, 21);
+                badge.anchoredPosition = new Vector2(30, 25);
+                Plate(badge, new Color32(38, 116, 164, 255), false);
+                notificationBadge = Label(badge, "", 15, 0, 20);
+            }
+        }
+        UpdateNotificationBadge();
 
         page = Box("Page", panel);
         page.sizeDelta = new Vector2(650, 310);
@@ -118,6 +140,9 @@ public sealed class SoloMenu : MonoBehaviour
         overlay = null;
         safeRoot = null;
         page = null;
+        menuFrame = null;
+        menuContent = null;
+        notificationBadge = null;
         Time.timeScale = previousTimeScale;
     }
 
@@ -422,6 +447,7 @@ public sealed class SoloMenu : MonoBehaviour
         {
             PlayerPrefs.SetInt(InboxReadKey(message), 1);
             PlayerPrefs.Save();
+            UpdateNotificationBadge();
         }
 
         ClearPage();
@@ -443,6 +469,7 @@ public sealed class SoloMenu : MonoBehaviour
         {
             PlayerPrefs.SetInt(InboxDeleteKey(message), 1);
             PlayerPrefs.Save();
+            UpdateNotificationBadge();
             Inbox();
         }, 22, 44);
     }
@@ -505,8 +532,105 @@ public sealed class SoloMenu : MonoBehaviour
     private void Notifications()
     {
         ClearPage();
-        Label(page, T("Brak powiadomień", "No notifications"), 26, 35, 54);
+        Label(page, T("Powiadomienia", "Notifications"), 28, 132, 38);
+        int row = 0;
+        foreach (GameNotice notice in PreviewNotices())
+        {
+            string marker = IsNoticeUnread(notice) ? T("NOWE  •  ", "NEW  •  ") : "";
+            string date = notice.Date.ToString("yyyy-MM-dd");
+            AddButton(page, $"{marker}{notice.Title}  •  {date}", 0, 83 - row * 49, 555,
+                () => OpenNotice(notice), 20, 42);
+            row++;
+        }
+
+        int mailCount = UnreadMailCount();
+        if (mailCount > 0)
+        {
+            AddButton(page, T($"Skrzynka: nowe wiadomości ({mailCount})", $"Inbox: unread messages ({mailCount})"),
+                0, 83 - row * 49, 555, Inbox, 20, 42);
+        }
     }
+
+    private void OpenNotice(GameNotice notice)
+    {
+        if (IsNoticeUnread(notice))
+        {
+            PlayerPrefs.SetInt("Frontier_NoticeRead_" + notice.Id, 1);
+            PlayerPrefs.Save();
+            UpdateNotificationBadge();
+        }
+
+        ClearPage();
+        Label(page, notice.Title, 27, 105, 48);
+        Label(page, notice.Date.ToString("yyyy-MM-dd"), 19, 62, 34);
+        Label(page, notice.Description, 22, -9, 108).textWrappingMode = TextWrappingModes.Normal;
+        AddButton(page, T("Wróć do powiadomień", "Back to notifications"), 0, -117, 280, Notifications, 20, 43);
+    }
+
+    private void UpdateNotificationBadge()
+    {
+        if (notificationBadge == null)
+            return;
+
+        int unread = UnreadMailCount();
+        foreach (GameNotice notice in PreviewNotices())
+        {
+            if (IsNoticeUnread(notice))
+                unread++;
+        }
+
+        notificationBadge.text = unread.ToString();
+        notificationBadge.transform.parent.gameObject.SetActive(unread > 0);
+    }
+
+    private static int UnreadMailCount()
+    {
+        int count = 0;
+        foreach (InboxMessage message in GetPreviewMessages())
+        {
+            if (PlayerPrefs.GetInt(InboxReadKey(message), 0) == 0 &&
+                PlayerPrefs.GetInt(InboxDeleteKey(message), 0) == 0)
+                count++;
+        }
+
+        return count;
+    }
+
+    private static bool IsNoticeUnread(GameNotice notice) =>
+        PlayerPrefs.GetInt("Frontier_NoticeRead_" + notice.Id, 0) == 0;
+
+    private static GameNotice[] PreviewNotices() => new[]
+    {
+        new GameNotice("preview-event", new System.DateTime(2026, 12, 12),
+            T("Wydarzenie • Trening na arenie", "Event • Arena training"),
+            T("Przykładowe ogłoszenie o wydarzeniu. Wypróbuj walkę, unik i zdobywanie doświadczenia.",
+              "Sample event announcement. Try combat, dodging, and earning experience.")),
+        new GameNotice("preview-promotion", new System.DateTime(2026, 12, 11),
+            T("Promocja • Zestaw zwiadowcy", "Promotion • Scout pack"),
+            T("Przykładowa promocja. Zakupy i nagrody nie są dostępne w prototypie.",
+              "Sample promotion. Purchases and rewards are unavailable in the prototype.")),
+        new GameNotice("preview-update", new System.DateTime(2026, 12, 10),
+            T("Aktualizacja • Skrzynka gracza", "Update • Player inbox"),
+            T("Przykładowa aktualizacja. Skrzynka obsługuje podgląd i usuwanie wiadomości.",
+              "Sample update. The inbox supports previewing and deleting messages."))
+    };
+
+    private sealed class GameNotice
+    {
+        public readonly string Id;
+        public readonly System.DateTime Date;
+        public readonly string Title;
+        public readonly string Description;
+
+        public GameNotice(string id, System.DateTime date, string title, string description)
+        {
+            Id = id;
+            Date = date;
+            Title = title;
+            Description = description;
+        }
+    }
+
 
     private void Updates()
     {
