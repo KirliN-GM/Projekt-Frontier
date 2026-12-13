@@ -126,8 +126,18 @@ public sealed class SoloMenu : MonoBehaviour
         page = Box("Page", panel);
         page.sizeDelta = new Vector2(650, 310);
         page.anchoredPosition = new Vector2(0, -40);
-        AddButton(panel, T("Wróć do gry", "Resume"), 0, -239, 230, Close);
+        AddButton(panel, T("Wróć do gry", "Resume"), -125, -239, 230, Close);
+        AddButton(panel, T("Wyjdź z gry", "Exit game"), 125, -239, 230, ExitGame);
         Settings();
+    }
+
+    private static void ExitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     private void Close()

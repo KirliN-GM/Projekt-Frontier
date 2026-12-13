@@ -19,6 +19,9 @@ public sealed class SoloRound : MonoBehaviour
     private long displayedExperience = -1;
     private bool displayedEnglish;
     private RectTransform timerPanel;
+    private RectTransform pauseButton;
+    private RectTransform summaryBackdrop;
+    private bool restartRequested;
     private float remaining;
     private float previousTimeScale;
     private bool finished;
@@ -64,6 +67,21 @@ public sealed class SoloRound : MonoBehaviour
         counters = Label(timerPanel, "", 19, -21, 33);
         RefreshCounters();
         RefreshTimer();
+
+        pauseButton = Box("Pause Round", transform);
+        pauseButton.sizeDelta = new Vector2(78, 78);
+        pauseButton.pivot = Vector2.one;
+        Button pause = pauseButton.gameObject.AddComponent<Button>();
+        pause.targetGraphic = Plate(pauseButton, new Color32(15, 24, 33, 235), true);
+        pause.onClick.AddListener(PauseRound);
+        for (int i = -1; i <= 1; i += 2)
+        {
+            RectTransform bar = Box("Pause Bar", pauseButton);
+            bar.sizeDelta = new Vector2(9, 29);
+            bar.anchoredPosition = new Vector2(i * 9, 0);
+            Plate(bar, Color.white, false);
+        }
+
     }
 
     private void Update()
@@ -79,13 +97,16 @@ public sealed class SoloRound : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (timerPanel == null || Screen.height <= 0)
+        if (timerPanel == null || Screen.height <= 0 || Screen.width <= 0)
             return;
 
         float safeTop = Screen.safeArea.yMax / Screen.height;
         timerPanel.anchorMin = timerPanel.anchorMax = new Vector2(0.5f, safeTop);
         timerPanel.pivot = new Vector2(0.5f, 1f);
         timerPanel.anchoredPosition = new Vector2(0f, -20f);
+        Vector2 topRight = new Vector2(Screen.safeArea.xMax / Screen.width, safeTop);
+        pauseButton.anchorMin = pauseButton.anchorMax = topRight;
+        pauseButton.anchoredPosition = new Vector2(-102f, -12f);
         RefreshCounters();
     }
 
@@ -113,60 +134,117 @@ public sealed class SoloRound : MonoBehaviour
         timer.text = $"{seconds / 60:00}:{seconds % 60:00}";
     }
 
-    private void EndRound()
+    private void PauseRound()
     {
-        finished = true;
+        if (finished || ownsPause || Time.timeScale <= 0f)
+            return;
+
+        AcquirePause();
+        RectTransform content = ShowSummary(T("Pauza rundy", "Round paused"),
+            T($"Przewidywana nagroda: {RoundReward} materiałów", $"Pending reward: {RoundReward} materials"));
+        AddAction(content, T("Wznów", "Resume"), 0, -112, 220, () =>
+        {
+            summaryBackdrop.gameObject.SetActive(false);
+            Destroy(summaryBackdrop.gameObject);
+            summaryBackdrop = null;
+            ReleasePause();
+        });
+        AddAction(content, T("Opuść rundę", "Leave round"), -125, -166, 230, () => EndRound(true));
+        AddAction(content, T("Zresetuj", "Reset"), 125, -166, 230, () => RestartRound(keepProgress: false));
+    }
+
+    private int RoundReward => spawner.DefeatedEnemies * materialsPerDefeat;
+
+    private void AcquirePause()
+    {
+        if (ownsPause)
+            return;
+
         previousTimeScale = Time.timeScale;
         Time.timeScale = 0f;
         ownsPause = true;
+    }
 
-        int defeated = spawner.DefeatedEnemies;
-        int reward = defeated * materialsPerDefeat;
+    private void EndRound(bool leftEarly = false)
+    {
+        if (finished)
+            return;
+
+        finished = true;
+        AcquirePause();
+        pauseButton.gameObject.SetActive(false);
+        int reward = RoundReward;
         progression.AddMaterials(reward);
+        RectTransform content = ShowSummary(
+            leftEarly ? T("Runda opuszczona", "Round left") : T("Czas minął", "Time is up"),
+            T($"Nagroda: {reward} · Materiały łącznie: {progression.Materials}",
+                $"Reward: {reward} · Total materials: {progression.Materials}"));
+        AddAction(content, T("Zagraj ponownie", "Play again"), 0, -119, 260, () => RestartRound(keepProgress: true));
+    }
+
+    private RectTransform ShowSummary(string title, string reward)
+    {
+        if (summaryBackdrop != null)
+        {
+            summaryBackdrop.gameObject.SetActive(false);
+            Destroy(summaryBackdrop.gameObject);
+        }
 
         RefreshCounters();
-        RectTransform backdrop = Box("Round Results", transform);
-        backdrop.anchorMin = Vector2.zero;
-        backdrop.anchorMax = Vector2.one;
-        backdrop.offsetMin = backdrop.offsetMax = Vector2.zero;
-        Plate(backdrop, new Color32(0, 0, 0, 190), true);
+        summaryBackdrop = Box("Round Summary", transform);
+        summaryBackdrop.anchorMin = Vector2.zero;
+        summaryBackdrop.anchorMax = Vector2.one;
+        summaryBackdrop.offsetMin = summaryBackdrop.offsetMax = Vector2.zero;
+        Plate(summaryBackdrop, new Color32(0, 0, 0, 190), true);
 
-        RectTransform safe = Box("Safe Area", backdrop);
+        RectTransform safe = Box("Safe Area", summaryBackdrop);
         Rect safeArea = Screen.safeArea;
         safe.anchorMin = new Vector2(safeArea.xMin / Screen.width, safeArea.yMin / Screen.height);
         safe.anchorMax = new Vector2(safeArea.xMax / Screen.width, safeArea.yMax / Screen.height);
         safe.offsetMin = safe.offsetMax = Vector2.zero;
 
-        RectTransform panel = Box("Results Panel", safe);
-        panel.anchorMin = new Vector2(0.12f, 0.15f);
-        panel.anchorMax = new Vector2(0.88f, 0.85f);
+        RectTransform panel = Box("Summary Panel", safe);
+        panel.anchorMin = new Vector2(0.10f, 0.10f);
+        panel.anchorMax = new Vector2(0.90f, 0.90f);
         panel.offsetMin = panel.offsetMax = Vector2.zero;
         Plate(panel, new Color32(16, 29, 43, 255), false);
 
-        RectTransform content = Box("Results Content", panel);
-        content.sizeDelta = new Vector2(600, 350);
-        float fit = Mathf.Min(panel.rect.width / 600f, panel.rect.height / 350f);
+        RectTransform content = Box("Summary Content", panel);
+        content.sizeDelta = new Vector2(600, 400);
+        float fit = Mathf.Min(panel.rect.width / 600f, panel.rect.height / 400f);
         content.localScale = Vector3.one * fit;
-        Label(content, T("Czas minął", "Time is up"), 37, 117, 56);
-        Label(content, T($"Pokonani: {defeated}", $"Defeated: {defeated}"), 25, 50, 42);
-        Label(content, T($"Zdobyte EXP: {progression.ExperienceEarned}", $"EXP earned: {progression.ExperienceEarned}"), 25, 5, 42);
-        Label(content, T($"Nagroda: {reward} · Materiały łącznie: {progression.Materials}",
-            $"Reward: {reward} · Total materials: {progression.Materials}"), 25, -40, 42);
+        Label(content, title, 36, 147, 50);
+        Label(content, T($"Pozostały czas: {timer.text}", $"Time left: {timer.text}"), 24, 96, 38);
+        Label(content, T($"Pokonani: {spawner.DefeatedEnemies}", $"Defeated: {spawner.DefeatedEnemies}"), 24, 55, 38);
+        Label(content, T($"Zdobyte EXP: {progression.ExperienceEarned}", $"EXP earned: {progression.ExperienceEarned}"),
+            24, 14, 38);
+        Label(content, reward, 24, -45, 50);
+        return content;
+    }
 
-        RectTransform action = Box("Play Again", content);
-        action.sizeDelta = new Vector2(260, 55);
-        action.anchoredPosition = new Vector2(0, -117);
+    private void RestartRound(bool keepProgress)
+    {
+        if (restartRequested)
+            return;
+
+        restartRequested = true;
+        if (keepProgress)
+            progression.KeepForRoundRestart();
+        SceneManager.LoadScene(SceneUtility.GetBuildIndexByScenePath(ArenaPath));
+    }
+
+    private static void AddAction(RectTransform parent, string text, float x, float y, float width,
+        UnityEngine.Events.UnityAction onClick)
+    {
+        RectTransform action = Box(text, parent);
+        action.sizeDelta = new Vector2(width, 46);
+        action.anchoredPosition = new Vector2(x, y);
         Button button = action.gameObject.AddComponent<Button>();
         button.targetGraphic = Plate(action, new Color32(44, 71, 94, 255), true);
-        button.onClick.AddListener(() =>
-        {
-            button.interactable = false;
-            progression.KeepForRoundRestart();
-            ReleasePause();
-            SceneManager.LoadScene(SceneUtility.GetBuildIndexByScenePath(ArenaPath));
-        });
-        Label(action, T("Zagraj ponownie", "Play again"), 25, 0, 48);
+        button.onClick.AddListener(onClick);
+        Label(action, text, 23, 0, 44);
     }
+
 
     private void OnDestroy() => ReleasePause();
 
