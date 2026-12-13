@@ -2114,6 +2114,7 @@ GameObject:
   - component: {fileID: 1640147392}
   - component: {fileID: 1640147391}
   - component: {fileID: 1640147395}
+  - component: {fileID: 1640147396}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
@@ -2121,6 +2122,22 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1640147396
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1640147390}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8fae53a2934948888c3d03202873b0fb, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SoloRound
+  spawner: {fileID: 538063666}
+  progression: {fileID: 1616059386}
+  durationSeconds: 180
+  materialsPerDefeat: 1
 --- !u!114 &1640147395
 MonoBehaviour:
   m_ObjectHideFlags: 0
