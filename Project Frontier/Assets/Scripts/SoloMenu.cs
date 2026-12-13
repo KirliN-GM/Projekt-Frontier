@@ -634,10 +634,99 @@ public sealed class SoloMenu : MonoBehaviour
 
     private void Updates()
     {
-        ClearPage();
-        Label(page, T("Historia prototypu", "Prototype history"), 28, 90, 48);
-        Label(page, T("Najnowsze — ustawienia i profil\nPoprzednie — pasek EXP i poziomy\nPierwsze — pasek zdrowia", "Latest — settings and profile\nPrevious — EXP and levels\nFirst — health bar"), 24, -5, 135);
+        ShowUpdates(0);
     }
+
+    private void ShowUpdates(int currentPage)
+    {
+        ClearPage();
+        Label(page, T("Historia aktualizacji", "Update history"), 28, 132, 40);
+        var releases = new[]
+        {
+            (Date: new System.DateTime(2026, 12, 11, 13, 30, 0), Title: T("Powiadomienia i skalowalne menu", "Notifications and responsive menu"), Art: 0),
+            (Date: new System.DateTime(2026, 12, 11, 13, 20, 0), Title: T("Skrzynka gracza", "Player inbox"), Art: 1),
+            (Date: new System.DateTime(2026, 12, 11, 11, 41, 0), Title: T("Ustawienia i prywatność", "Settings and privacy"), Art: 2),
+            (Date: new System.DateTime(2026, 12, 11, 11, 30, 0), Title: T("Progresja postaci i nagrody EXP", "Character progression and EXP rewards"), Art: 3),
+            (Date: new System.DateTime(2026, 12, 10, 15, 26, 0), Title: T("Pasek zdrowia gracza", "Player health bar"), Art: 4)
+        };
+        System.Array.Sort(releases, (left, right) => right.Date.CompareTo(left.Date));
+
+        const int pageSize = 3;
+        int lastPage = (releases.Length - 1) / pageSize;
+        for (int i = 0; i < pageSize && currentPage * pageSize + i < releases.Length; i++)
+        {
+            var release = releases[currentPage * pageSize + i];
+            RectTransform card = Box("Update Card", page);
+            card.sizeDelta = new Vector2(560, 63);
+            card.anchoredPosition = new Vector2(0, 77 - i * 70);
+            Plate(card, ButtonColor, false);
+            DrawUpdateArt(card, release.Art);
+
+            RectTransform copy = Box("Update Text", card);
+            copy.sizeDelta = new Vector2(445, 63);
+            copy.anchoredPosition = new Vector2(47, 0);
+            Label(copy, release.Date.ToString("yyyy-MM-dd"), 15, 14, 23).alignment = TextAlignmentOptions.MidlineLeft;
+            Label(copy, release.Title, 20, -12, 29).alignment = TextAlignmentOptions.MidlineLeft;
+        }
+
+        Label(page, $"{currentPage + 1} / {lastPage + 1}", 18, -132, 33);
+        if (currentPage > 0)
+            AddButton(page, T("Nowsze", "Newer"), -120, -132, 145, () => ShowUpdates(currentPage - 1), 18, 37);
+        if (currentPage < lastPage)
+            AddButton(page, T("Starsze", "Older"), 120, -132, 145, () => ShowUpdates(currentPage + 1), 18, 37);
+    }
+
+    private static void DrawUpdateArt(RectTransform card, int art)
+    {
+        RectTransform tile = Box("Update Illustration", card);
+        tile.sizeDelta = new Vector2(86, 51);
+        tile.anchoredPosition = new Vector2(-226, 0);
+        Plate(tile, PanelColor, false);
+
+        Color accent;
+        switch (art)
+        {
+            case 0:
+                accent = new Color32(123, 212, 255, 255);
+                ArtShape(tile, -7, 0, 40, 20, 0, accent);
+                ArtShape(tile, 15, 9, 12, 12, 0, Color.white);
+                break;
+            case 1:
+                accent = new Color32(115, 228, 187, 255);
+                ArtShape(tile, 0, 0, 53, 30, 0, accent);
+                ArtShape(tile, -11, 5, 24, 3, -28, PanelColor);
+                ArtShape(tile, 11, 5, 24, 3, 28, PanelColor);
+                break;
+            case 2:
+                accent = new Color32(185, 163, 246, 255);
+                for (int i = -1; i <= 1; i++)
+                {
+                    ArtShape(tile, 0, i * 11, 52, 2, 0, accent);
+                    ArtShape(tile, i * 14, i * 11, 7, 8, 0, accent);
+                }
+                break;
+            case 3:
+                accent = new Color32(255, 198, 104, 255);
+                for (int i = 0; i < 3; i++)
+                    ArtShape(tile, (i - 1) * 15, i * 4 - 9, 10, 10 + i * 8, 0, accent);
+                break;
+            default:
+                accent = new Color32(110, 231, 153, 255);
+                ArtShape(tile, 0, 0, 51, 13, 0, accent);
+                ArtShape(tile, 0, 0, 13, 34, 0, accent);
+                break;
+        }
+    }
+
+    private static void ArtShape(RectTransform parent, float x, float y, float width, float height, float angle, Color color)
+    {
+        RectTransform shape = Box("Shape", parent);
+        shape.anchoredPosition = new Vector2(x, y);
+        shape.sizeDelta = new Vector2(width, height);
+        shape.localRotation = Quaternion.Euler(0, 0, angle);
+        Plate(shape, color, false);
+    }
+
 
     private static RectTransform Box(string name, Transform parent)
     {
