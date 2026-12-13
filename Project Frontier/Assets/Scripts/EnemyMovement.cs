@@ -31,15 +31,12 @@ public class EnemyMovement : MonoBehaviour
             targetPosition
         );
 
-        if (distance > stoppingDistance)
+        if (distance > stoppingDistance || ArenaObstacleMotion.BlocksSight(transform.position, targetPosition))
         {
-            Vector3 direction = (targetPosition - transform.position).normalized;
-
-            transform.position = Vector3.MoveTowards(
-                transform.position,
-                targetPosition,
-                moveSpeed * Time.deltaTime
-            );
+            Vector3 previousPosition = transform.position;
+            Vector3 nextPosition = Vector3.MoveTowards(previousPosition, targetPosition, moveSpeed * Time.deltaTime);
+            transform.position = ArenaObstacleMotion.Move(previousPosition, nextPosition - previousPosition, 0.42f, true);
+            Vector3 direction = (transform.position - previousPosition).normalized;
 
             if (direction != Vector3.zero)
             {

@@ -150,7 +150,7 @@ public sealed class SoloRound : MonoBehaviour
             ReleasePause();
         });
         AddAction(content, T("Opuść rundę", "Leave round"), -125, -166, 230, () => EndRound(true));
-        AddAction(content, T("Zresetuj", "Reset"), 125, -166, 230, () => RestartRound(keepProgress: false));
+        AddAction(content, T("Zresetuj", "Reset"), 125, -166, 230, RestartRound);
     }
 
     private int RoundReward => spawner.DefeatedEnemies * materialsPerDefeat;
@@ -173,13 +173,14 @@ public sealed class SoloRound : MonoBehaviour
         finished = true;
         AcquirePause();
         pauseButton.gameObject.SetActive(false);
-        int reward = RoundReward;
-        progression.AddMaterials(reward);
+        int reward = leftEarly ? 0 : RoundReward;
+        if (!leftEarly)
+            progression.CompleteRound(reward);
         RectTransform content = ShowSummary(
             leftEarly ? T("Runda opuszczona", "Round left") : T("Czas minął", "Time is up"),
-            T($"Nagroda: {reward} · Materiały łącznie: {progression.Materials}",
+            leftEarly ? T("Postęp rundy przepada", "Round progress discarded") : T($"Nagroda: {reward} · Materiały łącznie: {progression.Materials}",
                 $"Reward: {reward} · Total materials: {progression.Materials}"));
-        AddAction(content, T("Zagraj ponownie", "Play again"), 0, -119, 260, () => RestartRound(keepProgress: true));
+        AddAction(content, T("Zagraj ponownie", "Play again"), 0, -119, 260, RestartRound);
     }
 
     private RectTransform ShowSummary(string title, string reward)
@@ -222,14 +223,12 @@ public sealed class SoloRound : MonoBehaviour
         return content;
     }
 
-    private void RestartRound(bool keepProgress)
+    private void RestartRound()
     {
         if (restartRequested)
             return;
 
         restartRequested = true;
-        if (keepProgress)
-            progression.KeepForRoundRestart();
         SceneManager.LoadScene(SceneUtility.GetBuildIndexByScenePath(ArenaPath));
     }
 

@@ -16,28 +16,44 @@ public sealed class PlayerProgression : MonoBehaviour
     public long ExperienceEarned { get; private set; }
     public int Materials { get; private set; }
 
-    private static (string ScenePath, int Level, int Experience, int Materials)? pendingRestart;
+    private const string SavedProgressKey = "Frontier_CompletedCharacter_v1";
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ClearPendingRestart() => pendingRestart = null;
+    [System.Serializable]
+    private sealed class CompletedCharacter
+    {
+        public int level;
+        public int experience;
+        public int materials;
+    }
 
     private void Awake()
     {
-        if (!pendingRestart.HasValue || pendingRestart.Value.ScenePath != gameObject.scene.path)
+        string json = PlayerPrefs.GetString(SavedProgressKey, "");
+        if (string.IsNullOrEmpty(json))
             return;
 
-        var saved = pendingRestart.Value;
-        pendingRestart = null;
-        Level = saved.Level;
-        Experience = saved.Experience;
-        Materials = saved.Materials;
+        try
+        {
+            CompletedCharacter saved = JsonUtility.FromJson<CompletedCharacter>(json);
+            if (saved == null)
+                return;
+
+            Level = Mathf.Clamp(saved.level, 1, maxLevel);
+            Experience = IsMaxLevel ? 0 : Mathf.Clamp(saved.experience, 0, ExperienceToNextLevel - 1);
+            Materials = Mathf.Max(0, saved.materials);
+        }
+        catch (System.ArgumentException)
+        {
+            Debug.LogWarning("Saved character data could not be read.", this);
+        }
     }
 
-    public void AddMaterials(int amount) => Materials += amount;
-
-    public void KeepForRoundRestart()
+    public void CompleteRound(int materialsReward)
     {
-        pendingRestart = (gameObject.scene.path, Level, Experience, Materials);
+        Materials += materialsReward;
+        var saved = new CompletedCharacter { level = Level, experience = Experience, materials = Materials };
+        PlayerPrefs.SetString(SavedProgressKey, JsonUtility.ToJson(saved));
+        PlayerPrefs.Save();
     }
 
 

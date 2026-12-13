@@ -27,7 +27,8 @@ public class EnemyAttack : MonoBehaviour
             player.transform.position
         );
 
-        if (distance <= attackRange && Time.time >= nextAttackTime)
+        if (distance <= attackRange && Time.time >= nextAttackTime &&
+            !ArenaObstacleMotion.BlocksSight(transform.position, player.transform.position))
         {
             player.TakeDamage(damage);
 

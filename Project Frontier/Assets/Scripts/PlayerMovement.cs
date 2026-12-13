@@ -53,6 +53,7 @@ public class PlayerMovement : MonoBehaviour
             TryDodge();
 
         Vector3 position = transform.position;
+        position.y = groundHeight;
 
         if (isDodging)
         {
@@ -71,8 +72,7 @@ public class PlayerMovement : MonoBehaviour
             float dodgeSpeed =
                 dodgeDistance / duration;
 
-            position += dodgeDirection *
-                dodgeSpeed * stepTime;
+            position = ArenaObstacleMotion.Move(position, dodgeDirection * dodgeSpeed * stepTime, 0.43f);
 
             dodgeTimer += stepTime;
 
@@ -86,8 +86,7 @@ public class PlayerMovement : MonoBehaviour
         }
         else
         {
-            position += movement *
-                moveSpeed * Time.deltaTime;
+            position = ArenaObstacleMotion.Move(position, movement * moveSpeed * Time.deltaTime, 0.43f);
         }
 
         position.x = Mathf.Clamp(
