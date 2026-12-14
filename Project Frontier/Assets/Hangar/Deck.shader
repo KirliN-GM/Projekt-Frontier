@@ -1,5 +1,6 @@
 Shader "Frontier/HangarDeck" {
-Properties { _MainTex("Deck", 2D) = "white" {} }
+Properties { _Detail("Steel", 2D) = "gray" {}
+ _MainTex("Deck", 2D) = "white" {} }
 SubShader {
  Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
  Pass {
@@ -12,6 +13,7 @@ SubShader {
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
   float4 _FrontierDeckMarker;
+  TEXTURE2D(_Detail); SAMPLER(sampler_Detail);
   TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
   struct V { float4 pos:POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; };
   struct F { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; float3 world:TEXCOORD1; };
@@ -21,6 +23,9 @@ SubShader {
   }
   half4 frag(F i):SV_Target {
     half3 rgb=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv).rgb;
+    float2 repeatUV=i.world.xz*.19;
+    half grain=SAMPLE_TEXTURE2D_GRAD(_Detail,sampler_Detail,.025+frac(repeatUV)*.44,ddx(repeatUV)*.44,ddy(repeatUV)*.44).r;
+    rgb*=clamp(.79+grain*1.32,.78,1.45);
     float2 p=i.uv*float2(1024,1536);
     float t=_Time.y;
     half light=MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world));
@@ -39,6 +44,8 @@ SubShader {
     r.x*=.45; q.x*=.45;
     c+=half3(1,.035,.01)*flash*exp2(-min(dot(r,r),dot(q,q))*.004);
     c.b+=max(0,rgb.b-rgb.r*1.6)*(.11+.09*sin(t*1.7));
+    float2 edge=float2(23.6,35.6)-abs(i.world.xz);
+    c*=lerp(.25,1,saturate(min(edge.x,edge.y)*.65));
     return half4(c,1);
   }
   ENDHLSL

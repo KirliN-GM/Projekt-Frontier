@@ -3,16 +3,19 @@ using UnityEngine;
 // One shared flood fill per player cell, on the static half-metre deck grid.
 public sealed class HangarRoutes : MonoBehaviour
 {
-    const int Width = 65, Height = 97, Count = Width * Height;
+    const int Width = 97, Height = 145, Count = Width * Height;
     readonly bool[] free = new bool[Count];
     readonly int[] parent = new int[Count], queue = new int[Count];
     int goal = -1;
     int mask;
 
-    static Vector3 Point(int i) => new Vector3(i % Width * .5f - 16, 1, i / Width * .5f - 24);
+    static Vector3 Point(int i) => new Vector3(i % Width * .5f - 24, 1, i / Width * .5f - 36);
 
-    void Awake()
+    void Awake() => Initialize();
+
+    public void Initialize()
     {
+        goal = -1;
         mask = LayerMask.GetMask("ArenaObstacle");
         for (int i = Width; i < Count - Width; i++)
             free[i] = i % Width != 0 && i % Width != Width - 1 &&
@@ -21,8 +24,8 @@ public sealed class HangarRoutes : MonoBehaviour
 
     int Nearest(Vector3 p)
     {
-        int x = Mathf.Clamp(Mathf.RoundToInt((p.x + 16) * 2), 0, Width - 1);
-        int z = Mathf.Clamp(Mathf.RoundToInt((p.z + 24) * 2), 0, Height - 1);
+        int x = Mathf.Clamp(Mathf.RoundToInt((p.x + 24) * 2), 0, Width - 1);
+        int z = Mathf.Clamp(Mathf.RoundToInt((p.z + 36) * 2), 0, Height - 1);
         int best = -1;
         float min = float.MaxValue;
         for (int row = Mathf.Max(z-2,0); row <= Mathf.Min(z+2,Height-1); row++)
