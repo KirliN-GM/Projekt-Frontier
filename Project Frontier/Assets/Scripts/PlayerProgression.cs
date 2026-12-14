@@ -48,8 +48,12 @@ public sealed class PlayerProgression : MonoBehaviour
         }
     }
 
+    private bool completed;
+
     public void CompleteRound(int materialsReward)
     {
+        if (completed) return;
+        completed = true;
         Materials += materialsReward;
         var saved = new CompletedCharacter { level = Level, experience = Experience, materials = Materials };
         PlayerPrefs.SetString(SavedProgressKey, JsonUtility.ToJson(saved));
@@ -69,7 +73,7 @@ public sealed class PlayerProgression : MonoBehaviour
 
     public void GrantExperience(int amount)
     {
-        if (amount <= 0 || IsMaxLevel)
+        if (completed || amount <= 0 || IsMaxLevel)
             return;
 
         int previousLevel = Level;

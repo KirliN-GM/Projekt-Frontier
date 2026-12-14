@@ -1,5 +1,6 @@
 Shader "Frontier/OrbitalHardware" {
 Properties {
+    [PerRendererData] _Impact("Damage and hit time", Vector) = (0,0,0,0)
     _MainTex("Metal atlas", 2D) = "white" {}
     _Windows("Observation port", 2D) = "black" {}
 }
@@ -18,6 +19,7 @@ SubShader {
   #pragma multi_compile_fragment _ _SHADOWS_SOFT
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
   float4 _FrontierDeckMarker;
+  float4 _Impact;
   TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
   TEXTURE2D(_Windows); SAMPLER(sampler_Windows);
   struct F { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half4 color:COLOR; float3 world:TEXCOORD1; half3 n:TEXCOORD2; };
@@ -59,6 +61,11 @@ SubShader {
     half3 sun=key.shadowAttenuation*(base*saturate(dot(n,key.direction))*.65+spec*.18);
     half3 rgb=base*sky+sun+half3(.075,.12,.20)*rim;
     rgb*=lerp(.42,1,saturate(i.world.y*2));
+    if (_Impact.x > 0) {
+      half flash = saturate(1 - (_Time.y - _Impact.y) * 7);
+      rgb *= 1 - .68 * _Impact.x;
+      rgb += half3(1,.24,.035) * (flash + .35 * _Impact.x * rim);
+    }
     return half4(rgb,1);
   }
   ENDHLSL

@@ -173,17 +173,44 @@ public sealed class SoloRound : MonoBehaviour
         finished = true;
         AcquirePause();
         pauseButton.gameObject.SetActive(false);
-        int reward = leftEarly ? 0 : RoundReward;
-        if (!leftEarly)
-            progression.CompleteRound(reward);
-        RectTransform content = ShowSummary(
-            leftEarly ? T("Runda opuszczona", "Round left") : T("Czas minął", "Time is up"),
-            leftEarly ? T("Postęp rundy przepada", "Round progress discarded") : T($"Nagroda: {reward} · Materiały łącznie: {progression.Materials}",
-                $"Reward: {reward} · Total materials: {progression.Materials}"));
-        AddAction(content, T("Zagraj ponownie", "Play again"), 0, -119, 260, RestartRound);
+        if (leftEarly)
+        {
+            var left = ShowSummary(T("Runda opuszczona", "Round left"),
+                T("Postęp rundy przepada", "Round progress discarded"));
+            AddAction(left, T("Zagraj ponownie", "Play again"), 0, -119, 260, RestartRound);
+            return;
+        }
+
+        // Bank the rewards before presenting either choice, even if the app closes.
+        progression.CompleteRound(RoundReward);
+        var content = ShowSummary(T("Czas minął", "Time is up"),
+            T($"Materiały za rundę: +{RoundReward}", $"Round materials: +{RoundReward}"));
+        AddAction(content, T("Zakończ i odbierz", "Finish & collect"), 0, -104, 330, ShowReceipt, true);
+        AddAction(content, T("Zagraj ponownie", "Play again"), 0, -162, 330, RestartRound);
     }
 
-    private RectTransform ShowSummary(string title, string reward)
+    private bool receiptShown;
+
+    private void ShowReceipt()
+    {
+        if (receiptShown || restartRequested) return;
+        receiptShown = true;
+        var content = ShowSummary(T("Nagrody odebrane", "Rewards collected"),
+            T($"Materiały łącznie: {progression.Materials}", $"Total materials: {progression.Materials}"), true);
+        AddAction(content, T("Nowa runda", "New round"), -132, -123, 250, RestartRound);
+        AddAction(content, T("Wyjdź z gry", "Exit game"), 132, -123, 250, ExitGame);
+    }
+
+    private static void ExitGame()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
+    private RectTransform ShowSummary(string title, string reward, bool receipt = false)
     {
         if (summaryBackdrop != null)
         {
@@ -215,10 +242,21 @@ public sealed class SoloRound : MonoBehaviour
         float fit = Mathf.Min(panel.rect.width / 600f, panel.rect.height / 400f);
         content.localScale = Vector3.one * fit;
         Label(content, title, 36, 147, 50);
-        Label(content, T($"Pozostały czas: {timer.text}", $"Time left: {timer.text}"), 24, 96, 38);
-        Label(content, T($"Pokonani: {spawner.DefeatedEnemies}", $"Defeated: {spawner.DefeatedEnemies}"), 24, 55, 38);
-        Label(content, T($"Zdobyte EXP: {progression.ExperienceEarned}", $"EXP earned: {progression.ExperienceEarned}"),
-            24, 14, 38);
+        if (receipt)
+        {
+            Label(content, $"+{progression.ExperienceEarned} EXP   ·   +{RoundReward} " +
+                T("materiałów", "materials"), 25, 92, 40);
+            Label(content, T($"Poziom postaci: {progression.Level}", $"Character level: {progression.Level}"), 24, 45, 38);
+            Label(content, progression.IsMaxLevel ? T("Maksymalny poziom", "Maximum level") :
+                $"EXP: {progression.Experience} / {progression.ExperienceToNextLevel}", 24, 0, 38);
+        }
+        else
+        {
+            Label(content, T($"Pozostały czas: {timer.text}", $"Time left: {timer.text}"), 24, 96, 38);
+            Label(content, T($"Pokonani: {spawner.DefeatedEnemies}", $"Defeated: {spawner.DefeatedEnemies}"), 24, 55, 38);
+            Label(content, T($"Zdobyte EXP: {progression.ExperienceEarned}", $"EXP earned: {progression.ExperienceEarned}"),
+                24, 14, 38);
+        }
         Label(content, reward, 24, -45, 50);
         return content;
     }
@@ -233,13 +271,13 @@ public sealed class SoloRound : MonoBehaviour
     }
 
     private static void AddAction(RectTransform parent, string text, float x, float y, float width,
-        UnityEngine.Events.UnityAction onClick)
+        UnityEngine.Events.UnityAction onClick, bool primary = false)
     {
         RectTransform action = Box(text, parent);
         action.sizeDelta = new Vector2(width, 46);
         action.anchoredPosition = new Vector2(x, y);
         Button button = action.gameObject.AddComponent<Button>();
-        button.targetGraphic = Plate(action, new Color32(44, 71, 94, 255), true);
+        button.targetGraphic = Plate(action, primary ? new Color32(10, 112, 111, 255) : new Color32(44, 71, 94, 255), true);
         button.onClick.AddListener(onClick);
         Label(action, text, 23, 0, 44);
     }

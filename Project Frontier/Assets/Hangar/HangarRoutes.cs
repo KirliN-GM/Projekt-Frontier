@@ -22,6 +22,23 @@ public sealed class HangarRoutes : MonoBehaviour
                 !Physics.CheckSphere(Point(i), .55f, mask, QueryTriggerInteraction.Ignore);
     }
 
+    public void RefreshArea(Bounds area)
+    {
+        // Recheck only cells within one clearance radius of the removed obstacle.
+        goal = -1;
+        area.Expand(1.1f);
+        int x0 = Mathf.Max(1, Mathf.FloorToInt((area.min.x + 24) * 2));
+        int x1 = Mathf.Min(Width - 2, Mathf.CeilToInt((area.max.x + 24) * 2));
+        int z0 = Mathf.Max(1, Mathf.FloorToInt((area.min.z + 36) * 2));
+        int z1 = Mathf.Min(Height - 2, Mathf.CeilToInt((area.max.z + 36) * 2));
+        for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++)
+        {
+            int i = z * Width + x;
+            free[i] = !Physics.CheckSphere(Point(i), .55f, mask, QueryTriggerInteraction.Ignore);
+        }
+    }
+
     int Nearest(Vector3 p)
     {
         int x = Mathf.Clamp(Mathf.RoundToInt((p.x + 24) * 2), 0, Width - 1);
