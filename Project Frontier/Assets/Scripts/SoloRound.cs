@@ -229,7 +229,7 @@ public sealed class SoloRound : MonoBehaviour
             return;
 
         restartRequested = true;
-        SceneManager.LoadScene(SceneUtility.GetBuildIndexByScenePath(ArenaPath));
+        SceneManager.LoadScene(gameObject.scene.buildIndex);
     }
 
     private static void AddAction(RectTransform parent, string text, float x, float y, float width,

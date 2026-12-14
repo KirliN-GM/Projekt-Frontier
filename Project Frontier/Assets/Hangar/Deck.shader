@@ -1,0 +1,47 @@
+Shader "Frontier/HangarDeck" {
+Properties { _MainTex("Deck", 2D) = "white" {} }
+SubShader {
+ Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
+ Pass {
+  Tags { "LightMode"="UniversalForwardOnly" }
+  HLSLPROGRAM
+  #pragma vertex vert
+  #pragma fragment frag
+  #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+  #pragma multi_compile_fragment _ _SHADOWS_SOFT
+  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+  float4 _FrontierDeckMarker;
+  TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+  struct V { float4 pos:POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; };
+  struct F { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; float3 world:TEXCOORD1; };
+  F vert(V a) {
+    F o; o.world=TransformObjectToWorld(a.pos.xyz);
+    o.pos=TransformWorldToHClip(o.world); o.uv=a.uv; o.tint=a.tint; return o;
+  }
+  half4 frag(F i):SV_Target {
+    half3 rgb=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv).rgb;
+    float2 p=i.uv*float2(1024,1536);
+    float t=_Time.y;
+    half light=MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world));
+    half3 c=rgb*i.tint.rgb*lerp(0.44h,1.0h,light);
+    // Sequential runway markers and two pairs of docking beacons.
+    float2 r=float2(p.x-512,abs(p.y-607)-150);
+    float2 q=float2(p.x-512,abs(p.y-177)-150);
+    float2 led=float2(p.x-512,p.y-914);
+    led.y-=89*clamp(round(led.y/89),0,4);
+    float pulse=pow(saturate(0.5+0.5*sin(3.0*t-p.y*.014)),4);
+    c+=half3(.09,.28,1)*exp2(-dot(led,led)*.003)*pulse*step(35,abs(p.y-1003));
+    float radius=distance(i.world.xz,_FrontierDeckMarker.xy);
+    float ring=abs(radius-.73);
+    c+=half3(.04,.93,.8)*_FrontierDeckMarker.z*(.7*(1-smoothstep(.011,.037,ring))+.15*exp2(-ring*18));
+    float flash=pow(saturate(sin(3.0*t)),6);
+    r.x*=.45; q.x*=.45;
+    c+=half3(1,.035,.01)*flash*exp2(-min(dot(r,r),dot(q,q))*.004);
+    c.b+=max(0,rgb.b-rgb.r*1.6)*(.11+.09*sin(t*1.7));
+    return half4(c,1);
+  }
+  ENDHLSL
+ }
+}
+}
