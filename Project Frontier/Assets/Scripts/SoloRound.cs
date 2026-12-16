@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 [RequireComponent(typeof(Canvas))]
 [DefaultExecutionOrder(-50)]
-public sealed class SoloRound : MonoBehaviour
+public sealed partial class SoloRound : MonoBehaviour
 {
     [SerializeField] private EnemySpawner spawner;
     [SerializeField] private PlayerProgression progression;
@@ -68,7 +68,7 @@ public sealed class SoloRound : MonoBehaviour
     private static void ClearDestination()
     {
         pendingRound = 1;
-        returnToBase = false;
+        returnToBase = true;
     }
 
     private void Start()
@@ -80,9 +80,16 @@ public sealed class SoloRound : MonoBehaviour
             return;
         }
 
+        if(returnToBase && gameObject.scene.name!=Hangar)
+        {
+            SceneManager.LoadScene(Hangar);
+            return;
+        }
         RoundNumber = pendingRound;
         InBase = returnToBase;
-        ClearDestination();
+        pendingRound=1;
+        returnToBase=false;
+        PrepareOperator();
         if (InBase)
         {
             EnterBase();
@@ -131,7 +138,7 @@ public sealed class SoloRound : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (InBase) return;
+        if (InBase) { UpdateLobby(); return; }
         if (timerPanel == null || Screen.height <= 0 || Screen.width <= 0)
             return;
 
@@ -237,6 +244,7 @@ public sealed class SoloRound : MonoBehaviour
     private System.Collections.IEnumerator Reveal(RectTransform content,RoundChest chest)
     {
         var cover=Box("Chest opening",content);
+        RewardSound.Play(cover.gameObject);
         cover.sizeDelta=content.sizeDelta;
         Plate(cover,new Color32(16,29,43,255),true);
         Color accent=BaseStock.Colors[(int)chest.grade];
@@ -294,20 +302,11 @@ public sealed class SoloRound : MonoBehaviour
         var player = spawner.player;
         player.transform.SetPositionAndRotation(new Vector3(0, 1 + CommandBridge.Rise, 27), Quaternion.identity);
         player.enabled = false;
-        var firing = player.GetComponentInChildren<WeaponShooting>();
-        if (firing) firing.enabled = false;
+        // Movement is disabled in the lobby, so the carry pose can still initialize.
         var fireButton = GameObject.Find("Button_Fire");
         if (fireButton) fireButton.SetActive(false);
 
-        basePanel = Box("Base", transform);
-        basePanel.anchorMin = basePanel.anchorMax = new Vector2(.5f, 1);
-        basePanel.pivot = new Vector2(.5f, 1);
-        basePanel.anchoredPosition = new Vector2(0, -20);
-        basePanel.sizeDelta = new Vector2(370, 134);
-        Plate(basePanel, new Color32(11, 23, 36, 235), true);
-        Label(basePanel, T($"Baza  ·  Poziom {progression.Level}", $"Base  ·  Level {progression.Level}"), 23, -25, 30);
-        Label(basePanel, T($"Materiały: {progression.Materials}", $"Materials: {progression.Materials}"), 19, -53, 26);
-        AddAction(basePanel, T($"Rozpocznij rundę {RoundNumber}", $"Start Round {RoundNumber}"), 0, -99, 326, RestartRound, true);
+        BuildLobby();
     }
 
     private void NextRound() => Travel(RoundNumber + 1, false);
@@ -405,7 +404,7 @@ public sealed class SoloRound : MonoBehaviour
         pendingRound = number;
         returnToBase = toBase;
         ReleasePause();
-        SceneManager.LoadScene(toBase ? "Mapa_2_Hangar" : gameObject.scene.name);
+        SceneManager.LoadScene(toBase ? "Mapa_2_Hangar" : InBase ? mission : gameObject.scene.name);
     }
 
     private static void AddAction(RectTransform parent, string text, float x, float y, float width,
