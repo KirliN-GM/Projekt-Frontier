@@ -17,9 +17,25 @@ public sealed class BaseStock
     public static Grade Drop(int roll) => roll<6000?Grade.Common:roll<8500?Grade.Uncommon:
         roll<9500?Grade.Rare:roll<9900?Grade.Epic:roll<9990?Grade.Legendary:Grade.Mythic;
 
+    public int[] quantities;
+    public void EnsureSlots()
+    {
+        if(quantities?.Length==47) return;
+        quantities=new int[47];
+        for(int i=0;i<6;i++) quantities[i*8]=materials[i];
+    }
+
     public void Deposit(int[] drops, RoundChest chest)
     {
-        for(int i=0;i<6;i++) materials[i]+=drops[i];
+        EnsureSlots();
+        // Keep Unity's game RNG and the existing grade totals independent of variants.
+        var variants=new System.Random();
+        for(int i=0;i<6;i++)
+        {
+            materials[i]+=drops[i];
+            for(int j=0;j<drops[i];j++)
+                quantities[i*8+variants.Next(StockIcons.Count(i))]++;
+        }
         credits+=chest.credits;
         premium+=chest.premium;
         armor[(int)chest.grade]++;

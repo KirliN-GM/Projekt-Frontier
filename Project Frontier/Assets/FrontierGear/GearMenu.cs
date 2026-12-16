@@ -52,15 +52,39 @@ public sealed partial class SoloMenu
             AddButton(page,T("Połącz","Fuse"),200,-121,182,()=>GearPage(index,true),20,46);
     }
 
-    void Storage()
+    void Storage() => StockPage(0);
+
+    void StockPage(int tier)
     {
         ClearPage();
         var stock=progression.Stock;
-        Label(page,T($"Kredyty {stock.credits}   •   Premium {stock.premium}",$"Credits {stock.credits}   •   Premium {stock.premium}"),23,127,34);
-        Label(page,T("Budowa i ulepszenia bazy     /     Części pancerza","Base construction and upgrades     /     Armor parts"),18,92,28);
-        for(int i=0;i<6;i++)
-            Label(page,$"{(Grade)i}   •   {BaseStock.Name(i)}  {stock.materials[i]}      /      {stock.armor[i]}",18,60-28*i,26).color=BaseStock.Colors[i];
-        AddButton(page,T("Wróć","Back"),0,-125,224,()=>GearPage(progression.Gear.active),19,40);
+        stock.EnsureSlots();
+        Color accent=BaseStock.Colors[tier];
+        Label(page,T($"Kredyty {stock.credits}     •     Premium {stock.premium}",$"Credits {stock.credits}     •     Premium {stock.premium}"),19,139,25);
+        Label(page,$"{(Grade)tier}   /   "+T("Materiały","Materials")+$" ×{stock.materials[tier]}    •    "+T("Pancerz","Armor")+$" ×{stock.armor[tier]}",18,111,25).color=accent;
+        for(int i=0;i<StockIcons.Count(tier);i++)
+        {
+            int slot=tier*8+i;
+            var tile=Box("Stock "+slot,page);
+            tile.sizeDelta=new Vector2(151,94);
+            tile.anchoredPosition=new Vector2((i%4-1.5f)*158,46-99*(i/4));
+            Plate(tile,new Color32(23,39,56,255),false);
+            var icon=Box("Icon",tile);
+            icon.sizeDelta=new Vector2(61,61);
+            icon.anchoredPosition=new Vector2(-24,12);
+            StockIcons.Draw(icon,slot);
+            var count=Box("Amount",tile);
+            count.sizeDelta=new Vector2(76,38);
+            count.anchoredPosition=new Vector2(39,12);
+            var amount=Label(count,"×"+stock.quantities[slot],20,0,32);
+            amount.color=accent;
+            amount.enableAutoSizing=true; amount.fontSizeMin=10; amount.fontSizeMax=20;
+            var name=Label(tile,StockIcons.Name(slot),17,-32,25);
+            name.enableAutoSizing=true; name.fontSizeMin=11; name.fontSizeMax=17;
+        }
+        AddButton(page,"<",-246,-127,116,()=>StockPage((tier+5)%6),24,42);
+        AddButton(page,T("Wróć","Back"),0,-127,205,()=>GearPage(progression.Gear.active),19,42);
+        AddButton(page,">",246,-127,116,()=>StockPage((tier+1)%6),24,42);
     }
 
     void SaveGear(GearBag bag)

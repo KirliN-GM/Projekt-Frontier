@@ -231,6 +231,61 @@ public sealed class SoloRound : MonoBehaviour
         AddAction(content, T("Następna runda", "Next Round"), 0, -103, 460, NextRound, true);
         AddAction(content, T("Ponów", "Retry"), -120, -161, 220, RestartRound);
         AddAction(content, T("Wróć do bazy", "Exit to Base"), 120, -161, 220, ExitToBase);
+        StartCoroutine(Reveal(content,progression.Chest));
+    }
+
+    private System.Collections.IEnumerator Reveal(RectTransform content,RoundChest chest)
+    {
+        var cover=Box("Chest opening",content);
+        cover.sizeDelta=content.sizeDelta;
+        Plate(cover,new Color32(16,29,43,255),true);
+        Color accent=BaseStock.Colors[(int)chest.grade];
+        Label(cover,T("SKRZYNKA","CHEST")+"   /   "+chest.grade,28,193,44).color=accent;
+        var light=Box("Light",cover);
+        light.sizeDelta=new Vector2(382,230);
+        light.anchoredPosition=new Vector2(-168,49);
+        light.gameObject.AddComponent<CanvasRenderer>();
+        var glow=light.gameObject.AddComponent<ChestGlow>();
+        glow.raycastTarget=false;
+        var box=Box("Opening portrait",cover);
+        box.sizeDelta=new Vector2(203,182);
+        box.anchoredPosition=new Vector2(-168,0);
+        var art=box.gameObject.AddComponent<ChestPortrait>();
+        art.Show(chest.grade);
+        string[] lines={
+            chest.weapon.id,chest.module.id,T("Część pancerza","Armor part")+"  +1",
+            T("Kredyty","Credits")+"  +"+chest.credits,"Premium  +"+chest.premium
+        };
+        int count=chest.premium>0?5:4;
+        var rows=new CanvasGroup[count];
+        for(int i=0;i<count;i++)
+        {
+            var row=Box("Reward "+i,cover);
+            row.sizeDelta=new Vector2(325,45);
+            row.anchoredPosition=new Vector2(155,(count-1-2*i)*27);
+            Plate(row,new Color32(27,48,67,255),false);
+            var label=Label(row,lines[i],21,0,38);
+            label.enableAutoSizing=true; label.fontSizeMin=12; label.fontSizeMax=21;
+            label.color=i<3?accent:Color.white;
+            rows[i]=row.gameObject.AddComponent<CanvasGroup>();
+        }
+        AddAction(cover,T("Pomiń","Skip"),0,-180,215,()=>Destroy(cover.gameObject));
+        for(float t=0;cover && t<1.46f+count*.31f;t+=Time.unscaledDeltaTime)
+        {
+            float lift=Mathf.SmoothStep(0,1,(t-.24f)/.5f);
+            art.Open(lift);
+            box.localScale=Vector3.one*(.77f+.23f*Mathf.SmoothStep(0,1,t/.24f));
+            light.localScale=Vector3.one*lift*(1+.18f*Mathf.Sin(3.2f*t));
+            glow.color=accent;
+            for(int i=0;i<count;i++)
+            {
+                float f=Mathf.SmoothStep(0,1,(t-.62f-i*.31f)/.24f);
+                rows[i].alpha=f;
+                rows[i].transform.localScale=Vector3.one*(.87f+.13f*f);
+            }
+            yield return null;
+        }
+        if(cover) Destroy(cover.gameObject);
     }
 
     private void EnterBase()

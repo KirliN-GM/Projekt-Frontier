@@ -30,6 +30,69 @@ public sealed class ChestPortrait : RawImage
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
+        DrawClosed(vh);
+        if(open<=0) return;
+        vertices.Clear();
+        vh.GetUIVertexStream(vertices);
+        vh.Clear();
+        for(int i=0;i<vertices.Count;i+=3)
+        {
+            Clip(vh,i,false);
+            Clip(vh,i,true);
+        }
+    }
+
+    float open;
+    readonly System.Collections.Generic.List<UIVertex> vertices=new();
+    public void Open(float progress)
+    {
+        open=Mathf.Clamp01(progress);
+        SetVerticesDirty();
+    }
+
+    float Seam(Vector3 v)
+    {
+        var rect=rectTransform.rect;
+        float unit=Mathf.Min(rect.width/220,rect.height/194);
+        if(index>=3) return v.y-unit*36-Mathf.Max(-.46f*(v.x+41*unit),.153f*(v.x+41*unit));
+        float h=Mathf.Min(rect.height,rect.width*(index==0?.903f:index==1?1.144f:1.05f));
+        return v.y-h*(index==0?.105f:index==1?.132f:.12f)-v.x*.13f;
+    }
+
+    // Clip each textured triangle on the lid seam and lift only the upper half.
+    void Clip(VertexHelper vh,int start,bool lid)
+    {
+        int first=vh.currentVertCount;
+        void Emit(UIVertex v)
+        {
+            if(lid)
+            {
+                v.position.y+=open*(rectTransform.rect.height*.28f-.085f*v.position.x);
+                v.position.x-=open*rectTransform.rect.width*.035f;
+            }
+            vh.AddVert(v);
+        }
+        var a=vertices[start+2];
+        for(int j=0;j<3;j++)
+        {
+            var b=vertices[start+j];
+            float da=Seam(a.position),db=Seam(b.position);
+            if((da>=0)!=(db>=0))
+            {
+                float f=da/(da-db);
+                var edge=a;
+                edge.position=Vector3.Lerp(a.position,b.position,f);
+                edge.uv0=Vector4.Lerp(a.uv0,b.uv0,f);
+                Emit(edge);
+            }
+            if((db>=0)==lid) Emit(b);
+            a=b;
+        }
+        for(int k=first+2;k<vh.currentVertCount;k++) vh.AddTriangle(first,k-1,k);
+    }
+
+    void DrawClosed(VertexHelper vh)
+    {
         if (!atlas) return;
         if(index>=3) { DrawAngled(vh); return; }
         var points = Profiles[index];
