@@ -20,7 +20,7 @@ public class EnemyMovement : MonoBehaviour
         if (playerHealth == null)
             return;
 
-        if (playerHealth.CurrentHealth <= 0f)
+        if (playerHealth.Hidden || playerHealth.CurrentHealth <= 0f)
             return;
 
         Vector3 targetPosition = target.position;

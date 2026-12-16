@@ -23,7 +23,7 @@ public class EnemyAttack : MonoBehaviour
         if (player == null)
             return;
 
-        if (player.CurrentHealth <= 0f)
+        if (player.Hidden || player.CurrentHealth <= 0f)
         {
             resolveAt = 0;
             return;

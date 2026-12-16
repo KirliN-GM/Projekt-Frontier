@@ -191,7 +191,7 @@ public sealed partial class SoloRound
                     T("\nRozbudowa bazy będzie dostępna później.","\nConstruction is coming later."):T("Funkcja w przygotowaniu.","Coming soon."));
             });
         }
-        var right=Tile(basePanel,"Mission",405,-56,303,394,ink);
+        var right=Tile(basePanel,"Mission",405,-102,303,394,ink);
         Caption(right,T("WYBÓR MISJI","MISSION SELECT"),161,18,cyan,true);
         Tile(right,"Divider",0,133,259,2,slate);
         Caption(right,T("LOKALIZACJA","LOCATION"),102,14,new Color32(172,195,209,255),true);
@@ -202,6 +202,11 @@ public sealed partial class SoloRound
         Link(right,"PvE   /   Solo",0,-39,263,51,()=>Notice(T("Tryb rozgrywki","Game mode"),T("PvE solo jest aktywne.\nPvP i kooperacja wymagają trybu online.","Solo PvE is active.\nPvP and co-op require online play.")));
         Caption(right,T("3 MIN   /   3 ODRODZENIA","3 MIN   /   3 RESPAWNS"),-91,15,cyan);
         Link(right,T($"Rozpocznij rundę {RoundNumber}",$"Start Round {RoundNumber}"),0,-145,263,67,RestartRound,true);
+        var spec=ClassPower.Specs[(int)progression.Gear.role];
+        var details=Tile(basePanel,"Class profile",405,168,303,122,ink);
+        Caption(details,spec.Name,29,21,cyan,true);
+        Caption(details,$"HP {Mathf.RoundToInt(spec.hp*Mathf.Pow(1.02f,progression.Level-1))}   /   "+T("Pancerz ","Armor ")+spec.armor+"%",0,17,Color.white);
+        Caption(details,T("Szybkość ","Speed ")+spec.speed+"%   /   "+spec.duration+" s",-29,16,Color.white);
         var classes=Tile(basePanel,"Operator",0,-263,442,90,ink);
         Link(classes,"<",-181,0,58,66,()=>Choose(-1));
         Link(classes,">",181,0,58,66,()=>Choose(1));

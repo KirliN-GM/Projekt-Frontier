@@ -23,6 +23,19 @@ public class PlayerHealth : MonoBehaviour
     private PlayerRotation rotation;
     private WeaponShooting shooting;
 
+    public ClassPower Power { get; private set; }
+    public bool Hidden => Power && Power.Active && Power.Role==FrontierRole.Scout;
+    public void BeginClass(ClassPower power)
+    {
+        Power=power;
+        maxHealth=power.Spec.hp;
+        currentHealth=MaxHealth;
+    }
+    public void Restore(float hp)
+    {
+        if(!isDead && hp>0) currentHealth=Mathf.Min(MaxHealth,currentHealth+hp);
+    }
+
     public float MaxHealth => maxHealth * Mathf.Pow(1.02f, progression == null ? 0 : progression.Level - 1);
     public float CurrentHealth => currentHealth;
     public bool IsDead => isDead;
@@ -89,7 +102,7 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
-        currentHealth -= damage;
+        currentHealth -= damage*(Power ? Power.DamageFactor : 1f);
         currentHealth = Mathf.Max(currentHealth, 0f);
 
         Debug.Log("Player HP: " + currentHealth);
@@ -107,6 +120,7 @@ public class PlayerHealth : MonoBehaviour
             return;
 
         isDead = true;
+        if(Power) Power.Cancel();
 
         Debug.Log("Player has died!");
 

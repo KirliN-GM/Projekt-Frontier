@@ -97,6 +97,16 @@ public sealed partial class SoloRound : MonoBehaviour
         }
         health = spawner.player;
         health.OutOfLives += LimitReached;
+        var power=health.gameObject.AddComponent<ClassPower>();
+        power.Init(progression.Gear.role);
+        var skill=Box("Class skill",transform);
+        skill.anchorMin=skill.anchorMax=new Vector2(.5f,0);
+        skill.anchoredPosition=new Vector2(0,104);
+        skill.sizeDelta=new Vector2(288,94);
+        var trigger=skill.gameObject.AddComponent<Button>();
+        trigger.targetGraphic=Plate(skill,new Color32(14,86,99,245),true);
+        trigger.onClick.AddListener(power.Activate);
+        power.Bind(trigger,Label(skill,"",23,14,34),Label(skill,"",20,-19,30));
         spawner.maxEnemies += Mathf.Min(RoundNumber - 1, 7);
         remaining = Mathf.Max(1f, durationSeconds);
         timerPanel = Box("Round Timer", transform);

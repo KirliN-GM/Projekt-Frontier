@@ -6,7 +6,7 @@ public static class LocalGameSettings
     private static readonly string[] QualityNames = { "Frontier Low", "Frontier Medium", "Frontier High" };
 
     public static bool English => Read("English", 1) != 0;
-    public static int Quality => Mathf.Clamp(Read("Quality", 1), 0, QualityNames.Length - 1);
+    public static int Quality => Mathf.Clamp(Read("Quality", 2), 0, QualityNames.Length - 1);
     public static int Volume => Mathf.Clamp(Read("Volume", 100), 0, 100);
     public static int Sensitivity => Mathf.Clamp(Read("Sensitivity", 100), 50, 150);
     public static bool MusicMuted => Read("MusicMuted", 0) != 0;
