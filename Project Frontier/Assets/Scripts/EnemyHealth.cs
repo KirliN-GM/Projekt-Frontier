@@ -23,6 +23,12 @@ public class EnemyHealth : MonoBehaviour
         currentHealth = maxHealth;
     }
 
+    public void ConfigureSpawn(float hp, int reward)
+    {
+        maxHealth = currentHealth = hp;
+        experienceReward = reward;
+    }
+
     public void TakeDamage(float damage)
     {
         if (isDead || damage <= 0f)

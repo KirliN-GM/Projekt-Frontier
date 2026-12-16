@@ -9,6 +9,10 @@ public class SafeRespawn : MonoBehaviour
     public float mapLimit = 9f;
     public int maxAttempts = 30;
 
+    // Leave at zero for arenas that respawn near a fixed start.
+    public Vector2 randomHalfExtents;
+    public Transform[] fallbackPoints;
+
     public LayerMask obstacleLayers = ~0;
     public bool debugMode = false;
 
@@ -17,6 +21,29 @@ public class SafeRespawn : MonoBehaviour
         out Vector3 safePosition)
     {
         Physics.SyncTransforms();
+
+        if (randomHalfExtents.x > 0 && randomHalfExtents.y > 0)
+        {
+            for (int i = 0; i < maxAttempts; i++)
+            {
+                safePosition = new Vector3(
+                    Random.Range(-randomHalfExtents.x, randomHalfExtents.x), center.y,
+                    Random.Range(-randomHalfExtents.y, randomHalfExtents.y));
+                if (IsPositionSafe(safePosition)) return true;
+            }
+
+            int count = fallbackPoints?.Length ?? 0;
+            int first = count > 0 ? Random.Range(0, count) : 0;
+            for (int i = 0; i < count; i++)
+            {
+                Transform point = fallbackPoints[(first + i) % count];
+                if (!point || !IsPositionSafe(point.position)) continue;
+                safePosition = point.position;
+                return true;
+            }
+            safePosition = center;
+            return false;
+        }
 
         if (IsPositionSafe(center))
         {

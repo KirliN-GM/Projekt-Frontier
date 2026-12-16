@@ -3,6 +3,7 @@ using UnityEngine;
 
 public class PlayerMovement : MonoBehaviour
 {
+    public CommandBridge bridge;
     public float moveSpeed = 5f;
     public float mapLimit = 9f;
 
@@ -22,6 +23,9 @@ public class PlayerMovement : MonoBehaviour
     public float dodgeInvulnerabilityDuration = 0.5f;
 
     private bool isJumping = false;
+    private float takeoff, fallSpeed;
+    public float DodgeProgress => isDodging ? Mathf.Clamp01(dodgeTimer / Mathf.Max(.01f, dodgeDuration)) : 0;
+    public Vector3 DodgeDirection => dodgeDirection;
     private float jumpTimer = 0f;
     private float nextJumpTime = 0f;
 
@@ -53,77 +57,64 @@ public class PlayerMovement : MonoBehaviour
             TryDodge();
 
         Vector3 position = transform.position;
-        position.y = groundHeight;
-
+        Vector3 delta = movement * moveSpeed * Time.deltaTime;
         if (isDodging)
         {
-            float duration = Mathf.Max(
-                dodgeDuration, 0.01f
-            );
-
-            float remainingTime =
-                duration - dodgeTimer;
-
-            float stepTime = Mathf.Min(
-                Time.deltaTime,
-                remainingTime
-            );
-
-            float dodgeSpeed =
-                dodgeDistance / duration;
-
-            position = ArenaObstacleMotion.Move(position, dodgeDirection * dodgeSpeed * stepTime, 0.43f);
-
-            dodgeTimer += stepTime;
-
+            float duration = Mathf.Max(dodgeDuration, .01f);
+            float step = Mathf.Min(Time.deltaTime, duration - dodgeTimer);
+            delta = dodgeDirection * (dodgeDistance * step / duration);
+            dodgeTimer += step;
             if (dodgeTimer >= duration)
             {
                 isDodging = false;
-
-                nextDodgeTime =
-                    Time.time + dodgeCooldown;
+                nextDodgeTime = Time.time + dodgeCooldown;
             }
         }
-        else
-        {
-            position = ArenaObstacleMotion.Move(position, movement * moveSpeed * Time.deltaTime, 0.43f);
-        }
 
-        position.x = Mathf.Clamp(
-            position.x, -mapLimit, mapLimit
-        );
-
-        position.z = Mathf.Clamp(
-            position.z, -mapLimit, mapLimit
-        );
-
+        float feet = position.y - groundHeight;
+        float desired = 0;
+        bool descending = false;
         if (isJumping)
         {
             jumpTimer += Time.deltaTime;
+            float t = Mathf.Clamp01(jumpTimer / Mathf.Max(.01f, jumpDuration));
+            desired = takeoff + jumpHeight * Mathf.Sin(Mathf.PI * t);
+            descending = t >= .5f;
+        }
 
-            float progress = Mathf.Clamp01(
-                jumpTimer /
-                Mathf.Max(jumpDuration, 0.01f)
-            );
-
-            position.y = groundHeight +
-                Mathf.Sin(progress * Mathf.PI) *
-                jumpHeight;
-
-            if (progress >= 1f)
-            {
-                isJumping = false;
-                position.y = groundHeight;
-
-                nextJumpTime =
-                    Time.time + jumpCooldown;
-            }
+        float floor = 0;
+        if (bridge)
+        {
+            float clearance = isJumping ? Mathf.Max(feet, desired) : feet;
+            position = bridge.Resolve(position, delta, clearance, out floor);
         }
         else
         {
             position.y = groundHeight;
+            position = ArenaObstacleMotion.Move(position, delta, .43f);
         }
+        position.x = Mathf.Clamp(position.x, -mapLimit, mapLimit);
+        position.z = Mathf.Clamp(position.z, -mapLimit, mapLimit);
 
+        if (isJumping && descending && (desired <= floor || jumpTimer >= jumpDuration))
+        {
+            isJumping = false;
+            nextJumpTime = Time.time + jumpCooldown;
+            fallSpeed = Mathf.PI * jumpHeight / Mathf.Max(.01f, jumpDuration);
+            feet = Mathf.Max(floor, desired);
+        }
+        if (isJumping) feet = Mathf.Max(floor, desired);
+        else if (feet > floor + .08f)
+        {
+            fallSpeed += 32 * Time.deltaTime;
+            feet = Mathf.Max(floor, feet - fallSpeed * Time.deltaTime);
+        }
+        else
+        {
+            feet = floor;
+            fallSpeed = 0;
+        }
+        position.y = groundHeight + feet;
         transform.position = position;
     }
 
@@ -187,6 +178,8 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
+        if (fallSpeed > 0) return;
+        takeoff = transform.position.y - groundHeight;
         isJumping = true;
         jumpTimer = 0f;
     }
@@ -229,6 +222,7 @@ public class PlayerMovement : MonoBehaviour
 
     void OnDisable()
     {
+        fallSpeed = 0;
         isJumping = false;
         jumpTimer = 0f;
         nextJumpTime = 0f;

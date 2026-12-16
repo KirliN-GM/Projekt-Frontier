@@ -1,0 +1,2895 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dcf4cd657e133f43a3ce2d89d073bb0, type: 3}
+  m_Name: GearLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::GearLibrary
+  entries:
+  - id: Vektor
+    category: 1
+    slot: 0
+    stats:
+      range: 26
+      damage: 22
+      rate: 6
+      accuracy: 89
+      reload: 2
+      capacity: 30
+    model: {fileID: 3840824910006673151, guid: 55d9d82d855369d459c69f3954a1b9b7, type: 3}
+    level: 1
+  - id: Juno
+    category: 1
+    slot: 0
+    stats:
+      range: 27
+      damage: 23
+      rate: 6.12
+      accuracy: 88
+      reload: 2.05
+      capacity: 31
+    model: {fileID: 4608696915345191133, guid: 4c34f7fb15b7d1643a6fc9b346331ea9, type: 3}
+    level: 1
+  - id: Ember
+    category: 8
+    slot: 0
+    stats:
+      range: 22
+      damage: 106
+      rate: 1.3
+      accuracy: 94
+      reload: 2.2
+      capacity: 16
+    model: {fileID: 5419474960974524904, guid: 83f4071c5e7e5064fa2642fc8ef1d683, type: 3}
+    level: 1
+  - id: Basil
+    category: 3
+    slot: 0
+    stats:
+      range: 9
+      damage: 66
+      rate: 2.2
+      accuracy: 78
+      reload: 2.1
+      capacity: 6
+    model: {fileID: 5000136535083159776, guid: 151e029d1711cd94aad698464405c883, type: 3}
+    level: 1
+  - id: Cinder
+    category: 3
+    slot: 0
+    stats:
+      range: 10
+      damage: 67
+      rate: 2.24
+      accuracy: 77
+      reload: 2.15
+      capacity: 7
+    model: {fileID: 3853951558931723976, guid: 9da4953a25d695b498d74a6ff0daf789, type: 3}
+    level: 1
+  - id: Spectra
+    category: 7
+    slot: 0
+    stats:
+      range: 22
+      damage: 12
+      rate: 11
+      accuracy: 100
+      reload: 2
+      capacity: 52
+    model: {fileID: 912334375826447340, guid: 05fa4f0a66245f845875b1629fd1eb62, type: 3}
+    level: 1
+  - id: Solaris
+    category: 8
+    slot: 0
+    stats:
+      range: 23
+      damage: 107
+      rate: 1.33
+      accuracy: 93
+      reload: 2.25
+      capacity: 17
+    model: {fileID: 1761978182705149858, guid: b3d1fdd36611b474bb2d9ee2a8491ea9, type: 3}
+    level: 1
+  - id: Lynx
+    category: 1
+    slot: 0
+    stats:
+      range: 28
+      damage: 24
+      rate: 6.24
+      accuracy: 87
+      reload: 2.1
+      capacity: 30
+    model: {fileID: 3374302500804833628, guid: 5bf6405af9a5f754d8472d01518d6f83, type: 3}
+    level: 1
+  - id: Strix
+    category: 1
+    slot: 0
+    stats:
+      range: 26
+      damage: 25
+      rate: 6.36
+      accuracy: 89
+      reload: 2.15
+      capacity: 31
+    model: {fileID: 6263770403678377484, guid: e9038b19db76a96479757ffbbfab089a, type: 3}
+    level: 1
+  - id: Comet
+    category: 1
+    slot: 0
+    stats:
+      range: 27
+      damage: 22
+      rate: 6
+      accuracy: 88
+      reload: 2.2
+      capacity: 30
+    model: {fileID: 8563261743932376108, guid: e61355fff1143eb43b53b9fdef0be6b1, type: 3}
+    level: 1
+  - id: Rook
+    category: 3
+    slot: 0
+    stats:
+      range: 11
+      damage: 68
+      rate: 2.29
+      accuracy: 76
+      reload: 2.2
+      capacity: 6
+    model: {fileID: 7568835407709548383, guid: a0c4ae0014ac6534385e2b5a40e322e1, type: 3}
+    level: 1
+  - id: Kite
+    category: 0
+    slot: 0
+    stats:
+      range: 18
+      damage: 9
+      rate: 13
+      accuracy: 94
+      reload: 1.5
+      capacity: 32
+    model: {fileID: 3033854404471607397, guid: c4b6524adc3bd6944ac947536131965d, type: 3}
+    level: 1
+  - id: Atlas
+    category: 5
+    slot: 0
+    stats:
+      range: 30
+      damage: 34
+      rate: 9
+      accuracy: 67
+      reload: 4
+      capacity: 100
+    model: {fileID: 3587932971889881680, guid: c39a895b22f5dca4f9324aefa3292d81, type: 3}
+    level: 1
+  - id: Hydra
+    category: 5
+    slot: 0
+    stats:
+      range: 31
+      damage: 35
+      rate: 9.18
+      accuracy: 66
+      reload: 4.05
+      capacity: 101
+    model: {fileID: 3383847620684390561, guid: 0d797c6c3d91c224abdb59562c5a43c5, type: 3}
+    level: 1
+  - id: Vega
+    category: 1
+    slot: 0
+    stats:
+      range: 28
+      damage: 23
+      rate: 6.12
+      accuracy: 87
+      reload: 2.25
+      capacity: 31
+    model: {fileID: 4431583123240247836, guid: 24e9d606c162a5f408be7be8b659b117, type: 3}
+    level: 1
+  - id: Lucent
+    category: 7
+    slot: 0
+    stats:
+      range: 23
+      damage: 13
+      rate: 11.22
+      accuracy: 100
+      reload: 2.05
+      capacity: 53
+    model: {fileID: 164401041179077065, guid: 0ee751b0af3bf044ab4b1c0e14d99729, type: 3}
+    level: 1
+  - id: Mica
+    category: 0
+    slot: 0
+    stats:
+      range: 19
+      damage: 10
+      rate: 13.26
+      accuracy: 93
+      reload: 1.55
+      capacity: 33
+    model: {fileID: 3548546066740624017, guid: a35de35968f4a1e4cbd146a61c4ab991, type: 3}
+    level: 1
+  - id: Flicker
+    category: 0
+    slot: 0
+    stats:
+      range: 20
+      damage: 11
+      rate: 13.52
+      accuracy: 92
+      reload: 1.6
+      capacity: 32
+    model: {fileID: 368088969957294120, guid: 56cfcc9a0ca78f0479ee0296cbb8d6be, type: 3}
+    level: 1
+  - id: Volt
+    category: 0
+    slot: 0
+    stats:
+      range: 18
+      damage: 12
+      rate: 13.78
+      accuracy: 94
+      reload: 1.65
+      capacity: 33
+    model: {fileID: 6070597104884419873, guid: 8fee0dfbfcedf864b9c9939592641aca, type: 3}
+    level: 1
+  - id: Swift
+    category: 0
+    slot: 0
+    stats:
+      range: 19
+      damage: 9
+      rate: 13
+      accuracy: 93
+      reload: 1.7
+      capacity: 32
+    model: {fileID: 2104231136627778306, guid: 1ad0e57c8b8ab2147980f9800c1536f0, type: 3}
+    level: 1
+  - id: Rampart
+    category: 5
+    slot: 0
+    stats:
+      range: 32
+      damage: 36
+      rate: 9.36
+      accuracy: 65
+      reload: 4.1
+      capacity: 100
+    model: {fileID: 8247183217988585409, guid: 6e4b8b8f105cefc4fb65ec1c176041e0, type: 3}
+    level: 1
+  - id: Singularity
+    category: 8
+    slot: 0
+    stats:
+      range: 24
+      damage: 108
+      rate: 1.35
+      accuracy: 92
+      reload: 2.3
+      capacity: 16
+    model: {fileID: 1061853518145590749, guid: 3064b3962398d094380543121102526e, type: 3}
+    level: 1
+  - id: Quark
+    category: 0
+    slot: 0
+    stats:
+      range: 20
+      damage: 10
+      rate: 13.26
+      accuracy: 92
+      reload: 1.75
+      capacity: 33
+    model: {fileID: 2425526804502734092, guid: 353cab79b88cbb64ea2bfa88e57845b8, type: 3}
+    level: 1
+  - id: Prism
+    category: 7
+    slot: 0
+    stats:
+      range: 24
+      damage: 14
+      rate: 11.44
+      accuracy: 100
+      reload: 2.1
+      capacity: 52
+    model: {fileID: 1574445895049884621, guid: 2ad159d6cc6cf3b4ea9d8104383cc439, type: 3}
+    level: 1
+  - id: Zip
+    category: 0
+    slot: 0
+    stats:
+      range: 18
+      damage: 11
+      rate: 13.52
+      accuracy: 94
+      reload: 1.8
+      capacity: 32
+    model: {fileID: 2547871094862499319, guid: 5f9b1d2030275004f9a673e5af259240, type: 3}
+    level: 1
+  - id: Flux
+    category: 8
+    slot: 0
+    stats:
+      range: 22
+      damage: 109
+      rate: 1.38
+      accuracy: 94
+      reload: 2.35
+      capacity: 17
+    model: {fileID: 2488587283095053630, guid: 36cde8065a3502948b207a0f71bb662e, type: 3}
+    level: 1
+  - id: Ariel
+    category: 1
+    slot: 0
+    stats:
+      range: 26
+      damage: 24
+      rate: 6.24
+      accuracy: 89
+      reload: 2.3
+      capacity: 30
+    model: {fileID: 4684948610871755262, guid: 053c516023d31ca4d8767472ffb72af1, type: 3}
+    level: 1
+  - id: Pulse
+    category: 7
+    slot: 0
+    stats:
+      range: 22
+      damage: 15
+      rate: 11.66
+      accuracy: 100
+      reload: 2.15
+      capacity: 53
+    model: {fileID: 6656160816496936242, guid: 4602d9e2436bdb649bc07f82f14d4528, type: 3}
+    level: 1
+  - id: Horizon
+    category: 2
+    slot: 0
+    stats:
+      range: 46
+      damage: 80
+      rate: 0.95
+      accuracy: 100
+      reload: 3.2
+      capacity: 5
+    model: {fileID: 5524195571464979521, guid: 66e36d3d4ce006d4a88c970587470d82, type: 3}
+    level: 1
+  - id: Polaris
+    category: 2
+    slot: 0
+    stats:
+      range: 47
+      damage: 81
+      rate: 0.97
+      accuracy: 100
+      reload: 3.25
+      capacity: 6
+    model: {fileID: 195755159977940501, guid: 0bbb8dab59bbcae4c88422d2f0117c00, type: 3}
+    level: 1
+  - id: Astra
+    category: 1
+    slot: 0
+    stats:
+      range: 27
+      damage: 25
+      rate: 6.36
+      accuracy: 88
+      reload: 2.35
+      capacity: 31
+    model: {fileID: 1369434112378605656, guid: 58ea73e982801cc4884e820209fd64bb, type: 3}
+    level: 1
+  - id: Halo
+    category: 7
+    slot: 0
+    stats:
+      range: 23
+      damage: 12
+      rate: 11
+      accuracy: 100
+      reload: 2.2
+      capacity: 52
+    model: {fileID: 1634663750925638359, guid: 2ffe9273f19239448ab2cacaf67f9ce7, type: 3}
+    level: 1
+  - id: Drift
+    category: 1
+    slot: 0
+    stats:
+      range: 28
+      damage: 22
+      rate: 6
+      accuracy: 87
+      reload: 2.4
+      capacity: 30
+    model: {fileID: 4949181726746656542, guid: 67f1c73283f97924383ac92fb25ff7ea, type: 3}
+    level: 1
+  - id: Helix
+    category: 8
+    slot: 0
+    stats:
+      range: 23
+      damage: 106
+      rate: 1.3
+      accuracy: 93
+      reload: 2.4
+      capacity: 16
+    model: {fileID: 8406596258456758108, guid: a68844a2e119f624abf5a70a196d2809, type: 3}
+    level: 1
+  - id: Falcon
+    category: 1
+    slot: 0
+    stats:
+      range: 26
+      damage: 23
+      rate: 6.12
+      accuracy: 89
+      reload: 2.45
+      capacity: 31
+    model: {fileID: 7801430517905617264, guid: 25171e4a7cd21fe44b58bbec466da9a1, type: 3}
+    level: 1
+  - id: Vesper
+    category: 0
+    slot: 0
+    stats:
+      range: 19
+      damage: 12
+      rate: 13.78
+      accuracy: 93
+      reload: 1.85
+      capacity: 33
+    model: {fileID: 6688248499184122536, guid: afdcd63b04496cd47bb8968b9d8f02b0, type: 3}
+    level: 1
+  - id: Boreal
+    category: 2
+    slot: 0
+    stats:
+      range: 48
+      damage: 82
+      rate: 0.99
+      accuracy: 100
+      reload: 3.3
+      capacity: 5
+    model: {fileID: 5231703766828595273, guid: 745a82af3bfeda64ebf85e71b138b71c, type: 3}
+    level: 1
+  - id: Solstice
+    category: 2
+    slot: 0
+    stats:
+      range: 46
+      damage: 83
+      rate: 1.01
+      accuracy: 100
+      reload: 3.35
+      capacity: 6
+    model: {fileID: 3923011906975773978, guid: eaf6c3b0970623c4984c9617f8d7a046, type: 3}
+    level: 1
+  - id: Eclipse
+    category: 2
+    slot: 0
+    stats:
+      range: 47
+      damage: 80
+      rate: 0.95
+      accuracy: 100
+      reload: 3.4
+      capacity: 5
+    model: {fileID: 3407913977400182028, guid: 0a22577ca8280ef459ed79215b4fa5f0, type: 3}
+    level: 1
+  - id: Nimbus
+    category: 2
+    slot: 0
+    stats:
+      range: 48
+      damage: 81
+      rate: 0.97
+      accuracy: 100
+      reload: 3.45
+      capacity: 6
+    model: {fileID: 8519365787715459873, guid: 7138b03292045364d9f3ee2056fdf1f1, type: 3}
+    level: 1
+  - id: Pip
+    category: 4
+    slot: 0
+    stats:
+      range: 13
+      damage: 17
+      rate: 1.7
+      accuracy: 92
+      reload: 1
+      capacity: 8
+    model: {fileID: 705703166281168527, guid: db35e0f43c88c1341bf2911d0b60c4f0, type: 3}
+    level: 1
+  - id: Iris
+    category: 4
+    slot: 0
+    stats:
+      range: 14
+      damage: 18
+      rate: 1.73
+      accuracy: 91
+      reload: 1.05
+      capacity: 9
+    model: {fileID: 634569788934380499, guid: 81bd54965b2a6b5479ef8d043ae383d1, type: 3}
+    level: 1
+  - id: Argo
+    category: 4
+    slot: 0
+    stats:
+      range: 15
+      damage: 19
+      rate: 1.77
+      accuracy: 90
+      reload: 1.1
+      capacity: 8
+    model: {fileID: 1005630909418601683, guid: 0d2fdd104aafdd04e8ebc39495dfcc43, type: 3}
+    level: 1
+  - id: Nova
+    category: 4
+    slot: 0
+    stats:
+      range: 13
+      damage: 20
+      rate: 1.8
+      accuracy: 92
+      reload: 1.15
+      capacity: 9
+    model: {fileID: 5393223999223031133, guid: cb108f849a0d7d748a8a6a427bc4cbf1, type: 3}
+    level: 1
+  - id: Zeta
+    category: 4
+    slot: 0
+    stats:
+      range: 14
+      damage: 17
+      rate: 1.7
+      accuracy: 91
+      reload: 1.2
+      capacity: 8
+    model: {fileID: 1334047558532817472, guid: a4f5689fe3dd8c84c9ec5a89ccf51780, type: 3}
+    level: 1
+  - id: Clio
+    category: 4
+    slot: 0
+    stats:
+      range: 15
+      damage: 18
+      rate: 1.73
+      accuracy: 90
+      reload: 1.25
+      capacity: 9
+    model: {fileID: 1761397361890282356, guid: a6b44ef06f5bf414c817389712ed56d7, type: 3}
+    level: 1
+  - id: Echo
+    category: 4
+    slot: 0
+    stats:
+      range: 13
+      damage: 19
+      rate: 1.77
+      accuracy: 92
+      reload: 1.3
+      capacity: 8
+    model: {fileID: 8217927538793373993, guid: 7cbb0863567f62049b5491e7e5cc0882, type: 3}
+    level: 1
+  - id: Ion
+    category: 4
+    slot: 0
+    stats:
+      range: 14
+      damage: 20
+      rate: 1.8
+      accuracy: 91
+      reload: 1.35
+      capacity: 9
+    model: {fileID: 1078127667964097408, guid: ac289043509d6264fad2aed900a4372e, type: 3}
+    level: 1
+  - id: Emberling
+    category: 4
+    slot: 0
+    stats:
+      range: 15
+      damage: 17
+      rate: 1.7
+      accuracy: 90
+      reload: 1.4
+      capacity: 8
+    model: {fileID: 7139721864120531678, guid: 8df5a08301af4794faaa35505103731e, type: 3}
+    level: 1
+  - id: Caldera
+    category: 6
+    slot: 0
+    stats:
+      range: 32
+      damage: 72
+      rate: 1.1
+      accuracy: 84
+      reload: 3.8
+      capacity: 2
+    model: {fileID: 7129501804508796124, guid: da774eaf9c812574cbe98e359e2ce587, type: 3}
+    level: 1
+  - id: Cyclone
+    category: 5
+    slot: 0
+    stats:
+      range: 30
+      damage: 37
+      rate: 9.54
+      accuracy: 67
+      reload: 4.15
+      capacity: 101
+    model: {fileID: 883460997052780433, guid: ca476ee1ef6a8b849bbb6c4a566e4469, type: 3}
+    level: 1
+  - id: Aurora
+    category: 6
+    slot: 0
+    stats:
+      range: 33
+      damage: 73
+      rate: 1.12
+      accuracy: 83
+      reload: 3.85
+      capacity: 3
+    model: {fileID: 9207140680283765689, guid: c8572af2e47ab2a409cf2a95142fa437, type: 3}
+    level: 1
+  - id: Titan
+    category: 6
+    slot: 0
+    stats:
+      range: 34
+      damage: 74
+      rate: 1.14
+      accuracy: 82
+      reload: 3.9
+      capacity: 2
+    model: {fileID: 8693675711565826481, guid: 30664006963abe34dbaf9c44503a985e, type: 3}
+    level: 1
+  - id: Sight-001
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3648853625010220950, guid: 855414d3b2133ac4eb6440c13fdc298a, type: 3}
+    level: 1
+  - id: Magazine-002
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5303510536893996579, guid: dc16186a6bc4e0c40b8badc8fc611a70, type: 3}
+    level: 1
+  - id: Stock-003
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4112529931412035272, guid: d3f39f8e469e2f940baa04e47295050b, type: 3}
+    level: 1
+  - id: LaserSight-004
+    category: 9
+    slot: 7
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8488323907809959425, guid: 425f900e5e0d2b341b6c3983c79f26ff, type: 3}
+    level: 1
+  - id: Barrel-005
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4033817048342982372, guid: 40b26e86c4739f04592ec0cbcff2a664, type: 3}
+    level: 1
+  - id: Support-006
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2096858346523362871, guid: 553fc5f09bc68584ead10c0d44f87fe9, type: 3}
+    level: 1
+  - id: Light-007
+    category: 9
+    slot: 9
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5680859820749874373, guid: 3eb5a34ba111560409b048731828431c, type: 3}
+    level: 1
+  - id: Support-008
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7429527710198135849, guid: 5c9fe6935ae50104ea6badfec54f74d9, type: 3}
+    level: 1
+  - id: Grip-009
+    category: 9
+    slot: 4
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1289246401109779006, guid: 207249a778a6b9e4992888603396b0a0, type: 3}
+    level: 1
+  - id: LaserSight-010
+    category: 9
+    slot: 7
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8941592337140931973, guid: 5d7799eff49e4cc409a14e6d181b69ef, type: 3}
+    level: 1
+  - id: Stock-011
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7576557085635432241, guid: 6988d528b7f7265469f60b154f464117, type: 3}
+    level: 1
+  - id: Magazine-012
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4232710000928617168, guid: 7304f10b75f22d244add15ce0551c98e, type: 3}
+    level: 1
+  - id: Barrel-013
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1846326420409380769, guid: 1a1400957f6fb3b4fa491708def50d2d, type: 3}
+    level: 1
+  - id: Magazine-014
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2625293660261086221, guid: 56dbc7e9f85017b4fbef5f7bd08d7fba, type: 3}
+    level: 1
+  - id: Barrel-015
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6291047957802999086, guid: 6ce2d4d3e3943fc4c885b430539d5da0, type: 3}
+    level: 1
+  - id: Barrel-016
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5533833598425132963, guid: c66e53db375e45248a91bd5c8bf5c8d4, type: 3}
+    level: 1
+  - id: Stock-017
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1480126544094056296, guid: 58b6b9ceb5e55a74aa3b40de2505e28d, type: 3}
+    level: 1
+  - id: Magazine-018
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3485246019861431226, guid: d3cc6b304e8e69343961a23d2e3a58dc, type: 3}
+    level: 1
+  - id: Stock-019
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8535659876043544685, guid: 323ecfae07be66b49bfe6cb756ec93de, type: 3}
+    level: 1
+  - id: Stock-020
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4481906487997280702, guid: 486c3ca94a4f5e64486fafbaf40d094d, type: 3}
+    level: 1
+  - id: Sight-021
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8408891978010217378, guid: 6bb5f9e3dc803da4eb4ed31ab601d587, type: 3}
+    level: 1
+  - id: Support-022
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 985533008063386360, guid: e02473197e5dc7b4787e6b446e26c1b3, type: 3}
+    level: 1
+  - id: Sight-023
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2136236929497318348, guid: e3570d8230f97a144a732441f54d75f0, type: 3}
+    level: 1
+  - id: Stock-024
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1966979050311851194, guid: 9fdd211a4e0e4bb499493f0f818b26b9, type: 3}
+    level: 1
+  - id: Support-025
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7827252485881477179, guid: 9e3e5a969e0f0ce4887451212d631c0c, type: 3}
+    level: 1
+  - id: Stock-026
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4739884730811027144, guid: b6b68bd1c95e9b14da8ac62f8a0af7cb, type: 3}
+    level: 1
+  - id: Magazine-027
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5017574032693762624, guid: 14f7ad4bece84364791599e4187ec97e, type: 3}
+    level: 1
+  - id: Barrel-028
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6548029542870651517, guid: a241a2f0c3e1992408a0e8568bf9f92b, type: 3}
+    level: 1
+  - id: Magazine-029
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7656825801733556747, guid: 869094709b628034cb5b95846bbbf2f0, type: 3}
+    level: 1
+  - id: Magazine-030
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 9105461051187353502, guid: 44115cb1b58f6b94cbfbe2a9c7b3f2ea, type: 3}
+    level: 1
+  - id: Sight-031
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6536771719545122421, guid: 1257bb93247c6ee48bfbb9886559b381, type: 3}
+    level: 1
+  - id: Stock-032
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2815327536388319838, guid: 4eea2bc19f990484693afcc81fc90b8d, type: 3}
+    level: 1
+  - id: Support-033
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7257893020325446433, guid: aa6e91ad3201a584896f14b6aaa136b9, type: 3}
+    level: 1
+  - id: Magazine-034
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2480842126989389678, guid: 4d35dda08f1ee934f98b37a0a3f55db5, type: 3}
+    level: 1
+  - id: Magazine-035
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5376806039765298335, guid: 57be4d467007a8643ba33793294386da, type: 3}
+    level: 1
+  - id: Magazine-036
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1207103548636448395, guid: 3b8ea169854a883468dbc5fd7650d6db, type: 3}
+    level: 1
+  - id: Stock-037
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6806455180321564329, guid: e63bf29a544bc2a409acb6bb3de2e636, type: 3}
+    level: 1
+  - id: Magazine-038
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6282973017414861537, guid: 6fc68d3db8aecf64ca615952eda72925, type: 3}
+    level: 1
+  - id: Barrel-039
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 9053020091722558955, guid: d32aa268edabead48ba9bc241df1e5bf, type: 3}
+    level: 1
+  - id: Barrel-040
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8578477931944992305, guid: 9b4b0e0c324e57848b7042efc6ef101c, type: 3}
+    level: 1
+  - id: Stock-041
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 9154144376058795807, guid: 2e36ec31e89a0af4fb3d27cecc0c1790, type: 3}
+    level: 1
+  - id: Magazine-042
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5345662630351663940, guid: 60ae88b9b9739024aaab5be9aac06ad0, type: 3}
+    level: 1
+  - id: Stock-043
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4745890284539437033, guid: 8d17a4b8af681764a9a475005e56d318, type: 3}
+    level: 1
+  - id: Magazine-044
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2575592424715112817, guid: 61edd815657fce047bce44f0c76b7f93, type: 3}
+    level: 1
+  - id: Stock-045
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6594579767094647486, guid: 5bc286f8458dd944aa2f24e4164259b1, type: 3}
+    level: 1
+  - id: Magazine-046
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1541736760947063346, guid: f0029af11a6bb8e45aceffce9e8a683f, type: 3}
+    level: 1
+  - id: Support-047
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1971596600854272911, guid: 0db33e1e94ea6984cb22307a2de367b3, type: 3}
+    level: 1
+  - id: Support-048
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 176909926980826994, guid: 1ab9db9e227e37c43b670f0508e9aba3, type: 3}
+    level: 1
+  - id: Magazine-049
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7911171002888351672, guid: e66bbd279f28e274e9a6cacb8615074f, type: 3}
+    level: 1
+  - id: Barrel-050
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7956323249568032385, guid: 20de6685d2910f742b6d29a0b8e7e658, type: 3}
+    level: 1
+  - id: Sight-051
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1225023104389674545, guid: 18fb1c019cc573c4987216e4383bbe84, type: 3}
+    level: 1
+  - id: Magazine-052
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8298724696952787197, guid: 4adfe4b69826fa946b96ceb486d1581d, type: 3}
+    level: 1
+  - id: Stock-053
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8757971723696129907, guid: 11a847b2d30d1244d8a404a520e1fa7f, type: 3}
+    level: 1
+  - id: Magazine-054
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5528143038140747555, guid: 1a742cfb2f6c856499137c6b3e863b2f, type: 3}
+    level: 1
+  - id: Magazine-055
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 249861213618641425, guid: 315278bf919de8f4884e2be8bde95d58, type: 3}
+    level: 1
+  - id: Stock-056
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6271772899931878558, guid: 767ab993bf146274aa2ad5676d0dbec3, type: 3}
+    level: 1
+  - id: Magazine-057
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8568514001876117929, guid: 039cb756daa1cb642adb1e9b10da18e8, type: 3}
+    level: 1
+  - id: Support-058
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7738082318693909031, guid: 9fe2f8a61f8c1c14fbf57f6d1cf37be3, type: 3}
+    level: 1
+  - id: Magazine-059
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5269903548613624033, guid: 23b8b5456ce8bc449ae3c63b508b1f06, type: 3}
+    level: 1
+  - id: Support-060
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3573837046410235151, guid: 1fa35f67538ab454fa1377642823a2f1, type: 3}
+    level: 1
+  - id: Stock-061
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1901256917854455148, guid: 58717e53bb49895449e3b070eee9ed68, type: 3}
+    level: 1
+  - id: Magazine-062
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8749080658139846593, guid: 949282a77ce4e294aa232e917c54a8f9, type: 3}
+    level: 1
+  - id: Stock-063
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8791045170378760817, guid: bd79a2c81b070894f8cc7b43dfc5a807, type: 3}
+    level: 1
+  - id: Magazine-064
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6570123815901616194, guid: abfc16b4b0c68a542b2b1c87620954fa, type: 3}
+    level: 1
+  - id: Stock-065
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8293433845243680632, guid: 3c8d8f61248b4094993957642643f108, type: 3}
+    level: 1
+  - id: Magazine-066
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4830422168572798368, guid: 8ebcdbe146d2e5e48acb7129f0a958d6, type: 3}
+    level: 1
+  - id: Magazine-067
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8327575385502385062, guid: 6456b69dea8346a449d021c5463d8ac2, type: 3}
+    level: 1
+  - id: Stock-068
+    category: 9
+    slot: 8
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3740558967463241063, guid: 49fa87042f57f404fa42b769e984e64e, type: 3}
+    level: 1
+  - id: Magazine-069
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4265939156381264610, guid: e7b2b5d14fe2d3e48ac39db2b3966e09, type: 3}
+    level: 1
+  - id: Support-070
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4615441353758031577, guid: acd4cd730ca830c48be2b1b6799d5118, type: 3}
+    level: 1
+  - id: Magazine-071
+    category: 9
+    slot: 3
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4823814423749375262, guid: 25e61087fbfeace49aa3d25421807e1f, type: 3}
+    level: 1
+  - id: Support-072
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8902737498624343758, guid: 7e1c7746392143b4885e174960da6826, type: 3}
+    level: 1
+  - id: Sight-073
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1046499423820739263, guid: 0f44e9657e3537f4eb6ac8dcb1e6b736, type: 3}
+    level: 1
+  - id: Sight-074
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3398145258302126615, guid: 0995d4d2330a21e4e9037961f4a7a83e, type: 3}
+    level: 1
+  - id: Sight-075
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2089885106003698429, guid: ddd8de44c8d1940499eab18da831a7ea, type: 3}
+    level: 1
+  - id: Sight-076
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8048308735753239452, guid: 4bcc4c91a9d603645aa42f83c0454eb6, type: 3}
+    level: 1
+  - id: Sight-077
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4413325322203503744, guid: 0d2e74236ac463d4897626b344e4da2c, type: 3}
+    level: 1
+  - id: Sight-078
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2514563483273815309, guid: 944acd6bcca348c4abed10e0b5e622ad, type: 3}
+    level: 1
+  - id: Sight-079
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5962050480210495931, guid: 9d282e075cd10284686e448a0894c758, type: 3}
+    level: 1
+  - id: Sight-080
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 829420612452896275, guid: bd4cf762ac339f54980ca76ee8085fa2, type: 3}
+    level: 1
+  - id: Sight-081
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6400598332292767480, guid: 90d394219318a234a8a21ab8053f71ac, type: 3}
+    level: 1
+  - id: Sight-082
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5112892602081296551, guid: 992cb5e51c2e6e145973ad3647bbe3b8, type: 3}
+    level: 1
+  - id: Sight-083
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2252343244204508009, guid: f437d3327fc450341b4d646cd2bd1914, type: 3}
+    level: 1
+  - id: Sight-084
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3199577648150740574, guid: 67cbff6b58e1f414ca8768d8109c451a, type: 3}
+    level: 1
+  - id: Sight-085
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7710274351803558307, guid: 7ed5fa2e6a9894f4689326ce3b18c736, type: 3}
+    level: 1
+  - id: Sight-086
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6259913379002469160, guid: 0996cd2eced0c624cbc9b47c5d3a230a, type: 3}
+    level: 1
+  - id: Barrel-087
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7765403331677557289, guid: 1d328807e14dcbd47876902013dace47, type: 3}
+    level: 1
+  - id: Barrel-088
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 9048555868846942594, guid: 7cb1032a488d334408ddb1f6391bbddc, type: 3}
+    level: 1
+  - id: Barrel-089
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1516450065407929140, guid: 5880385b471fa6544bef0af48ba0d114, type: 3}
+    level: 1
+  - id: Barrel-090
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5612645284245155938, guid: d35f7ed130deaa342b165cd7ba638702, type: 3}
+    level: 1
+  - id: Barrel-091
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6969300601884876063, guid: 57864454b6bfd284d88eb53dc0c118de, type: 3}
+    level: 1
+  - id: Barrel-092
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6625592838712863887, guid: 263258c01aa2e2c41978b277043e4640, type: 3}
+    level: 1
+  - id: Silencer-093
+    category: 9
+    slot: 5
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7499849039336232922, guid: 0e2f4ac054cba554fb20a37c7886150f, type: 3}
+    level: 1
+  - id: Silencer-094
+    category: 9
+    slot: 5
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 864039488213660845, guid: 8eb5e71dbeded6c448441898b692bd61, type: 3}
+    level: 1
+  - id: Silencer-095
+    category: 9
+    slot: 5
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2617483490719098599, guid: 63dace57ee4204240b210926ab507969, type: 3}
+    level: 1
+  - id: Silencer-096
+    category: 9
+    slot: 5
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4579993581522299664, guid: 7a628a3773e130342acf573190dfb4e5, type: 3}
+    level: 1
+  - id: Silencer-097
+    category: 9
+    slot: 5
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 687266796656911370, guid: 7fa02e4055c8d1c4aaebeeb88d18ce0b, type: 3}
+    level: 1
+  - id: Silencer-098
+    category: 9
+    slot: 5
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4087429169274648815, guid: fde1e580735d58048a321790273129f5, type: 3}
+    level: 1
+  - id: Barrel-099
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5281245096578814194, guid: 7657060953b8c5b49a1b2d69eea7dd7a, type: 3}
+    level: 1
+  - id: Barrel-100
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6833394634100281357, guid: dad67be2c49559d41a44c1e5f25b9a01, type: 3}
+    level: 1
+  - id: Barrel-101
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5952863100435898297, guid: 084263212818af441bde53a43a9e8e89, type: 3}
+    level: 1
+  - id: Barrel-102
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6915207392661848385, guid: bbc52c78b5bda774688c7c6e87148f89, type: 3}
+    level: 1
+  - id: Barrel-103
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4427207353261754164, guid: 99b6383bafb5c3a419fa82b2a8fa9d0f, type: 3}
+    level: 1
+  - id: Barrel-104
+    category: 9
+    slot: 2
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4989079346593117475, guid: a3d0b1a75807d104b861437f6b4c4abd, type: 3}
+    level: 1
+  - id: Blade-105
+    category: 10
+    slot: 11
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2516033541392534593, guid: b67a0e86f39fba84598a6945044a0933, type: 3}
+    level: 1
+  - id: Blade-106
+    category: 10
+    slot: 11
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7659271998834487527, guid: 0b6c8a99714d20b4f8abac7f0a7ac57b, type: 3}
+    level: 1
+  - id: Blade-107
+    category: 10
+    slot: 11
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2326472276430188987, guid: 62c31fa6307e81842a6634b3cff22d32, type: 3}
+    level: 1
+  - id: Blade-108
+    category: 10
+    slot: 11
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4841621217752974737, guid: 66a588377fcb3624abc5e5cd36c744a3, type: 3}
+    level: 1
+  - id: Blade-109
+    category: 10
+    slot: 11
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1738443314848204498, guid: 74b1fca36d8002b4c8ef768d23fe7ab9, type: 3}
+    level: 1
+  - id: Payload-110
+    category: 10
+    slot: 12
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7580776280068597918, guid: f6e7eb2f7c1f1d34dba4e236a437d7dc, type: 3}
+    level: 1
+  - id: Payload-111
+    category: 10
+    slot: 12
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8409020328523094438, guid: 6c27395fa7699d34ba6fdd9e2a3b1b34, type: 3}
+    level: 1
+  - id: Payload-112
+    category: 10
+    slot: 12
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 539807697629661286, guid: bfe6dd8d39b436c46ab90682186d4dbe, type: 3}
+    level: 1
+  - id: Payload-113
+    category: 10
+    slot: 12
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5282055702177246303, guid: 8e06c1de0bee0c344b113a2871d02e56, type: 3}
+    level: 1
+  - id: Cell-114
+    category: 10
+    slot: 13
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 970109506787487655, guid: 73d56f3cc258f124f912a0e20257c558, type: 3}
+    level: 1
+  - id: Cell-115
+    category: 10
+    slot: 13
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6644210282248111359, guid: a5c0117c44fd8cb49a0819eefe211750, type: 3}
+    level: 1
+  - id: Cell-116
+    category: 10
+    slot: 13
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4348578172603854389, guid: 4181475ce96ffba49ac5bad5a413f273, type: 3}
+    level: 1
+  - id: Cell-117
+    category: 10
+    slot: 13
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2808207120899404184, guid: a57b261a87715014da7295d1acecf6b8, type: 3}
+    level: 1
+  - id: Cell-118
+    category: 10
+    slot: 13
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 9014041861114169733, guid: 3695f730d867a60478bbe0b8217c8046, type: 3}
+    level: 1
+  - id: Cell-119
+    category: 10
+    slot: 13
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2836758167283453746, guid: d06a8c7bb6291ee4b94d8e1cf672683e, type: 3}
+    level: 1
+  - id: Charm-120
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3293931439041645881, guid: 83634832863889e48992a9521207cb04, type: 3}
+    level: 1
+  - id: Charm-121
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3339290608141796602, guid: 98096f2695d7e234fa03aa3a0fd8fd47, type: 3}
+    level: 1
+  - id: Charm-122
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6016277001253834909, guid: 51a14105ee3bff04d9ff63e74e6c6f42, type: 3}
+    level: 1
+  - id: Charm-123
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8089564777835386068, guid: 5c1cc237ca7aae14a8f8644459103018, type: 3}
+    level: 1
+  - id: Charm-124
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3862174313188136178, guid: a60a18bc581e89f469805d4506bf02bd, type: 3}
+    level: 1
+  - id: Charm-125
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5694361027901562498, guid: 81d3ea5fc718073468f38948948c89cb, type: 3}
+    level: 1
+  - id: Charm-126
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8095603527876259372, guid: 2f7dd7acc39d2514b933be511b849008, type: 3}
+    level: 1
+  - id: Charm-127
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 9019310277925748409, guid: 799f009625523a6438029bc53558e018, type: 3}
+    level: 1
+  - id: Charm-128
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1316728147123083991, guid: f66dc018523b6374c89aeeb5cdb79578, type: 3}
+    level: 1
+  - id: Charm-129
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 941651247166923432, guid: 8d30ddb6ab2f7cb4b82e620cdf2c1a65, type: 3}
+    level: 1
+  - id: Charm-130
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4094545152771135356, guid: 2b33f59b8d0f04146a635f3ff9a2456c, type: 3}
+    level: 1
+  - id: Charm-131
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3236691113678959684, guid: f91c5c881f8977047b5a56582aed74af, type: 3}
+    level: 1
+  - id: Charm-132
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3515506916384270628, guid: 7cec9c8bd0291e24c9a8703f0f822cd6, type: 3}
+    level: 1
+  - id: Charm-133
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3879655072518717735, guid: 7f072e9fc6b59e74bbef1c6fc0c69560, type: 3}
+    level: 1
+  - id: Charm-134
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4782629544325250764, guid: 0f52909a673289e48b012a2a6245e888, type: 3}
+    level: 1
+  - id: Charm-135
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7958624610999428379, guid: 69bef91c9c9836c45a09f7bede5c4ead, type: 3}
+    level: 1
+  - id: Charm-136
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7367226267324580092, guid: 54f3fbd5fce4faf4ab0893644631cffb, type: 3}
+    level: 1
+  - id: Charm-137
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5817791321756749680, guid: 82b922a65a0a6b84dae94adf19a989bd, type: 3}
+    level: 1
+  - id: Charm-138
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2764861804188910571, guid: 6d2cef015b6b77141b5f26da2df91e07, type: 3}
+    level: 1
+  - id: Charm-139
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6551622083470759892, guid: a9fbebd639bc5784c9b554aa14a66db5, type: 3}
+    level: 1
+  - id: Charm-140
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5418281353541652548, guid: 5c0b1bf0b04822246bf706ca488d3396, type: 3}
+    level: 1
+  - id: Charm-141
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5879448484126418906, guid: e36b9a53f246d6e4199853feac4df841, type: 3}
+    level: 1
+  - id: Charm-142
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1380757145182525096, guid: 25022ba9c42d24641a023639906a670f, type: 3}
+    level: 1
+  - id: Charm-143
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 263108454974775871, guid: 3cf7b96da70aea942bcb833f96b0fc63, type: 3}
+    level: 1
+  - id: Charm-144
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2800229812261519932, guid: 6926b9afbb50b7b4287615e4d4eb21fb, type: 3}
+    level: 1
+  - id: Charm-145
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 509104945082158086, guid: 7c4e4d552e09eab46af3afe122a5f815, type: 3}
+    level: 1
+  - id: Charm-146
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1163653042880170118, guid: 58a9345d92924fe4b98b9da7b3e71140, type: 3}
+    level: 1
+  - id: Charm-147
+    category: 10
+    slot: 14
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1931682815253384657, guid: 4050ef94cf5a98848bdd495494272f4c, type: 3}
+    level: 1
+  - id: Support-148
+    category: 9
+    slot: 6
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4453733023178518154, guid: 5bea92f81babf904daffbbfedee948b4, type: 3}
+    level: 1
+  - id: Grip-149
+    category: 9
+    slot: 4
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6989312845572604410, guid: 8d85258413a496d4db88870e8b1d4cf0, type: 3}
+    level: 1
+  - id: Grip-150
+    category: 9
+    slot: 4
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6918328155264802442, guid: a862c6309798cc947b728ffa1f9bed7a, type: 3}
+    level: 1
+  - id: Grip-151
+    category: 9
+    slot: 4
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2227377182743397138, guid: c0d968f92c2c4084a9a5814d4fb1bbc8, type: 3}
+    level: 1
+  - id: Grip-152
+    category: 9
+    slot: 4
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 702544995350127713, guid: 9f25559e31225ed4aa59b4de597a8b4d, type: 3}
+    level: 1
+  - id: Grip-153
+    category: 9
+    slot: 4
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5289188470234985657, guid: 87ae15680f6cd0e428d0bcc84d8222a1, type: 3}
+    level: 1
+  - id: Grip-154
+    category: 9
+    slot: 4
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3038644507858855510, guid: b8d6ecb3bf6228847ab15e83994aecc9, type: 3}
+    level: 1
+  - id: Light-155
+    category: 9
+    slot: 9
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 9031299762187638169, guid: 3f95b3f749b9649488033b0441e436ee, type: 3}
+    level: 1
+  - id: Light-156
+    category: 9
+    slot: 9
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2342600798849220696, guid: afd3261edf04832469aeebde9b47aee7, type: 3}
+    level: 1
+  - id: Light-157
+    category: 9
+    slot: 9
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1665841636830963051, guid: 5df76f2856bc62c4f95aced346cdfabe, type: 3}
+    level: 1
+  - id: Light-158
+    category: 9
+    slot: 9
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8159418513569435174, guid: 43bb3a9a39264f1479e4825590591b5b, type: 3}
+    level: 1
+  - id: Sight-159
+    category: 9
+    slot: 1
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6495943849850373958, guid: ff746c61409b1e546af92c2d6c155fdb, type: 3}
+    level: 1
+  - id: LaserSight-160
+    category: 9
+    slot: 7
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3758398005646328665, guid: 8e929b0fece9a3a4a9a4c9fe8ace1a42, type: 3}
+    level: 1
+  - id: Rail-161
+    category: 9
+    slot: 10
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 312459470875533414, guid: 7603d86b6cc464e4f8ec03e51af753e3, type: 3}
+    level: 1
+  - id: LaserSight-162
+    category: 9
+    slot: 7
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6464041517960921153, guid: a2e0b35b82b2b0e49b0afb635bc6d7b4, type: 3}
+    level: 1
+  - id: Rail-163
+    category: 9
+    slot: 10
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3151434896412020241, guid: 68558eae4ae78874885027a4f0194ab4, type: 3}
+    level: 1
+  - id: LaserSight-164
+    category: 9
+    slot: 7
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2704238730509739168, guid: 0295aca06e4bdf94ca38704bd0c831df, type: 3}
+    level: 1
+  - id: Rail-165
+    category: 9
+    slot: 10
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8687863220121507182, guid: 41b197cc332b1604188c34fddf11c2c3, type: 3}
+    level: 1
+  - id: LaserSight-166
+    category: 9
+    slot: 7
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 306611138265729585, guid: 883ec13b739fd5e4fb89a7d075bd68ae, type: 3}
+    level: 1
+  - id: Rail-167
+    category: 9
+    slot: 10
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4992429352699914484, guid: de67cf63146516545ae611aa6f5b9968, type: 3}
+    level: 1
+  - id: Supply-168
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 882993029088739296, guid: 16b42cddfe4cc5e4ebda23576b249ebd, type: 3}
+    level: 1
+  - id: Supply-169
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 1336626447813046493, guid: ae25214a06dbd7347a26eb271b223c54, type: 3}
+    level: 1
+  - id: Supply-170
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3112931209249586869, guid: ea3b708d9a6057f46a96e53efdc341a6, type: 3}
+    level: 1
+  - id: Supply-171
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7650334722019820065, guid: 7b236d90a3edff14ab7abe89ce4369c7, type: 3}
+    level: 1
+  - id: Supply-172
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5620608066332084173, guid: e70f21c5c71a0bb4aa144ff4f2c95391, type: 3}
+    level: 1
+  - id: Supply-173
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 3024509657110267385, guid: 2d751d42779f52f46952f251cbc712d6, type: 3}
+    level: 1
+  - id: Supply-174
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 5198079758377240594, guid: 341290f320ca55341b9a0031ff58afeb, type: 3}
+    level: 1
+  - id: Supply-175
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2914035517889870328, guid: 6637c542ef1471e4e996dbc44bb7891b, type: 3}
+    level: 1
+  - id: Supply-176
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 299828410075389399, guid: 6f03444d247071241a366cd018e157ef, type: 3}
+    level: 1
+  - id: Supply-177
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8653442007565474345, guid: bc6f6e99f09c8f346a417253c1a3ec76, type: 3}
+    level: 1
+  - id: Supply-178
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8133589216250223386, guid: c83096fb372a50542b675ad8bb405daf, type: 3}
+    level: 1
+  - id: Supply-179
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 4758417744090753541, guid: 237bb89bd56e1324895d3b6a6cb1dd7a, type: 3}
+    level: 1
+  - id: Supply-180
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8217900012049974083, guid: 8e27e96e879e4e945b9348ec3eeebc4c, type: 3}
+    level: 1
+  - id: Supply-181
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 7345604098779490924, guid: c7632e2934463e0429dfff8a0a233ac6, type: 3}
+    level: 1
+  - id: Supply-182
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 9211644090721174911, guid: edc4734f3bd30fd459e25490215b39a0, type: 3}
+    level: 1
+  - id: Supply-183
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8645337253058775770, guid: dd52018b53020444aa1ee08c21331d3e, type: 3}
+    level: 1
+  - id: Supply-184
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 6771066259459607597, guid: f65929c18b1570c41930e5460f0a6c98, type: 3}
+    level: 1
+  - id: Supply-185
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 2192797427688632207, guid: 33861c871a3db064e877e8bbe8b27be5, type: 3}
+    level: 1
+  - id: Supply-186
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 8879607459988597533, guid: 806b4cf5ec3568a40940727dbafa1e05, type: 3}
+    level: 1
+  - id: Supply-187
+    category: 10
+    slot: 15
+    stats:
+      range: 0
+      damage: 0
+      rate: 0
+      accuracy: 0
+      reload: 0
+      capacity: 0
+    model: {fileID: 837205112036599873, guid: b715a33819ddbbc4e878845818667f36, type: 3}
+    level: 1

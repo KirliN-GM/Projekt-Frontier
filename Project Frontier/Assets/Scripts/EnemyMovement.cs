@@ -34,11 +34,17 @@ public class EnemyMovement : MonoBehaviour
         if (distance > stoppingDistance || ArenaObstacleMotion.BlocksSight(transform.position, targetPosition))
         {
             Vector3 previousPosition = transform.position;
-            if (target.TryGetComponent(out HangarRoutes routes))
+            bool hangar = target.TryGetComponent(out HangarRoutes routes);
+            if (hangar)
+            {
+                previousPosition.y = targetPosition.y = 1f;
                 targetPosition = routes.Waypoint(previousPosition, targetPosition);
+            }
             Vector3 nextPosition = Vector3.MoveTowards(previousPosition, targetPosition, moveSpeed * Time.deltaTime);
-            transform.position = ArenaObstacleMotion.Move(previousPosition, nextPosition - previousPosition, 0.42f, true);
-            Vector3 direction = (transform.position - previousPosition).normalized;
+            Vector3 reached = ArenaObstacleMotion.Move(previousPosition, nextPosition - previousPosition, 0.42f, true);
+            Vector3 direction = (reached - previousPosition).normalized;
+            if (hangar) reached.y += CommandBridge.Surface(reached);
+            transform.position = reached;
 
             if (direction != Vector3.zero)
             {

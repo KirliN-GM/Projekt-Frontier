@@ -1,0 +1,53 @@
+using UnityEngine;
+
+[System.Serializable]
+public sealed class BaseStock
+{
+    public int[] materials = new int[6];
+    public int[] armor = new int[6];
+    public long credits, premium;
+
+    public static string Name(int i) => LocalGameSettings.Text(Polish[i], English[i]);
+    static readonly string[] Polish = {"Złom","Stopy","Obwody","Rdzenie","Kryształy","Antymateria"};
+    static readonly string[] English = {"Scrap","Alloys","Circuits","Cores","Crystals","Antimatter"};
+    public static readonly Color32[] Colors = {
+        new(220,227,232,255),new(120,230,142,255),new(108,186,255,255),
+        new(212,154,255,255),new(255,195,82,255),new(255,113,127,255)
+    };
+    public static Grade Drop(int roll) => roll<6000?Grade.Common:roll<8500?Grade.Uncommon:
+        roll<9500?Grade.Rare:roll<9900?Grade.Epic:roll<9990?Grade.Legendary:Grade.Mythic;
+
+    public void Deposit(int[] drops, RoundChest chest)
+    {
+        for(int i=0;i<6;i++) materials[i]+=drops[i];
+        credits+=chest.credits;
+        premium+=chest.premium;
+        armor[(int)chest.grade]++;
+    }
+}
+
+public sealed class RoundChest
+{
+    public readonly Grade grade;
+    public readonly int credits, premium;
+    public readonly GearCopy weapon, module;
+
+    public static Grade Tier(int roll) => roll<5500?Grade.Common:roll<8000?Grade.Uncommon:
+        roll<9300?Grade.Rare:roll<9800?Grade.Epic:roll<9970?Grade.Legendary:Grade.Mythic;
+
+    public RoundChest(GearBag bag)
+    {
+        grade=Tier(Random.Range(0,10000));
+        credits=Random.Range(100,1001);
+        premium=Random.Range(0,100)<5 ? Random.Range(1,11) : 0;
+        weapon=Pick(bag,true);
+        module=Pick(bag,false);
+    }
+
+    GearCopy Pick(GearBag bag,bool isWeapon)
+    {
+        var pool=System.Array.FindAll(bag.library.entries,
+            d=>isWeapon ? d.IsWeapon : d.category==GearKind.Module);
+        return bag.Add(pool[Random.Range(0,pool.Length)].id,grade);
+    }
+}

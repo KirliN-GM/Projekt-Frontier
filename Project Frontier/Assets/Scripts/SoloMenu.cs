@@ -1,15 +1,19 @@
+using System.Collections;
 using TMPro;
+using UnityEngine.Networking;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
 [RequireComponent(typeof(Button))]
-public sealed class SoloMenu : MonoBehaviour
+public sealed partial class SoloMenu : MonoBehaviour
 {
     [SerializeField] private ControlSettings controls;
     [SerializeField] private PlayerProgression progression;
 
     [SerializeField] private TextMeshProUGUI fireLabel, dodgeLabel, jumpLabel;
+
+    [SerializeField] private string supportEndpoint;
 
     private const string NickKey = "Frontier_LocalNick";
     private const string AvatarKey = "Frontier_LocalAvatar";
@@ -273,16 +277,9 @@ public sealed class SoloMenu : MonoBehaviour
         input.characterLimit = 1000;
 
         TextMeshProUGUI status = Label(form, "", 18, -132, 40);
-        AddButton(form, T("Sprawdź zgłoszenie", "Check report"), 0, -75, 235, () =>
-        {
-            if (selectedTopic < 0)
-                status.text = T("Wybierz temat zgłoszenia.", "Choose a report topic.");
-            else if (input.text.Trim().Length < 10)
-                status.text = T("Wpisz co najmniej 10 znaków opisu.", "Enter at least 10 characters.");
-            else
-                status.text = T("Formularz poprawny. Wysyłka nie jest jeszcze dostępna.",
-                    "Form valid. Sending is not available yet.");
-        }, 19, 40);
+        Button send = null;
+        send = AddButton(form, T("Wyślij zgłoszenie", "Send report"), 0, -75, 235,
+            () => StartCoroutine(SendSupportReport(selectedTopic, input, status, send)), 19, 40);
 
         for (int i = 0; i < topics.Length; i++)
         {
@@ -301,6 +298,72 @@ public sealed class SoloMenu : MonoBehaviour
             bool expand = !choices.gameObject.activeSelf;
             choices.gameObject.SetActive(expand);
             form.gameObject.SetActive(!expand);
+        }
+    }
+
+
+    [System.Serializable]
+    private sealed class SupportReport
+    {
+        public string topic;
+        public string description;
+        public string version;
+    }
+
+    private IEnumerator SendSupportReport(int topic, TMP_InputField input, TextMeshProUGUI status, Button button)
+    {
+        string description = input.text.Trim();
+        if (topic < 0)
+        {
+            status.text = T("Wybierz temat zgłoszenia.", "Choose a report topic.");
+            yield break;
+        }
+
+        if (description.Length < 10)
+        {
+            status.text = T("Wpisz co najmniej 10 znaków opisu.", "Enter at least 10 characters.");
+            yield break;
+        }
+
+        if (!System.Uri.TryCreate(supportEndpoint, System.UriKind.Absolute, out System.Uri endpoint) ||
+            (endpoint.Scheme != "https" && !(Application.isEditor && endpoint.IsLoopback && endpoint.Scheme == "http")))
+        {
+            status.text = T("Wysyłka nie jest jeszcze skonfigurowana.", "Sending is not configured yet.");
+            yield break;
+        }
+
+        string[] topicIds = { "technical", "player", "idea" };
+        string json = JsonUtility.ToJson(new SupportReport
+        {
+            topic = topicIds[topic],
+            description = description,
+            version = Application.version
+        });
+
+        using var request = new UnityWebRequest(endpoint, "POST");
+        request.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(json));
+        request.downloadHandler = new DownloadHandlerBuffer();
+        request.SetRequestHeader("Content-Type", "application/json");
+        request.timeout = 20;
+        request.redirectLimit = 0;
+        button.interactable = false;
+        input.interactable = false;
+        status.text = T("Wysyłanie…", "Sending…");
+        yield return request.SendWebRequest();
+
+        if (status == null || input == null || button == null)
+            yield break;
+
+        button.interactable = true;
+        input.interactable = true;
+        if (request.result == UnityWebRequest.Result.Success && request.responseCode == 204)
+        {
+            input.text = "";
+            status.text = T("Zgłoszenie wysłane.", "Report sent.");
+        }
+        else
+        {
+            status.text = T("Wysyłka nie powiodła się. Spróbuj ponownie.", "Sending failed. Try again.");
         }
     }
 
@@ -326,6 +389,8 @@ public sealed class SoloMenu : MonoBehaviour
     private void Profile()
     {
         ClearPage();
+        if (progression && progression.Gear != null)
+            AddButton(page, T("Ekwipunek","Inventory"), -234, 108, 148, () => GearPage(0), 19, 42);
         int avatar = Mathf.Clamp(PlayerPrefs.GetInt(AvatarKey, 0), 0, Avatars.Length - 1);
         RectTransform tile = Box("Avatar", page);
         tile.sizeDelta = new Vector2(58, 58);

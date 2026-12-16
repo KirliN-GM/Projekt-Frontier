@@ -26,6 +26,8 @@ public class PlayerHealth : MonoBehaviour
     public float MaxHealth => maxHealth * Mathf.Pow(1.02f, progression == null ? 0 : progression.Level - 1);
     public float CurrentHealth => currentHealth;
     public bool IsDead => isDead;
+    public int RespawnsLeft { get; private set; } = 3;
+    public event System.Action OutOfLives;
 
     public bool IsInvulnerable =>
         isInvulnerable ||
@@ -110,6 +112,11 @@ public class PlayerHealth : MonoBehaviour
 
         SetControls(false);
 
+        if (RespawnsLeft == 0)
+        {
+            OutOfLives?.Invoke();
+            return;
+        }
         StartCoroutine(RespawnRoutine());
     }
 
@@ -160,6 +167,7 @@ public class PlayerHealth : MonoBehaviour
             );
         }
 
+        RespawnsLeft--;
         transform.position = safePosition;
         transform.rotation = spawnRotation;
 

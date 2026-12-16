@@ -30,6 +30,7 @@ public sealed class HangarBreakable : MonoBehaviour
         obstacle.enabled = false;
         GetComponent<MeshRenderer>().enabled = false;
         if (routes) routes.RefreshArea(bounds);
+        if (TryGetComponent(out HangarBlast blast)) blast.Detonate(bounds.center);
         StartCoroutine(BreakApart(bounds));
     }
 

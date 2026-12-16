@@ -10,7 +10,16 @@ public sealed class SoloRound : MonoBehaviour
     [SerializeField] private EnemySpawner spawner;
     [SerializeField] private PlayerProgression progression;
     [SerializeField, Min(1)] private float durationSeconds = 180f;
-    [SerializeField, Min(0)] private int materialsPerDefeat = 1;
+    private PlayerHealth health;
+    private TextMeshProUGUI lives, drop;
+    private int shownLives = -1;
+    private bool exhausted;
+    private void LimitReached()
+    {
+        if (finished || InBase) return;
+        exhausted = true;
+        EndRound();
+    }
 
     private const string ArenaPath = "Assets/Scenes/Mapa_1.unity";
     private TextMeshProUGUI timer;
@@ -26,6 +35,11 @@ public sealed class SoloRound : MonoBehaviour
     private float previousTimeScale;
     private bool finished;
     private bool ownsPause;
+    private static int pendingRound = 1;
+    private static bool returnToBase;
+    public int RoundNumber { get; private set; }
+    public bool InBase { get; private set; }
+    private RectTransform basePanel;
     private int displayedSeconds = -1;
 
 #if UNITY_EDITOR
@@ -50,6 +64,13 @@ public sealed class SoloRound : MonoBehaviour
     }
 #endif
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ClearDestination()
+    {
+        pendingRound = 1;
+        returnToBase = false;
+    }
+
     private void Start()
     {
         if (spawner == null || progression == null)
@@ -59,12 +80,25 @@ public sealed class SoloRound : MonoBehaviour
             return;
         }
 
+        RoundNumber = pendingRound;
+        InBase = returnToBase;
+        ClearDestination();
+        if (InBase)
+        {
+            EnterBase();
+            return;
+        }
+        health = spawner.player;
+        health.OutOfLives += LimitReached;
+        spawner.maxEnemies += Mathf.Min(RoundNumber - 1, 7);
         remaining = Mathf.Max(1f, durationSeconds);
         timerPanel = Box("Round Timer", transform);
-        timerPanel.sizeDelta = new Vector2(258, 82);
+        timerPanel.sizeDelta = new Vector2(298, 114);
         Plate(timerPanel, new Color32(15, 24, 33, 235), false);
-        timer = Label(timerPanel, "", 32, 17, 44);
-        counters = Label(timerPanel, "", 19, -21, 33);
+        timer = Label(timerPanel, "", 30, 34, 36);
+        counters = Label(timerPanel, "", 18, 5, 25);
+        lives = Label(timerPanel, "", 17, -19, 23);
+        drop = Label(timerPanel, "", 16, -41, 22);
         RefreshCounters();
         RefreshTimer();
 
@@ -86,7 +120,7 @@ public sealed class SoloRound : MonoBehaviour
 
     private void Update()
     {
-        if (finished || Time.timeScale <= 0f)
+        if (InBase || finished || Time.timeScale <= 0f)
             return;
 
         remaining = Mathf.Max(0f, remaining - Time.deltaTime);
@@ -97,6 +131,7 @@ public sealed class SoloRound : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (InBase) return;
         if (timerPanel == null || Screen.height <= 0 || Screen.width <= 0)
             return;
 
@@ -115,9 +150,17 @@ public sealed class SoloRound : MonoBehaviour
         int defeated = spawner.DefeatedEnemies;
         long experience = progression.ExperienceEarned;
         bool english = LocalGameSettings.English;
-        if (defeated == displayedDefeats && experience == displayedExperience && english == displayedEnglish)
+        if (defeated == displayedDefeats && experience == displayedExperience && english == displayedEnglish && shownLives == health.RespawnsLeft)
             return;
 
+        shownLives = health.RespawnsLeft;
+        lives.text = T("Odrodzenia", "Respawns") + $"  {shownLives}/3";
+        int last = progression.LastDrop;
+        if (last >= 0)
+        {
+            drop.text = $"+1 {BaseStock.Name(last)}  ·  {(Grade)last}";
+            drop.color = BaseStock.Colors[last];
+        }
         displayedDefeats = defeated;
         displayedExperience = experience;
         displayedEnglish = english;
@@ -131,7 +174,7 @@ public sealed class SoloRound : MonoBehaviour
             return;
 
         displayedSeconds = seconds;
-        timer.text = $"{seconds / 60:00}:{seconds % 60:00}";
+        timer.text = $"R{RoundNumber}   {seconds / 60:00}:{seconds % 60:00}";
     }
 
     private void PauseRound()
@@ -153,7 +196,7 @@ public sealed class SoloRound : MonoBehaviour
         AddAction(content, T("Zresetuj", "Reset"), 125, -166, 230, RestartRound);
     }
 
-    private int RoundReward => spawner.DefeatedEnemies * materialsPerDefeat;
+    private int RoundReward => progression.DropCount;
 
     private void AcquirePause()
     {
@@ -177,38 +220,43 @@ public sealed class SoloRound : MonoBehaviour
         {
             var left = ShowSummary(T("Runda opuszczona", "Round left"),
                 T("Postęp rundy przepada", "Round progress discarded"));
-            AddAction(left, T("Zagraj ponownie", "Play again"), 0, -119, 260, RestartRound);
+            AddAction(left, T("Ponów", "Retry"), -135, -120, 250, RestartRound);
+            AddAction(left, T("Wróć do bazy", "Exit to Base"), 135, -120, 250, ExitToBase);
             return;
         }
 
-        // Bank the rewards before presenting either choice, even if the app closes.
-        progression.CompleteRound(RoundReward);
-        var content = ShowSummary(T("Czas minął", "Time is up"),
-            T($"Materiały za rundę: +{RoundReward}", $"Round materials: +{RoundReward}"));
-        AddAction(content, T("Zakończ i odbierz", "Finish & collect"), 0, -104, 330, ShowReceipt, true);
-        AddAction(content, T("Zagraj ponownie", "Play again"), 0, -162, 330, RestartRound);
-    }
-
-    private bool receiptShown;
-
-    private void ShowReceipt()
-    {
-        if (receiptShown || restartRequested) return;
-        receiptShown = true;
-        var content = ShowSummary(T("Nagrody odebrane", "Rewards collected"),
+        progression.CompleteRound();
+        var content = ShowSummary(exhausted ? T("Brak odrodzeń", "Out of respawns") : T($"Runda {RoundNumber} ukończona", $"Round {RoundNumber} complete"),
             T($"Materiały łącznie: {progression.Materials}", $"Total materials: {progression.Materials}"), true);
-        AddAction(content, T("Nowa runda", "New round"), -132, -123, 250, RestartRound);
-        AddAction(content, T("Wyjdź z gry", "Exit game"), 132, -123, 250, ExitGame);
+        AddAction(content, T("Następna runda", "Next Round"), 0, -103, 460, NextRound, true);
+        AddAction(content, T("Ponów", "Retry"), -120, -161, 220, RestartRound);
+        AddAction(content, T("Wróć do bazy", "Exit to Base"), 120, -161, 220, ExitToBase);
     }
 
-    private static void ExitGame()
+    private void EnterBase()
     {
-#if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
-#else
-        Application.Quit();
-#endif
+        spawner.enabled = false;
+        var player = spawner.player;
+        player.transform.SetPositionAndRotation(new Vector3(0, 1 + CommandBridge.Rise, 27), Quaternion.identity);
+        player.enabled = false;
+        var firing = player.GetComponentInChildren<WeaponShooting>();
+        if (firing) firing.enabled = false;
+        var fireButton = GameObject.Find("Button_Fire");
+        if (fireButton) fireButton.SetActive(false);
+
+        basePanel = Box("Base", transform);
+        basePanel.anchorMin = basePanel.anchorMax = new Vector2(.5f, 1);
+        basePanel.pivot = new Vector2(.5f, 1);
+        basePanel.anchoredPosition = new Vector2(0, -20);
+        basePanel.sizeDelta = new Vector2(370, 134);
+        Plate(basePanel, new Color32(11, 23, 36, 235), true);
+        Label(basePanel, T($"Baza  ·  Poziom {progression.Level}", $"Base  ·  Level {progression.Level}"), 23, -25, 30);
+        Label(basePanel, T($"Materiały: {progression.Materials}", $"Materials: {progression.Materials}"), 19, -53, 26);
+        AddAction(basePanel, T($"Rozpocznij rundę {RoundNumber}", $"Start Round {RoundNumber}"), 0, -99, 326, RestartRound, true);
     }
+
+    private void NextRound() => Travel(RoundNumber + 1, false);
+    private void ExitToBase() => Travel(RoundNumber + (progression.Chest != null ? 1 : 0), true);
 
     private RectTransform ShowSummary(string title, string reward, bool receipt = false)
     {
@@ -238,36 +286,71 @@ public sealed class SoloRound : MonoBehaviour
         Plate(panel, new Color32(16, 29, 43, 255), false);
 
         RectTransform content = Box("Summary Content", panel);
-        content.sizeDelta = new Vector2(600, 400);
-        float fit = Mathf.Min(panel.rect.width / 600f, panel.rect.height / 400f);
+        content.sizeDelta = receipt ? new Vector2(740, 530) : new Vector2(600, 400);
+        float fit = Mathf.Min(panel.rect.width / content.sizeDelta.x, panel.rect.height / content.sizeDelta.y);
         content.localScale = Vector3.one * fit;
-        Label(content, title, 36, 147, 50);
         if (receipt)
         {
-            Label(content, $"+{progression.ExperienceEarned} EXP   ·   +{RoundReward} " +
-                T("materiałów", "materials"), 25, 92, 40);
-            Label(content, T($"Poziom postaci: {progression.Level}", $"Character level: {progression.Level}"), 24, 45, 38);
-            Label(content, progression.IsMaxLevel ? T("Maksymalny poziom", "Maximum level") :
-                $"EXP: {progression.Experience} / {progression.ExperienceToNextLevel}", 24, 0, 38);
+            content.anchoredPosition = new Vector2(0,-6*fit);
+            var chest = progression.Chest;
+            Label(content, title, 30, 179, 38);
+            string xp = progression.IsMaxLevel ? "MAX" : $"{progression.Experience}/{progression.ExperienceToNextLevel}";
+            Label(content, T($"Poz. {progression.Level}   ·   +{progression.ExperienceEarned} EXP ({xp})   ·   Pokonani {spawner.DefeatedEnemies}",
+                $"Lv. {progression.Level}   ·   +{progression.ExperienceEarned} EXP ({xp})   ·   Defeated {spawner.DefeatedEnemies}"),20,143,32);
+            for (int i=0;i<6;i++)
+            {
+                var cell=Box("Material "+i,content);
+                cell.sizeDelta=new Vector2(222,28);
+                cell.anchoredPosition=new Vector2((i%3-1)*228,108-32*(i/3));
+                Plate(cell,new Color32(27,44,61,255),false);
+                Label(cell,$"{BaseStock.Name(i)}  +{progression.Drops[i]}",18,0,26).color=BaseStock.Colors[i];
+            }
+            var rewards=Box("Chest rewards",content);
+            rewards.sizeDelta=new Vector2(678,130);
+            rewards.anchoredPosition=new Vector2(0,-10);
+            Plate(rewards,new Color32(21,38,53,255),false);
+            var accent=BaseStock.Colors[(int)chest.grade];
+            var stripe=Box("Grade",rewards);
+            stripe.sizeDelta=new Vector2(4,130);
+            stripe.anchoredPosition=new Vector2(-337,0);
+            Plate(stripe,accent,false);
+            var crate=Box("Chest",rewards);
+            crate.sizeDelta=new Vector2(142,114);
+            crate.anchoredPosition=new Vector2(-250,0);
+            crate.gameObject.AddComponent<ChestPortrait>().Show(chest.grade);
+            var detail=Box("Contents",rewards);
+            detail.sizeDelta=new Vector2(500,126);
+            detail.anchoredPosition=new Vector2(80,0);
+            Label(detail,T("Skrzynka","Chest")+"  •  "+chest.grade,24,44,30).color=accent;
+            var items=Label(detail,$"{chest.weapon.id}   +   {chest.module.id}   +   "+T("część pancerza","armor part"),20,12,30);
+            items.enableAutoSizing=true;
+            items.fontSizeMin=14;
+            items.fontSizeMax=20;
+            Label(detail,T($"Kredyty +{chest.credits}     •     Premium +{chest.premium}",
+                $"Credits +{chest.credits}     •     Premium +{chest.premium}"),19,-18,28);
+            Label(detail,reward,16,-44,24);
+            return content;
         }
-        else
-        {
-            Label(content, T($"Pozostały czas: {timer.text}", $"Time left: {timer.text}"), 24, 96, 38);
-            Label(content, T($"Pokonani: {spawner.DefeatedEnemies}", $"Defeated: {spawner.DefeatedEnemies}"), 24, 55, 38);
-            Label(content, T($"Zdobyte EXP: {progression.ExperienceEarned}", $"EXP earned: {progression.ExperienceEarned}"),
-                24, 14, 38);
-        }
-        Label(content, reward, 24, -45, 50);
+        Label(content, title, 36, 147, 50);
+        Label(content, timer.text, 24, 96, 38);
+        Label(content, T($"Pokonani: {spawner.DefeatedEnemies}  ·  Poziom: {progression.Level}", $"Defeated: {spawner.DefeatedEnemies}  ·  Level: {progression.Level}"), 24, 55, 38);
+        Label(content, T($"Zdobyte EXP: {progression.ExperienceEarned}", $"EXP earned: {progression.ExperienceEarned}"),24,14,38);
+        Label(content, reward, 21, -45, 50);
         return content;
     }
 
-    private void RestartRound()
+    private void RestartRound() => Travel(RoundNumber, false);
+
+    private void Travel(int number, bool toBase)
     {
         if (restartRequested)
             return;
 
         restartRequested = true;
-        SceneManager.LoadScene(gameObject.scene.buildIndex);
+        pendingRound = number;
+        returnToBase = toBase;
+        ReleasePause();
+        SceneManager.LoadScene(toBase ? "Mapa_2_Hangar" : gameObject.scene.name);
     }
 
     private static void AddAction(RectTransform parent, string text, float x, float y, float width,
@@ -283,7 +366,11 @@ public sealed class SoloRound : MonoBehaviour
     }
 
 
-    private void OnDestroy() => ReleasePause();
+    private void OnDestroy()
+    {
+        if (health) health.OutOfLives -= LimitReached;
+        ReleasePause();
+    }
 
     private void ReleasePause()
     {

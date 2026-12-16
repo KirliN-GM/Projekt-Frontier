@@ -64,7 +64,10 @@ public class EnemySpawner : MonoBehaviour
     {
         DefeatedEnemies++;
         if (player != null && player.TryGetComponent(out PlayerProgression progression))
+        {
+            progression.CollectDrop();
             progression.GrantExperience(enemy.ExperienceReward);
+        }
     }
 
     void SpawnEnemy()
@@ -100,6 +103,9 @@ public class EnemySpawner : MonoBehaviour
                 continue;
             }
 
+            if (player.TryGetComponent<CommandBridge>(out _))
+                spawnPosition.y += CommandBridge.Surface(spawnPosition);
+
             GameObject newEnemy = Instantiate(
                 enemyPrefab,
                 spawnPosition,
@@ -109,6 +115,8 @@ public class EnemySpawner : MonoBehaviour
             EnemyHealth enemyHealth =
                 newEnemy.GetComponent<EnemyHealth>();
 
+            if (player.TryGetComponent<HangarRoutes>(out _))
+                newEnemy.AddComponent<HangarRobot>().Initialize(Random.value < .5f);
             enemyHealth.Died += CountDefeat;
             spawnedEnemies.Add(enemyHealth);
 

@@ -11,6 +11,10 @@ public class EnemyAttack : MonoBehaviour
 
     private float nextAttackTime = 0f;
 
+    public HangarRobot robot;
+    Vector3 lockedPoint;
+    float resolveAt;
+
     void Update()
     {
         if (Time.timeScale == 0f)
@@ -20,6 +24,23 @@ public class EnemyAttack : MonoBehaviour
             return;
 
         if (player.CurrentHealth <= 0f)
+        {
+            resolveAt = 0;
+            return;
+        }
+
+        if (robot && resolveAt > 0)
+        {
+            if (Time.time < resolveAt) return;
+            resolveAt = 0;
+            if ((player.transform.position - lockedPoint).sqrMagnitude < .64f &&
+                !ArenaObstacleMotion.BlocksSight(transform.position, lockedPoint))
+                player.TakeDamage(damage * .5f);
+            robot.Pulse(lockedPoint, true);
+            return;
+        }
+
+        if (Time.time < nextAttackTime)
             return;
 
         float distance = Vector3.Distance(
@@ -27,14 +48,17 @@ public class EnemyAttack : MonoBehaviour
             player.transform.position
         );
 
-        if (distance <= attackRange && Time.time >= nextAttackTime &&
-            !ArenaObstacleMotion.BlocksSight(transform.position, player.transform.position))
+        if (distance > (robot ? 7f : attackRange) ||
+            ArenaObstacleMotion.BlocksSight(transform.position, player.transform.position)) return;
+        nextAttackTime = Time.time + attackCooldown;
+        if (robot && distance > attackRange)
         {
-            player.TakeDamage(damage);
-
-            Debug.Log("Enemy attacked Player!");
-
-            nextAttackTime = Time.time + attackCooldown;
+            lockedPoint = player.transform.position;
+            resolveAt = Time.time + .42f;
+            robot.Pulse(lockedPoint, false);
+            return;
         }
+        if (robot) robot.Swipe();
+        player.TakeDamage(damage);
     }
 }

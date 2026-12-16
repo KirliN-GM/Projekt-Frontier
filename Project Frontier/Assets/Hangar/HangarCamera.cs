@@ -9,6 +9,7 @@ public sealed class HangarCamera : MonoBehaviour
 
     void OnDisable() => Shader.SetGlobalVector(Marker, Vector4.zero);
 
+    float elevation;
     void LateUpdate() => Follow();
 
     public void Follow()
@@ -16,7 +17,8 @@ public sealed class HangarCamera : MonoBehaviour
         if (!player) return;
         Vector3 p = player.position;
         Quaternion yaw = Quaternion.Euler(0, player.eulerAngles.y, 0);
-        transform.SetPositionAndRotation(new Vector3(p.x, 14f, p.z) + yaw * Vector3.back * 8f,
+        elevation = Mathf.MoveTowards(elevation, CommandBridge.Surface(p), 4f * Time.deltaTime);
+        transform.SetPositionAndRotation(new Vector3(p.x, 14f + elevation, p.z) + yaw * Vector3.back * 8f,
             yaw * Quaternion.Euler(55f, 0f, 0f));
         Shader.SetGlobalVector(Marker, new Vector4(p.x, p.z, player.gameObject.activeInHierarchy ? 1f : 0f, p.y));
     }

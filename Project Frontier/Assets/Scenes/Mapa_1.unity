@@ -594,6 +594,7 @@ GameObject:
   - component: {fileID: 722631692}
   - component: {fileID: 722631691}
   - component: {fileID: 722631690}
+  - component: {fileID: 910071003}
   m_Layer: 8
   m_Name: Low Cover
   m_TagString: Untagged
@@ -2029,8 +2030,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 45d8121bed444beb998bd2421eaa47b3, type: 3}
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerProgression
-  firstLevelThreshold: 100
-  thresholdGrowthPercent: 8
+  firstLevelThreshold: 1000
+  thresholdStep: 125
   maxLevel: 100
 --- !u!114 &1616059385
 MonoBehaviour:
@@ -2901,6 +2902,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 910070001}
+  - component: {fileID: 910071001}
   m_Layer: 3
   m_Name: Scout A
   m_TagString: Untagged
@@ -4388,6 +4390,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 910070086}
+  - component: {fileID: 910071002}
   m_Layer: 0
   m_Name: Relay Station
   m_TagString: Untagged
@@ -5069,6 +5072,69 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &910071001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 910070000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7543e1dd41754401b7ffafcfc7d21c09, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ArenaSurfaceDetail
+  panels:
+  - {fileID: 910070012}
+  - {fileID: 910070022}
+  - {fileID: 910070027}
+  - {fileID: 910070032}
+  - {fileID: 910070037}
+  - {fileID: 910070047}
+  - {fileID: 910070052}
+  - {fileID: 910070057}
+  - {fileID: 910070062}
+  - {fileID: 910070067}
+  - {fileID: 910070072}
+  - {fileID: 910070077}
+  - {fileID: 910070082}
+  antennaMetal: {fileID: 0}
+  antennaTrim: {fileID: 0}
+--- !u!114 &910071002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 910070085}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7543e1dd41754401b7ffafcfc7d21c09, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ArenaSurfaceDetail
+  panels:
+  - {fileID: 910070092}
+  - {fileID: 910070097}
+  - {fileID: 910070102}
+  - {fileID: 910070107}
+  antennaMetal: {fileID: 2100000, guid: 38671be2992e418c91f37938298c8911, type: 2}
+  antennaTrim: {fileID: 2100000, guid: eaca9ea11d0546d78e76a6b1c8bfbac9, type: 2}
+--- !u!114 &910071003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 722631689}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7543e1dd41754401b7ffafcfc7d21c09, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ArenaSurfaceDetail
+  panels:
+  - {fileID: 722631692}
+  antennaMetal: {fileID: 0}
+  antennaTrim: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

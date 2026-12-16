@@ -19,6 +19,7 @@ SubShader {
   #pragma multi_compile_fragment _ _SHADOWS_SOFT
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
   float4 _FrontierDeckMarker;
+  #include "Orbit.hlsl"
   float4 _Impact;
   TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
   TEXTURE2D(_Windows); SAMPLER(sampler_Windows);
@@ -39,16 +40,17 @@ SubShader {
       float fade=smoothstep(.95,2.1,radius);
       clip(fade-frac(52.982*frac(dot(floor(i.pos.xy),float2(.06711,.005837))))-.0001);
     }
-    if(i.color.a<.1) return half4(SAMPLE_TEXTURE2D(_Windows,sampler_Windows,i.uv).rgb*1.25,1);
-    if(i.color.a<.3) {
-      float2 cell=i.world.xz*1.65;
-      float2 id=floor(cell);
-      float hash=frac(52.982*frac(dot(id,float2(.06711,.005837))));
-      float2 offset=frac(cell)-.16-.68*frac(hash*float2(127.3,311.7));
-      float star=step(.94,hash)*exp2(-dot(offset,offset)*190)*frac(hash*67.1);
-      float cloud=.5+.5*sin(cell.x*.091+cell.y*.17+sin(cell.y*.29));
-      return half4(half3(.004,.008,.024)+cloud*half3(.012,.012,.042)+star*half3(.35,.52,1),1);
+    // A common camera-facing projection keeps distant planets round at the edges.
+    float3 viewPos=TransformWorldToView(i.world);
+    float2 sky=viewPos.xy*(22.4/max(.01,-viewPos.z));
+    float2 heading=UNITY_MATRIX_V[2].xz;
+    sky+=eye.xz*float2(.19,.035)+heading*float2(6,1);
+    if(i.color.a<.1) {
+      half3 panel=SAMPLE_TEXTURE2D(_Windows,sampler_Windows,i.uv).rgb*1.25;
+
+      return half4(lerp(panel,orbitalSky(sky,_Time.y),glassMask(i.uv)),1);
     }
+    if(i.color.a<.3) return half4(orbitalSky(sky,_Time.y),1);
     if(i.color.a<.8) return half4(i.color.rgb*(1.55+.25*sin(2.4*_Time.y+i.world.z)),1);
     half3 base=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv).rgb*i.color.rgb;
     Light key=GetMainLight(TransformWorldToShadowCoord(i.world));
@@ -57,14 +59,19 @@ SubShader {
     half3 h=normalize(v+key.direction);
     half spec=pow(saturate(dot(n,h)),32);
     half rim=pow(1-saturate(dot(n,v)),4);
-    half3 sky=half3(.39,.46,.66)+.22*n.y;
+    half3 ambient=half3(.39,.46,.66)+.22*n.y;
     half3 sun=key.shadowAttenuation*(base*saturate(dot(n,key.direction))*.65+spec*.18);
-    half3 rgb=base*sky+sun+half3(.075,.12,.20)*rim;
+    half3 rgb=base*ambient+sun+half3(.075,.12,.20)*rim;
     rgb*=lerp(.42,1,saturate(i.world.y*2));
     if (_Impact.x > 0) {
       half flash = saturate(1 - (_Time.y - _Impact.y) * 7);
       rgb *= 1 - .68 * _Impact.x;
       rgb += half3(1,.24,.035) * (flash + .35 * _Impact.x * rim);
+    }
+    if (i.world.y > 0 && i.world.y < .95 && abs(i.world.x)<9.6 && i.world.z>24.8 && i.world.z<30.8)
+    {
+        float ring=abs(distance(i.world.xz,_FrontierDeckMarker.xy)-.73);
+        rgb+=half3(.04,.93,.8)*_FrontierDeckMarker.z*(.7*(1-smoothstep(.011,.037,ring))+.15*exp2(-ring*18));
     }
     return half4(rgb,1);
   }

@@ -46,6 +46,11 @@ SubShader {
     c.b+=max(0,rgb.b-rgb.r*1.6)*(.11+.09*sin(t*1.7));
     float2 edge=float2(23.6,35.6)-abs(i.world.xz);
     c*=lerp(.25,1,saturate(min(edge.x,edge.y)*.65));
+    float2 pad=abs(i.world.xz)-float2(20,32);
+    float d=length(pad);
+    float bars=step(min(abs(pad.x),abs(pad.y)),.08)*step(max(abs(pad.x),abs(pad.y)),.4);
+    float border=1-smoothstep(.018,.056,abs(d-1.22));
+    c+=half3(.035,.81,.48)*(.65+.13*sin(t*2))*(bars+border+.17*exp2(-d*d));
     return half4(c,1);
   }
   ENDHLSL

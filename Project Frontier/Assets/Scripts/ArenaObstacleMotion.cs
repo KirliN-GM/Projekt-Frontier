@@ -9,9 +9,9 @@ internal static class ArenaObstacleMotion
         Physics.Linecast(from - Vector3.up * 0.25f, to - Vector3.up * 0.25f,
             ObstacleMask, QueryTriggerInteraction.Ignore);
 
-    public static Vector3 Move(Vector3 position, Vector3 delta, float radius, bool steerAround = false)
+    public static Vector3 Move(Vector3 position, Vector3 delta, float radius, bool steerAround = false, Collider ignore = null)
     {
-        if (!Cast(position, delta, radius, out RaycastHit hit))
+        if (!Cast(position, delta, radius, ignore, out RaycastHit hit))
             return position + delta;
 
         float distance = delta.magnitude;
@@ -32,15 +32,30 @@ internal static class ArenaObstacleMotion
         }
 
         position += approach;
-        if (Cast(position, slide, radius, out RaycastHit slideHit))
+        if (Cast(position, slide, radius, ignore, out RaycastHit slideHit))
             slide = slide.normalized * Mathf.Max(0f, slideHit.distance - Skin);
         return position + slide;
     }
 
-    private static bool Cast(Vector3 position, Vector3 delta, float radius, out RaycastHit hit)
+    private static readonly RaycastHit[] VaultHits = new RaycastHit[16];
+
+    private static bool Cast(Vector3 position, Vector3 delta, float radius, Collider ignore, out RaycastHit hit)
     {
         hit = default;
         float distance = delta.magnitude;
+        if (ignore && distance > .0001f)
+        {
+            int count = Physics.SphereCastNonAlloc(position, radius, delta / distance, VaultHits,
+                distance + Skin, ObstacleMask, QueryTriggerInteraction.Ignore);
+            float best = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                if (VaultHits[i].collider == ignore || VaultHits[i].distance >= best) continue;
+                hit = VaultHits[i];
+                best = hit.distance;
+            }
+            return best < float.PositiveInfinity;
+        }
         return distance > 0.0001f && Physics.SphereCast(position, radius, delta / distance, out hit,
             distance + Skin, ObstacleMask, QueryTriggerInteraction.Ignore);
     }
