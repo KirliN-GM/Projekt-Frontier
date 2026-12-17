@@ -59,6 +59,7 @@ public sealed partial class SoloMenu
         ClearPage();
         var stock=progression.Stock;
         stock.EnsureSlots();
+        AddButton(page,T("Pancerz","Armor"),-251,130,128,()=>ArmorPage(tier),18,38);
         Color accent=BaseStock.Colors[tier];
         Label(page,T($"Kredyty {stock.credits}     •     Premium {stock.premium}",$"Credits {stock.credits}     •     Premium {stock.premium}"),19,139,25);
         Label(page,$"{(Grade)tier}   /   "+T("Materiały","Materials")+$" ×{stock.materials[tier]}    •    "+T("Pancerz","Armor")+$" ×{stock.armor[tier]}",18,111,25).color=accent;

@@ -16,14 +16,7 @@ public sealed partial class SoloMenu : MonoBehaviour
     [SerializeField] private string supportEndpoint;
 
     private const string NickKey = "Frontier_LocalNick";
-    private const string AvatarKey = "Frontier_LocalAvatar";
-    private static readonly string[] Avatars = { "Zwiadowca", "Pilot", "Strażnik" };
-    private static readonly Color32[] AvatarColors =
-    {
-        new Color32(75, 182, 170, 255),
-        new Color32(101, 153, 241, 255),
-        new Color32(228, 163, 84, 255)
-    };
+
     private static readonly Color32 PanelColor = new Color32(16, 29, 43, 255);
     private static readonly Color32 ButtonColor = new Color32(44, 71, 94, 255);
 
@@ -391,32 +384,18 @@ public sealed partial class SoloMenu : MonoBehaviour
         ClearPage();
         if (progression && progression.Gear != null)
             AddButton(page, T("Ekwipunek","Inventory"), -234, 108, 148, () => GearPage(0), 19, 42);
-        int avatar = Mathf.Clamp(PlayerPrefs.GetInt(AvatarKey, 0), 0, Avatars.Length - 1);
-        RectTransform tile = Box("Avatar", page);
-        tile.sizeDelta = new Vector2(58, 58);
-        tile.anchoredPosition = new Vector2(-110, 108);
-        Image avatarImage = Plate(tile, AvatarColors[avatar], false);
-        TextMeshProUGUI initials = Label(tile, Avatars[avatar].Substring(0, 1), 33, 0, 48);
-        TextMeshProUGUI badge = Label(page, Avatars[avatar], 26, 108, 48);
-        badge.color = AvatarColors[avatar];
-        AddButton(page, T("Zmień awatar", "Change avatar"), -80, 52, 225, () =>
-        {
-            avatar = (avatar + 1) % Avatars.Length;
-            PlayerPrefs.SetInt(AvatarKey, avatar);
-            PlayerPrefs.Save();
-            avatarImage.color = AvatarColors[avatar];
-            initials.text = Avatars[avatar].Substring(0, 1);
-            badge.text = Avatars[avatar];
-            badge.color = AvatarColors[avatar];
-        });
-
+        var tile=Box("Avatar",page);
+        tile.sizeDelta=new Vector2(102,102);
+        tile.anchoredPosition=new Vector2(-85,88);
+        PilotArt.Draw(tile,PilotArt.Selected);
+        AddButton(page,T("Zmień awatar","Change avatar"),132,113,238,()=>Portraits(PilotArt.Selected/12),19,43);
         if (progression != null)
             Label(page, progression.IsMaxLevel
                 ? $"{T("Poziom", "Level")} {progression.Level}   {T("Maks. poziom", "Max level")}"
                 : $"{T("Poziom", "Level")} {progression.Level}   {progression.Experience}/{progression.ExperienceToNextLevel} EXP",
                 23, 0, 42);
 
-        AddButton(page, T("Połączenia kont", "Account connections"), 194, 52, 200, AccountConnections, 19);
+        AddButton(page, T("Połączenia kont", "Account connections"), 132, 58, 238, AccountConnections, 19);
 
         if (PlayerPrefs.HasKey(NickKey))
         {

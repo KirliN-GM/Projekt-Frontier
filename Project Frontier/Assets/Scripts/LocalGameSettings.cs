@@ -25,6 +25,12 @@ public static class LocalGameSettings
         int index = System.Array.IndexOf(QualitySettings.names, QualityNames[Quality]);
         if (index >= 0 && index != QualitySettings.GetQualityLevel())
             QualitySettings.SetQualityLevel(index, true);
+        // Mipmapped world textures use quarter, half or full linear resolution.
+        int limit=2-Quality;
+        if(QualitySettings.globalTextureMipmapLimit!=limit)
+            QualitySettings.globalTextureMipmapLimit=limit;
+        QualitySettings.anisotropicFiltering=Quality==0 ? AnisotropicFiltering.Disable :
+            Quality==1 ? AnisotropicFiltering.Enable : AnisotropicFiltering.ForceEnable;
     }
 
     public static void ApplyVolume()

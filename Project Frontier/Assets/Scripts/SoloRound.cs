@@ -271,7 +271,7 @@ public sealed partial class SoloRound : MonoBehaviour
         var art=box.gameObject.AddComponent<ChestPortrait>();
         art.Show(chest.grade);
         string[] lines={
-            chest.weapon.id,chest.module.id,T("Część pancerza","Armor part")+"  +1",
+            chest.weapon.id,chest.module.id,chest.ArmorName+"  +1",
             T("Kredyty","Credits")+"  +"+chest.credits,"Premium  +"+chest.premium
         };
         int count=chest.premium>0?5:4;
@@ -284,6 +284,14 @@ public sealed partial class SoloRound : MonoBehaviour
             Plate(row,new Color32(27,48,67,255),false);
             var label=Label(row,lines[i],21,0,38);
             label.enableAutoSizing=true; label.fontSizeMin=12; label.fontSizeMax=21;
+            if(i==2)
+            {
+                var icon=Box("Armor reward",row);
+                icon.sizeDelta=new Vector2(43,43);
+                icon.anchoredPosition=new Vector2(-137,0);
+                PilotArt.Draw(icon,24+chest.armorType*6+(int)chest.grade);
+                label.rectTransform.offsetMin+=new Vector2(48,0);
+            }
             label.color=i<3?accent:Color.white;
             rows[i]=row.gameObject.AddComponent<CanvasGroup>();
         }
@@ -386,7 +394,7 @@ public sealed partial class SoloRound : MonoBehaviour
             detail.sizeDelta=new Vector2(500,126);
             detail.anchoredPosition=new Vector2(80,0);
             Label(detail,T("Skrzynka","Chest")+"  •  "+chest.grade,24,44,30).color=accent;
-            var items=Label(detail,$"{chest.weapon.id}   +   {chest.module.id}   +   "+T("część pancerza","armor part"),20,12,30);
+            var items=Label(detail,$"{chest.weapon.id}   +   {chest.module.id}   +   "+chest.ArmorName,20,12,30);
             items.enableAutoSizing=true;
             items.fontSizeMin=14;
             items.fontSizeMax=20;

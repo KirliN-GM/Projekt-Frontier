@@ -6,6 +6,8 @@ public sealed class BaseStock
     public int[] materials = new int[6];
     public int[] armor = new int[6];
     public long credits, premium;
+    public int[] armorPieces;
+    public int Pieces(int type,int grade)=>armorPieces?.Length==36?armorPieces[type*6+grade]:0;
 
     public static string Name(int i) => LocalGameSettings.Text(Polish[i], English[i]);
     static readonly string[] Polish = {"Złom","Stopy","Obwody","Rdzenie","Kryształy","Antymateria"};
@@ -38,6 +40,8 @@ public sealed class BaseStock
         }
         credits+=chest.credits;
         premium+=chest.premium;
+        if(armorPieces?.Length!=36) armorPieces=new int[36];
+        armorPieces[chest.armorType*6+(int)chest.grade]++;
         armor[(int)chest.grade]++;
     }
 }
@@ -47,6 +51,8 @@ public sealed class RoundChest
     public readonly Grade grade;
     public readonly int credits, premium;
     public readonly GearCopy weapon, module;
+    public readonly int armorType;
+    public string ArmorName=>PilotArt.Piece(armorType,(int)grade);
 
     public static Grade Tier(int roll) => roll<5500?Grade.Common:roll<8000?Grade.Uncommon:
         roll<9300?Grade.Rare:roll<9800?Grade.Epic:roll<9970?Grade.Legendary:Grade.Mythic;
@@ -58,6 +64,7 @@ public sealed class RoundChest
         premium=Random.Range(0,100)<5 ? Random.Range(1,11) : 0;
         weapon=Pick(bag,true);
         module=Pick(bag,false);
+        armorType=Random.Range(0,6);
     }
 
     GearCopy Pick(GearBag bag,bool isWeapon)

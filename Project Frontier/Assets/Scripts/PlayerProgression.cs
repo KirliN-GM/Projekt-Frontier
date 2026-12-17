@@ -27,6 +27,27 @@ public sealed class PlayerProgression : MonoBehaviour
         public int threshold;
         public int stockVersion;
         public BaseStock stock;
+        public int[] levels, xp;
+    }
+
+    private int[] levels = {1,1,1,1};
+    private int[] xp = new int[4];
+    private int CurrentClass => Gear == null ? 0 : (int)Gear.role;
+
+    public void LoadSelectedClass()
+    {
+        Level=Mathf.Clamp(levels[CurrentClass],1,maxLevel);
+        Experience=IsMaxLevel?0:Mathf.Clamp(xp[CurrentClass],0,ExperienceToNextLevel-1);
+        ExperienceEarned=0;
+    }
+
+    private void SaveProgress()
+    {
+        levels[CurrentClass]=Level;
+        xp[CurrentClass]=Experience;
+        var saved=new CompletedCharacter {level=Level,experience=Experience,threshold=ExperienceToNextLevel,
+            materials=Materials,stockVersion=1,stock=Stock,levels=levels,xp=xp};
+        PlayerPrefs.SetString(SavedProgressKey,JsonUtility.ToJson(saved));
     }
 
     private void Awake()
@@ -54,6 +75,19 @@ public sealed class PlayerProgression : MonoBehaviour
             if (saved.stockVersion >= 1 && saved.stock?.materials?.Length == 6 && saved.stock.armor?.Length == 6)
                 Stock = saved.stock;
             else Stock.materials[0] = Materials;
+            if(saved.levels?.Length==4 && saved.xp?.Length==4)
+            {
+                levels=saved.levels;
+                xp=saved.xp;
+                LoadSelectedClass();
+            }
+            else
+            {
+                // Capture the original role before a lobby switch can move the old XP.
+                PlayerPrefs.SetString(SavedProgressKey+"_beforeClasses",json);
+                SaveProgress();
+                PlayerPrefs.Save();
+            }
         }
         catch (System.ArgumentException)
         {
@@ -83,9 +117,7 @@ public sealed class PlayerProgression : MonoBehaviour
         Chest = new RoundChest(Gear);
         Stock.Deposit(Drops, Chest);
         Materials += DropCount;
-        var saved = new CompletedCharacter { level = Level, experience = Experience,
-            materials = Materials, threshold = ExperienceToNextLevel, stockVersion = 1, stock = Stock };
-        PlayerPrefs.SetString(SavedProgressKey, JsonUtility.ToJson(saved));
+        SaveProgress();
         Gear.Save();
     }
 

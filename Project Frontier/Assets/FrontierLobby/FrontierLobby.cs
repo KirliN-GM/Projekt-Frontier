@@ -67,11 +67,12 @@ public sealed partial class SoloRound
         string key="Frontier_Equipped_";
         PlayerPrefs.SetString(key+bag.role,JsonUtility.ToJson(bag.Current));
         bag.role=(FrontierRole)(((int)bag.role+direction+4)%4);
+        progression.LoadSelectedClass();
         string id=GearLibrary.Starter(bag.role);
         GearCopy chosen=null;
         if(PlayerPrefs.HasKey(key+bag.role)){
             var saved=JsonUtility.FromJson<GearCopy>(PlayerPrefs.GetString(key+bag.role));
-            chosen=bag.items.Find(g=>g.id==saved.id && g.grade==saved.grade && g.stars==saved.stars);
+            chosen=bag.items.Find(g=>g.id==saved.id && g.grade==saved.grade && g.stars==saved.stars && bag.library.Find(g.id).level<=progression.Level);
         }
         chosen??=bag.items.Find(g=>g.id==id && g.grade==Grade.Common)??bag.Add(id,Grade.Common);
         bag.active=bag.items.IndexOf(chosen);
@@ -166,7 +167,11 @@ public sealed partial class SoloRound
         basePanel.sizeDelta=new Vector2(1152,648);
         var top=Tile(basePanel,"Status",0,277,1118,72,ink);
         Tile(top,"Line",0,-36,1118,2,cyan);
-        var logo=Box("Brand",top);logo.sizeDelta=new Vector2(276,58);logo.anchoredPosition=new Vector2(-411,0);
+        var portrait=Box("Pilot portrait",top);
+        portrait.sizeDelta=new Vector2(56,56);
+        portrait.anchoredPosition=new Vector2(-518,0);
+        PilotArt.Draw(portrait,PilotArt.Selected);
+        var logo=Box("Brand",top);logo.sizeDelta=new Vector2(202,58);logo.anchoredPosition=new Vector2(-382,0);
         Caption(logo,"P R O J E C T",15,13,cyan,true);
         Caption(logo,"FRONTIER",-9,30,Color.white,true);
         var stats=Box("Career",top);stats.sizeDelta=new Vector2(350,58);stats.anchoredPosition=new Vector2(-94,0);
