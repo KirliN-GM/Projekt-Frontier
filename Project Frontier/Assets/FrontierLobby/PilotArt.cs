@@ -56,13 +56,25 @@ public sealed partial class SoloMenu
         AddButton(page,sheet==0?T("Dalej","Next"):T("Poprzednie","Previous"),208,-114,175,()=>Portraits(1-sheet),19,45);
     }
 
-    void ArmorPage(int tier)
+    void ArmorPage(int tier, ArmorWeight? weight=null)
     {
         ClearPage();
         var stock=progression.Stock;
+        stock.PrepareArmor();
         int legacy=stock.armor[tier];
         for(int i=0;i<6;i++)legacy-=stock.Pieces(i,tier);
-        Label(page,T("Pancerz","Armor")+"   /   "+(Grade)tier+"   ×"+stock.armor[tier],21,136,30).color=Tints[tier];
+        var counts=new int[6];
+        int total=0;
+        foreach(var part in stock.outfits){
+            if(part.grade!=tier || (weight.HasValue && part.weight!=weight.Value))continue;
+            counts[part.type]++;
+            total++;
+        }
+        var header=Box("Armor tier",page);
+        header.sizeDelta=new Vector2(335,40);
+        header.anchoredPosition=new Vector2(-151,136);
+        Line(header,(Grade)tier+"  ×"+(weight.HasValue?total:stock.armor[tier])+"   /   "+LevelHint(LootRules.MinimumLevel((Grade)tier)),0,19,Tints[tier]);
+        CategoryButton(page,WeightTitle(weight),175,136,278,()=>ArmorPage(tier,NextWeight(weight)));
         for(int i=0;i<6;i++)
         {
             var tile=Box("Armor "+i,page);
@@ -76,11 +88,11 @@ public sealed partial class SoloMenu
             var amount=Box("Owned",tile);
             amount.sizeDelta=new Vector2(98,36);
             amount.anchoredPosition=new Vector2(49,12);
-            Label(amount,"×"+stock.Pieces(i,tier),21,0,35).color=Tints[tier];
+            Label(amount,"×"+counts[i],21,0,35).color=Tints[tier];
             Label(tile,PilotArt.Piece(i,tier),17,-34,27);
         }
-        AddButton(page,"<",-262,-123,91,()=>ArmorPage((tier+5)%6),24,43);
-        AddButton(page,">",262,-123,91,()=>ArmorPage((tier+1)%6),24,43);
+        AddButton(page,"<",-262,-123,91,()=>ArmorPage((tier+5)%6,weight),24,43);
+        AddButton(page,">",262,-123,91,()=>ArmorPage((tier+1)%6,weight),24,43);
         AddButton(page,T("Magazyn","Storage")+(legacy>0?T("   •   Stare części ","   •   Legacy parts ")+legacy:""),0,-123,380,()=>StockPage(tier),18,43);
     }
 }

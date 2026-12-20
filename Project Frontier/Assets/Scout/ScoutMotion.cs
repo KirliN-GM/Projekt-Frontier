@@ -3,6 +3,7 @@ using UnityEngine;
 [DefaultExecutionOrder(40)]
 public sealed class ScoutMotion : MonoBehaviour
 {
+    internal int BootContact => Mathf.FloorToInt(phase / Mathf.PI + .5f) & 1;
     public Transform hips, chest, head;
     public Transform[] thighs, calves, feet, arms, elbows, hands, skirts, hems;
     public PlayerMovement movement;

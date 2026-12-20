@@ -7,7 +7,7 @@ public sealed class ClassPower : MonoBehaviour
     public readonly struct Profile
     {
         public readonly int hp,speed,armor,duration,cooldown;
-        readonly string pl,en;
+        internal readonly string pl,en;
         public string Name=>LocalGameSettings.Text(pl,en);
         public Profile(int hp,int speed,int armor,int duration,int cooldown,string pl,string en)
         {

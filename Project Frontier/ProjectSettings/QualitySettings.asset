@@ -169,7 +169,7 @@ QualitySettings:
     terrainMaxTrees: 50
     excludedTargetPlatforms: []
   - serializedVersion: 4
-    name: Frontier Medium
+    name: Frontier High
     pixelLightCount: 2
     shadows: 2
     shadowResolution: 1
@@ -222,7 +222,7 @@ QualitySettings:
     terrainMaxTrees: 50
     excludedTargetPlatforms: []
   - serializedVersion: 4
-    name: Frontier High
+    name: Frontier Ultra
     pixelLightCount: 2
     shadows: 2
     shadowResolution: 1

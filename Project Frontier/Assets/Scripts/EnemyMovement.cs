@@ -3,6 +3,13 @@ using UnityEngine;
 
 public class EnemyMovement : MonoBehaviour
 {
+    internal global::FoeAgent agent;
+    internal static readonly System.Collections.Generic.List<EnemyMovement> Units = new(12);
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ClearUnits() => Units.Clear();
+    void OnEnable() { if (!Units.Contains(this)) Units.Add(this); }
+    void OnDisable() => Units.Remove(this);
+
     public Transform target;
     public PlayerHealth playerHealth;
 
@@ -11,7 +18,7 @@ public class EnemyMovement : MonoBehaviour
 
     void Update()
     {
-        if (Time.timeScale == 0f)
+        if (agent || Time.timeScale == 0f)
             return;
 
         if (target == null)

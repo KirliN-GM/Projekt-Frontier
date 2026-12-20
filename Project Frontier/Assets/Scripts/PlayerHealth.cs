@@ -28,6 +28,7 @@ public class PlayerHealth : MonoBehaviour
     public void BeginClass(ClassPower power)
     {
         Power=power;
+        RefreshArmor();
         maxHealth=power.Spec.hp;
         currentHealth=MaxHealth;
     }
@@ -36,7 +37,17 @@ public class PlayerHealth : MonoBehaviour
         if(!isDead && hp>0) currentHealth=Mathf.Min(MaxHealth,currentHealth+hp);
     }
 
-    public float MaxHealth => maxHealth * Mathf.Pow(1.02f, progression == null ? 0 : progression.Level - 1);
+    float gearHP=1, gearDamage=1;
+    public void RefreshArmor()
+    {
+        if(progression?.Gear==null)return;
+        float fraction=CurrentHealth/MaxHealth;
+        var bonuses=progression.Gear.Bonuses();
+        gearHP=bonuses.hp;gearDamage=bonuses.incoming;
+        currentHealth=Mathf.Min(MaxHealth,fraction*MaxHealth);
+    }
+
+    public float MaxHealth => maxHealth * gearHP * Mathf.Pow(1.02f, progression == null ? 0 : progression.Level - 1);
     public float CurrentHealth => currentHealth;
     public bool IsDead => isDead;
     public int RespawnsLeft { get; private set; } = 3;
@@ -102,7 +113,7 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
-        currentHealth -= damage*(Power ? Power.DamageFactor : 1f);
+        currentHealth -= damage*gearDamage*(Power ? Power.DamageFactor : 1f);
         currentHealth = Mathf.Max(currentHealth, 0f);
 
         Debug.Log("Player HP: " + currentHealth);

@@ -440,10 +440,10 @@ MonoBehaviour:
   m_GameObject: {fileID: 538063665}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 18f6a91c32e75fa469dd86dc8bdb2908, type: 3}
+  m_Script: {fileID: 11500000, guid: c19bbe5e9e74c2b28c7c9b2c6abb808d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EnemySpawner
-  enemyPrefab: {fileID: 8146878333928856637, guid: f123056fe6ecf014eb8839ad09a126f2, type: 3}
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.EnemySpawner
+  enemyPrefab: {fileID: 8146878333928856637, guid: 6cf8d4ab6cf8e06e4f287058a4820037, type: 3}
   player: {fileID: 1616059383}
   maxEnemies: 3
   spawnInterval: 5
@@ -1072,9 +1072,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 990982719}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: be944b0e50e14a35ba5b446fc63386b0, type: 3}
+  m_Script: {fileID: 11500000, guid: f62aa1908b4e972baf4ef5bf460e4cd7, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SoloMenu
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.SoloMenu
   controls: {fileID: 1629078349}
   progression: {fileID: 1616059386}
   fireLabel: {fileID: 859291408}
@@ -1125,7 +1125,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 990982724}
-        m_TargetAssemblyTypeName: SoloMenu, Assembly-CSharp
+        m_TargetAssemblyTypeName: Frontier.Campaign.SoloMenu, Assembly-CSharp
         m_MethodName: Open
         m_Mode: 1
         m_Arguments:
@@ -1278,9 +1278,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1098321662}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2cf5577498bff5142acaaa22b5b56be4, type: 3}
+  m_Script: {fileID: 11500000, guid: 72576f2ab8189ac81787543e5a73e315, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CameraFollow
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.CameraFollow
   target: {fileID: 1616059381}
   followHeight: 1
 --- !u!1 &1165193631
@@ -1469,9 +1469,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1274423160}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: eccbf0119e830af44bd07a6a50f1df21, type: 3}
+  m_Script: {fileID: 11500000, guid: 2f5caeedfae52ea048f31d394b9d4b11, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MobileFireButton
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.MobileFireButton
   weaponShooting: {fileID: 1481586736}
 --- !u!114 &1274423163
 MonoBehaviour:
@@ -1743,10 +1743,10 @@ MonoBehaviour:
   m_GameObject: {fileID: 1481586731}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2f8f4deffa5d42d4b8759ab11d17a00b, type: 3}
+  m_Script: {fileID: 11500000, guid: e17268c9b9834073186fdd5fe37d435a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WeaponShooting
-  projectilePrefab: {fileID: 472511034399200293, guid: e5812ee5059e97d41b2549728bb5a73e, type: 3}
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.WeaponShooting
+  projectilePrefab: {fileID: 472511034399200293, guid: 4e271cb5b80b59c32d9856b1e7b8274d, type: 3}
   firePoint: {fileID: 1701287885}
   fireRate: 5
   playerMovement: {fileID: 0}
@@ -1834,7 +1834,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1616059377}
-        m_TargetAssemblyTypeName: PlayerMovement, Assembly-CSharp
+        m_TargetAssemblyTypeName: Frontier.Campaign.PlayerMovement, Assembly-CSharp
         m_MethodName: TryDodge
         m_Mode: 1
         m_Arguments:
@@ -1915,9 +1915,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7ad10d2b9810d7246ab7e14445d3cb21, type: 3}
+  m_Script: {fileID: 11500000, guid: 12d60519f441d5991728f2496986981b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerMovement
   moveSpeed: 5
   mapLimit: 9
   cameraPivot: {fileID: 1616059381}
@@ -1979,9 +1979,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fc450cf663cac074a869130a70a5c5c5, type: 3}
+  m_Script: {fileID: 11500000, guid: d8d6a851b773a6332811ec0993f1f900, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerRotation
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerRotation
   cameraPivot: {fileID: 0}
   rotationJoystick: {fileID: 1901161810}
   rotationSpeed: 120
@@ -1994,9 +1994,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 16ff7d67c746fe845975481c6a865630, type: 3}
+  m_Script: {fileID: 11500000, guid: 2fd1f981767f1afd5ee9db3b1cec57d4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealth
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerHealth
   maxHealth: 100
   respawnDelay: 5
   respawnPoint: {fileID: 799932295}
@@ -2012,9 +2012,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 34b3f28f935d5694ba891fd2d0643b89, type: 3}
+  m_Script: {fileID: 11500000, guid: 672a40129e0d4bcb0bca6cccfdf05d4b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DamageFlash
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.DamageFlash
   renderers: []
   damageColor: {r: 1, g: 0, b: 0, a: 1}
   flashDuration: 0.15
@@ -2027,11 +2027,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 45d8121bed444beb998bd2421eaa47b3, type: 3}
+  m_Script: {fileID: 11500000, guid: 53e4921aaa9ad674511cfc7f0d7f6e92, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerProgression
-  firstLevelThreshold: 1000
-  thresholdStep: 125
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerProgression
+  firstLevelThreshold: 100
+  thresholdGrowthPercent: 8
   maxLevel: 100
 --- !u!114 &1616059385
 MonoBehaviour:
@@ -2042,9 +2042,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f869f52ab247c9f48a7e73d05f8424da, type: 3}
+  m_Script: {fileID: 11500000, guid: 9b63ce0532f1bed2f3a1bd313c307e09, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SafeRespawn
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.SafeRespawn
   searchRadius: 8
   clearanceRadius: 0.8
   minEnemyDistance: 3
@@ -2080,9 +2080,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1629078348}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6ecece722bdd9af49a8283903a62a5a0, type: 3}
+  m_Script: {fileID: 11500000, guid: 1d37af45b8730b21ad95c1306888f658, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ControlSettings
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.ControlSettings
   playerMovement: {fileID: 1616059377}
   playerRotation: {fileID: 1616059382}
   leftJoystick: {fileID: 2016696231}
@@ -2133,9 +2133,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1640147390}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8fae53a2934948888c3d03202873b0fb, type: 3}
+  m_Script: {fileID: 11500000, guid: 620c35bbb700ae6e397edd89707960af, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SoloRound
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.SoloRound
   spawner: {fileID: 538063666}
   progression: {fileID: 1616059386}
   durationSeconds: 180
@@ -2149,9 +2149,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1640147390}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3309b7a901444fa8a908f16122cd2c86, type: 3}
+  m_Script: {fileID: 11500000, guid: f0d8b3b8addebc89cd11f1de7f5d2b94, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealthHud
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerHealthHud
   playerHealth: {fileID: 1616059383}
   progression: {fileID: 1616059386}
 --- !u!114 &1640147391
@@ -2523,7 +2523,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1616059377}
-        m_TargetAssemblyTypeName: PlayerMovement, Assembly-CSharp
+        m_TargetAssemblyTypeName: Frontier.Campaign.PlayerMovement, Assembly-CSharp
         m_MethodName: TryJump
         m_Mode: 1
         m_Arguments:
@@ -2620,9 +2620,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1901161808}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d7b092df802a4ff41846139897a4876e, type: 3}
+  m_Script: {fileID: 11500000, guid: 8b9ed05737fa38144486941909752c46, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VirtualJoystick
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.VirtualJoystick
   background: {fileID: 1901161809}
   handle: {fileID: 1766020193}
   handleRange: 80
@@ -2712,9 +2712,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 2016696229}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d7b092df802a4ff41846139897a4876e, type: 3}
+  m_Script: {fileID: 11500000, guid: 8b9ed05737fa38144486941909752c46, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VirtualJoystick
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.VirtualJoystick
   background: {fileID: 2016696230}
   handle: {fileID: 1472610367}
   handleRange: 80
@@ -5081,9 +5081,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 910070000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7543e1dd41754401b7ffafcfc7d21c09, type: 3}
+  m_Script: {fileID: 11500000, guid: c6d0c2752ee7d6f28f6e774bae2a0868, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::ArenaSurfaceDetail
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.ArenaSurfaceDetail
   panels:
   - {fileID: 910070012}
   - {fileID: 910070022}
@@ -5109,9 +5109,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 910070085}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7543e1dd41754401b7ffafcfc7d21c09, type: 3}
+  m_Script: {fileID: 11500000, guid: c6d0c2752ee7d6f28f6e774bae2a0868, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::ArenaSurfaceDetail
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.ArenaSurfaceDetail
   panels:
   - {fileID: 910070092}
   - {fileID: 910070097}
@@ -5128,9 +5128,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 722631689}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7543e1dd41754401b7ffafcfc7d21c09, type: 3}
+  m_Script: {fileID: 11500000, guid: c6d0c2752ee7d6f28f6e774bae2a0868, type: 3}
   m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::ArenaSurfaceDetail
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.ArenaSurfaceDetail
   panels:
   - {fileID: 722631692}
   antennaMetal: {fileID: 0}

@@ -13,6 +13,7 @@ SubShader {
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
   float4 _FrontierDeckMarker;
+  #include "FootContact.hlsl"
   TEXTURE2D(_Detail); SAMPLER(sampler_Detail);
   TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
   struct V { float4 pos:POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; };
@@ -51,7 +52,25 @@ SubShader {
     float bars=step(min(abs(pad.x),abs(pad.y)),.08)*step(max(abs(pad.x),abs(pad.y)),.4);
     float border=1-smoothstep(.018,.056,abs(d-1.22));
     c+=half3(.035,.81,.48)*(.65+.13*sin(t*2))*(bars+border+.17*exp2(-d*d));
-    return half4(c,1);
+    // Broad, rough reflections of the amber lintel lamps and cool overhead
+    // strips. Intersect the mirrored eye ray analytically instead of rendering
+    // the hangar a second time. The overhead view retains its original deck.
+    if (_FrontierDeckMarker.z < .5) {
+        float3 ray=i.world-GetCameraPositionWS();
+        float2 dir=ray.xz/max(-ray.y,.12);
+        float2 projected=i.world.xz+dir*3.23;
+        float lampX=projected.x-6*clamp(round(projected.x/6),-3,3);
+        float2 falloff=float2(lampX*.77,(abs(projected.y)-34.3)*.075);
+        float reflection=exp2(-dot(falloff,falloff));
+        float2 ceiling=i.world.xz+dir*8.78;
+        float stripZ=ceiling.y-11.6*clamp(round(ceiling.y/11.6),-3,3);
+        float2 strip=float2(ceiling.x*.29,stripZ*.38);
+        float cool=exp2(-dot(strip,strip));
+        float grazing=1-saturate(-ray.y*rsqrt(max(.01,dot(ray,ray))));
+        c+=(half3(.47,.153,.022)*reflection+half3(.11,.18,.27)*cool)*
+           grazing*saturate(grain*2.7+.17)*lerp(.45,1.0,light);
+    }
+    return half4(c*scoutContact(i.world,radius),1);
   }
   ENDHLSL
  }

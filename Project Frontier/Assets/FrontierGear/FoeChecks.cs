@@ -1,0 +1,255 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using C = Frontier.Campaign;
+
+namespace Frontier.Campaign
+{
+    public sealed partial class SoloMenu
+    {
+        internal bool CanProbeFoes => launching && overlay && deckRoot && tab==0;
+    }
+}
+
+// Editor only. No test actor has a profile, a spawner, or a link to the live hero.
+public sealed class FoeChecks : MonoBehaviour
+{
+    const string Menu="Frontier/Test bestiariusza";
+    const string Log="Frontier / Test bestiariusza / ";
+    static FoeChecks current;
+    readonly List<Behaviour> frozen=new();
+    C.HangarCamera view;
+    Transform pilot;
+    float scale;
+    Random.State random;
+    bool running;
+
+    [MenuItem(Menu,true)]
+    static bool Available()
+    {
+        if(!EditorApplication.isPlaying || EditorApplication.isPaused || current || Time.timeScale!=0 ||
+            C.MissionTravel.Map!=1 || C.MissionTravel.Busy || C.ShuttleFlight.Active) return false;
+        var menu=FindAnyObjectByType<C.SoloMenu>();
+        return menu && menu.CanProbeFoes;
+    }
+
+    [MenuItem(Menu)]
+    static void Check()
+    {
+        if(!Available()) return;
+        current=new GameObject("Bestiary test"){ hideFlags=HideFlags.DontSave }.AddComponent<FoeChecks>();
+        current.StartCoroutine(current.Run());
+    }
+
+    void Freeze()
+    {
+        scale=Time.timeScale;
+        random=Random.state;
+        running=true;
+        foreach(var b in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            if(b.isActiveAndEnabled && (b is EventSystem or C.EnemySpawner or C.HangarRoutes or C.PlayerHealth
+                or C.PlayerMovement or C.PlayerRotation or C.WeaponShooting or FoeAgent))
+            {
+                frozen.Add(b);
+                b.enabled=false;
+            }
+        view=FindAnyObjectByType<C.HangarCamera>();
+        if(view){pilot=view.player;view.player=null;}
+        Time.timeScale=1;
+    }
+
+    void Restore()
+    {
+        if(!running)return;
+        running=false;
+        Time.timeScale=scale;
+        if(view)view.player=pilot;
+        foreach(var b in frozen)if(b)b.enabled=true;
+        Random.state=random;
+        current=null;
+    }
+
+    void OnDisable()=>Restore();
+
+    static void Require(bool ok,string message)
+    {
+        if(!ok)throw new System.InvalidOperationException(Log+message);
+    }
+
+    sealed class Sample
+    {
+        public FoeAgent unit;
+        public GameObject body;
+        public Transform target;
+        public Vector3 post;
+        public System.Func<float> hero;
+        public System.Action<float> hit;
+        public float full, initial;
+        public bool pursued, dodged, returned;
+        public int deaths;
+        public string Name=>body.name;
+    }
+
+    Sample Place(int id,int map,bool campaign,int x)
+    {
+        var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(campaign ?
+            "Assets/Campaign/Prefabs/Enemy.prefab" : "Assets/Prefabs/Enemy.prefab");
+        Require(prefab,"Missing prefab");
+        var s=new Sample{post=new Vector3(x,1,-500)};
+        s.target=new GameObject("Test dummy").transform;
+        s.target.SetParent(transform,false);
+        s.target.SetPositionAndRotation(s.post+Vector3.forward*20,Quaternion.Euler(0,180,0));
+        s.target.gameObject.SetActive(false);
+        var obj=s.body=Instantiate(prefab,s.post,Quaternion.identity,transform);
+        if(campaign)
+        {
+            obj.GetComponent<C.EnemySetup>().enabled=false;
+            var hero=s.target.gameObject.AddComponent<C.PlayerHealth>();
+            hero.maxHealth=10000;
+            var motor=obj.GetComponent<C.EnemyMovement>();
+            motor.target=s.target; motor.playerHealth=hero;
+            motor.Configure(C.EnemyRole.Stalker);
+            obj.GetComponent<C.EnemyAttack>().player=hero;
+            var hp=obj.GetComponent<C.EnemyHealth>();
+            s.hero=()=>hero.CurrentHealth; s.hit=hp.TakeDamage;
+            hp.Died+=_=>s.deaths++;
+        }
+        else
+        {
+            obj.GetComponent<EnemySetup>().enabled=false;
+            var hero=s.target.gameObject.AddComponent<PlayerHealth>();
+            hero.maxHealth=10000;
+            var motor=obj.GetComponent<EnemyMovement>();
+            motor.target=s.target; motor.playerHealth=hero;
+            obj.GetComponent<EnemyAttack>().player=hero;
+            var hp=obj.GetComponent<EnemyHealth>();
+            s.hero=()=>hero.CurrentHealth; s.hit=hp.TakeDamage;
+            hp.Died+=_=>s.deaths++;
+        }
+        s.target.gameObject.SetActive(true);
+        s.target.GetComponent<MonoBehaviour>().enabled=false; // Ignore the editor H hotkey.
+        var foe=s.unit=FoeAgent.Bind(obj,s.target,id,map,campaign);
+        if(campaign)obj.GetComponent<C.EnemyMovement>().SetAlert(true);
+        s.full=s.unit.Life;s.initial=s.hero();
+        Require(foe.Id==id && s.full==FoeCatalog.Durability(id,map).hp && s.initial>=10000,s.Name+" init");
+        Require(obj.GetComponentInChildren<SkinnedMeshRenderer>(),s.Name+" skin");
+        if(foe.Rank>=2)
+        {
+            Require(foe.MaxArmor>0 && foe.Armor==foe.MaxArmor,s.Name+" armor");
+            s.hit(foe.MaxArmor*.5f);
+            Require(foe.Armor>0 && foe.Armor<foe.MaxArmor && s.unit.Life==s.full,s.Name+" shield");
+        }
+        s.hit(foe.Armor+12);
+        Require(foe.Wounded && foe.Armor==0 && s.unit.Life<s.full,s.Name+" damage");
+        return s;
+    }
+
+    static void VerifyGround(GameObject obj,string label,float ground)
+    {
+        var skin=obj.GetComponentInChildren<SkinnedMeshRenderer>();
+        Require(skin && !skin.enabled,label+" moving skin after death");
+        var fallen=skin.transform.Find("Fallen");
+        Require(fallen && fallen.GetComponent<MeshRenderer>().enabled,label+" missing body");
+        var mesh=fallen.GetComponent<MeshFilter>().sharedMesh;
+        float floor=fallen.TransformPoint(mesh.bounds.min).y;
+        Require(mesh.vertexCount==skin.sharedMesh.vertexCount && Mathf.Abs(floor-ground)<.06f,
+            label+" corpse elevation "+floor+" expected "+ground);
+    }
+
+    void CheckAllPoses()
+    {
+        for(int i=0;i<FoeCatalog.Units.Length;i++)
+        {
+            var obj=new GameObject("Specimen "+i);
+            obj.transform.SetParent(transform,false);
+            obj.transform.SetPositionAndRotation(new Vector3(700,3,-500),Quaternion.Euler(0,77,0));
+            var rig=obj.AddComponent<FoeRig>();
+            rig.Build(i,1.3f);
+            rig.Tick(2,-.8f,.3f,0,0);
+            rig.Tick(0,0,0,1,0);
+            VerifyGround(obj,obj.name,2);
+            Destroy(obj);
+        }
+        Debug.Log(Log+"26 poses on raised ground OK");
+    }
+
+    IEnumerator Run()
+    {
+        try
+        {
+            FoeCatalog.Verify();
+            Freeze();
+            Debug.Log(Log+"start");
+            var actors=new[]{Place(4,3,true,450),Place(C.FoeEncounters.Boss(1),1,true,550),Place(25,1,false,650)};
+            float start=Time.time;
+            bool closer=false;
+            while(Time.time-start<13)
+            {
+                yield return null;
+                bool done=true;
+                foreach(var s in actors)
+                {
+                    if(!closer)s.pursued|=s.body.transform.position.z>s.post.z+.3f;
+                    if(!closer && Time.time-start>=2.4f)
+                        s.target.position=s.body.transform.position+Vector3.forward*6;
+                    s.dodged|=s.unit.Evading;
+                    done&=s.dodged && s.unit.AttacksStarted>0 && s.hero()<s.initial;
+                }
+                closer|=Time.time-start>=2.4f;
+                if(done && closer)break;
+            }
+            foreach(var s in actors)
+            {
+                Debug.Log(Log+$"{s.Name} pursuit={s.pursued} dodge={s.dodged} attacks={s.unit.AttacksStarted} damage={s.initial-s.hero()}");
+                Require(s.pursued || s.unit.Boss,s.Name+" pursuit");
+                Require(s.dodged && s.unit.AttacksStarted>0 && s.hero()<s.initial,s.Name+" combat");
+                s.target.position=s.post+Vector3.forward*90;
+            }
+            start=Time.time;
+            while(Time.time-start<9)
+            {
+                yield return null;
+                bool home=true;
+                foreach(var s in actors)
+                {
+                    s.returned|=s.unit.Returning;
+                    home&=s.returned && !s.unit.Returning && !s.unit.Wounded;
+                }
+                if(home)break;
+            }
+            foreach(var s in actors)
+            {
+                Require(s.returned && s.body.transform.position==s.post && s.unit.Life==s.full &&
+                    s.unit.Armor==s.unit.MaxArmor,s.Name+" return/refill");
+                if(s.body.TryGetComponent(out C.EnemyMovement motor))motor.SetAlert(true);
+                s.hit(s.full+s.unit.MaxArmor+100);s.hit(1);
+                Require(s.unit.Dead && s.deaths==1 && !s.body.GetComponent<Collider>().enabled,s.Name+" death");
+            }
+            Debug.Log(Log+"return + HP + armor OK, checking 10 s");
+            start=Time.time;
+            yield return new WaitForSeconds(1.1f);
+            foreach(var s in actors)
+            {
+                VerifyGround(s.body,s.Name,s.post.y-1);
+            }
+            CheckAllPoses();
+            while(Time.time-start<10.35f)
+            {
+                if(Time.time-start<9.96f)
+                    foreach(var s in actors)Require(s.body && s.body.activeInHierarchy,"early corpse removal");
+                yield return null;
+            }
+            foreach(var s in actors)Require(!s.body && s.deaths==1,"corpse timer / duplicate kill");
+            Debug.Log(Log+$"OK / 4, {C.FoeEncounters.Boss(1)}, 25 / HP + armor, combat, dodge, return, 10 s");
+        }
+        finally
+        {
+            Restore();
+            Destroy(gameObject);
+        }
+    }
+}
+#endif

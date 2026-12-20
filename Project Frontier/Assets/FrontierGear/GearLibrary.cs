@@ -4,7 +4,7 @@ using UnityEngine;
 public enum GearKind { SMG, Rifle, Sniper, Shotgun, Pistol, Heavy, Launcher, Laser, Plasma, Module, Utility }
 public enum GearSlot { None, Sight, Barrel, Magazine, Grip, Silencer, Support, LaserSight, Stock, Light, Rail, Blade, Payload, Cell, Charm, Supply }
 public enum Grade { Common, Uncommon, Rare, Epic, Legendary, Mythic }
-public enum FrontierRole { Scout, Assault, Medic, Technician }
+public enum FrontierRole { Scout=0, Assault=1, Medic=2, Technician=3, Heavy=4 }
 
 [Serializable]
 public struct GearStats
@@ -31,10 +31,24 @@ public sealed class GearLibrary : ScriptableObject
     public GearDefinition Find(string id) => Array.Find(entries, d => d.id == id);
     public static string Starter(FrontierRole role) => role switch {
         FrontierRole.Assault => "Vektor", FrontierRole.Medic => "Mica",
-        FrontierRole.Technician => "Atlas", _ => "Horizon"
+        FrontierRole.Technician => "Atlas", FrontierRole.Heavy => "Spectra", _ => "Horizon"
     };
+    // Saved role numbers are permanent. A Tank uses the laser family, a Scout
+    // is the sniper. Both weapon slots obey the same specialization.
+    public static ArmorWeight ArmorClass(FrontierRole role) => role switch {
+        FrontierRole.Scout or FrontierRole.Medic => ArmorWeight.Light,
+        FrontierRole.Technician or FrontierRole.Heavy => ArmorWeight.Heavy,
+        _ => ArmorWeight.Medium
+    };
+    public static bool Playable(GearKind category) =>
+        category is GearKind.Sniper or GearKind.Rifle or GearKind.SMG or GearKind.Heavy or GearKind.Laser;
+
+    public static float RateScale(GearKind category) => category switch {
+        GearKind.Rifle => .8f, GearKind.SMG => .75f, _ => 1f
+    };
+
     public static GearKind Specialty(FrontierRole role) => role switch {
         FrontierRole.Assault => GearKind.Rifle, FrontierRole.Medic => GearKind.SMG,
-        FrontierRole.Technician => GearKind.Heavy, _ => GearKind.Sniper
+        FrontierRole.Technician => GearKind.Heavy, FrontierRole.Heavy => GearKind.Laser, _ => GearKind.Sniper
     };
 }

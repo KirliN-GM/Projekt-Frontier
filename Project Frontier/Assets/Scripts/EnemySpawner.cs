@@ -22,6 +22,7 @@ public class EnemySpawner : MonoBehaviour
     public int DefeatedEnemies { get; private set; }
 
     private float nextSpawnTime = 0f;
+    int rosterIndex;
 
     private List<EnemyHealth> spawnedEnemies =
         new List<EnemyHealth>();
@@ -65,7 +66,7 @@ public class EnemySpawner : MonoBehaviour
         DefeatedEnemies++;
         if (player != null && player.TryGetComponent(out PlayerProgression progression))
         {
-            progression.CollectDrop();
+            progression.CollectDrop(enemy.Difficulty);
             progression.GrantExperience(enemy.ExperienceReward);
         }
     }
@@ -78,6 +79,8 @@ public class EnemySpawner : MonoBehaviour
             return;
         }
 
+        int map=gameObject.scene.name=="Arena_Posterunek"?2:1;
+        float outerRadius=player.TryGetComponent<HangarRoutes>(out _)?23f:13f;
         for (int attempt = 0; attempt < 20; attempt++)
         {
             Vector3 spawnPosition = new Vector3(
@@ -91,7 +94,7 @@ public class EnemySpawner : MonoBehaviour
 
             difference.y = 0f;
 
-            if (difference.magnitude < minDistanceFromPlayer)
+            if (difference.sqrMagnitude < minDistanceFromPlayer*minDistanceFromPlayer || difference.sqrMagnitude>outerRadius*outerRadius)
                 continue;
 
             if (Physics.CheckSphere(
@@ -112,11 +115,13 @@ public class EnemySpawner : MonoBehaviour
                 Quaternion.identity
             );
 
-            EnemyHealth enemyHealth =
-                newEnemy.GetComponent<EnemyHealth>();
-
-            if (player.TryGetComponent<HangarRoutes>(out _))
-                newEnemy.AddComponent<HangarRobot>().Initialize(Random.value < .5f);
+            EnemyHealth enemyHealth = newEnemy.GetComponent<EnemyHealth>();
+            var motor = newEnemy.GetComponent<EnemyMovement>();
+            motor.target=player.transform;
+            motor.playerHealth=player;
+            newEnemy.GetComponent<EnemyAttack>().player=player;
+            int id=Frontier.Campaign.FoeEncounters.Arena(map,rosterIndex++);
+            FoeAgent.Bind(newEnemy,player.transform,id,map,false);
             enemyHealth.Died += CountDefeat;
             spawnedEnemies.Add(enemyHealth);
 

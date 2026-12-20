@@ -173,7 +173,7 @@ public sealed partial class SoloMenu : MonoBehaviour
         AddSettingRow(129, T("Układ joysticków", "Joystick layout"), controls == null
             ? "—" : controls.JoysticksSwapped ? T("Zamieniony", "Swapped") : T("Standardowy", "Standard"),
             step => { if (controls != null) controls.ToggleJoystickLayout(); });
-        string[] quality = { T("Niska", "Low"), T("Średnia", "Medium"), T("Wysoka", "High") };
+        string[] quality = { T("Niska", "Low"), T("Wysoka", "High"), "Ultra" };
         AddSettingRow(85, T("Jakość grafiki", "Graphics quality"), quality[LocalGameSettings.Quality], step =>
         {
             LocalGameSettings.Set("Quality", Mathf.Clamp(LocalGameSettings.Quality + step, 0, 2));
@@ -383,7 +383,7 @@ public sealed partial class SoloMenu : MonoBehaviour
     {
         ClearPage();
         if (progression && progression.Gear != null)
-            AddButton(page, T("Ekwipunek","Inventory"), -234, 108, 148, () => GearPage(0), 19, 42);
+            AddButton(page, T("Ekwipunek","Inventory"), -234, 108, 148, Outfit, 19, 42);
         var tile=Box("Avatar",page);
         tile.sizeDelta=new Vector2(102,102);
         tile.anchoredPosition=new Vector2(-85,88);

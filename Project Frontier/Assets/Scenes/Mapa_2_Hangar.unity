@@ -216,9 +216,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 21539228}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -512,9 +512,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 183629328}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -762,9 +762,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 211018126}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -855,9 +855,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 211018126}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1f1de38e5ddc150418279de2d6049eca, type: 3}
+  m_Script: {fileID: 11500000, guid: 7adcb76952476d2605a2df7acccccc32, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBlast
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBlast
   radius: 3.5
   damage: 50
   quad: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
@@ -1078,9 +1078,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 279361315}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -1340,9 +1340,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 330585543}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8b88023cd1eeba54b9ba8ef0b378497a, type: 3}
+  m_Script: {fileID: 11500000, guid: 9c81f61f91625a9826def18badd6eeb8, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarCamera
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarCamera
   player: {fileID: 1616059381}
 --- !u!1 &331008877
 GameObject:
@@ -1388,9 +1388,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 331008877}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 125
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -1517,9 +1517,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 349024397}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -1610,9 +1610,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 349024397}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1f1de38e5ddc150418279de2d6049eca, type: 3}
+  m_Script: {fileID: 11500000, guid: 7adcb76952476d2605a2df7acccccc32, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBlast
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBlast
   radius: 3.5
   damage: 50
   quad: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
@@ -1661,9 +1661,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 352686465}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -2564,10 +2564,10 @@ MonoBehaviour:
   m_GameObject: {fileID: 538063665}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 18f6a91c32e75fa469dd86dc8bdb2908, type: 3}
+  m_Script: {fileID: 11500000, guid: c19bbe5e9e74c2b28c7c9b2c6abb808d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EnemySpawner
-  enemyPrefab: {fileID: 8146878333928856637, guid: f123056fe6ecf014eb8839ad09a126f2, type: 3}
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.EnemySpawner
+  enemyPrefab: {fileID: 8146878333928856637, guid: 6cf8d4ab6cf8e06e4f287058a4820037, type: 3}
   player: {fileID: 1616059383}
   maxEnemies: 3
   spawnInterval: 5
@@ -2638,9 +2638,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 545037184}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -2731,9 +2731,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 545037184}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1f1de38e5ddc150418279de2d6049eca, type: 3}
+  m_Script: {fileID: 11500000, guid: 7adcb76952476d2605a2df7acccccc32, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBlast
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBlast
   radius: 3.5
   damage: 50
   quad: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
@@ -2783,9 +2783,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 597098347}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -2876,9 +2876,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 597098347}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1f1de38e5ddc150418279de2d6049eca, type: 3}
+  m_Script: {fileID: 11500000, guid: 7adcb76952476d2605a2df7acccccc32, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBlast
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBlast
   radius: 3.5
   damage: 50
   quad: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
@@ -2928,9 +2928,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 604570429}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -3021,9 +3021,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 604570429}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1f1de38e5ddc150418279de2d6049eca, type: 3}
+  m_Script: {fileID: 11500000, guid: 7adcb76952476d2605a2df7acccccc32, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBlast
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBlast
   radius: 3.5
   damage: 50
   quad: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
@@ -3072,9 +3072,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 619845945}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -3284,9 +3284,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 705349890}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -3413,9 +3413,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 738798560}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -3506,9 +3506,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 738798560}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1f1de38e5ddc150418279de2d6049eca, type: 3}
+  m_Script: {fileID: 11500000, guid: 7adcb76952476d2605a2df7acccccc32, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBlast
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBlast
   radius: 3.5
   damage: 50
   quad: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
@@ -3636,9 +3636,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 769089836}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -3795,9 +3795,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 813089294}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -4036,9 +4036,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 843176536}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -4386,9 +4386,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 863011825}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -5967,9 +5967,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 910070000}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7543e1dd41754401b7ffafcfc7d21c09, type: 3}
+  m_Script: {fileID: 11500000, guid: c6d0c2752ee7d6f28f6e774bae2a0868, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ArenaSurfaceDetail
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.ArenaSurfaceDetail
   panels:
   - {fileID: 910070012}
   - {fileID: 910070022}
@@ -6123,7 +6123,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 990982724}
-        m_TargetAssemblyTypeName: SoloMenu, Assembly-CSharp
+        m_TargetAssemblyTypeName: Frontier.Campaign.SoloMenu, Assembly-CSharp
         m_MethodName: Open
         m_Mode: 1
         m_Arguments:
@@ -6243,9 +6243,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 990982719}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: be944b0e50e14a35ba5b446fc63386b0, type: 3}
+  m_Script: {fileID: 11500000, guid: f62aa1908b4e972baf4ef5bf460e4cd7, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SoloMenu
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.SoloMenu
   controls: {fileID: 1629078349}
   progression: {fileID: 1616059386}
   fireLabel: {fileID: 859291408}
@@ -6327,9 +6327,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1077505467}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 125
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -6455,9 +6455,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1126014681}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 125
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -6773,9 +6773,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1174229722}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -6948,9 +6948,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1274423160}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: eccbf0119e830af44bd07a6a50f1df21, type: 3}
+  m_Script: {fileID: 11500000, guid: 2f5caeedfae52ea048f31d394b9d4b11, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MobileFireButton
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.MobileFireButton
   weaponShooting: {fileID: 1481586736}
 --- !u!114 &1274423163
 MonoBehaviour:
@@ -7211,9 +7211,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1333929515}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -7339,9 +7339,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1365356726}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 100
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -7573,9 +7573,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1438232578}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -7897,10 +7897,10 @@ MonoBehaviour:
   m_GameObject: {fileID: 1481586731}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2f8f4deffa5d42d4b8759ab11d17a00b, type: 3}
+  m_Script: {fileID: 11500000, guid: e17268c9b9834073186fdd5fe37d435a, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WeaponShooting
-  projectilePrefab: {fileID: 472511034399200293, guid: e5812ee5059e97d41b2549728bb5a73e, type: 3}
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.WeaponShooting
+  projectilePrefab: {fileID: 472511034399200293, guid: 4e271cb5b80b59c32d9856b1e7b8274d, type: 3}
   firePoint: {fileID: 1701287885}
   fireRate: 5
   playerMovement: {fileID: 0}
@@ -7979,9 +7979,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1514214893}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -8147,7 +8147,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1616059377}
-        m_TargetAssemblyTypeName: PlayerMovement, Assembly-CSharp
+        m_TargetAssemblyTypeName: Frontier.Campaign.PlayerMovement, Assembly-CSharp
         m_MethodName: TryDodge
         m_Mode: 1
         m_Arguments:
@@ -8526,9 +8526,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7ad10d2b9810d7246ab7e14445d3cb21, type: 3}
+  m_Script: {fileID: 11500000, guid: 12d60519f441d5991728f2496986981b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerMovement
   bridge: {fileID: 1616059388}
   moveSpeed: 5
   mapLimit: 36
@@ -8591,9 +8591,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fc450cf663cac074a869130a70a5c5c5, type: 3}
+  m_Script: {fileID: 11500000, guid: d8d6a851b773a6332811ec0993f1f900, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerRotation
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerRotation
   cameraPivot: {fileID: 0}
   rotationJoystick: {fileID: 1901161810}
   rotationSpeed: 120
@@ -8606,9 +8606,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 16ff7d67c746fe845975481c6a865630, type: 3}
+  m_Script: {fileID: 11500000, guid: 2fd1f981767f1afd5ee9db3b1cec57d4, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealth
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerHealth
   maxHealth: 100
   respawnDelay: 5
   respawnPoint: {fileID: 799932295}
@@ -8624,9 +8624,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 34b3f28f935d5694ba891fd2d0643b89, type: 3}
+  m_Script: {fileID: 11500000, guid: 672a40129e0d4bcb0bca6cccfdf05d4b, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DamageFlash
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.DamageFlash
   renderers: []
   damageColor: {r: 1, g: 0, b: 0, a: 1}
   flashDuration: 0.15
@@ -8639,9 +8639,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f869f52ab247c9f48a7e73d05f8424da, type: 3}
+  m_Script: {fileID: 11500000, guid: 9b63ce0532f1bed2f3a1bd313c307e09, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SafeRespawn
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.SafeRespawn
   searchRadius: 8
   clearanceRadius: 0.8
   minEnemyDistance: 5
@@ -8666,11 +8666,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 45d8121bed444beb998bd2421eaa47b3, type: 3}
+  m_Script: {fileID: 11500000, guid: 53e4921aaa9ad674511cfc7f0d7f6e92, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerProgression
-  firstLevelThreshold: 1000
-  thresholdStep: 125
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerProgression
+  firstLevelThreshold: 100
+  thresholdGrowthPercent: 8
   maxLevel: 100
 --- !u!114 &1616059387
 MonoBehaviour:
@@ -8681,9 +8681,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d55ca78853653114db2a25265b5ce13d, type: 3}
+  m_Script: {fileID: 11500000, guid: e8c31d2c78cf0d2a2148c41190533a17, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarRoutes
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarRoutes
 --- !u!114 &1616059388
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8693,9 +8693,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1616059376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 59ffb62c5742f8f4da52fee35dcc193f, type: 3}
+  m_Script: {fileID: 11500000, guid: 8b3e04ff08d87599a7420bdd2bbab218, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CommandBridge
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.CommandBridge
   railing: {fileID: 850920401}
 --- !u!1 &1618331066
 GameObject:
@@ -8813,9 +8813,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1629078348}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6ecece722bdd9af49a8283903a62a5a0, type: 3}
+  m_Script: {fileID: 11500000, guid: 1d37af45b8730b21ad95c1306888f658, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ControlSettings
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.ControlSettings
   playerMovement: {fileID: 1616059377}
   playerRotation: {fileID: 1616059382}
   leftJoystick: {fileID: 2016696231}
@@ -8954,9 +8954,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1640147390}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3309b7a901444fa8a908f16122cd2c86, type: 3}
+  m_Script: {fileID: 11500000, guid: f0d8b3b8addebc89cd11f1de7f5d2b94, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealthHud
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.PlayerHealthHud
   playerHealth: {fileID: 1616059383}
   progression: {fileID: 1616059386}
 --- !u!114 &1640147396
@@ -8968,9 +8968,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1640147390}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8fae53a2934948888c3d03202873b0fb, type: 3}
+  m_Script: {fileID: 11500000, guid: 620c35bbb700ae6e397edd89707960af, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SoloRound
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.SoloRound
   spawner: {fileID: 538063666}
   progression: {fileID: 1616059386}
   durationSeconds: 180
@@ -9125,9 +9125,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1694222536}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 100
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -9284,9 +9284,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1715062923}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 100
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -9412,9 +9412,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1742194634}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 125
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -9540,9 +9540,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1752376920}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -9996,7 +9996,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 1616059377}
-        m_TargetAssemblyTypeName: PlayerMovement, Assembly-CSharp
+        m_TargetAssemblyTypeName: Frontier.Campaign.PlayerMovement, Assembly-CSharp
         m_MethodName: TryJump
         m_Mode: 1
         m_Arguments:
@@ -10125,9 +10125,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1901161808}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d7b092df802a4ff41846139897a4876e, type: 3}
+  m_Script: {fileID: 11500000, guid: 8b9ed05737fa38144486941909752c46, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VirtualJoystick
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.VirtualJoystick
   background: {fileID: 1901161809}
   handle: {fileID: 1766020193}
   handleRange: 80
@@ -10266,9 +10266,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1925188639}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 50
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -10394,9 +10394,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1933222430}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -10522,9 +10522,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 1949731285}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 75
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -10850,9 +10850,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 2016696229}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d7b092df802a4ff41846139897a4876e, type: 3}
+  m_Script: {fileID: 11500000, guid: 8b9ed05737fa38144486941909752c46, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VirtualJoystick
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.VirtualJoystick
   background: {fileID: 2016696230}
   handle: {fileID: 1472610367}
   handleRange: 80
@@ -11128,9 +11128,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 2086297313}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e895822920944c5499ada26fcc2e4c0e, type: 3}
+  m_Script: {fileID: 11500000, guid: 619a0707bdb920969e31beacdd7e4434, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HangarBreakable
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.HangarBreakable
   durability: 100
   routes: {fileID: 1616059387}
   fragment: {fileID: 4300000, guid: 62e0a189b77b009478589e09b7e49811, type: 2}
@@ -11334,9 +11334,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 2107005013}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 29b34566c92d12b43a2f0851ae728573, type: 3}
+  m_Script: {fileID: 11500000, guid: 57cfb013b930313e03b0588c91918e67, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ScoutMotion
+  m_EditorClassIdentifier: Assembly-CSharp::Frontier.Campaign.ScoutMotion
   hips: {fileID: 1310885585}
   chest: {fileID: 278645268}
   head: {fileID: 832030839}

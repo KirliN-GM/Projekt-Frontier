@@ -20,6 +20,7 @@ SubShader {
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
   float4 _FrontierDeckMarker;
   #include "Orbit.hlsl"
+  #include "FootContact.hlsl"
   float4 _Impact;
   TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
   TEXTURE2D(_Windows); SAMPLER(sampler_Windows);
@@ -40,17 +41,18 @@ SubShader {
       float fade=smoothstep(.95,2.1,radius);
       clip(fade-frac(52.982*frac(dot(floor(i.pos.xy),float2(.06711,.005837))))-.0001);
     }
-    // A common camera-facing projection keeps distant planets round at the edges.
-    float3 viewPos=TransformWorldToView(i.world);
-    float2 sky=viewPos.xy*(22.4/max(.01,-viewPos.z));
-    float2 heading=UNITY_MATRIX_V[2].xz;
-    sky+=eye.xz*float2(.19,.035)+heading*float2(6,1);
-    if(i.color.a<.1) {
-      half3 panel=SAMPLE_TEXTURE2D(_Windows,sampler_Windows,i.uv).rgb*1.25;
-
-      return half4(lerp(panel,orbitalSky(sky,_Time.y),glassMask(i.uv)),1);
+    if(i.color.a<.3) {
+      // The glass mask belongs to the panel. Every opening samples the same
+      // celestial sphere along an outgoing world-space ray, just like the hull.
+      float3 ray=normalize(i.world-eye);
+      if(i.color.a<.1) {
+        half3 panel=SAMPLE_TEXTURE2D(_Windows,sampler_Windows,i.uv).rgb*1.25;
+        float glass=glassMask(i.uv);
+        if(glass<=0) return half4(panel,1);
+        return half4(lerp(panel,orbitalSky(ray),glass),1);
+      }
+      return half4(orbitalSky(ray),1);
     }
-    if(i.color.a<.3) return half4(orbitalSky(sky,_Time.y),1);
     if(i.color.a<.8) return half4(i.color.rgb*(1.55+.25*sin(2.4*_Time.y+i.world.z)),1);
     half3 base=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv).rgb*i.color.rgb;
     Light key=GetMainLight(TransformWorldToShadowCoord(i.world));
@@ -70,7 +72,9 @@ SubShader {
     }
     if (i.world.y > 0 && i.world.y < .95 && abs(i.world.x)<9.6 && i.world.z>24.8 && i.world.z<30.8)
     {
-        float ring=abs(distance(i.world.xz,_FrontierDeckMarker.xy)-.73);
+        float radius=distance(i.world.xz,_FrontierDeckMarker.xy);
+        float ring=abs(radius-.73);
+        rgb*=scoutContact(i.world,radius);
         rgb+=half3(.04,.93,.8)*_FrontierDeckMarker.z*(.7*(1-smoothstep(.011,.037,ring))+.15*exp2(-ring*18));
     }
     return half4(rgb,1);

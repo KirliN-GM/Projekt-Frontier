@@ -16,10 +16,10 @@ public sealed class PlayerProgression : MonoBehaviour
     public long ExperienceEarned { get; private set; }
     public int Materials { get; private set; }
 
-    private const string SavedProgressKey = "Frontier_CompletedCharacter_v1";
+    internal const string SavedProgressKey = "Frontier_CompletedCharacter_v1";
 
     [System.Serializable]
-    private sealed class CompletedCharacter
+    internal sealed class CompletedCharacter
     {
         public int level;
         public int experience;
@@ -32,7 +32,7 @@ public sealed class PlayerProgression : MonoBehaviour
 
     private int[] levels = {1,1,1,1};
     private int[] xp = new int[4];
-    private int CurrentClass => Gear == null ? 0 : (int)Gear.role;
+    private int CurrentClass => Gear == null || Gear.role==FrontierRole.Heavy ? 0 : (int)Gear.role;
 
     public void LoadSelectedClass()
     {
@@ -52,8 +52,14 @@ public sealed class PlayerProgression : MonoBehaviour
 
     private void Awake()
     {
+        LoadProgress();
+        Gear?.Restore(Level);
+    }
+
+    private void LoadProgress()
+    {
         var library = Resources.Load<GearLibrary>("GearLibrary");
-        if (library) Gear = GearBag.Load(library);
+        if (library) { Gear = GearBag.Load(library); Gear.stock=Stock; }
         string json = PlayerPrefs.GetString(SavedProgressKey, "");
         if (string.IsNullOrEmpty(json))
             return;
@@ -75,6 +81,8 @@ public sealed class PlayerProgression : MonoBehaviour
             if (saved.stockVersion >= 1 && saved.stock?.materials?.Length == 6 && saved.stock.armor?.Length == 6)
                 Stock = saved.stock;
             else Stock.materials[0] = Materials;
+            Stock.PrepareArmor();
+            if(Gear!=null) Gear.stock=Stock;
             if(saved.levels?.Length==4 && saved.xp?.Length==4)
             {
                 levels=saved.levels;
@@ -95,6 +103,41 @@ public sealed class PlayerProgression : MonoBehaviour
         }
     }
 
+    // Continue using the same stock record to preserve per-piece armor and
+    // material variants. Old class XP is only read during the one-time merge.
+    internal static CompletedCharacter SavedCharacter(string json)
+    {
+        if(!string.IsNullOrEmpty(json)) return JsonUtility.FromJson<CompletedCharacter>(json);
+        return new CompletedCharacter {level=1,threshold=1000,levels=new[]{1,1,1,1},xp=new int[4]};
+    }
+
+    internal static BaseStock ReadStock(CompletedCharacter saved)
+    {
+        var stock=saved.stock;
+        if(saved.stockVersion<1 || stock?.materials?.Length!=6 || stock.armor?.Length!=6)
+        {
+            stock=new BaseStock();
+            stock.materials[0]=Mathf.Max(0,saved.materials);
+        }
+        stock.PrepareArmor();
+        return stock;
+    }
+
+    internal static void WriteStock(BaseStock stock)
+    {
+        var saved=SavedCharacter(PlayerPrefs.GetString(SavedProgressKey,""));
+        saved.stockVersion=1;
+        saved.stock=stock;
+        saved.materials=stock.TotalMaterials;
+        PlayerPrefs.SetString(SavedProgressKey,JsonUtility.ToJson(saved));
+    }
+
+    public void SaveOutfit()
+    {
+        WriteStock(Stock);
+        PlayerPrefs.Save();
+    }
+
     private bool completed;
     public GearBag Gear { get; private set; }
     public BaseStock Stock { get; private set; } = new BaseStock();
@@ -102,21 +145,31 @@ public sealed class PlayerProgression : MonoBehaviour
     public int[] Drops { get; } = new int[6];
     public int DropCount { get; private set; }
     public int LastDrop { get; private set; } = -1;
-    public void CollectDrop()
+    public int Threat { get; private set; }
+
+    public void RecordDefeat(FoeDifficulty difficulty)
+    {
+        if(!completed)Threat+=LootRules.Points(difficulty);
+    }
+
+    public void CollectDrop(FoeDifficulty difficulty=FoeDifficulty.Standard)
     {
         if (completed) return;
         LastDrop = (int)BaseStock.Drop(Random.Range(0,10000));
         Drops[LastDrop]++;
         DropCount++;
+        RecordDefeat(difficulty);
     }
 
     public void CompleteRound()
     {
         if (completed) return;
         completed = true;
-        Chest = new RoundChest(Gear);
+        // Repeating an Arena round must never unlock another campaign destination.
+        int map=gameObject.scene.name=="Arena_Posterunek"?2:1;
+        Chest = new RoundChest(Gear,map,Level,Threat);
         Stock.Deposit(Drops, Chest);
-        Materials += DropCount;
+        Materials = Stock.TotalMaterials;
         SaveProgress();
         Gear.Save();
     }

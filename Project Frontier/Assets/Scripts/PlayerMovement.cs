@@ -10,112 +10,46 @@ public class PlayerMovement : MonoBehaviour
     public Transform cameraPivot;
     public VirtualJoystick movementJoystick;
 
-    [Header("Jump Settings")]
-    public float jumpHeight = 1.5f;
-    public float jumpDuration = 0.7f;
-    public float jumpCooldown = 0.5f;
+    [Header("Locomotion")]
+    public float jumpDuration = .7f;
     public float groundHeight = 1f;
-
-    [Header("Dodge Settings")]
     public float dodgeDistance = 5f;
-    public float dodgeDuration = 0.5f;
-    public float dodgeCooldown = 3f;
-    public float dodgeInvulnerabilityDuration = 0.5f;
 
-    private bool isJumping = false;
-    private float takeoff, fallSpeed;
-    public float DodgeProgress => isDodging ? Mathf.Clamp01(dodgeTimer / Mathf.Max(.01f, dodgeDuration)) : 0;
-    public Vector3 DodgeDirection => dodgeDirection;
-    private float jumpTimer = 0f;
-    private float nextJumpTime = 0f;
+    // Read-only rules cannot be overwritten by the old values in serialized scenes.
+    public float jumpHeight => FrontierMotion.JumpHeight;
+    public float jumpCooldown => 0f;
+    public float dodgeDuration => FrontierMotion.DodgeSeconds;
+    public float dodgeCooldown => FrontierMotion.RecoverySeconds;
+    public float dodgeInvulnerabilityDuration => dodgeDuration;
 
-    private bool isDodging = false;
-    private float dodgeTimer = 0f;
-    private float nextDodgeTime = 0f;
-    private float dodgeProtectionEndTime = 0f;
+    internal readonly FrontierMotion motion = new();
+    System.Func<Vector3, float> surface;
+    public bool IsGrounded => motion.Grounded;
+    public bool IsJumping => !IsGrounded;
+    public bool IsDodging => motion.Dodging(Time.timeAsDouble);
+    public bool IsDodgeInvulnerable => IsDodging;
+    public float DodgeProgress => motion.Progress(Time.timeAsDouble);
+    public Vector3 DodgeDirection => motion.Heading;
+    public float DodgeCooldownRemaining => motion.Remaining(Time.timeAsDouble);
+    public float SupportHeight => IsGrounded ? transform.position.y - groundHeight : motion.Support;
 
-    private Vector3 dodgeDirection;
-
-    public bool IsJumping => isJumping;
-    public bool IsDodging => isDodging;
-
-    public bool IsDodgeInvulnerable =>
-        isDodging &&
-        Time.time < dodgeProtectionEndTime;
+    void Start()
+    {
+        if (bridge) surface = CommandBridge.Surface;
+        var hud = movementJoystick ? movementJoystick.transform.parent : null;
+        motion.Bind(hud);
+        global::GroundFootsteps.Bind(gameObject, groundHeight);
+    }
 
     void Update()
     {
-        if (Time.timeScale == 0f)
-            return;
-
-        Vector3 movement = GetMovementDirection();
-
-        if (Input.GetKeyDown(KeyCode.F))
-            TryJump();
-
-        if (Input.GetKeyDown(KeyCode.LeftShift))
-            TryDodge();
-
-        Vector3 position = transform.position;
-        Vector3 delta = movement * moveSpeed * Time.deltaTime;
-        if (isDodging)
-        {
-            float duration = Mathf.Max(dodgeDuration, .01f);
-            float step = Mathf.Min(Time.deltaTime, duration - dodgeTimer);
-            delta = dodgeDirection * (dodgeDistance * step / duration);
-            dodgeTimer += step;
-            if (dodgeTimer >= duration)
-            {
-                isDodging = false;
-                nextDodgeTime = Time.time + dodgeCooldown;
-            }
-        }
-
-        float feet = position.y - groundHeight;
-        float desired = 0;
-        bool descending = false;
-        if (isJumping)
-        {
-            jumpTimer += Time.deltaTime;
-            float t = Mathf.Clamp01(jumpTimer / Mathf.Max(.01f, jumpDuration));
-            desired = takeoff + jumpHeight * Mathf.Sin(Mathf.PI * t);
-            descending = t >= .5f;
-        }
-
-        float floor = 0;
-        if (bridge)
-        {
-            float clearance = isJumping ? Mathf.Max(feet, desired) : feet;
-            position = bridge.Resolve(position, delta, clearance, out floor);
-        }
-        else
-        {
-            position.y = groundHeight;
-            position = ArenaObstacleMotion.Move(position, delta, .43f);
-        }
-        position.x = Mathf.Clamp(position.x, -mapLimit, mapLimit);
-        position.z = Mathf.Clamp(position.z, -mapLimit, mapLimit);
-
-        if (isJumping && descending && (desired <= floor || jumpTimer >= jumpDuration))
-        {
-            isJumping = false;
-            nextJumpTime = Time.time + jumpCooldown;
-            fallSpeed = Mathf.PI * jumpHeight / Mathf.Max(.01f, jumpDuration);
-            feet = Mathf.Max(floor, desired);
-        }
-        if (isJumping) feet = Mathf.Max(floor, desired);
-        else if (feet > floor + .08f)
-        {
-            fallSpeed += 32 * Time.deltaTime;
-            feet = Mathf.Max(floor, feet - fallSpeed * Time.deltaTime);
-        }
-        else
-        {
-            feet = floor;
-            fallSpeed = 0;
-        }
-        position.y = groundHeight + feet;
-        transform.position = position;
+        if (Time.timeScale <= 0f) return;
+        if (Input.GetKeyDown(KeyCode.F)) TryJump();
+        if (Input.GetKeyDown(KeyCode.LeftShift)) TryDodge();
+        Vector3 input = GetMovementDirection();
+        Vector3 velocity = input * moveSpeed;
+        transform.position = motion.Tick(transform.position, velocity, groundHeight, jumpDuration,
+            mapLimit, surface, Time.timeAsDouble, Time.deltaTime);
     }
 
     Vector3 GetMovementDirection()
@@ -169,67 +103,21 @@ public class PlayerMovement : MonoBehaviour
 
     public void TryJump()
     {
-        if (!isActiveAndEnabled)
-            return;
-
-        if (isJumping || isDodging ||
-            Time.time < nextJumpTime)
-        {
-            return;
-        }
-
-        if (fallSpeed > 0) return;
-        takeoff = transform.position.y - groundHeight;
-        isJumping = true;
-        jumpTimer = 0f;
+        if (!isActiveAndEnabled || Time.timeScale <= 0f) return;
+        motion.Jump(transform.position.y - groundHeight, Time.timeAsDouble);
     }
 
     public void TryDodge()
     {
-        if (!isActiveAndEnabled)
-            return;
-
-        if (isDodging || isJumping ||
-            Time.time < nextDodgeTime)
-        {
-            return;
-        }
-
-        Vector3 direction =
-            GetMovementDirection();
-
-        if (direction.sqrMagnitude < 0.01f)
-        {
-            direction = transform.forward;
-        }
-
-        direction.y = 0f;
-
-        dodgeDirection = direction.normalized;
-
-        isDodging = true;
-        dodgeTimer = 0f;
-
-        dodgeProtectionEndTime = Time.time +
-            Mathf.Clamp(
-                dodgeInvulnerabilityDuration,
-                0f,
-                dodgeDuration
-            );
-
-        Debug.Log("Dodge started!");
+        if (!isActiveAndEnabled || Time.timeScale <= 0f || IsDodging || DodgeCooldownRemaining > 0) return;
+        var direction = GetMovementDirection();
+        if (direction.sqrMagnitude < .01f) direction = transform.forward;
+        direction.y = 0;
+        motion.Dodge(direction, dodgeDistance, Time.timeAsDouble);
     }
 
     void OnDisable()
     {
-        fallSpeed = 0;
-        isJumping = false;
-        jumpTimer = 0f;
-        nextJumpTime = 0f;
-
-        isDodging = false;
-        dodgeTimer = 0f;
-        nextDodgeTime = 0f;
-        dodgeProtectionEndTime = 0f;
+        motion.Stop();
     }
 }

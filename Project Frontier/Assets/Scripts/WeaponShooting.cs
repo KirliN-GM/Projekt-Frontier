@@ -62,15 +62,28 @@ public class WeaponShooting : MonoBehaviour
         ApplyGear();
     }
 
+    readonly System.Collections.Generic.Dictionary<GearCopy,(int ammo,float ready,float next)> magazines=new();
+    public void SwitchWeapon()
+    {
+        if(bag?.Side==null || Time.timeScale<=0 || !isActiveAndEnabled || !playerMovement.enabled)return;
+        bag.Assign(bag.Side,false,GetComponentInParent<PlayerProgression>().Level);
+        ApplyGear();
+    }
+
     public void ApplyGear()
     {
         if (bag == null) return;
         bool changed = equipped != bag.Current;
+        if(changed && equipped!=null)magazines[equipped]=(charge,readyAt,nextFireTime);
         equipped = bag.Current;
         stats = bag.Stats(equipped);
         fireRate = stats.rate;
-        charge = changed ? stats.capacity : Mathf.Min(charge, stats.capacity);
-        if (changed) readyAt = nextFireTime = 0;
+        if(changed){
+            if(magazines.TryGetValue(equipped,out var saved)){
+                charge=Mathf.Min(saved.ammo,stats.capacity);
+                readyAt=saved.ready;nextFireTime=saved.next;
+            }else{charge=stats.capacity;readyAt=nextFireTime=0;}
+        }else charge=Mathf.Min(charge,stats.capacity);
         if (beam) beam.enabled = false;
         beamUntil = 0;
         if (!scout) return;
