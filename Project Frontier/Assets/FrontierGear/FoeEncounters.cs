@@ -34,7 +34,8 @@ internal static partial class FoeEncounters
         new[]{25,23, 1, 8,21,24,22,19}, // Helix
         new[]{ 9,12,13,18,14, 6, 7, 4}, // Lumen
         new[]{ 8,15,25, 1, 0,24,22,17}, // Nexus
-        new[]{25,12,23,13,21,14,19, 4}  // Rusthaven
+        new[]{25,12,23,13,21,14,19, 4}, // Rusthaven
+        new[]{25,23,18, 3,21,24,22,19}  // Quarantine complex
     };
 
     internal static int Boss(int map) => FoeCatalog.Bosses[map-1].id;
@@ -58,11 +59,50 @@ internal static partial class FoeEncounters
 
     static readonly int[] Machines = {25,23,25,24,23,21,25,19,23,24,25,22};
     static readonly int[] Wildlife = { 5, 3, 8, 0,15, 6,18, 4,12,14, 9,17};
+    // Round only the running total. This keeps both small groups and the
+    // complete level balanced even when geometry rejects some spawn points.
+    internal static int RobotCount(int map,int count)=>
+        (count*(CampaignRules.Indoor(map)?8:3)+5)/10;
+
+    internal sealed class Population
+    {
+        readonly int map;
+        int occupied,robots;
+        // Upper posts have a ranged opening and never carry a suicide charge.
+        static readonly int[][] Shooters = {new[]{18,3,9,1},new[]{6,14,16},new[]{4,17}};
+        static readonly int[][] Sentries = {new[]{25},new[]{21,24},new[]{19,22}};
+        public Population(int map)
+        {
+            this.map=map;
+            // Unique objectives are reserved before populating ordinary pads.
+            occupied=1;
+            robots=Boss(map)>=19?1:0;
+            if(map==3){occupied++;robots++;} // Nereida hydraulic press
+        }
+
+        // The convoy script needs a specific creature and a specific robot.
+        public void ReserveAmbush() { occupied+=2; robots++; }
+
+        public int Post(int preferred,bool upper=false)
+        {
+            int rank=FoeCatalog.Units[preferred].rank;
+            bool machine=RobotCount(map,++occupied)>robots;
+            if(machine)robots++;
+            if(!upper && machine==(preferred>=19))return preferred;
+            int[] pool=(upper ? machine?Sentries:Shooters : machine?RobotsByRank:FaunaByRank)[rank];
+            // Independent sequences avoid repeatedly drawing the same species
+            // when a ratio coincides with the size of one of the pools.
+            int serial=machine?robots:occupied-robots;
+            return pool[(serial+map+preferred)%pool.Length];
+        }
+    }
+
     internal static int Arena(int map,int index)
     {
-        if(map==1)return Machines[index%Machines.Length];
-        var roster=(index&1)==0?Wildlife:Machines;
-        return roster[(index/2)%roster.Length];
+        int prior=RobotCount(map,index);
+        bool machine=RobotCount(map,index+1)>prior;
+        var roster=machine?Machines:Wildlife;
+        return roster[(machine?prior:index-prior)%roster.Length];
     }
 
     // Ordinary sentries retain the mission's original simultaneous attack

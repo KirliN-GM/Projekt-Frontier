@@ -42,7 +42,11 @@ public sealed partial class FoeAgent
     }
     static Vector3 Flat(Vector3 v){v.y=0;return v;}
     static Vector3 Spin(Vector3 v,float degrees)=>Quaternion.Euler(0,degrees,0)*v;
-    bool Blocked(Vector3 from,Vector3 to)=>Physics.Linecast(from,to,walls,QueryTriggerInteraction.Ignore);
+    int floorMask;
+    int FireMask => walls | floorMask;
+    bool Blocked(Vector3 from,Vector3 to)=>Physics.Linecast(from,to,FireMask,QueryTriggerInteraction.Ignore);
+    static bool Ranged(Move move)=>move.kind is Style.Shot or Style.Blast;
+    bool SplitDeck => Campaign && Map==12 && Abs(transform.position.y-Ground(Target.position)-1)>2.2f;
 
     public void CancelAttack()
     {
@@ -56,7 +60,18 @@ public sealed partial class FoeAgent
     void Fight()
     {
         if(current!=null){Resolve();return;}
-        var move=kit[cursor];
+        if(Campaign && Map==12 && floorMask==0)floorMask=LayerMask.GetMask("Ground");
+        bool rangedOnly=motor.OnGantry || SplitDeck;
+        int choice=cursor;
+        if(rangedOnly && !Ranged(kit[choice]))
+        {
+            for(int i=1;i<kit.Length;i++)
+            {
+                int alt=(cursor+i)%kit.Length;
+                if(Ranged(kit[alt])){choice=alt;break;}
+            }
+        }
+        var move=kit[choice];
         float stop=move.kind switch {
             Style.Cut=>move.reach*.75f,Style.Nova=>move.reach*.72f,
             Style.Dash=>move.reach*.65f,Style.Bomb=>move.reach*.55f,
@@ -65,8 +80,11 @@ public sealed partial class FoeAgent
         // Finish recoil before walking. Keep a little distance from a swing
         // while closing, even if another member of the squad has the cue.
         bool recovering=Time.time-lastRelease<.27f;
-        if(!recovering)motor.Pursue(Max(Radius+.47f,stop),true);
-        if(recovering || Evading || Time.time<readyAt || volleyCount>0)return;
+        if(recovering)return;
+        bool inCover=motor.TakeCover(Ranged(move) && !rangedOnly ? move.reach : 0);
+        if(!inCover)motor.Pursue(Max(Radius+.47f,stop),true);
+        if(motor.UnderCover || Evading || Time.time<readyAt || volleyCount>0)return;
+        if((rangedOnly || SplitDeck) && !Ranged(move))return;
         Vector3 p=Target.position;
         var gap=Flat(p-transform.position);
         float dist=gap.magnitude;
@@ -74,23 +92,25 @@ public sealed partial class FoeAgent
 
         // A ranged opener can alternate with melee. When the player kites a
         // melee preparation, try a ranged action after a short pursuit.
-        int choice=cursor;
         if(!InReach(move,dist))
         {
             if(Time.time<readyAt+(Boss?2.3f:1.75f))return;
+            int first=choice;
             for(int i=1;i<kit.Length;i++)
             {
-                int alt=(cursor+i)%kit.Length;
+                int alt=(first+i)%kit.Length;
+                if((rangedOnly || SplitDeck) && !Ranged(kit[alt]))continue;
                 if(!InReach(kit[alt],dist))continue;
                 choice=alt;
                 break;
             }
-            if(choice==cursor)return;
+            if(choice==first)return;
         }
         if(!signals)signals=FoeSignals.For(Target);
         if(Time.time<signals.NextCue)return;
         if(Vector3.Dot(transform.forward,gap/dist)<.55f)return;
 
+        motor.BeginVolley();
         current=kit[choice];
         index=choice;
         cursor=(choice+1)%kit.Length;
@@ -143,6 +163,16 @@ public sealed partial class FoeAgent
             case Pattern.Anvil:
                 for(int i=-2;i<=2;i++)Add(point+left*i);
                 Add(point-front);Add(point-front*2);
+                break;
+            // A horseshoe leaves one exit directly toward the caster.
+            case Pattern.Lockdown:
+                Add(point);
+                for(int i=-1;i<=1;i++)
+                {
+                    Add(point+left*1.35f+front*i);
+                    Add(point-left*1.35f+front*i);
+                }
+                Add(point+front*1.38f);
                 break;
             case Pattern.Grid:
                 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)Add(point+(front*i+left*j)*1.12f);
@@ -229,7 +259,7 @@ public sealed partial class FoeAgent
 
     bool HitsArea(Vector3 hero)
     {
-        if(hero.y-Ground(hero)>1.75f || Blocked(origin,hero))return false;
+        if(hero.y-Ground(hero)>1.75f || Blocked(origin,hero) || (!Ranged(current) && SplitDeck))return false;
         if(current.kind==Style.Blast)
         {
             for(int i=0;i<zoneCount;i++)
@@ -252,7 +282,7 @@ public sealed partial class FoeAgent
         Vector3 dir=Flat(Target.position-start);
         float separation=Clamp(Vector3.Dot(dir,axis),0,along);
         float span=Max(Radius+.48f,current.width);
-        bool hit=(dir-axis*separation).sqrMagnitude<=span*span && Vector3.Dot(dir,axis)>=-.1f &&
+        bool hit=!SplitDeck && (dir-axis*separation).sqrMagnitude<=span*span && Vector3.Dot(dir,axis)>=-.1f &&
             Target.position.y-Ground(Target.position)<(Boss?2.55f:1.92f) && !Blocked(start,Target.position);
         if(hit)Hurt(force);
         if(hit || travel>=reach-.025f || along<step*.32f || Time.time>fireAt+1.5f)Finish();
@@ -279,7 +309,7 @@ public sealed partial class FoeAgent
             ref var s=ref shots[i];
             float step=Min(s.left,s.speed*Time.deltaTime);
             var p=s.position;
-            bool wall=Physics.SphereCast(p,s.radius*.6f,s.direction,out var blocked,step,walls,QueryTriggerInteraction.Ignore);
+            bool wall=Physics.SphereCast(p,s.radius*.6f,s.direction,out var blocked,step,FireMask,QueryTriggerInteraction.Ignore);
             if(wall)step=blocked.distance;
             Vector3 end=p+s.direction*step;
             // Continuous sweep against the scout capsule, also on low frame rates.

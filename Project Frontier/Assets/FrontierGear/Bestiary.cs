@@ -86,6 +86,7 @@ public sealed partial class SoloMenu
                     Pattern.Pair=>T("Wycofaj się poza oba pola rażenia.","Back away from both blast zones."),
                     Pattern.Cross=>T("Uciekaj po skosie między ramionami.","Move diagonally between the arms."),
                     Pattern.Anvil=>T("Cofnij się wprost od Nadzorcy.","Move straight away from the Overseer."),
+                    Pattern.Lockdown=>T("Wyrwij się w stronę Kustosza.","Break out toward the Curator."),
                     Pattern.Grid=>T("Wyskocz tuż przed detonacją siatki.","Jump just before the grid detonates."),
                     _=>T("Opuść oznaczony teren przed trafieniem.","Leave the marked area before impact.")
                 };
@@ -266,7 +267,9 @@ public sealed partial class SoloMenu
                 foreach(var move in GuideMoves(id,map))
                     Check(moves.Add(move.pl) && !string.IsNullOrEmpty(GuideCounter(move)),"counter "+move.Name);
         }
-        Check(moves.Count==90,"incomplete attack list");
+        int expected=FoeCatalog.Press.Length+FoeCatalog.Bosses.Length*4;
+        foreach(var unit in FoeCatalog.Units)expected+=unit.kit.Length;
+        Check(moves.Count==expected,"incomplete attack list");
         if(!deckRoot || tab!=0 || Time.timeScale!=0)return;
         int previousId=guideId, priorFilter=guideFilter, priorVariant=guideVariant;
         void Tap(string id)
@@ -292,6 +295,8 @@ public sealed partial class SoloMenu
             Tap("Guide.Variant");
             Tap("Guide.Variant");
             Check(GuideVersions(guideId)[guideVariant]==11,"Overseer variant");
+            Tap("Guide.Variant");
+            Check(GuideVersions(guideId)[guideVariant]==12,"Curator variant");
             Check(Time.timeScale==0,"mission clock");
             Debug.Log($"Frontier / Bestiary / OK / {species} species, {moves.Count} attacks, counters, pagination, portraits and boss variants");
         }

@@ -26,6 +26,11 @@ internal sealed partial class ScoutGear
             dressedBag=bag;
             revision=bag.outfitRevision;
             dressedHeavy=heavy;
+            if(heavy && laserHousing!=(bag.Definition.category==GearKind.Laser))
+            {
+                laserHousing=bag.Definition.category==GearKind.Laser;
+                cycloneFinish=-1;
+            }
             RemovePlates();
             var rig=body.GetComponent<ScoutMotion>();
             for(int slot=0;slot<6;slot++)

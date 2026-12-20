@@ -42,7 +42,7 @@ public sealed partial class FieldProp : MonoBehaviour
             shared=new Material(shader){name="Colony / recovery gear"};
             shared.SetTexture("_Wear",Resources.Load<Texture2D>("DuneMetalWear"));
         }
-        role=kind==Kind.Survivor ? Clamp(map,4,11) : 0;
+        role=kind==Kind.Survivor ? Clamp(map,4,MissionTravel.MapCount) : 0;
         if(!models.TryGetValue((kind,role),out var model))
             models[(kind,role)]=model=new Builder().Create(kind,role);
 

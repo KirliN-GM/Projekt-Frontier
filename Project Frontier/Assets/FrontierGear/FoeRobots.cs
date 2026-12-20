@@ -252,6 +252,60 @@ public sealed partial class FoeRig
             }
         }
 
+        // Decontamination unit on four outrigger legs. A segmented blue halo
+        // tracks the head. Two independent cutter arms flank the scanner.
+        void Curator()
+        {
+            var porcelain=C(0xE2E9DF);
+            var navy=C(0x233145);
+            var ice=C(0x79F7FF,true);
+            var orange=C(0xE77136);
+            var hip=P(0,.92f,0);
+            Tube(0,hip-P(0,.17f,0),hip+P(0,.23f,0),.48f,.59f,navy,14);
+            Tube(0,hip+P(0,.112f,0),hip+P(0,.18f,0),.607f,.607f,ice,14);
+            RPlate(0,P(0,1.28f,0),P(1.12f,.29f,.92f),navy,porcelain);
+            var pivot=P(0,1.43f,0);
+            int head=Joint(Motion.Head,pivot);
+            int scanner=Joint(Motion.Gun,pivot,1,0,head);
+            Ball(head,pivot+P(0,.19f,0),P(.47f,.424f,.45f),porcelain,default,16,9);
+            RPlate(scanner,P(0,1.67f,.382f),P(.661f,.289f,.29f),navy,rNickel);
+            for(int i=-2;i<=2;i++)
+                RLens(scanner,P(i*.125f,1.67f,.56f),i==0?.076f:.048f,i==0?rRed:ice);
+            Tube(head,pivot+P(0,.541f,0),pivot+P(0,.773f,0),.11f,.118f,rSteel);
+            Tube(head,pivot+P(0,.752f,0),pivot+P(0,.875f,0),.155f,.091f,rRed,10);
+            for(int i=0;i<16;i++)
+            {
+                var turn=Quaternion.Euler(0,22.5f*i,0);
+                var center=pivot+turn*P(0,.739f,.49f);
+                Box(head,center,P(.177f,.123f,.136f),i%4==0?orange:navy,P(0,22.5f*i,0));
+                Box(head,center+P(0,.071f,0),P(.148f,.026f,.101f),ice,P(0,22.5f*i,0));
+                if(i%4==0)Tube(head,pivot+P(0,.737f,0),center,.044f,.044f,rNickel,6);
+            }
+            for(int s=-1;s<=1;s+=2)
+            {
+                RQuad(s,1,false);RQuad(s,-1,false);
+                var shoulder=P(.531f*s,1.351f,0);
+                var elbow=P(.855f*s,1.663f,.102f);
+                var wrist=P(.882f*s,1.35f,.671f);
+                int arm=Joint(Motion.Arm,shoulder,s);
+                int cutter=Joint(Motion.Claw,wrist,s,0,arm);
+                RLink(arm,shoulder,elbow,.132f,orange);
+                RHinge(arm,elbow,s,.151f,porcelain);
+                RLink(arm,elbow,wrist,.141f,porcelain);
+                RHinge(cutter,wrist,s,.158f,navy);
+                for(int jaw=-1;jaw<=1;jaw+=2)
+                {
+                    var blade=wrist+P(0,jaw*.138f,.275f);
+                    Box(cutter,blade,P(.112f,.116f,.514f),porcelain,P(-jaw*15,0,0));
+                    Box(cutter,blade+P(-s*.019f,-jaw*.051f,.042f),P(.081f,.037f,.445f),ice,P(-jaw*15,0,0));
+                }
+                var tank=P(s*.295f,1.21f,-.48f);
+                Tube(0,tank,tank+P(0,.63f,0),.164f,.164f,navy,10);
+                for(int i=0;i<4;i++)
+                    Tube(0,tank+P(0,.114f+i*.133f,0),tank+P(0,.185f+i*.133f,0),.176f,.176f,i==2?rBlue:porcelain,10);
+            }
+        }
+
         // 21. Twin rotating four-barrel clusters, thermite tubes rising from
         // the back of a dark spherical receiver and long reverse-jointed legs.
         void RRotor()

@@ -41,7 +41,8 @@ public static class ColonyTraversal
         new Span[]{ new(8,17,35,41,2.2f,true),new(98,109,135,148,4),new(248,267,285,305,5.7f,true),new(358,367,385,401,3.4f) },
         new Span[]{ new(46,65,86,91,2.3f),new(147,158,185,198,3.8f,true),new(248,267,285,301,4.8f),new(408,417,435,452,3.7f) },
         new Span[]{ new(8,17,35,41,2.35f),new(52,67,85,91,2.35f,true),new(162,167,235,241,2.3f),new(298,317,335,352,5.9f),new(458,467,485,500,3.8f,true),new(505,517,535,541,2.4f) },
-        System.Array.Empty<Span>() // Rusthaven is built around a level roadway.
+        System.Array.Empty<Span>(), // Rusthaven is built around a level roadway.
+        System.Array.Empty<Span>() // Helios has two overlapping, independently accessible floors.
     };
     internal static Span[] Crossings => spans[MissionTravel.Map-3];
 
@@ -89,7 +90,7 @@ public static class ColonyTraversal
     internal static float Bend(float z)=>RouteBend(MissionTravel.Map,z);
     internal static float RouteBend(int map,float z)
     {
-        if (map<3 || map==11 || z<24 || z>(ColonyPath.SectorCount(map)-1)*50-2) return 0;
+        if (map<3 || map>=11 || z<24 || z>(ColonyPath.SectorCount(map)-1)*50-2) return 0;
         var line=bends[map-3];
         int i=FloorToInt(z/25);
         float b=i==line.Length-2 || (map==3 && i==7) ? 23 : 25;
@@ -101,11 +102,11 @@ public static class ColonyTraversal
     // machinery island. H/K are single-sided docks with a wide approach.
     static readonly string[] halls={
         "LZDRDHDSK","HSDDR","RZLDH","LKDRSDZ","RSDHKDLZ",
-        "HLDRLDKSD","LHDZSDKRDH","ZRDLKDSHDRZ","LHDRHDLSDKR"
+        "HLDRLDKSD","LHDZSDKRDH","ZRDLKDSHDRZ","LHDRHDLSDKR","KRDLHDSZDRK"
     };
     internal static char Hall(int sector)=>halls[MissionTravel.Map-3][sector-1];
     internal static bool Switchback(int n)=> n== (MissionTravel.Map switch {
-        3=>2,4=>5,5=>3,6=>2,7=>7,8=>7,9 or 10 or 11=>8,_=>0});
+        3=>2,4=>5,5=>3,6=>2,7=>7,8=>7,9 or 10 or 11 or 12=>8,_=>0});
 
     // Reach the tread top when laying out the luminous evacuation path.
     internal static float PaintHeight(float z)

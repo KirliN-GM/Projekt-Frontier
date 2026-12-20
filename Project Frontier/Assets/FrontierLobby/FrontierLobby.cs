@@ -13,7 +13,7 @@ public sealed partial class SoloMenu
         FrontierRole.Assault=>T("Szturmowiec","Assault"),
         FrontierRole.Medic=>T("Medyk","Medic"),
         FrontierRole.Technician=>T("Technik","Technician"),
-        FrontierRole.Heavy=>"Tank",
+        FrontierRole.Heavy=>T("Tytan","Titan"),
         _=>T("Zwiadowca","Scout")
     };
     static string SkillNote(FrontierRole r) => r switch {
@@ -168,7 +168,7 @@ public sealed partial class SoloMenu
         var stat=HeavyPilot.Spec(preview);
         var bag=progression.Gear;
         int bit=1<<(int)preview;
-        var weapon=bag.items.Find(g=>(g.mainMask&bit)!=0 && bag.RequiredLevel(g)<=progression.LevelFor(preview) && bag.library.Find(g.id)?.category==GearLibrary.Specialty(preview));
+        var weapon=bag.items.Find(g=>(g.mainMask&bit)!=0 && bag.RequiredLevel(g)<=progression.LevelFor(preview) && GearLibrary.CanWield(preview,bag.library.Find(g.id)?.category));
         string name=weapon?.id??GearLibrary.Starter(preview);
         Type(RoleName(preview).ToUpperInvariant(),555,232,630,74,50,White,A.MidlineLeft,true,1);
         string score=progression.IsMaxFor(preview)?T("MAKS.","MAX"):progression.ExperienceFor(preview)+" / "+progression.ThresholdFor(preview)+" EXP";
@@ -188,7 +188,7 @@ public sealed partial class SoloMenu
         Type(stat.duration+" s   /   "+stat.cooldown+" s",765,-16,207,52,27,White,A.MidlineRight);
         Type(SkillNote(preview),555,-66,630,47,27,Pale,A.MidlineLeft,false);
         Type(LootRules.WeaponName(GearLibrary.Specialty(preview)),439,-107,398,39,26,Aqua);
-        Type(name,767,-107,208,39,27,White,A.MidlineRight);
+        Type(LootRules.WeaponLabel(name),767,-107,208,39,25,White,A.MidlineRight);
         Type(T("Rodzaj pancerza","Armor type"),439,-146,398,36,24,Pale);
         Type(LootRules.ArmorName(GearLibrary.ArmorClass(preview)),767,-146,208,36,25,White,A.MidlineRight);
         bool same=HeavyPilot.Role==preview;

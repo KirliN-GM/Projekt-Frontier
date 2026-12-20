@@ -16,8 +16,8 @@ internal static partial class FoeEncounters
     // Called after deployment, before a death or a patrol can change the count.
     internal static void CheckDeployment(Transform pilot,int map,int original)
     {
-        int robots=0,creatures=0,bosses=0;
-        var places=new HashSet<Vector2>();
+        int robots=0,creatures=0,bosses=0,upper=0;
+        var places=new HashSet<Vector3>();
         var squads=new Dictionary<int,(int total,int leaders)>();
         foreach(var motor in EnemyMovement.Units)
         {
@@ -26,7 +26,13 @@ internal static partial class FoeEncounters
             Check(a && a.Campaign && a.Map==map && !a.Dead && a.Target==pilot && a.Life>0 && a.GetComponent<FoeRig>(),
                 $"map {map} / invalid post {motor.name}");
             var p=a.transform.position;
-            Check(places.Add(new Vector2(p.x,p.z)),$"map {map} / duplicate position {p}");
+            Check(places.Add(p),$"map {map} / duplicate position {p}");
+            if(map==12 && a.TryGetComponent<GantryGuard>(out _))
+            {
+                upper++;
+                Check(p.y>4 && System.Array.Exists(FoeCatalog.Units[a.Id].kit,
+                    m=>m.kind==FoeCatalog.Style.Shot || m.kind==FoeCatalog.Style.Blast),"upper sentry without ranged attack");
+            }
             if(a.Id>=19)robots++;else creatures++;
             if(a.Boss)
             {
@@ -40,8 +46,11 @@ internal static partial class FoeEncounters
         foreach(var row in squads)
             Check(row.Value.total>=3 && row.Value.total<=5 && row.Value.leaders==1,
                 $"map {map} / squad {row.Key} = {row.Value}");
-        string log=$"map {map} / {original} -> {robots+creatures} / robots {robots}, fauna {creatures}, bosses {bosses}";
-        Check(bosses==1 && robots==original && creatures==(map==1?0:original),log);
+        int total=map==1?original:original*2;
+        int target=(total*(CampaignRules.Indoor(map)?80:30)+50)/100;
+        string log=$"map {map} / {original} -> {robots+creatures} / robots {robots}, fauna {creatures}, bosses {bosses}, upper {upper}";
+        Check(bosses==1 && robots==target && creatures==total-target,log);
+        if(map==12)Check(upper==20,log);
         MissionBalance.CheckDeployment(map,pilot);
         LastCheckedMap=map;
         Debug.Log("Frontier / Population / OK / "+log);
@@ -63,7 +72,22 @@ internal static partial class FoeEncounters
         int deckCount=0;
         for(int room=1;room<Decks.Length;room++)deckCount+=Decks[room].Length;
         Check(deckCount==25 && Canyon.Length==AmbushLayout.Canyon.Length,"ship/canyon pads");
-        for(int i=0;i<24;i++)Check(Arena(1,i)>=19,"ship reserve");
+        for(int map=1;map<=MissionTravel.MapCount;map++)
+        {
+            var population=new Population(map);
+            int special=map==3?2:1,robots=(Boss(map)>=19?1:0)+(map==3?1:0),reserve=0;
+            for(int i=0;i<160;i++)
+            {
+                int preferred=Machines[i%Machines.Length];
+                int id=population.Post(preferred,map==12 && i%5==1);
+                Check(FoeCatalog.Units[id].rank==FoeCatalog.Units[preferred].rank,"changed squad rank");
+                if(id>=19)robots++;
+                if(Arena(map,i)>=19)reserve++;
+                int total=i+special+1;
+                if(total>=5)Check(robots==RobotCount(map,total),"population quota "+map+" / "+total);
+                Check(reserve==RobotCount(map,i+1),"reserve quota "+map+" / "+i);
+            }
+        }
         if(MissionTravel.Map==1)
         {
             var owner=Object.FindAnyObjectByType<ShipMission>();

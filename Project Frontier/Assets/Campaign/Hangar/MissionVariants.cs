@@ -166,6 +166,20 @@ internal static class MissionVariants
                 new(K.Medkit,"Zabierz leki","Collect the medicine"),new(K.Beacon,"Obroń punkt medyczny","Guard the aid station",seconds:10),
                 "W mieszkaniach są ranni. Zabierz leki ze składu i osłaniaj punkt medyczny do przybycia transportu.",
                 "We have wounded people in the flats. Pick up medicine from the depot and defend the aid station until the transport arrives.")
+        },
+        {
+            new("Ocal archiwum pacjentów","Save the patient archive",
+                new(K.Archive,"Odzyskaj kartoteki","Recover the charts"),new(K.Console,"Skopiuj kartoteki","Copy the charts",3),
+                "Kustosz usuwa dane pacjentów. Zabierz kartoteki, zrób kopię w terminalu i wróć z oryginałami. Bez nich pomylimy dawki.",
+                "The Curator is erasing our records. Find the charts, copy them at the terminal and bring back the originals so we can dose each patient safely."),
+            new("Znajdź ekipę ratowników","Find the rescue team",
+                new(K.Scanner,"Namierz ratowników","Trace the rescuers",-3),new(K.Beacon,"Osłoń sygnał powrotny","Guard the return signal",seconds:10),
+                "Ratownicy utknęli pod pomostem. Dostrój skaner i chroń nadajnik, aż odbiorą drogę wyjścia. Wróć, gdy odpowiedzą.",
+                "Our rescuers are trapped below the catwalk. Tune the scanner and guard the beacon until they receive the escape route. Report back when they reply."),
+            new("Przywróć tlen w izolatce","Restore oxygen to isolation",
+                new(K.Cell,"Zabierz ogniwo pompy","Take the pump cell"),new(K.Generator,"Zasil pompę tlenu","Power the oxygen pump",3),
+                "W izolatce kończy się tlen. Znajdź zapasowe ogniwo i podłącz je do pompy. Daj mi znać, kiedy ruszy.",
+                "Isolation is running out of oxygen. Get a spare cell and wire it into the pump. Let me know when it starts.")
         }
     };
 

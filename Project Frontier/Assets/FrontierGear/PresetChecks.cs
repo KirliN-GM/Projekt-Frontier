@@ -13,7 +13,7 @@ public sealed partial class GearBag
         }
         var lib=Resources.Load<GearLibrary>("GearLibrary");
         var mod=Array.Find(lib.entries,e=>e.category==GearKind.Module);
-        var kinds=new[]{GearKind.Sniper,GearKind.Rifle,GearKind.SMG,GearKind.Heavy,GearKind.Laser};
+        var kinds=new[]{GearKind.Sniper,GearKind.Rifle,GearKind.SMG,GearKind.Heavy,GearKind.Heavy};
         var weights=new[]{ArmorWeight.Light,ArmorWeight.Medium,ArmorWeight.Light,ArmorWeight.Heavy,ArmorWeight.Heavy};
         for(int p=0;p<PilotCount;p++)
         {
@@ -31,7 +31,16 @@ public sealed partial class GearBag
                 var stats=test.Stats(copy);
                 float rate=entry.category==GearKind.SMG?.75f:entry.category==GearKind.Rifle?.8f:1f;
                 Expect(Mathf.Approximately(stats.rate,entry.stats.rate*rate),"rate "+entry.id);
-                if(entry.category==kinds[p])continue;
+                if(entry.category==kinds[p] || (pilot==FrontierRole.Heavy && entry.category==GearKind.Laser))
+                {
+                    test.Assign(copy,true,100);
+                    Expect(test.Side==copy,"legal secondary "+p+"/"+entry.id);
+                    test.Assign(copy,false,100);
+                    Expect(test.Current==copy,"legal primary "+p+"/"+entry.id);
+                    test.Assign(first,false,100);
+                    test.Assign(null,true,100);
+                    continue;
+                }
                 test.Assign(copy,true,100);
                 test.Select(copy,100);
                 Expect(test.Current==first && test.Side==null,"specialization "+p+"/"+entry.id);
@@ -53,6 +62,16 @@ public sealed partial class GearBag
             Expect(test.SwitchPreset(1,100) && test.Current==first && test.Side==null &&
                 valid.mounted && test.items.Contains(wrong) && wrong.mainMask==0,"legacy preset "+p);
         }
+        var titan=Read(lib,"{\"role\":4,\"active\":0,\"items\":[{\"id\":\"Spectra\"}]}");
+        titan.Restore(1);
+        Expect(titan.Current.id=="Cyclone" && titan.Side?.id=="Spectra","Titan replaces old default");
+        var previous=titan.Side;
+        titan.Assign(previous,false,1);
+        titan.Restore(1);
+        Expect(titan.Current==previous && titan.Side?.id=="Cyclone" && titan.items.Count==2,"Titan retains custom selection");
+        var stored=Read(lib,"{\"role\":4,\"active\":0,\"items\":[{\"id\":\"Spectra\",\"work\":{\"rank\":3}}]}");
+        stored.Restore(1);
+        Expect(stored.Current.id=="Spectra" && stored.Current.work.rank==3 && stored.items.Count==2,"preserve modified starter");
         Debug.Log("Frontier / Specialization / OK / 5 starters, weapon and armor gates, parked loadouts, SMG and rifle cadence");
         var legacy=Read(lib,"{\"role\":1,\"active\":1,\"items\":[{\"id\":\"Juno\"},{\"id\":\"Vektor\"}]}");
         legacy.Restore(100);

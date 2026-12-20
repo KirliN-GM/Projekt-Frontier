@@ -133,7 +133,8 @@ public sealed partial class ColonyWorks : MonoBehaviour
         accent=MissionTravel.Accent(map);accent.a=32;
         plate=map==3 ? new Color32(38,138,150,255) : map==4 ? new Color32(197,88,53,255):new Color32(112,143,69,255);
         int end=ColonyPath.End;
-        if(map==11) ConstructRusthaven();
+        if(map==12)ConstructHelios();
+        else if(map==11) ConstructRusthaven();
         else if(map>=6) ConstructDeck(map);
         BuildTraversals();
         if (map==5 || map==6 || map==9) CavernPassage.Build(transform,map);
@@ -156,6 +157,7 @@ public sealed partial class ColonyWorks : MonoBehaviour
         {
             if(ColonyPath.Arena(n)){sectors.Add(null);continue;}
             float z=(n-1)*50;
+            if(map==12){HeliosBlock(n,z);continue;}
             if(map==11){RustDistrict(n,z);continue;}
             Junction(n,z);
             Cabinet(ColonyPath.Center(z+19)+ColonyPath.Cover(n,true),z+19,(map+n)%3);
@@ -197,6 +199,7 @@ public sealed partial class ColonyWorks : MonoBehaviour
             bulkhead.localPosition=Vector3.MoveTowards(bulkhead.localPosition,Vector3.up*6.45f,Time.deltaTime*6);
         if(!scout)return;
         float z=scout.position.z-DuneWorld.Origin;
+        if(MissionTravel.Map==12)CullHelios(z);
         foreach(var room in rustRooms)
             room.enabled=Mathf.Abs(room.bounds.center.z-scout.position.z)<106;
         foreach (var b in bridges)
@@ -208,6 +211,7 @@ public sealed partial class ColonyWorks : MonoBehaviour
     void OnDestroy()
     {
         foreach(var m in owned) if(m) Destroy(m);
+        if(heliosMetal)Destroy(heliosMetal);
         if(yardShadows)Destroy(yardShadows);
         if(yardSoil)Destroy(yardSoil);
         if(material)Destroy(material);

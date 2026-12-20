@@ -55,6 +55,8 @@ public class EnemySpawner : MonoBehaviour
 
     void BeginSession()
     {
+        SecretRoom.Install(player,player.GetComponent<HangarRoutes>());
+        gameObject.AddComponent<CampaignConditions>().Begin(player);
         FieldMonitor.Attach(player,FieldMonitor.Enabled);
         budget=new MissionBalance(MissionTravel.Map,player.transform);
         if (!MissionTravel.Busy && !SoloMenu.Launch(player)) ShuttleFlight.Arrive(player);

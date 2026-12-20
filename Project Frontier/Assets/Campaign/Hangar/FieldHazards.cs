@@ -16,30 +16,31 @@ public sealed class FieldHazards : MonoBehaviour
     Material alloy;
     HangarRoutes grid;
     readonly System.Collections.Generic.List<HangarBlast> tanks=new();
-    readonly System.Collections.Generic.List<HangarBlast> chain=new();
-    // Do not set off a nearby tank by auto-firing at a distant member of
-    // its chain. Only evaluated when the player aims straight at a tank.
+
+    // Apply the same clearance to hand-authored and procedural tanks, even on
+    // different decks. No combination of fuel/plasma can daisy-chain.
+    internal const float MinimumSeparation=8f;
+    internal static bool Explosive(HazardKind kind)=>kind is HazardKind.Fuel or HazardKind.Plasma;
+
+    static float DistanceSquared(Vector3 a,Vector3 b)
+    {
+        float dx=a.x-b.x,dz=a.z-b.z;
+        return dx*dx+dz*dz;
+    }
+    bool FreeSocket(Vector3 p)
+    {
+        foreach(var tank in tanks)
+            if(tank && tank.isActiveAndEnabled && !tank.Spent &&
+                DistanceSquared(p,tank.transform.position)<MinimumSeparation*MinimumSeparation)
+                return false;
+        return true;
+    }
+
     internal static bool SafeShot(HangarBlast trigger,Vector3 player)
     {
-        if(!owner)return false;
-        var pending=owner.chain;
-        pending.Clear();
-        pending.Add(trigger);
-        for(int i=0;i<pending.Count;i++)
-        {
-            var blast=pending[i];
-            Vector3 p=blast.transform.position;
-            float margin=blast.radius+1;
-            if((player-p).sqrMagnitude<=margin*margin)return false;
-            foreach(var neighbour in owner.tanks)
-            {
-                if(!neighbour || !neighbour.isActiveAndEnabled || neighbour.Spent ||
-                    (neighbour.transform.position-p).sqrMagnitude>blast.radius*blast.radius ||
-                    pending.Contains(neighbour))continue;
-                pending.Add(neighbour);
-            }
-        }
-        return true;
+        if(!trigger || trigger.Spent || !trigger.isActiveAndEnabled)return false;
+        float margin=trigger.radius+1;
+        return (player-trigger.transform.position).sqrMagnitude>margin*margin;
     }
     internal static Vector3 Size(HazardKind kind)=>kind switch
     {
@@ -70,6 +71,7 @@ public sealed class FieldHazards : MonoBehaviour
     internal static HangarBreakable Spawn(Vector3 ground,HazardKind kind,float yaw=0)
     {
         var lib=Get();
+        if(Explosive(kind) && !lib.FreeSocket(ground))return null;
         var go=new GameObject("Field / "+kind,typeof(MeshFilter),typeof(MeshRenderer),typeof(BoxCollider));
         go.layer=LayerMask.NameToLayer("ArenaObstacle");
         go.transform.SetParent(lib.transform,false);
@@ -84,8 +86,21 @@ public sealed class FieldHazards : MonoBehaviour
     {
         var body=prop.GetComponent<BoxCollider>();
         Vector3 bottom=prop.transform.TransformPoint(body.center-Vector3.up*body.size.y*.5f);
+        // Move the original hangar's east plasma socket away from the adjacent
+        // fuel drum before registering either one, independent of Awake order.
+        if(MissionTravel.Map==1 && kind==HazardKind.Plasma &&
+            DistanceSquared(bottom,new Vector3(15,0,19))<.01f)
+            bottom+=new Vector3(4.5f,0,-.5f);
+        var lib=Get();
+        if(Explosive(kind) && !lib.FreeSocket(bottom))
+        {
+            // New authored layouts must never leave a hazardous duplicate.
+            prop.gameObject.SetActive(false);
+            Debug.LogWarning("Frontier / Occupied explosive socket at "+bottom,prop);
+            return;
+        }
         prop.transform.position=bottom+Vector3.up*(Size(kind).y*.5f);
-        Get().Configure(prop,kind,bottom.y);
+        lib.Configure(prop,kind,bottom.y);
     }
 
     void Configure(HangarBreakable prop,HazardKind kind,float floor)
@@ -97,13 +112,12 @@ public sealed class FieldHazards : MonoBehaviour
             HazardKind.Crate=>65, HazardKind.Barricade=>115, HazardKind.Module=>135, _=>50
         };
         bool plasma=kind==HazardKind.Plasma;
-        if(plasma || kind==HazardKind.Fuel)
+        if(Explosive(kind))
         {
             if(!prop.TryGetComponent(out HangarBlast blast))blast=prop.gameObject.AddComponent<HangarBlast>();
             tanks.Add(blast);
             blast.Plasma=plasma;
             blast.radius=plasma?4.6f:3.85f;
-            blast.damage=plasma?54:42;
         }
         var body=prop.GetComponent<BoxCollider>();
         Vector3 size=Size(kind);
@@ -137,6 +151,30 @@ public sealed class FieldHazards : MonoBehaviour
     }
 
 #if UNITY_EDITOR
+    internal static void VerifyLive()
+    {
+        int count=0,map=MissionTravel.Map;
+        float closest=float.PositiveInfinity;
+        if(!owner)throw new System.InvalidOperationException("Frontier / No container registry / map "+map);
+        var all=owner.tanks;
+        for(int i=0;i<all.Count;i++)
+        {
+            var a=all[i];
+            if(!a || !a.isActiveAndEnabled || a.Spent)continue;
+            count++;
+            if(a.radius>=MinimumSeparation)throw new System.InvalidOperationException("Frontier / Blast reach / map "+map);
+            for(int j=0;j<i;j++)
+            {
+                var other=all[j];
+                if(!other || !other.isActiveAndEnabled || other.Spent)continue;
+                closest=Mathf.Min(closest,DistanceSquared(a.transform.position,other.transform.position));
+            }
+        }
+        if(count<2 || map==1 && count!=12 || closest<MinimumSeparation*MinimumSeparation || HangarBlast.Damage!=250f)
+            throw new System.InvalidOperationException($"Frontier / Tank layout / map {map} / {count} containers, nearest {Mathf.Sqrt(closest)} m");
+        Debug.Log($"Frontier / Tanks / OK / map {map} / {count} containers, nearest {Mathf.Sqrt(closest):F2} m, {HangarBlast.Damage} base damage");
+    }
+
     internal static void Verify()
     {
         static void Check(bool success,string detail)
@@ -156,9 +194,11 @@ public sealed class FieldHazards : MonoBehaviour
         try
         {
             var fuel=Add(HazardKind.Fuel,0);
-            var plasma=Add(HazardKind.Plasma,2.7f);
-            var crate=Add(HazardKind.Crate,5.4f);
-            var barricade=Add(HazardKind.Barricade,12);
+            Check(!Spawn(root.transform.position+new Vector3(2.7f,0,9),HazardKind.Plasma),"reject adjacent pair");
+            Check(!Spawn(root.transform.position+new Vector3(7.99f,5,9),HazardKind.Fuel),"reject stacked barrels");
+            var plasma=Add(HazardKind.Plasma,8);
+            var crate=Add(HazardKind.Crate,2.7f);
+            var barricade=Add(HazardKind.Barricade,13.3f);
             var module=Add(HazardKind.Module,16);
             var victim=new GameObject("Test hit",typeof(BoxCollider),typeof(EnemyHealth));
             victim.transform.SetParent(root.transform,false);
@@ -166,6 +206,15 @@ public sealed class FieldHazards : MonoBehaviour
             victim.AddComponent<SphereCollider>();
             var enemy=victim.GetComponent<EnemyHealth>();
             enemy.ConfigureLife(500);
+            var dummy=new GameObject("Test pilot");
+            dummy.SetActive(false);
+            dummy.transform.SetParent(root.transform,false);
+            dummy.transform.localPosition=new Vector3(8,1,11);
+            dummy.AddComponent<BoxCollider>();
+            dummy.AddComponent<SphereCollider>();
+            var pilot=dummy.AddComponent<PlayerHealth>();
+            pilot.maxHealth=500;
+            dummy.SetActive(true);
             int broken=0;
             module.Destroyed+=()=>broken++;
             var camera=root.AddComponent<Camera>();
@@ -184,19 +233,27 @@ public sealed class FieldHazards : MonoBehaviour
             }
             Aim(0,fuel);
             Check(!fuel.CanAutoFire(fuel.transform.position+Vector3.forward*3),"unsafe shot");
-            Check(!fuel.CanAutoFire(plasma.transform.position+Vector3.right*3),"unsafe chain");
+            Check(fuel.CanAutoFire(plasma.transform.position),"isolated shot");
             fuel.DamageBy(10);
             Check(!fuel.Broken,"early rupture");
             fuel.DamageBy(40);
-            Check(fuel.Broken && plasma.Broken && crate.Broken && !barricade.Broken && !module.Broken,"chain");
-            Check(!fuel.GetComponent<BoxCollider>().enabled && Mathf.Abs(enemy.CurrentHealth-395)<.01f,"one damage per actor");
+            Check(fuel.Broken && !plasma.Broken && crate.Broken && !barricade.Broken && !module.Broken,"isolated detonation");
+            Check(!fuel.GetComponent<BoxCollider>().enabled && Mathf.Abs(enemy.CurrentHealth-250)<.01f,"one fuel hit per actor");
+            Check(pilot.CurrentHealth==500,"fuel radius");
+            victim.transform.localPosition=new Vector3(4,1,9);
+            enemy.ConfigureLife(500);
+            Physics.SyncTransforms();
+            plasma.DamageBy(50);
+            plasma.DamageBy(50);
+            Check(plasma.Broken && !barricade.Broken && enemy.CurrentHealth==250,"one plasma hit at 4 m");
+            Check(pilot.CurrentHealth==250,"one plasma hit per pilot");
             camera.fieldOfView=140;
             Aim(16,module);
             module.DamageBy(160);module.DamageBy(999);
             Check(broken==1 && module.Broken,"single objective completion");
             barricade.DamageBy(180);
             Check(barricade.Broken,"cover");
-            Debug.Log("Frontier / Hazards / OK / 5 models, automatic & manual, chain, radius, single damage and objective");
+            Debug.Log("Frontier / Hazards / OK / 5 models, automatic & manual, separation, radius, 250 damage once per target and objective");
         }
         finally
         {

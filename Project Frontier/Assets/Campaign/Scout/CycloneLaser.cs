@@ -2,7 +2,7 @@ namespace Frontier.Campaign
 {
 using UnityEngine;
 
-// The high-rate beam shares the scout's targeting radius, range and damage
+// Heavy lasers and HMG tracers share the scout's targeting radius, range and damage
 // reference. One world query per active frame avoids a cloud of rigidbodies.
 [DefaultExecutionOrder(65), DisallowMultipleComponent]
 public sealed class CycloneLaser : MonoBehaviour
@@ -17,6 +17,7 @@ public sealed class CycloneLaser : MonoBehaviour
     WeaponShooting driver;
     ProjectileMovement reference;
     CycloneTone tone;
+    bool kinetic;
     double next, lastInterval;
     float last=-1, radius=.075f;
     int mask, found;
@@ -29,7 +30,6 @@ public sealed class CycloneLaser : MonoBehaviour
     void Awake()
     {
         mask=Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Player","Projectile","UI");
-        tone=new CycloneTone(gameObject);
     }
 
     internal bool Tick(WeaponShooting source, bool continuous, bool boosted)
@@ -53,6 +53,12 @@ public sealed class CycloneLaser : MonoBehaviour
         if(!continuous || now-next>.125) next=now;
         int count=Mathf.Clamp(1+(int)((now-next+1e-6)/interval),1,12);
         next+=interval*count;
+        if(tone==null || kinetic!=source.HeavyBallistic)
+        {
+            tone?.Dispose();
+            kinetic=source.HeavyBallistic;
+            tone=new CycloneTone(gameObject,kinetic);
+        }
         last=Time.time;
         PulseCount+=count;
         Trace(source.firePoint.position,source.firePoint.forward,boosted,count,(float)interval);
@@ -116,19 +122,19 @@ public sealed class CycloneLaser : MonoBehaviour
         // visible. The scout and the heavy share the same AI reaction budget.
         if(front>=0) EnemyMovement.ReactToStream(start,direction,reference.speed);
         float damage=reference.damage*driver.WeaponDamageScale*Power*count;
-        PulseEffects.LaserPath(start,front>=0 ? points[front] : end,end,boosted,count,interval);
+        PulseEffects.LaserPath(start,front>=0 ? points[front] : end,end,boosted,count,interval,kinetic);
         for(int i=0;i<found;i++)
         {
             var hp=bodies[i];
             bodies[i]=null;
             if((!boosted && i!=front) || distances[i]>=limit || !hp || !hp.Aimable) continue;
             hp.TakeDamage(damage);
-            PulseEffects.LaserImpact(points[i],-direction,boosted,true,hp.IsDead);
+            PulseEffects.LaserImpact(points[i],-direction,boosted,true,hp.IsDead,kinetic);
         }
         if(obstruction)
         {
             if(obstruction.TryGetComponent(out HangarBreakable scenery)) scenery.DamageBy(damage);
-            PulseEffects.LaserImpact(end,-direction,boosted,false,false);
+            PulseEffects.LaserImpact(end,-direction,boosted,false,false,kinetic);
         }
     }
 

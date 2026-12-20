@@ -40,8 +40,8 @@ public sealed partial class FoeRig : MonoBehaviour
     int species;
     // Keep species IDs stable in saves, but never share a live or fallen mesh
     // between the industrial command chassis and the standard excavator.
-    bool overseer;
-    int ModelKey => overseer ? ~species : species;
+    int chassis;
+    int ModelKey => chassis==0 ? species : -chassis;
     bool flying, settled;
     float size, clock, stride, cycle;
 
@@ -64,11 +64,11 @@ public sealed partial class FoeRig : MonoBehaviour
             surface=new Material(shader){name="Frontier / bestiary"};
         }
         species=id;
-        overseer=id==20 && map==11;
+        chassis=id==20 && (map==11 || map==12) ? map : 0;
         size=Max(.05f,scale);
         if(!catalogue.TryGetValue(ModelKey,out Shape model))
         {
-            model=new Sculpt().Make(id,overseer);
+            model=new Sculpt().Make(id,chassis);
             catalogue.Add(ModelKey,model);
         }
         flying=model.flying;
@@ -337,15 +337,16 @@ public sealed partial class FoeRig : MonoBehaviour
         readonly List<int> indices=new(8500);
         readonly List<BoneWeight> weights=new(3072);
         readonly List<Hinge> nodes=new(24);
-        internal Shape Make(int id,bool overseer)
+        internal Shape Make(int id,int chassis)
         {
             metal=id>=19;
             Joint(Motion.Body,P(0,.82f,0));
             if(id<9)Chitin(id);
             else if(id<19)Beasts(id);
+            else if(chassis==12)Curator();
             else Robots(id);
-            if(overseer)Overseer();
-            var mesh=new Mesh{name=overseer?"Frontier / Overseer":"Frontier / specimen "+id};
+            if(chassis==11)Overseer();
+            var mesh=new Mesh{name=chassis==11?"Frontier / Overseer":chassis==12?"Frontier / Curator":"Frontier / specimen "+id};
             mesh.SetVertices(pos);
             mesh.SetNormals(norms);
             mesh.SetUVs(0,pos);

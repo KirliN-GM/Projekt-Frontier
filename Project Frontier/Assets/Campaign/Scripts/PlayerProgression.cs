@@ -272,9 +272,9 @@ public sealed class PlayerProgression : MonoBehaviour
         }
         Expect(bag.Worn(0) == helmet, "heavy armor");
         bag.Assign(rifle, false, active[4].level);
-        var blocked = bag.Add("Spectra", Grade.Rare);
+        var blocked = bag.Add("Cyclone", Grade.Rare);
         bag.Assign(blocked, false, active[4].level);
-        Expect(bag.Current.id == "Spectra" && bag.Current.grade==Grade.Common && active[4].Credit(43, 100, 100, 8) == 43 &&
+        Expect(bag.Current.id == "Cyclone" && bag.Current.grade==Grade.Common && active[4].Credit(43, 100, 100, 8) == 43 &&
             active[0].experience == 61 && active[1].experience == 80, "gear gates and isolated XP");
         var pending = Read<ClassSave>(JsonUtility.ToJson(book));
         Expect(pending.classes[0].level == 6 && pending.classes[4].experience == 0, "unfinished run");
@@ -283,7 +283,7 @@ public sealed class PlayerProgression : MonoBehaviour
         var copy = GearBag.Read(library, JsonUtility.ToJson(bag));
         copy.stock = saved.stock;
         copy.Restore(saved.classes[(int)copy.role].level);
-        Expect(copy.role == FrontierRole.Heavy && copy.Current.id == "Spectra" && copy.items.Count == 7 &&
+        Expect(copy.role == FrontierRole.Heavy && copy.Current.id == "Cyclone" && copy.items.Count == 7 &&
             saved.classes[0].level == 9 && saved.classes[4].experience == 43 &&
             saved.classes[1].experience == 80, "round trip with five classes");
         Expect(copy.stock.credits == 820 && copy.stock.premium == 7 && copy.stock.TotalMaterials == 14 &&

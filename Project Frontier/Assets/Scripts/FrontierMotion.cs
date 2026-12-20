@@ -132,7 +132,7 @@ internal sealed class FrontierMotion
         }
 
         float clearance = Mathf.Max(feet, desired);
-        Vector3 next = Sweep(position, delta, clearance, limit, !roll);
+        Vector3 next = Sweep(position, delta, clearance, limit, !roll, surface);
         if (roll && (next - position - delta).sqrMagnitude > .000001f) distance = 0;
         float floor = Floor(next, clearance, surface);
         bool landing = jumping && descending && desired <= floor + .0002f;
@@ -190,7 +190,7 @@ internal sealed class FrontierMotion
         return floor;
     }
 
-    Vector3 Sweep(Vector3 p, Vector3 delta, float clearance, float limit, bool slide)
+    Vector3 Sweep(Vector3 p, Vector3 delta, float clearance, float limit, bool slide, System.Func<Vector3, float> surface)
     {
         for (int pass = 0; pass < 2 && delta.sqrMagnitude > 1e-10f; pass++)
         {
@@ -208,6 +208,13 @@ internal sealed class FrontierMotion
                 // A lateral cast can return the top face we are already standing on
                 // as an initial overlap. Only geometry above our soles can block us.
                 if (hit.collider.bounds.max.y <= clearance + .00025f) continue;
+                // The leading edge of the body reaches a deck before the centre
+                // finishes climbing its ramp. Ignore that seam only if the
+                // walkable ground profile reaches the same height there.
+                if (Grounded && surface != null && (Terrain & (1 << hit.collider.gameObject.layer)) != 0 &&
+                    hit.collider.bounds.max.y <= clearance + .35f &&
+                    surface(p + direction * (hit.distance + Radius + Skin)) >= hit.collider.bounds.max.y - .001f)
+                    continue;
                 // PhysX reports distance zero with a synthetic reverse normal for
                 // casts starting inside the ground mesh on grades.
                 if (hit.distance == 0 && hit.point == Vector3.zero &&

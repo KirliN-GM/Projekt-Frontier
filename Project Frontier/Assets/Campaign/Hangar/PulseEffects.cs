@@ -26,14 +26,14 @@ public sealed class PulseEffects : MonoBehaviour
     {
         public Vector3 point, normal;
         public float start, duration;
-        public bool hit, defeated, overdrive;
+        public bool hit, defeated, overdrive, kinetic;
     }
 
     struct Laser
     {
         public Vector3 start, contact, end;
         public float born;
-        public bool red, mounted;
+        public bool red, mounted, kinetic;
     }
 
     readonly List<Laser> lasers = new(Traces);
@@ -63,7 +63,7 @@ public sealed class PulseEffects : MonoBehaviour
             active = new GameObject("Hangar pulse batch").AddComponent<PulseEffects>();
     }
 
-    internal static void LaserPath(Vector3 source, Vector3 contact, Vector3 end, bool red, int count, float period)
+    internal static void LaserPath(Vector3 source, Vector3 contact, Vector3 end, bool red, int count, float period, bool kinetic)
     {
         EnsureBatch();
         if (!active.mesh) return;
@@ -74,12 +74,12 @@ public sealed class PulseEffects : MonoBehaviour
         {
             if (records.Count==Traces) records.RemoveAt(0);
             records.Add(new Laser {
-                start=source, contact=contact, end=end, red=red, born=Time.time-i*period
+                start=source, contact=contact, end=end, red=red, kinetic=kinetic, born=Time.time-i*period
             });
         }
     }
 
-    internal static void LaserImpact(Vector3 point, Vector3 normal, bool red, bool enemy, bool defeated)
+    internal static void LaserImpact(Vector3 point, Vector3 normal, bool red, bool enemy, bool defeated, bool kinetic)
     {
         EnsureBatch();
         if (active.mesh)
@@ -87,7 +87,7 @@ public sealed class PulseEffects : MonoBehaviour
             var records = active.bursts;
             if (records.Count==8) records.RemoveAt(0);
             records.Add(new Burst {
-                point=point+normal*.05f, normal=normal, start=Time.time, overdrive=red,
+                point=point+normal*.05f, normal=normal, start=Time.time, overdrive=red, kinetic=kinetic,
                 duration=defeated ? .37f : .092f, hit=enemy, defeated=defeated
             });
         }
@@ -232,6 +232,7 @@ public sealed class PulseEffects : MonoBehaviour
         Quad(pos, right * (.42f * scale), up * (.023f * scale), .5f * Ice, 3);
     }
 
+    static readonly Color TracerGold = new Color(1.7f,.79f,.18f,.76f);
     static readonly Color Scarlet = new Color(1.6f, .036f, .016f, .32f);
 
     void DrawLasers()
@@ -256,14 +257,14 @@ public sealed class PulseEffects : MonoBehaviour
             float transit=Mathf.Clamp(length*.0044f,.042f,.117f);
             if(age>transit) { lasers.RemoveAt(i); continue; }
             float t=age/transit;
-            float span=ray.red?.14f:.25f;
+            float span=ray.kinetic?Mathf.Min(.25f,1.04f/Mathf.Max(length,.05f)):ray.red?.14f:.25f;
             Vector3 a=Vector3.Lerp(ray.start,ray.end,t-.03f);
             Vector3 b=Vector3.Lerp(ray.start,ray.end,t+span);
             float near=Vector3.Dot(a-eye,forward), far=Vector3.Dot(b-eye,forward);
             if(Mathf.Min(near,far)<safe) continue;
-            Color tone=ray.red?Scarlet:Ice;
+            Color tone=ray.red?Scarlet:ray.kinetic?TracerGold:Ice;
             Vector3 side=Vector3.Cross(a-eye,b-a).normalized;
-            float width=Mathf.Min(.135f,Mathf.Min(near,far)*.029f);
+            float width=Mathf.Min(ray.kinetic?.069f:.135f,Mathf.Min(near,far)*.029f);
             if(side.sqrMagnitude>.5f)
                 Quad((b+a)*.5f,(b-a)*.5f,side*width,tone,1,-.28f);
             Disc(b,Mathf.Min(.138f,far*.021f),tone*.65f,0);
@@ -275,7 +276,7 @@ public sealed class PulseEffects : MonoBehaviour
                 Vector3 link=ray.contact-socket;
                 Vector3 normal=Vector3.Cross(socket-eye,link).normalized;
                 float depth=Vector3.Dot(socket-eye,forward);
-                if(normal.sqrMagnitude>.5f && Vector3.Dot(ray.contact-eye,forward)>safe &&
+                if(!ray.kinetic && normal.sqrMagnitude>.5f && Vector3.Dot(ray.contact-eye,forward)>safe &&
                     Vector3.Dot(link,ray.end-ray.start)>0)
                 {
                     float core=Mathf.Min(.098f,depth*.027f);
@@ -293,7 +294,7 @@ public sealed class PulseEffects : MonoBehaviour
         float fade = 1 - t, expand = 1 - fade * fade;
         float size = b.defeated ? 1.13f : b.hit ? .76f : .46f;
         Vector3 p = b.point + b.normal * (expand * .1f);
-        Color edge = b.overdrive ? Scarlet : Ice;
+        Color edge = b.overdrive ? Scarlet : b.kinetic ? TracerGold : Ice;
         Color bright = b.hit ? Hot : edge;
         if (b.overdrive && !b.defeated) size *= .66f;
         Disc(p, size * (.62f + .5f * expand), bright * (fade * fade), 0);

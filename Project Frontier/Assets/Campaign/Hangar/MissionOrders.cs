@@ -22,7 +22,8 @@ public sealed partial class MissionHud
     {
         readonly bool side;
         readonly Image plate,tab;
-        readonly TextMeshProUGUI label,prize;
+        readonly TextMeshProUGUI label,prize,distance;
+        int lastMetres=int.MinValue;
         internal readonly TextMeshProUGUI caption;
         internal OrderRow(RectTransform parent,bool side)
         {
@@ -30,13 +31,26 @@ public sealed partial class MissionHud
             plate=Plate(parent,side?"Secondary":"Primary",0,side?OrderHeight+OrderGap:0,OrderWidth,OrderHeight,Ink);
             var row=plate.rectTransform;
             tab=Plate(row,"Marker",0,0,5,OrderHeight,Mint);
-            label=Label(row,"Order",15,3,155,27,19,Mint);
+            label=Label(row,"Order",15,3,102,27,19,Mint);
             label.fontStyle=FontStyles.Bold;
             label.characterSpacing=2;
-            prize=Label(row,"Reward",174,3,177,27,20,Ice,TextAlignmentOptions.MidlineRight);
+            distance=Label(row,"Distance",118,2,75,29,22,Mint,TextAlignmentOptions.Center);
+            distance.fontStyle=FontStyles.Bold;
+            prize=Label(row,"Reward",196,3,155,27,20,Ice,TextAlignmentOptions.MidlineRight);
             caption=Label(row,"Activity",15,29,336,33,24,Color.white);
             caption.fontStyle=FontStyles.Bold;
             caption.fontSizeMin=14;
+        }
+
+        // These counters follow movement even when the text and the mission
+        // stage stay the same. Rebuild only the label whose integer changed.
+        internal void Locate(int metres,bool complete)
+        {
+            int state=complete?-2:metres;
+            if(state==lastMetres)return;
+            lastMetres=state;
+            if(state<0)distance.text=complete?"OK":string.Empty;
+            else distance.SetText("{0} m",state);
         }
 
         internal void Render(int map,string step,bool complete,MissionContracts ledger=null,int variant=-1)
@@ -46,7 +60,8 @@ public sealed partial class MissionHud
             label.color=accent;
             plate.color=complete?new Color32(11,38,34,224):Ink;
             string kind=side?LocalGameSettings.Text("POBOCZNE","SIDE"):LocalGameSettings.Text("GŁÓWNE","MAIN");
-            label.text=complete?kind+"   /   OK":kind;
+            label.text=kind;
+            distance.color=accent;
             // A capped class may only have received the credit part of the offer.
             prize.text=complete && ledger!=null?ledger.Receipt(side):MissionContracts.Prize(map,side);
             prize.color=complete?Settled:Ice;
@@ -58,12 +73,17 @@ public sealed partial class MissionHud
         internal void Verify(int map,int variant=0)
         {
             Render(map,null,false,null,variant);
-            string start=caption.text, award=prize.text, pending=label.text;
+            string start=caption.text, award=prize.text;
+            Locate(546,false);
+            if(distance.text!="546 m")throw new System.InvalidOperationException("Frontier / Mission HUD / distance");
+            Locate(8,false);
+            if(distance.text!="8 m")throw new System.InvalidOperationException("Frontier / Mission HUD / changing distance");
             Render(map,"1/2",false,null,variant);
             if(caption.text!="1/2" || string.IsNullOrWhiteSpace(start) || string.IsNullOrWhiteSpace(award))
                 throw new System.InvalidOperationException("Frontier / Mission HUD / empty order on "+map);
             Render(map,null,true,null,variant);
-            if(caption.text!=start || prize.text!=award || pending==label.text)
+            Locate(-1,true);
+            if(caption.text!=start || prize.text!=award || distance.text!="OK")
                 throw new System.InvalidOperationException("Frontier / Mission HUD / completion on "+map);
             var full=new MissionContracts();
             full.Record(map,side,0);
@@ -93,6 +113,8 @@ public sealed partial class MissionHud
         int step=jobs?jobs.Step:0,side=jobs?jobs.SideStep:0;
         bool active=jobs && jobs.Defending;
         bool english=LocalGameSettings.English;
+        primary.Locate(jobs?jobs.Metres(false):-1,earned);
+        secondary.Locate(jobs?jobs.Metres(true):-1,helped);
         if(displayed==jobs && orderMap==map && orderRoom==lastRoom && primaryStep==step &&
             secondaryStep==side && active==defending && mainPaid==earned && sidePaid==helped && orderEnglish==english)return;
         displayed=jobs;orderMap=map;orderRoom=lastRoom;
@@ -129,7 +151,7 @@ public sealed partial class MissionHud
             }
             foreach(var item in test.GetComponentsInChildren<Graphic>(true))
                 if(item.raycastTarget)throw new System.InvalidOperationException("Frontier / Mission HUD / blocked touch");
-            Debug.Log($"Frontier / Mission HUD / OK / {MissionTravel.MapCount} main + {3*MissionTravel.MapCount} side stories, progress, reward, completion, HP clearance and touch pass-through");
+            Debug.Log($"Frontier / Mission HUD / OK / {MissionTravel.MapCount} main + {3*MissionTravel.MapCount} side stories, dual distances, progress, reward, completion, HP clearance and touch pass-through");
         }
         finally{test.gameObject.SetActive(false);Destroy(test.gameObject);}
     }

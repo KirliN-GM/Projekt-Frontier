@@ -10,13 +10,14 @@ using UnityEngine.UI;
 // worlds, never when crossing a sector, so the two sets of assets don't pile up.
 public sealed partial class MissionTravel : MonoBehaviour
 {
-    public const int MapCount = 11;
+    public const int MapCount = 12;
     public static int Map {get; private set;} = 1;
     public static bool Planet => Map > 1;
     public static string Name(int map) => map switch {
         2 => "Khepri", 3 => "Nereida", 4 => "Stratos", 5 => "Eden-0",
         6 => "Borealis", 7 => "Vulcan", 8 => "Helix", 9 => "Lumen", 10 => "Nexus",
         11 => T("Rdzawy Azyl","Rusthaven"),
+        12 => "Bastion Helios",
         _ => "Frontier" };
     public static string Description(int map) => map switch {
         2 => T("Pustynna kolonia","Desert colony"),
@@ -29,6 +30,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         9 => T("Świetliste jaskinie","Luminous caverns"),
         10 => T("Rdzeń obcych","Alien core"),
         11 => T("Osada złomiarzy","Salvage settlement"),
+        12 => T("Dwupoziomowa stacja badawcza","Two-level research facility"),
         _ => T("Statek zwiadowczy","Scout ship") };
     public static Color32 Accent(int map) => map switch {
         2 => new Color32(255,185,111,255), 3 => new Color32(102,235,255,255),
@@ -37,6 +39,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         8 => new Color32(253,220,130,255), 9 => new Color32(204,166,255,255),
         10 => new Color32(255,116,146,255),
         11 => new Color32(250,173,105,255),
+        12 => new Color32(129,212,255,255),
         _ => new Color32(150,207,255,255) };
     public static bool Busy {get; private set;}
     public static bool KeepProtection {get; private set;}
@@ -89,14 +92,14 @@ public sealed partial class MissionTravel : MonoBehaviour
 #if UNITY_EDITOR
     // Use the same frozen deployment as the full survey. Never launch the shuttle,
     // record a landing or award a contract while inspecting the scene.
-    internal static void PreviewSettlement()
+    internal static void PreviewSettlement(int map=11)
     {
         if(Busy || Map!=1)return;
         Busy=true;
         Time.timeScale=0;
         MissionVariants.Survey=0;
-        Map=11;
-        var preview=new GameObject("Rusthaven | Preview").AddComponent<MissionTravel>();
+        Map=map;
+        var preview=new GameObject(Name(map)+" | Preview").AddComponent<MissionTravel>();
         DontDestroyOnLoad(preview.gameObject);
         preview.StartCoroutine(preview.SettlementPhotos());
     }
@@ -144,7 +147,7 @@ public sealed partial class MissionTravel : MonoBehaviour
                 frame.Apply(false);
             }
             finally { RenderTexture.active=old; }
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,"Rusthaven-"+name+".png"),frame.EncodeToPNG());
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,(Map==12?"Helios-":"Rusthaven-")+name+".png"),frame.EncodeToPNG());
         }
         try
         {
@@ -152,10 +155,19 @@ public sealed partial class MissionTravel : MonoBehaviour
             lens.orthographic=true;
             lens.aspect=width/(float)height;
             lens.targetTexture=target;
-            yield return Shoot("01-Start",23,-21,63,16.9f);
-            yield return Shoot("02-Road",126,13,66,16.0f);
-            yield return Shoot("03-Garages",473,-18,42,13.8f);
-            Debug.Log("Frontier / Trzy podglądy mapy 11 zapisano w "+output);
+            if(Map==12)
+            {
+                yield return Shoot("01-Laboratorium",125,-9,73,16.9f);
+                yield return Shoot("02-Pomost",224,-36,39,10.7f);
+                yield return Shoot("03-Kantyna",476,25,55,14.4f);
+            }
+            else
+            {
+                yield return Shoot("01-Start",23,-21,63,16.9f);
+                yield return Shoot("02-Road",126,13,66,16.0f);
+                yield return Shoot("03-Garages",473,-18,42,13.8f);
+            }
+            Debug.Log($"Frontier / Podglądy mapy {Map} zapisano w {output}");
         }
         finally
         {
@@ -171,7 +183,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         view.LookAt(ColonyPath.Point(125),lens.transform.rotation,24,true,true);
         view.Focus();
         UnityEditor.EditorApplication.isPaused=true;
-        Debug.Log("Frontier / Podgląd mapy 11 w oknie Scene. Zakończ Play, aby zamknąć podgląd.");
+        Debug.Log($"Frontier / Podgląd mapy {Map} w oknie Scene. Zakończ Play, aby zamknąć podgląd.");
     }
 
     // Exercise campaign spawning under the actual terrain and scene colliders.
@@ -237,6 +249,9 @@ public sealed partial class MissionTravel : MonoBehaviour
                 yield break;
             }
             FieldJobs.Current.VerifyLive();
+            FieldHazards.VerifyLive();
+            SecretRoom.VerifyLive();
+            CampaignConditions.VerifyLive();
             if(pictures && pass==0)yield return PhotographBay(i);
             if(pass==0 && i==2)
             {

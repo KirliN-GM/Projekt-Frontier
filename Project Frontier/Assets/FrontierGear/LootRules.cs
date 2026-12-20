@@ -42,12 +42,13 @@ public static class LootRules
 
     static readonly string[] WeaponPL = {
         "Pistolety maszynowe","Karabiny","Karabiny snajperskie","Strzelby","Pistolety",
-        "Broń ciężka","Wyrzutnie","Broń laserowa","Broń plazmowa","Moduły","Wyposażenie"
+        "Broń ciężka","Wyrzutnie","Ciężkie lasery","Broń plazmowa","Moduły","Wyposażenie"
     };
     static readonly string[] WeaponEN = {
         "SMGs","Rifles","Sniper rifles","Shotguns","Pistols","Heavy weapons","Launchers",
-        "Laser weapons","Plasma weapons","Modules","Utilities"
+        "Heavy lasers","Plasma weapons","Modules","Utilities"
     };
+    public static string WeaponLabel(string id) => id=="Cyclone"?LocalGameSettings.Text("CKM Cyclone","Cyclone HMG"):id;
     public static string WeaponName(GearKind category) => LocalGameSettings.Text(WeaponPL[(int)category],WeaponEN[(int)category]);
     public static string ArmorName(ArmorWeight weight) => weight switch {
         ArmorWeight.Light=>LocalGameSettings.Text("Lekki","Light"),

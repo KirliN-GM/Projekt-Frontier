@@ -172,6 +172,50 @@ public sealed partial class ColonyWorks
                     break;
             }
             Weathering();
+            if(kind==1 || kind==5 || kind==6) FoundryRoof();
+        }
+
+        // Remnants of a half roof over the workshop benches. The open
+        // centre exposes the entire passage to the top-down camera.
+        void FoundryRoof()
+        {
+            int side=serial%2==0?1:-1;
+            float rim=side*(x-.15f),mid=rim-side*.84f;
+            float high=height+.12f;
+            for(int i=-1;i<=1;i++)
+            {
+                float c=i*(z-.5f);
+                Box(mid,high,c,2.1f,.15f,.14f,Iron);
+                Beam(V(rim,high-.82f,c),V(mid-side*.58f,high,c),.094f,Oxide);
+            }
+            Box(mid-side*.76f,high,0,.112f,.135f,2*z,Tar);
+            int slats=CeilToInt(z*3.8f);
+            float pitch=(2*z-.35f)/slats;
+            for(int i=0;i<slats;i++)
+            {
+                float damage=Sin(serial+i*17.84f);
+                if(damage>(kind==5?.12f:.91f))continue;
+                float c=-z+.17f+(i+.5f)*pitch;
+                float length=1.84f-.59f*damage;
+                float a=rim+side*(.14f-length*.5f);
+                var sheet=Color32.Lerp(kind==1?Petrol:Board,Oxide,.51f+.49f*damage);
+                Box(a,high+.11f,c,length,.079f,pitch-.025f,sheet);
+                Box(a,high+.16f,c-.17f,length,.063f,.056f,damage<-.35f?Grey:Rust);
+            }
+            // Stacks, collars and rain caps break the low skyline.
+            float stack=-rim,c0=z*.46f;
+            Box(stack,height,c0,.66f,.42f,1.26f,Iron);
+            for(int j=0;j<(kind==6?2:1);j++)
+            {
+                float c=c0-.29f+j*.61f,h=1.47f+.25f*(serial%3)-j*.36f;
+                Drum(stack,height+h*.5f,c,.204f,h,Oxide,Tar,false,8);
+                Drum(stack,height+.44f,c,.235f,.16f,Grey,Iron,false,8);
+                Drum(stack,height+h-.19f,c,.226f,.26f,Tar,Tar,false,8);
+                Drum(stack,height+h,c,.31f,.129f,Iron,Rust,false,8);
+                Drum(stack,height+h+.069f,c,.224f,.024f,Oxide,Tar,false,8);
+            }
+            Box(-rim,high+.042f,-1.08f,.57f,.24f,1.74f,Tar);
+            Box(-rim,high+.15f,-1.08f,.42f,.061f,1.48f,kind==5?Oxide:Lamp);
         }
 
         void Ground()
@@ -324,7 +368,32 @@ public sealed partial class ColonyWorks
                 int variant=(serial+i*11+(sign+1)*2)%7;
                 float px=-len*.5f+(i+.5f)*span;
                 var panel=Color32.Lerp(Grey,paint,.23f+variant*.084f);
+                int first=site.pos.Count;
                 Part(px,height*.5f,0,span-.057f,height-.72f,Slab-.014f,panel);
+                // Vary the patina per plate and darken the foot of the wall.
+                // All values are baked into the existing vertex colours.
+                float age=kind==5?.64f:.15f+.045f*variant;
+                for(int v=first;v<site.pos.Count;v++)
+                {
+                    float baseWear=Clamp01(1.05f-site.pos[v].y/height);
+                    var stain=Color32.Lerp(Rust,Tar,baseWear*.76f);
+                    site.colors[v]=Color32.Lerp(panel,stain,baseWear*.36f+age*.63f);
+                }
+                if(variant%3!=0 && variant!=4)
+                {
+                    // Runoff from the fasteners beneath the external band.
+                    var along=basis*(side?Vector3.forward:Vector3.right);
+                    var outDir=basis*(side?Vector3.right:Vector3.forward)*sign;
+                    var edge=World(V(a,1.705f,c))+along*px+outDir*.126f;
+                    for(int j=0;j<3;j++)
+                    {
+                        float run=.14f+.53f*Abs(Sin(serial+i*7+j*3.5f));
+                        var strip=along*(.031f+.013f*j)*(side?-sign:sign);
+                        var down=Vector3.up*(run*.5f);
+                        site.Quad(edge+along*(j*.11f-.31f)-down,strip,down,
+                            Color32.Lerp(panel,Oxide,.64f-j*.12f));
+                    }
+                }
                 Part(px,height+.015f,0,span-.029f,.092f,Slab+.018f,variant==0?Rust:Grey);
                 Part(px,1.77f,.126f,span-.06f,.136f,.036f,paint);
                 Part(px+span*.49f,height*.5f,0,.069f,height+.075f,Slab+.047f,variant==3?Rust:Iron);

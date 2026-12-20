@@ -55,6 +55,7 @@ internal sealed class MissionBalance
                 throw new System.InvalidOperationException("Frontier / Mission rewards "+i);
             total+=Budget(i);
         }
+        if(Budget(12)!=2610)throw new System.InvalidOperationException("Frontier / Curator XP");
         if(Budget(11)!=2300)throw new System.InvalidOperationException("Frontier / Rusthaven XP");
         Debug.Log("Frontier / Rewards / OK / "+MissionTravel.MapCount+" budgets, "+total+" XP for full clears before objectives");
     }

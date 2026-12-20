@@ -10,7 +10,7 @@ internal sealed class CycloneTone
     readonly AudioClip idleClip, burstClip;
     float volume, mix;
 
-    internal CycloneTone(GameObject parent)
+    internal CycloneTone(GameObject parent,bool kinetic)
     {
         AudioSource Mount(AudioClip clip)
         {
@@ -22,13 +22,13 @@ internal sealed class CycloneTone
             voice.clip=clip;
             return voice;
         }
-        idleClip=Synth(false);
-        burstClip=Synth(true);
+        idleClip=Synth(false,kinetic);
+        burstClip=Synth(true,kinetic);
         normal=Mount(idleClip);
         boost=Mount(burstClip);
     }
 
-    static AudioClip Synth(bool hot)
+    static AudioClip Synth(bool hot,bool kinetic)
     {
         const int hz=24000, samples=hz*2/5;
         float[] wave=new float[samples];
@@ -41,12 +41,22 @@ internal sealed class CycloneTone
         {
             float t=i/(float)hz;
             float beat=Mathf.Repeat(t*rate,1);
+            seed=unchecked(seed*1664525u+1013904223u);
+            float grain=(int)(seed>>16)/32768f-1;
+            if(kinetic)
+            {
+                // Short muzzle crack, low report and a mechanical rotor under the volleys.
+                float tail=(1-Mathf.Exp(-120f*beat))*Mathf.Exp(-4*beat)*(1-beat);
+                float bass=Mathf.Sin(turn*((hot?1.8f:4.7f)*beat+.47f*(1-Mathf.Exp(-12f*beat))));
+                float rotor=Mathf.Sin(turn*drive*t)+.47f*Mathf.Sin(turn*2*drive*t);
+                wave[i]=Mathf.Clamp(.1f*rotor+tail*(.63f*bass+.7f*grain+.14f*(grain-previous)),-.96f,.96f);
+                previous=grain;
+                continue;
+            }
             // Shift the pitch downward very quickly, as an energy discharge.
             float swing=1-Mathf.Exp(-6*beat);
             float gate=(1-Mathf.Exp(-68*beat))*Mathf.Exp(-3.1f*beat)*(1-beat*beat);
             float phase=turn*((hot?6.6f:13)*beat+(hot?3.4f:7.7f)*swing);
-            seed=unchecked(seed*1664525u+1013904223u);
-            float grain=(int)(seed>>16)/32768f-1;
             float body=Mathf.Sin(turn*drive*t)+.64f*Mathf.Sin(turn*drive*2*t+.67f*Mathf.Sin(turn*25*t));
             float overtone=.17f*Mathf.Sin(turn*drive*4.0f*t+.5f*Mathf.Sin(turn*7.5f*t));
             float edge=Mathf.Sin(phase)+.52f*Mathf.Sin(phase*1.52f)+.21f*(grain-previous);

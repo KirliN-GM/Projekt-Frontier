@@ -11,6 +11,7 @@ public sealed class CommandBridge : MonoBehaviour
 
     public static float Surface(Vector3 p)
     {
+        if (MissionTravel.Map==12) return GantryGuard.Surface(p);
         if (MissionTravel.Map>=3 && p.z>=DuneWorld.Origin) return ColonyTraversal.Height(p.z-DuneWorld.Origin);
         if (p.z>500 || (p.x>=26 && p.z<60)) return EarlyRoute.Height(p);
         if (p.z < Front || p.z > Rear) return 0;

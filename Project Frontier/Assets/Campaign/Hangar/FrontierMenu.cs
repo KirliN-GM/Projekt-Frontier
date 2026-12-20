@@ -86,8 +86,8 @@ public sealed partial class SoloMenu
         if(art)art.uvRect=Crop(MapTile(selectedMap),ratio,2);
     }
 
-    static Texture2D MapArt(int map)=>map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
-    static Rect MapTile(int map)=>map==11?new Rect(0,0,1,1):Tile(map-1,5);
+    static Texture2D MapArt(int map)=>map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
+    static Rect MapTile(int map)=>map>=11?new Rect(0,0,1,1):Tile(map-1,5);
     static Rect Tile(int k,int rows=2)
     {
         const float gap=.0025f;
@@ -212,7 +212,7 @@ public sealed partial class SoloMenu
         Type(map,461,181,852,107,90,White,A.MidlineRight,true,3);
         Type(MissionTravel.Description(selectedMap).ToUpperInvariant(),500,103,766,48,31,White,A.MidlineRight,true,2);
         int n=ColonyPath.SectorCount(selectedMap);
-        Type(selectedMap==1?T("ROBOTY","ROBOTS"):T("ROBOTY  +  STWORY","ROBOTS  +  CREATURES"),458,264,850,42,28,Aqua,A.MidlineRight,true,3);
+        Type(CampaignRules.Indoor(selectedMap)?T("ROBOTY 80%    STWORY 20%","ROBOTS 80%    CREATURES 20%"):T("STWORY 70%    ROBOTY 30%","CREATURES 70%    ROBOTS 30%"),458,264,850,42,28,Aqua,A.MidlineRight,true,3);
         string info=T("Sektory","Sectors")+"  "+n+"    /    "+ColonyPath.BossName(selectedMap);
         Type(info,445,55,878,40,29,White,A.MidlineRight);
 
@@ -275,12 +275,12 @@ public sealed partial class SoloMenu
             T("Eksploduje przy trafieniu. Odnowienie 18 s.","Explodes on impact. Recharges in 18 s.")};
         if(HeavyPilot.Selected){
             names=new[]{"CYKLON",T("TARAN","RAM"),T("NOCNA ZMIANA","NIGHT SHIFT")};
-            role=new[]{T("SERIE LASEROWE","LASER BURSTS"),T("SZARŻA BARKIEM","SHOULDER CHARGE"),T("PRZECIĄŻENIE","OVERDRIVE")};
+            role=new[]{T("BROŃ CIĘŻKA","HEAVY WEAPONS"),T("SZARŻA BARKIEM","SHOULDER CHARGE"),T("PRZECIĄŻENIE","OVERDRIVE")};
             details=new[]{T("Automatyczny ostrzał po namierzeniu celu.","Fires rapid bursts on target lock."),
                 T($"10 m    /    {HeavyPilot.Power*PilotTalents.Rush:0.#} obrażeń    /    odrzut    /    8 s",$"10 m    /    {HeavyPilot.Power*PilotTalents.Rush:0.#} damage    /    knockback    /    8 s"),
                 T("6 s    /    ogień ×3    /    przebicie    /    ochrona 60%","6 s    /    fire rate ×3    /    pierce    /    60% protection")};
         }
-        names[0]=progression.Gear.Current.id.ToUpperInvariant();
+        names[0]=LootRules.WeaponLabel(progression.Gear.Current.id).ToUpperInvariant();
         details[0]=T("Broń główna   /   Zmień ją w ekwipunku","Primary weapon   /   Change in inventory");
         role[0]=LootRules.WeaponName(progression.Gear.Definition.category).ToUpperInvariant();
         Mark(S.Panel,-456,0,908,568,Ink,Trim);

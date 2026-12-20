@@ -39,7 +39,9 @@ public sealed class ServicePassage : MonoBehaviour
         ("To matryca nadała sygnał SOS. Znała nasz kod od początku.",
          "The matrix sent the SOS. It knew our codes all along."),
         ("Ogniwo z wraku zgasiło światła. Ktoś puka od środka garażu.",
-         "The salvaged cell killed the lights. Someone is knocking from inside the garage.")
+         "The salvaged cell killed the lights. Someone is knocking from inside the garage."),
+        ("Pomost jest pusty. Kustosz nadal liczy kroki nad oddziałem.",
+         "The catwalk is empty. The Curator is still counting footsteps above the ward.")
     };
 
     HangarBreakable door;

@@ -10,6 +10,7 @@ public sealed class DuneMission : MonoBehaviour
     internal const float ApproachLength = 6f;
     static readonly float[] Boundaries = { 0, 44, 94, 155, 207 };
     readonly List<EnemyHealth> living = new((AmbushLayout.Canyon.Length+1)*2);
+    readonly FoeEncounters.Population population=new(2);
     EnemySpawner owner;
     PlayerHealth player;
     HangarRoutes routes;
@@ -88,6 +89,7 @@ public sealed class DuneMission : MonoBehaviour
 
     void Deploy()
     {
+        if(jobs.Carrier)population.ReserveAmbush();
         int count=AmbushLayout.Canyon.Length;
         var extra=new FoeEncounters.ExtraPosts(2,0,count);
         foreach(var p in AmbushLayout.Canyon)
@@ -117,7 +119,7 @@ public sealed class DuneMission : MonoBehaviour
         {
             var left=extra.Find(Point(87)-Vector3.right*8,2);
             var right=extra.Find(Point(87)+Vector3.right*8,8);
-            jobs.Carrier.Reserve(SpawnGuard(EnemyRole.Skitter,left,3),SpawnGuard(EnemyRole.Drone,right,25));
+            jobs.Carrier.Reserve(SpawnGuard(EnemyRole.Skitter,left,3,reserved:true),SpawnGuard(EnemyRole.Drone,right,25,reserved:true));
         }
         nextAlert=Time.time+.75f;
 #if UNITY_EDITOR
@@ -186,8 +188,14 @@ public sealed class DuneMission : MonoBehaviour
             EnemyRole.Titan=>FoeEncounters.Boss(2), EnemyRole.Borer=>6, EnemyRole.Seeker=>3, _=>5
         });
 
-    EnemyHealth SpawnGuard(EnemyRole role,Vector3 position,int id,int group=0)
+    EnemyHealth SpawnGuard(EnemyRole role,Vector3 position,int id,int group=0,bool reserved=false)
     {
+        if(role!=EnemyRole.Titan)
+        {
+            if(!reserved)id=population.Post(id);
+            if(id>=19)role=FoeCatalog.Units[id].rank==0?EnemyRole.Drone:EnemyRole.Warden;
+            else if(role==EnemyRole.Drone || role==EnemyRole.Warden)role=EnemyRole.Skitter;
+        }
         Vector3 look=player.transform.position-position;look.y=0;
         var go=Instantiate(owner.enemyPrefab,position,Quaternion.LookRotation(look.sqrMagnitude>.001f?look:Vector3.back));
         var hp=go.GetComponent<EnemyHealth>();

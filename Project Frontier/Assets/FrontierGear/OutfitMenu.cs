@@ -39,7 +39,7 @@ public sealed partial class SoloMenu
         Stretch(wardrobe); Plate(wardrobe,Night);
         board=Box("Loadout",wardrobe);board.sizeDelta=new Vector2(1120,650);
         var title=Block(board,"Title",0,277,1080,68,PanelColor);
-        string[] names={T("Zwiadowca","Scout"),T("Szturmowiec","Assault"),T("Medyk","Medic"),T("Technik","Technician"),"Tank"};
+        string[] names={T("Zwiadowca","Scout"),T("Szturmowiec","Assault"),T("Medyk","Medic"),T("Technik","Technician"),T("Tytan","Titan")};
         Line(title,T("EKWIPUNEK","LOADOUT")+"    /    "+names[(int)Bag.role]+"    •    "+T("Poz. ","Lv. ")+progression.Level,0,26,Mint);
         AddButton(title,T("Wróć","Back"),-449,0,149,()=>{HideOutfit();Profile();},20,45);
         AddButton(title,T("Biblioteka","Library"),449,0,149,()=>{HideOutfit();GearPage(Bag.active);},20,45);
@@ -69,7 +69,7 @@ public sealed partial class SoloMenu
             var desc=Box("Details",cell);desc.sizeDelta=new Vector2(257,84);desc.anchoredPosition=new Vector2(43,0);
             Line(desc,gun==null?name:name+"  /  "+LootRules.WeaponName(Bag.library.Find(gun.id).category),18,17,Mint);
             int grade=item?.grade??(int)(gun?.grade??Grade.Common);
-            Line(desc,item!=null?item.Name+Stars(item.stars):gun!=null?gun.id+"  "+gun.grade+Stars(gun.stars):empty,-13,22,Tints[grade]);
+            Line(desc,item!=null?item.Name+Stars(item.stars):gun!=null?LootRules.WeaponLabel(gun.id)+"  "+gun.grade+Stars(gun.stars):empty,-13,22,Tints[grade]);
         }
         var stats=Block(board,"Stats",0,-253,1080,110,PanelColor);
         var fx=Bag.Bonuses();
@@ -194,7 +194,7 @@ public sealed partial class SoloMenu
                 item.mounted=false;
                 foreach(var mod in mods)mod.mounted=true;
             }else b=Bag.Stats(item);
-            Line(panel,item.id+"    "+item.grade+Stars(stars),176,30,Tints[(int)item.grade]);
+            Line(panel,LootRules.WeaponLabel(item.id)+"    "+item.grade+Stars(stars),176,30,Tints[(int)item.grade]);
             Line(panel,(slot==8?def.slot.ToString():LootRules.WeaponName(def.category))+"   /   "+LevelHint(required)+(worn?T("   •   Założono","   •   Equipped"):""),128,20,Mint);
             Line(panel,T("Obrażenia","Damage")+$"   {a.damage:0.#} > {b.damage:0.#}       "+T("Zasięg","Range")+$"   {a.range:0.#} > {b.range:0.#}",73,23,Color.white);
             Line(panel,T("Tempo","Rate")+$"   {a.rate:0.##} > {b.rate:0.##}       "+T("Magazynek","Capacity")+$"   {a.capacity} > {b.capacity}",25,23,Color.white);

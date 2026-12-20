@@ -157,7 +157,7 @@ public sealed class RoundRewardsView : MonoBehaviour
         int column = 0;
         float NextX() => (column++ - (cards - 1) * .5f) * (width + gap);
         if (weapon)
-            Item(NextX(), width, LootRules.WeaponName(chest.weaponKind), chest.weapon.id, chest.weapon.grade, -1);
+            Item(NextX(), width, LootRules.WeaponName(chest.weaponKind), LootRules.WeaponLabel(chest.weapon.id), chest.weapon.grade, -1);
         if (armor)
             Item(NextX(), width, T("Pancerz  /  ", "Armor  /  ") + LootRules.ArmorName(chest.armorWeight),
                 PilotArt.Piece(chest.armorType, (int)chest.grade), chest.grade, chest.armorType);

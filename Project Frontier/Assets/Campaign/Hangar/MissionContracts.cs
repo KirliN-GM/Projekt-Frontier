@@ -18,6 +18,7 @@ internal sealed class MissionContracts
         ("Opracuj i wyślij antidotum","Synthesize and deliver the cure"), // Lumen
         ("Odłącz matrycę i obroń nadajnik","Disconnect the matrix and defend the uplink"), // Nexus
         ("Przywróć zasilanie osady","Restore power to the settlement"), // Rusthaven
+        ("Ewakuuj oddział Heliosa","Evacuate the Helios ward"), // Helios Bastion
     };
 
     internal static string Title(int map,bool side,int variant=-1)

@@ -32,7 +32,7 @@ public sealed partial class SoloMenu
                 AddButton(page,">",269,66,60,()=>GearPage(index+1,kind),26,60);
             }
         }else Line(page,T("Połączenie","Fusion"),126,21,Mint);
-        Line(page,item.id+"   "+item.grade+Stars(item.stars),77,24,Tints[(int)item.grade]);
+        Line(page,LootRules.WeaponLabel(item.id)+"   "+item.grade+Stars(item.stars),77,24,Tints[(int)item.grade]);
         Line(page,(def.IsWeapon?LootRules.WeaponName(def.category):def.slot.ToString())+
             "   /   "+(wrong?T("Inna specjalizacja","Class lock"):LevelHint(required))+(worn?T("   •   Założono","   •   Equipped"):""),42,18,locked?Tints[4]:Mint);
         var s=bag.Stats(def.IsWeapon?item:bag.Current);
@@ -50,7 +50,7 @@ public sealed partial class SoloMenu
             },20,46);
             return;
         }
-        Label(page,T("Aktywna broń","Active weapon")+"  "+bag.Current.id+"   •   "+
+        Label(page,T("Aktywna broń","Active weapon")+"  "+LootRules.WeaponLabel(bag.Current.id)+"   •   "+
             T("Dodatki","Modules")+"  "+bag.items.FindAll(x=>x.mounted).Count,18,-73,34);
         AddButton(page,T("Magazyn","Storage"),0,-121,176,Storage,19,46);
         if(locked)return;

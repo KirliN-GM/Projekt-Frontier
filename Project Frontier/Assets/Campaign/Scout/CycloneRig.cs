@@ -6,7 +6,7 @@ using UnityEngine;
 // sees in the world. The FPS pass hides only the far carrying handle.
 internal sealed partial class ScoutGear
 {
-    [SerializeField] bool heavy;
+    [SerializeField] bool heavy, laserHousing;
     [SerializeField] MeshRenderer aurora, cyclone, rotor, rail, fist;
     [SerializeField] float angle, spin;
     static readonly Color32 Ceramic=new(232,222,193,140);
@@ -26,7 +26,7 @@ internal sealed partial class ScoutGear
             cyclone=Attach(housing,"CYKLON",wrist);
             var wheel=new Builder();
             BuildWheel(wheel);
-            rotor=Attach(wheel,"Pulse carousel",cyclone.transform);
+            rotor=Attach(wheel,"Cyclone barrel cluster",cyclone.transform);
             var handle=new Builder();
             BuildYoke(handle);
             rail=Attach(handle,"Rescue yoke",cyclone.transform);
@@ -59,7 +59,7 @@ internal sealed partial class ScoutGear
         if(cyclone.gameObject.activeSelf==stow) cyclone.gameObject.SetActive(!stow);
         float speed=stow?0:HeavyPilot.Overdrive?3:Mathf.SmoothStep(0,1,aim);
         spin=Mathf.MoveTowards(spin,speed,Time.deltaTime*(speed>spin?23:9));
-        angle=Mathf.Repeat(angle+Time.deltaTime*235*spin,360);
+        angle=Mathf.Repeat(angle+Time.deltaTime*(laserHousing?235:740)*spin,360);
         var turn=Quaternion.AngleAxis(angle,Vector3.forward);
         // Keep the pivot on the axis. Glowing facets sit below the shader's
         // fill line in model space, switching the entire iris red together.
@@ -125,7 +125,7 @@ internal sealed partial class ScoutGear
             b.Plate(-.203f-.022f*i,-.091f,p.z,.013f,.047f,.083f,.005f,Oxide);
     }
 
-    static void BuildHousing(Builder b)
+    void BuildHousing(Builder b)
     {
         // A broad ivory ceramic saddle with a floating black centre and
         // two asymmetric angled rescue marks on each reinforcement.
@@ -157,6 +157,20 @@ internal sealed partial class ScoutGear
                 Vector3 A(float y,float z)=>new Vector3(.173f*i,y,offset+z);
                 Vector3 p=A(-.237f,0), q=A(-.19f,.018f), r=A(-.19f,.028f), s=A(-.237f,.01f);
                 if(i>0) b.Quad(p,q,r,s,Oxide); else b.Quad(s,r,q,p,Oxide);
+            }
+        }
+        if(!laserHousing)
+        {
+            // Right-hand feed keeps the belt clear of the support glove and sights.
+            b.Plate(.222f,Axis-.084f,.064f,.148f,.181f,.226f,.017f,Graphite);
+            b.Plate(.222f,Axis+.007f,.064f,.153f,.024f,.236f,.007f,Alloy);
+            b.Plate(.296f,Axis-.045f,.06f,.012f,.106f,.05f,.004f,Oxide);
+            for(int j=0;j<6;j++)
+            {
+                float x=.177f+j*.02f, y=Axis+.036f+.016f*Mathf.Sin(j*.63f);
+                Arc(b,x,y,-.021f,.081f,.001f,.0095f,Gold,0,360,8,true);
+                Arc(b,x,y,.048f,.061f,.009f,.011f,Gunmetal,0,360,8);
+                Arc(b,x,y,.081f,.103f,.001f,.006f,Oxide,0,360,8,true);
             }
         }
         // Rear status window and light strips visible from overhead.

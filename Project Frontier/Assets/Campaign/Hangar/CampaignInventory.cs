@@ -166,7 +166,7 @@ public sealed partial class SoloMenu
             var def=armor?null:bag.library.Find(gun.id);
             if(armor)PilotArt.Draw(Node("Armor",-825,y,62,62),24+part.type*6+part.grade);
             else if(!GearThumbnail.Draw(Node("Weapon",-825,y,94,58),def))Mark(S.Spark,-825,y,44,44,tint);
-            Type((armor?PilotArt.Piece(part.type,part.grade):gun.id)+StarLevel(armor?part.stars:gun.stars),-602,y+13,328,36,27,White);
+            Type((armor?PilotArt.Piece(part.type,part.grade):LootRules.WeaponLabel(gun.id))+StarLevel(armor?part.stars:gun.stars),-602,y+13,328,36,27,White);
             Type(armor?LootRules.ArmorName(part.weight):extras?AttachmentName(def.slot):LootRules.WeaponName(def.category),-602,y-16,328,29,21,Pale);
             Type(RoundChest.GradeName(grade),-330,y,205,54,26,tint,A.Center);
             if(equipped) Type(armor||extras?T("ZAŁOŻONO","EQUIPPED"):gun==bag.Current?T("GŁÓWNA","PRIMARY"):T("DODATKOWA","SECONDARY"),-128,y,177,49,22,Aqua,A.Center);
@@ -244,7 +244,7 @@ public sealed partial class SoloMenu
         var definition=bag.library.Find(gun.id);
         var tint=BaseStock.Colors[(int)gun.grade];
         int required=bag.RequiredLevel(gun);
-        Type(gun.id+StarLevel(gun.stars),266,121,406,60,46,White);
+        Type(LootRules.WeaponLabel(gun.id)+StarLevel(gun.stars),266,121,406,60,43,White);
         Type(LootRules.WeaponName(definition.category)+"   /   "+bag.Stats(gun).range.ToString("0.#")+" m",266,66,406,43,28,Pale);
         Type(RoundChest.GradeName(gun.grade)+"    /    "+T("Poz. ","Lv. ")+required,266,21,406,40,28,tint);
         GearThumbnail.Draw(Node("Weapon preview",678,73,356,146),definition);
@@ -384,7 +384,7 @@ public sealed partial class SoloMenu
             var gun=slot==6?bag.Current:slot==7?bag.Side:null;
             string title=slot<6?ArmorLocation(slot):slot==6?T("Broń główna","Primary weapon"):
                 slot==7?T("Broń dodatkowa","Secondary weapon"):T("Moduły","Modules");
-            string item=part!=null?part.Name+StarLevel(part.stars):gun!=null?gun.id+StarLevel(gun.stars):
+            string item=part!=null?part.Name+StarLevel(part.stars):gun!=null?LootRules.WeaponLabel(gun.id)+StarLevel(gun.stars):
                 slot==8?T("Zamontowano   ","Mounted   ")+bag.items.FindAll(g=>g.mounted).Count:T("Puste","Empty");
             Press("Inventory.Slot."+slot,"",x,y,592,116,()=>ShowSlot(slot));
             var color=part!=null?BaseStock.Colors[part.grade]:gun!=null?BaseStock.Colors[(int)gun.grade]:Pale;

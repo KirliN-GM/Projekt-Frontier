@@ -26,6 +26,7 @@ public class WeaponShooting : MonoBehaviour
     float originalRate, originalDamage, originalSpeed=20f;
     internal float ShotRange {get;private set;}=60f;
     internal float ShotSpeed {get;private set;}=20f;
+    internal bool HeavyBallistic { get; private set; }
     internal float WeaponDamageScale { get; private set; } = 1f;
 
     // The campaign uses continuous fire and two pilot-specific emitters.
@@ -67,6 +68,7 @@ public class WeaponShooting : MonoBehaviour
         // Set these only when swapping equipment, never for every rendered frame.
         ShotRange=Mathf.Max(1f,owner.Gear.Stats(owner.Gear.Current).range);
         ShotSpeed=originalSpeed*(owner.Gear.Definition.category==GearKind.Sniper?2f:1f);
+        HeavyBallistic=owner.Gear.Definition.category==GearKind.Heavy;
         WeaponDamageScale=profile.power;
         fireRate=originalRate*profile.cadence;
     }

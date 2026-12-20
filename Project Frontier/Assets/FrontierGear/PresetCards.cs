@@ -49,7 +49,7 @@ public sealed partial class SoloMenu
             void Item(string slot,GearCopy copy,int y)
             {
                 Type(slot,x-168,y,88,48,25,Pale,A.Center);
-                Type(copy==null?T("Puste","Empty"):copy.id+StarLevel(copy.stars),
+                Type(copy==null?T("Puste","Empty"):LootRules.WeaponLabel(copy.id)+StarLevel(copy.stars),
                     x+43,y,359,51,30,copy==null?Pale:BaseStock.Colors[(int)copy.grade]);
             }
             Item("I",kit.primary??kit.secondary??bag.items.Find(g=>g.id==GearLibrary.Starter(pilot) && g.grade==Grade.Common),55);

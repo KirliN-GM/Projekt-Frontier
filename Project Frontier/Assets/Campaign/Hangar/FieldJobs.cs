@@ -30,7 +30,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         public bool Item => kind is K.Mineral or K.FuelPack or K.Case or K.Cell or K.Sample or K.Medkit or K.Archive;
         public float Reach=>kind==K.Shuttle ? 5.6f : 3.65f;
     }
-    readonly List<Job> route=new(9), rescue=new(4);
+    readonly List<Job> route=new(10), rescue=new(4);
     Job main=>Step<route.Count?route[Step]:null;
     Job optional=>SideStep<rescue.Count?rescue[SideStep]:null;
     Job Active,nearest;
@@ -78,6 +78,15 @@ public sealed partial class FieldJobs : MonoBehaviour
     public float Range=>main==null?0:Distance(main);
     static string T(string pl,string en)=>LocalGameSettings.Text(pl,en);
     float Distance(Job j)=>Vector3.Distance(hero.transform.position-Vector3.up,j.Pos);
+
+    // From the player's feet to the live interaction point, including height.
+    // Convoy and combat steps can move, so positions must never be cached.
+    internal int Metres(bool side)
+    {
+        Job target=side?optional:main;
+        return target==null || !hero || done || (side && sealedDeck)
+            ? -1 : Mathf.RoundToInt(Distance(target));
+    }
 #if UNITY_EDITOR
     internal bool GalleryMarkers;
 
@@ -161,15 +170,16 @@ public sealed partial class FieldJobs : MonoBehaviour
             if(!ok)throw new InvalidOperationException($"Map {map} / {Step}.{SideStep} / {part}");
         }
         Require(Current==this && For(hero)==this,"inactive objectives");
+        Require(Metres(false)>=0 && Metres(true)>=0,"two active objective distances");
         Require(map==MissionTravel.Map && hero.TryGetComponent(out PlayerProgression pilot) &&
             pilot.Contracts.TotalCredits==0 && Step==0 && SideStep==0,"objectives carried over from prior scene");
         Require(variant==MissionVariants.Index(map) && MissionContracts.Title(map,true,variant)==MissionContracts.Title(map,true),"preview mismatch");
         Require(route.Count==Mathf.Max(1,map-2) && rescue.Count==(Escort?5:map==1?1:map<=3?2:map>=8?4:3),"chain length");
-        if(map==11)
+        if(map==11 || map==12)
         {
-            Require(route[route.Count-1].Pos.z-DuneWorld.Origin<ColonyPath.Final,"relay beyond locked gate");
+            Require(route[route.Count-1].Pos.z-DuneWorld.Origin<ColonyPath.Final,"final objective beyond locked gate");
             Require(rescue[0].kind==K.Survivor && rescue[0].model==rescue[3].model &&
-                !string.IsNullOrEmpty(Reply()) && !string.IsNullOrEmpty(Benefit()),"mechanic hand-off");
+                !string.IsNullOrEmpty(Reply()) && !string.IsNullOrEmpty(Benefit()),"survivor hand-off");
         }
         Physics.SyncTransforms();
         int savedMain=Step,savedSide=SideStep;
@@ -185,6 +195,7 @@ public sealed partial class FieldJobs : MonoBehaviour
                     Job j=chain[index];
                     Require((second?optional:main)==j && !string.IsNullOrEmpty(Caption(second)) &&
                         !string.IsNullOrEmpty(j.pl) && !string.IsNullOrEmpty(j.en),"step");
+                    Require(Metres(second)==Mathf.RoundToInt((j.Pos+Vector3.up-hero.transform.position).magnitude),"current 3D distance");
                     if(second && Escort)
                     {
                         Require(j.Combat && j.subject && convoy,"convoy stage");
@@ -196,7 +207,8 @@ public sealed partial class FieldJobs : MonoBehaviour
                     TestTarget(second);
                 }
                 if(second)SideStep=chain.Count;else Step=chain.Count;
-                Require(Open && Helped==second && Caption(second)==null,"independent completion");
+                Require(Open && Helped==second && Caption(second)==null && Metres(second)<0,"independent completion");
+                if(!second)Require(Metres(true)>=0,"side distance after main completion");
             }
         }
         finally { Step=savedMain;SideStep=savedSide; }
@@ -215,7 +227,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         {
             var obj=new GameObject("Site."+kind+"."+z){layer=LayerMask.NameToLayer("ArenaObstacle")};
             obj.transform.SetParent(transform,false);
-            obj.transform.position=(map<=3 || map==11)?ClearSite(z,x):ColonyPath.Point(z,x)-Vector3.up;
+            obj.transform.position=(map<=3 || map>=11)?ClearSite(z,x):ColonyPath.Point(z,x)-Vector3.up;
             if(map==1)obj.transform.rotation=Quaternion.Euler(0,90,0);
             var model=obj.AddComponent<FieldProp>();
             model.Build(kind,map);
@@ -241,8 +253,8 @@ public sealed partial class FieldJobs : MonoBehaviour
         void Aid(string npc,MissionVariants.Story story)
         {
             who=npc;requestPL=story.request;requestEN=story.requestEN;
-            float meetup=map switch {5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11=>66,_=>11};
-            float lateral=map switch {5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11=>-7.55f,_=>-5.7f};
+            float meetup=map switch {5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11 or 12=>66,_=>11};
+            float lateral=map switch {5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11 or 12=>-7.55f,_=>-5.7f};
             // Each traveller stays at their original post for the hand-off.
             rescue.Add(Add(K.Survivor,meetup,lateral,"Porozmawiaj","Talk"));
             SideJob(story.first,map<=5?64:map<9?111:161,7.85f);
@@ -341,6 +353,19 @@ public sealed partial class FieldJobs : MonoBehaviour
             Task(K.Reactor,9,"Uruchom reaktor osady","Restart the reactor",4);
             Task(K.Beacon,11,"Obroń przekaźnik","Defend the relay",0,14);
             Aid("Runa",offer);
+            break;
+        case 12:
+            Task(K.Console,1,"Otwórz oddział","Open the ward",2);
+            Task(K.Archive,2,"Zabierz listę pacjentów","Take the patient list");
+            Task(K.Scanner,3,"Wykryj źródło skażenia","Locate contamination",-3);
+            Task(K.Sample,4,"Pobierz wymaz","Take a swab");
+            Task(K.Reactor,5,"Osłoń sterylizator","Guard the sterilizer",0,10);
+            Task(K.Valve,6,"Odetnij nawiew","Shut off the vent");
+            Task(K.Generator,7,"Zasil windy medyczne","Power the medical lifts",3);
+            Task(K.Drone,8,"Wyślij drona po nosze","Send for stretchers",2);
+            Task(K.Beacon,9,"Obroń strefę ewakuacji","Defend the evacuation zone",0,14);
+            Task(K.Console,11,"Uruchom kapsuły","Launch the pods",4);
+            Aid("Lena",offer);
             break;
         }
         MakeUI();
@@ -479,6 +504,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Mogę już wejść do sterowni. Włączam awaryjny obieg chłodzenia.","I can get into the control room now. I'm switching on the emergency cooling loop."),
         8=>T("Wszyscy przeszli do kapsuł. Uruchamiam zdalne naprawy twojego kombinezonu.","Everyone made it to the pods. Repair service is back online. Your suit is linked."),
         9=>T("To ten sam szczep. Surowica z kultury grzyba pomoże też leczyć twoje rany.","It's the same strain. The serum from this culture will help heal your wounds too."),
+        12=>T("Dzięki tobie możemy zabrać wszystkich. Przygotowałam opatrunek ratunkowy. Kombinezon poda go, gdy stracisz większość zdrowia.","We can get everyone out thanks to you. I packed an emergency dressing. Your suit will apply it if your health drops below 40%."),
         11=>T("Resztą zajmie się moja ekipa. Przy rozdzielni i przekaźniku włączę ci osłonę z zapasowych ogniw.","My crew can take it from here. I'll use spare cells to shield you at the substation and relay."),
         _=>T("Znam już drogę do kolonii. Przy wejściu do komory rdzenia przechwycę ich pole ochronne.","I have the route to the colony. I'll hijack their shield when you enter the core chamber.")
     };
@@ -489,6 +515,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Obrona sterownika krótsza o 3 s","Defend the controller for 3 s less"),
         8=>T("Naprawa po każdym głównym zadaniu  +18 PŻ","Repairs after each main objective  +18 HP"),
         9=>T("Przy zdrowiu poniżej 50% odnawia do 45 PŻ","Restores up to 45 HP while below 50% health"),
+        12=>T("Poniżej 40% zdrowia jednorazowo +65 PŻ","Recover 65 HP once below 40% health"),
         11=>T("5 s osłony na początku każdej obrony sieci","5 s of shielding at the start of each grid defence"),
         _=>T("3 s osłony przy wejściu na arenę","3 s shield on entering the arena")
     };
@@ -513,6 +540,10 @@ public sealed partial class FieldJobs : MonoBehaviour
         }else if(map==5 && hero.CurrentHealth<hero.MaxHealth*.3f){
             hero.FieldAid(50);
             Notify(T("Milo   Opatrunek   +50 PŻ","Milo   Dressing   +50 HP"),2);
+            rescueUsed=true;
+        }else if(map==12 && hero.CurrentHealth<hero.MaxHealth*.4f){
+            hero.FieldAid(65);
+            Notify(T("Lena   Opatrunek   +65 PŻ","Lena   Dressing   +65 HP"),2);
             rescueUsed=true;
         }else if(map==9 && hero.CurrentHealth<hero.MaxHealth*.5f){
             float dose=Mathf.Min(serum,Mathf.Min(3*Time.deltaTime,.5f*hero.MaxHealth-hero.CurrentHealth));
@@ -612,7 +643,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         }
         p.spot.anchoredPosition=new Vector2(x,y);
         if(refresh || string.IsNullOrEmpty(p.name.text)){
-            string d=Mathf.RoundToInt(Distance(j))+" m";
+            string d=Metres(bonus)+" m";
             if(bonus)d=(j.kind==K.Survivor?who:T("Pob.","Side"))+"  "+d;
             p.name.text=off ? (x<0?"<  "+d:d+"  >") : d;
         }

@@ -58,7 +58,8 @@ public sealed partial class FoeAgent : MonoBehaviour
     }
     void Setup()
     {
-        gameObject.name=FoeCatalog.Units[Id].name+(Group>0?" / "+Group:"");
+        gameObject.name=Boss && Campaign && Map<=FoeCatalog.Bosses.Length && FoeCatalog.Bosses[Map-1].id==Id
+            ? C.ColonyPath.BossName(Map) : FoeCatalog.Units[Id].name+(Group>0?" / "+Group:"");
         kit=FoeCatalog.Techniques(Id,Map);
         if(Campaign)
         {

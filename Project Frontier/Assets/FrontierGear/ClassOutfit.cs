@@ -25,7 +25,7 @@ public sealed partial class GearBag
     [NonSerialized] internal int outfitRevision;
     // Persisted bit numbers match FrontierRole. Bit 4 now belongs to Heavy.
     int Bit => 1<<(int)role;
-    public bool CanWield(GearCopy gun) => gun!=null && library.Find(gun.id)?.category==GearLibrary.Specialty(role);
+    public bool CanWield(GearCopy gun) => gun!=null && GearLibrary.CanWield(role,library.Find(gun.id)?.category);
     public bool CanWear(ArmorCopy part) => part!=null && part.weight==GearLibrary.ArmorClass(role);
     public GearCopy Side=>items.Find(x=>(x.sideMask&Bit)!=0 && CanWield(x));
 
@@ -45,7 +45,7 @@ public sealed partial class GearBag
             var kind=library.Find(g.id)?.category;
             int allowed=0;
             for(int i=0;i<PilotCount;i++)
-                if(GearLibrary.Specialty((FrontierRole)i)==kind)allowed|=KitMask((FrontierRole)i);
+                if(GearLibrary.CanWield((FrontierRole)i,kind))allowed|=KitMask((FrontierRole)i);
             g.mainMask&=allowed;
             g.sideMask&=allowed&~g.mainMask;
         }
@@ -84,14 +84,24 @@ public sealed partial class GearBag
         var main=items.Find(x=>(x.mainMask&Bit)!=0 && Usable(x));
         var starter=GearLibrary.Starter(role);
         main??=items.Find(g=>(g.sideMask&Bit)!=0 && Usable(g));
-        main??=items.Find(g=>g.id==starter && g.grade==Grade.Common);
-        if(main==null)
+        // Legacy Heavy kits retain customized guns. Supply the new starter
+        // once, replacing only the former default, never a modified preset.
+        if(main==null || role==FrontierRole.Heavy)
         {
-            // Recover an existing starter in transit before granting a replacement.
-            var pending=stock?.cargo?.items;
-            var waiting=pending?.Find(g=>g.id==starter && g.grade==Grade.Common);
-            if(waiting!=null){pending.Remove(waiting);items.Add(waiting);main=waiting;}
-            else main=Add(starter,Grade.Common);
+            var basic=items.Find(g=>g.id==starter && g.grade==Grade.Common);
+            if(basic==null)
+            {
+                var pending=stock?.cargo?.items;
+                basic=pending?.Find(g=>g.id==starter && g.grade==Grade.Common);
+                if(basic!=null){pending.Remove(basic);items.Add(basic);}
+                else basic=Add(starter,Grade.Common);
+                if(main!=null && main.id=="Spectra" && main.grade==Grade.Common && main.stars==0 && !main.work.Modified && Side==null)
+                {
+                    main.sideMask|=Bit;
+                    main=basic;
+                }
+            }
+            main??=basic;
         }
         active=items.IndexOf(main);
         foreach(var g in items){

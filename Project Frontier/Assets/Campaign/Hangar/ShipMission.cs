@@ -17,6 +17,7 @@ public sealed class ShipMission : MonoBehaviour
     readonly List<EnemyHealth>[] decks = new List<EnemyHealth>[6];
     readonly int[] defeats = new int[6];
     readonly Dictionary<EnemyHealth,int> stations = new(25);
+    readonly FoeEncounters.Population population=new(1);
     EnemySpawner spawner;
     HangarRoutes routes;
     PlayerHealth player;
@@ -182,6 +183,7 @@ public sealed class ShipMission : MonoBehaviour
         for (int i=0; i<posts.Length; i++)
         {
             var post=FoeEncounters.Decks[room][i];
+            if(room<5)post.id=population.Post(post.id);
             Vector3 point = new Vector3(posts[i].x,0,posts[i].y);
             point.y = 1 + CommandBridge.Surface(point);
             Vector3 direction = entry-point;
@@ -191,7 +193,7 @@ public sealed class ShipMission : MonoBehaviour
             var motor = obj.GetComponent<EnemyMovement>();
             motor.target = player.transform;
             motor.playerHealth = player;
-            motor.Configure(FoeCatalog.Units[post.id].rank switch {
+            motor.Configure(post.id<19 ? EnemyRole.Skitter : FoeCatalog.Units[post.id].rank switch {
                 3 => EnemyRole.Regent,
                 1 or 2 => EnemyRole.Warden,
                 _ => EnemyRole.Drone

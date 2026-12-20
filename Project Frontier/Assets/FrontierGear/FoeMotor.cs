@@ -4,7 +4,7 @@ using Campaign = Frontier.Campaign;
 
 // A mission still owns its activation queue. Returning to a post is independent
 // of that queue so deactivating an enemy cannot freeze its retreat halfway.
-public sealed class FoeMotor
+public sealed partial class FoeMotor
 {
     readonly FoeAgent unit;
     readonly Transform actor;
@@ -62,6 +62,7 @@ public sealed class FoeMotor
     void ClearDodge()
     {
         duration = DodgePose = 0;
+        ReleaseCover();
     }
 
     public bool Ready()
@@ -324,6 +325,8 @@ public sealed class FoeMotor
     void SetPosition(Vector3 p)
     {
         p.y = ship ? 1 + Campaign.CommandBridge.Surface(p) : hangar ? 1 + CommandBridge.Surface(p) : post.y;
+        if (unit.Campaign && unit.Map == 12 && actor.TryGetComponent(out Campaign.GantryGuard guard))
+            p = guard.Clamp(p);
         actor.position = p;
     }
 

@@ -6,7 +6,7 @@ using static UnityEngine.Mathf;
 
 internal static partial class FoeEncounters
 {
-    // Match each existing post with the other faction. Use a separate squad
+    // Select an alternate species before applying the map quota. Use a separate squad
     // number, so both groups still have 3–5 members and exactly one leader.
     static readonly int[][] FaunaByRank = {
         new[]{1,3,5,8,9,12,13,15,18}, new[]{0,6,14,16}, new[]{4,7,17}

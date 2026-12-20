@@ -21,7 +21,7 @@ public sealed partial class SoloMenu
         Mark(S.Panel,0,387,1878,128,Ink,Trim);
         Press("Range.Return",T("DO BAZY","TO BASE"),-793,386,241,88,()=>Draw(7),false,false,31);
         Type(T("STRZELNICA","FIRING RANGE"),-490,409,321,42,35,White,A.Center,true,2);
-        Type((progression.Gear.Current?.id??GearLibrary.Starter(HeavyPilot.Role)).ToUpperInvariant(),
+        Type(LootRules.WeaponLabel(progression.Gear.Current?.id??GearLibrary.Starter(HeavyPilot.Role)).ToUpperInvariant(),
             -490,363,322,37,25,Aqua,A.Center,true,2);
         string[] columns={T("STRZAŁY","SHOTS"),T("TRAFIENIA","HITS"),T("CELNOŚĆ","ACCURACY"),T("OBRAŻENIA","DAMAGE"),"DPS"};
         for(int i=0;i<columns.Length;i++)

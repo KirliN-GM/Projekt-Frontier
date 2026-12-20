@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 public static class FoeCatalog
 {
     public enum Style { Cut, Nova, Shot, Blast, Dash, Bomb }
-    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil }
+    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown }
     public sealed class Move
     {
         public readonly Style kind;
@@ -183,6 +183,11 @@ public static class FoeCatalog
             Nova("Impuls złomowiska","Scrapyard pulse",8.6f,3.35f,2,1.28f,15),
             Shot("Salwa kotew","Anchor volley",31,25,7,0.92f,11,4.5f,0.104f),
             Blast("Kowadło orbitalne","Orbital anvil",34,2.08f,Pattern.Anvil,1.43f,23)),
+        new(20, "Kustosz",
+            Shot("Skan wiązkowy","Sweep scan",32,47,5,1.03f,14,9.5f,.116f),
+            Blast("Kordon kwarantanny","Quarantine cordon",35,1.87f,Pattern.Lockdown,1.49f,24),
+            Nova("Cykl sterylizacji","Sterilization cycle",8.84f,2.91f,3,1.37f,12),
+            Cut("Zatrzaśnięcie śluzy","Bulkhead crush",5.86f,83,2,.87f,16)),
     };
 
     public static readonly Move[] Press={
@@ -194,6 +199,7 @@ public static class FoeCatalog
     internal static void Verify()
     {
         var names=new System.Collections.Generic.HashSet<string>();
+        var namesEn=new System.Collections.Generic.HashSet<string>();
         var moves=new System.Collections.Generic.HashSet<string>();
         void Test(Move[] kit,int length)
         {
@@ -201,7 +207,7 @@ public static class FoeCatalog
             var classes=new System.Collections.Generic.HashSet<Style>();
             foreach(var m in kit)
             {
-                if(!names.Add(m.pl) || !classes.Add(m.kind) || m.power<=0 || m.reach<=0 || m.delay<=0 ||
+                if(!names.Add(m.pl) || !namesEn.Add(m.en) || !classes.Add(m.kind) || m.power<=0 || m.reach<=0 || m.delay<=0 ||
                     !moves.Add($"{m.kind}/{m.reach}/{m.width}/{m.speed}/{m.pattern}/{m.count}/{m.interval}"))
                     throw new System.Exception("Invalid or duplicate technique "+m.pl);
             }
@@ -225,11 +231,14 @@ public static class FoeCatalog
             if(decks[room].Length!=Frontier.Campaign.AmbushLayout.Decks[room].Length)
                 throw new System.Exception("Invalid deck population "+room);
             foreach(var post in decks[room])
-                if(post.id<19 || (room==5 ? post.id!=Bosses[0].id : Units[post.id].rank==3))
+                if(room==5 ? post.id!=Bosses[0].id : Units[post.id].rank==3)
                     throw new System.Exception("Invalid ship unit "+post.id);
         }
         if(Bosses.Length!=Frontier.Campaign.MissionTravel.MapCount)
             throw new System.Exception("Missing boss encounter");
+        var curator=Durability(Bosses[11].id,12);
+        if(curator.hp!=74800 || curator.plating!=31270)
+            throw new System.Exception("Curator defense");
         var overseer=Durability(Bosses[10].id,11);
         if(overseer.hp!=70000 || overseer.plating!=28000)
             throw new System.Exception("Overseer defense");

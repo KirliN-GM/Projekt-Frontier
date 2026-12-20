@@ -278,14 +278,21 @@ public sealed partial class ColonyWorks
                 Part(s*1.89f,2.56f,k*2.31f,.23f,.16f,.23f,Amber);
             }
             Part(0,3.02f,s*2.31f,4.51f,.21f,.17f,Pine);
+            Part(s*.86f,2.86f,s*2.31f,1.37f,.17f,.22f,Tar);
+            Part(s*.86f,2.81f,s*2.39f,1.09f,.092f,.11f,Amber);
             Part(s*1.89f,3.04f,0,.24f,.18f,5.4f,Tar);
         }
         for(int j=-7;j<=7;j++)
         {
             if(style%2==0 && j==-4)continue;
             float y=3.15f+.03f*(7-Abs(j));
-            Part(j*.31f,y,0,.279f,.087f,5.56f+(j%3)*.10f,j%4==0?Pine:color);
-            Part(j*.31f+.121f,y+.043f,0,.037f,.04f,5.52f,Sandstone);
+            float wear=.5f+.5f*Sin(j*14.12f+p.z);
+            float length=5.56f+(j%3)*.10f-.83f*Pow(wear,5);
+            float shift=(5.56f-length)*.47f*Sign(j);
+            var panel=Color32.Lerp(j%4==0?Pine:color,Oxide,.64f*wear*wear);
+            Part(j*.31f,y,shift,.279f,.087f,length,panel);
+            Part(j*.31f+.121f,y+.043f,shift,.037f,.04f,length,Color32.Lerp(Sandstone,Tar,wear*.74f));
+            if(wear>.68f)Part(j*.31f,y+.049f,shift-.7f,.17f,.014f,1.71f,Color32.Lerp(panel,Tar,.43f));
         }
         var sign=style%2==0?1:-1;
         Part(sign*1.42f,.42f,0,.87f,.82f,2.83f,Pine);
@@ -297,12 +304,77 @@ public sealed partial class ColonyWorks
         }
     }
 
+    // The span and the two roof-mounted pylons are part of the market
+    // batch. The sag of the lowest wire stays over five metres above the road.
+    void RooftopPower(Vector3 west,Vector3 east,int district)
+    {
+        var line=(east-west).normalized;
+        var across=Vector3.Cross(Vector3.up,line);
+        float yaw=Atan2(line.x,line.z)*Rad2Deg;
+        var enamel=district%2==0?Teal:Oxide;
+        void Mast(Vector3 p,int sign)
+        {
+            void Part(float x,float y,float z,float w,float h,float d,Color32 tint)
+                =>SalvageBlock(p+across*x+Vector3.up*y+line*z,w,h,d,yaw,tint);
+            Part(0,4.52f,0,.19f,4.46f,.19f,Tar);
+            Part(0,2.77f,0,.36f,.75f,.36f,enamel);
+            Part(0,6.42f,0,1.87f,.16f,.19f,Pine);
+            Part(0,5.51f,.19f*sign,.56f,.74f,.43f,enamel);
+            Part(0,5.54f,.41f*sign,.42f,.5f,.046f,Dark);
+            for(int j=0;j<3;j++)
+                Part(0,5.36f+j*.14f,.436f*sign,.32f,.048f,.025f,j==2?Amber:Zinc);
+            for(int k=-1;k<=1;k++)
+            {
+                Part(k*.73f,6.64f,0,.115f,.37f,.115f,Zinc);
+                Part(k*.73f,6.74f,0,.208f,.084f,.208f,Sandstone);
+            }
+            Part(0,6.91f,0,.154f,.14f,.154f,Amber);
+        }
+        Mast(west,1);
+        Mast(east,-1);
+        for(int k=-1;k<=1;k++)
+        {
+            var start=west+across*(k*.73f)+Vector3.up*6.79f;
+            var prev=start;
+            float sag=1.09f+.29f*k+.12f*Sin(district);
+            for(int j=1;j<=10;j++)
+            {
+                float t=j*.1f;
+                var point=start+(east-west)*t-Vector3.up*(sag*4*t*(1-t));
+                var mid=(point+prev)*.5f;
+                var delta=(point-prev)*.502f;
+                // Two crossed strips retain a silhouette from all three cameras.
+                var halfWidth=across*(k==0?.052f:.033f);
+                var vertical=Vector3.up*.034f;
+                Quad(mid,delta,halfWidth,Tar); Quad(mid,-delta,halfWidth,Tar);
+                Quad(mid,delta,vertical,Dark); Quad(mid,-delta,vertical,Dark);
+                if(k==0)
+                {
+                    Shadow(mid+P(.68f,0,-.49f)*mid.y,yaw,.12f,delta.magnitude*2,.31f,.22f);
+                    if(j==3 || j==8)
+                    {
+                        SalvageBlock(mid,.22f,.22f,.51f,yaw,enamel);
+                        SalvageBlock(mid,.23f,.23f,.114f,yaw,Amber);
+                    }
+                }
+                prev=point;
+            }
+        }
+    }
+
     void RustDistrict(int n,float z)
     {
+        Vector3 west=default,east=default;
         void Home(float x,float t,int style,float yaw,float w=7.6f,float d=7.2f)
         {
             int serial=rustRooms.Count+1;
             var center=P(x,0,z+t);
+            // Pick an existing corner on the street side, even on rotated huts.
+            var rot=Quaternion.Euler(0,yaw,0);
+            var toward=Quaternion.Inverse(rot)*P(-x,0,3*Sin(serial));
+            var post=center+rot*P(Sign(toward.x)*(w*.5f-.13f),0,Sign(toward.z)*(d*.5f-.13f));
+            if(x<0 && (west==default || n%3==0))west=post;
+            if(x>0 && (east==default || n%3==1))east=post;
             Footprint(center,yaw,w,d);
             RustRoom(center,w,d,yaw,style,serial);
             rustRooms.Add(Finish("Rusthaven | "+n+" / "+serial));
@@ -368,6 +440,7 @@ public sealed partial class ColonyWorks
                 Home(-11,35,5,0,8.3f,8.3f);
                 break;
         }
+        if(west!=default && east!=default)RooftopPower(west,east,n);
         void Shed(float x,float t,float angle)=>Stall(P(x,0,z+t),angle,n);
         void Cargo(float x,float t,float angle,Color32 c)=>Freight(P(x,0,z+t),angle,c);
         switch(n)

@@ -31,10 +31,13 @@ public sealed class GearLibrary : ScriptableObject
     public GearDefinition Find(string id) => Array.Find(entries, d => d.id == id);
     public static string Starter(FrontierRole role) => role switch {
         FrontierRole.Assault => "Vektor", FrontierRole.Medic => "Mica",
-        FrontierRole.Technician => "Atlas", FrontierRole.Heavy => "Spectra", _ => "Horizon"
+        FrontierRole.Technician => "Atlas", FrontierRole.Heavy => "Cyclone", _ => "Horizon"
     };
-    // Saved role numbers are permanent. A Tank uses the laser family, a Scout
-    // is the sniper. Both weapon slots obey the same specialization.
+    // Persisted role 4 is Titan. Its rotating heavy lasers and machine guns
+    // share a mount. Only Titan has the power supply for the laser models.
+    public static bool CanWield(FrontierRole role, GearKind? category) =>
+        category == Specialty(role) || (role == FrontierRole.Heavy && category == GearKind.Laser);
+
     public static ArmorWeight ArmorClass(FrontierRole role) => role switch {
         FrontierRole.Scout or FrontierRole.Medic => ArmorWeight.Light,
         FrontierRole.Technician or FrontierRole.Heavy => ArmorWeight.Heavy,
@@ -49,6 +52,6 @@ public sealed class GearLibrary : ScriptableObject
 
     public static GearKind Specialty(FrontierRole role) => role switch {
         FrontierRole.Assault => GearKind.Rifle, FrontierRole.Medic => GearKind.SMG,
-        FrontierRole.Technician => GearKind.Heavy, FrontierRole.Heavy => GearKind.Laser, _ => GearKind.Sniper
+        FrontierRole.Technician or FrontierRole.Heavy => GearKind.Heavy, _ => GearKind.Sniper
     };
 }
