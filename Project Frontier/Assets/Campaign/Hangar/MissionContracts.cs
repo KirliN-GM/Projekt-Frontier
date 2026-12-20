@@ -17,6 +17,7 @@ internal sealed class MissionContracts
         ("Napraw transportowiec i obroń dok","Repair the hauler and defend the dock"), // Helix
         ("Opracuj i wyślij antidotum","Synthesize and deliver the cure"), // Lumen
         ("Odłącz matrycę i obroń nadajnik","Disconnect the matrix and defend the uplink"), // Nexus
+        ("Przywróć zasilanie osady","Restore power to the settlement"), // Rusthaven
     };
 
     internal static string Title(int map,bool side,int variant=-1)

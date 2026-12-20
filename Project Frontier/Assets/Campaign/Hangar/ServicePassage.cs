@@ -37,7 +37,9 @@ public sealed class ServicePassage : MonoBehaviour
         ("Zarodniki nie śpią. Nasłuchują rozkazów z rdzenia.",
          "The spores are awake. They listen for orders from the core."),
         ("To matryca nadała sygnał SOS. Znała nasz kod od początku.",
-         "The matrix sent the SOS. It knew our codes all along.")
+         "The matrix sent the SOS. It knew our codes all along."),
+        ("Ogniwo z wraku zgasiło światła. Ktoś puka od środka garażu.",
+         "The salvaged cell killed the lights. Someone is knocking from inside the garage.")
     };
 
     HangarBreakable door;
@@ -248,6 +250,7 @@ public sealed class ServicePassage : MonoBehaviour
             if(!good)throw new System.InvalidOperationException($"Passage / {map} / {what}");
         }
         Require(route && route.map==map && route.door && route.pilot && !route.opened,"installation");
+        Require(logs.Length==MissionTravel.MapCount-1,"log count");
         Require(!string.IsNullOrEmpty(logs[map-2].pl) && !string.IsNullOrEmpty(logs[map-2].en),"log");
         Require(MissionTravel.Busy && Time.timeScale==0,"paused survey");
         var random=Random.state;

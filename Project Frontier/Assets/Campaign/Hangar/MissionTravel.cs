@@ -10,12 +10,13 @@ using UnityEngine.UI;
 // worlds, never when crossing a sector, so the two sets of assets don't pile up.
 public sealed partial class MissionTravel : MonoBehaviour
 {
-    public const int MapCount = 10;
+    public const int MapCount = 11;
     public static int Map {get; private set;} = 1;
     public static bool Planet => Map > 1;
     public static string Name(int map) => map switch {
         2 => "Khepri", 3 => "Nereida", 4 => "Stratos", 5 => "Eden-0",
         6 => "Borealis", 7 => "Vulcan", 8 => "Helix", 9 => "Lumen", 10 => "Nexus",
+        11 => T("Rdzawy Azyl","Rusthaven"),
         _ => "Frontier" };
     public static string Description(int map) => map switch {
         2 => T("Pustynna kolonia","Desert colony"),
@@ -27,6 +28,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         8 => T("Orbitalne wrakowisko","Orbital wreckyard"),
         9 => T("Świetliste jaskinie","Luminous caverns"),
         10 => T("Rdzeń obcych","Alien core"),
+        11 => T("Osada złomiarzy","Salvage settlement"),
         _ => T("Statek zwiadowczy","Scout ship") };
     public static Color32 Accent(int map) => map switch {
         2 => new Color32(255,185,111,255), 3 => new Color32(102,235,255,255),
@@ -34,6 +36,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         6 => new Color32(144,253,228,255), 7 => new Color32(255,143,84,255),
         8 => new Color32(253,220,130,255), 9 => new Color32(204,166,255,255),
         10 => new Color32(255,116,146,255),
+        11 => new Color32(250,173,105,255),
         _ => new Color32(150,207,255,255) };
     public static bool Busy {get; private set;}
     public static bool KeepProtection {get; private set;}
@@ -84,6 +87,93 @@ public sealed partial class MissionTravel : MonoBehaviour
     void OnDestroy() { if(transit) Destroy(transit); }
 
 #if UNITY_EDITOR
+    // Use the same frozen deployment as the full survey. Never launch the shuttle,
+    // record a landing or award a contract while inspecting the scene.
+    internal static void PreviewSettlement()
+    {
+        if(Busy || Map!=1)return;
+        Busy=true;
+        Time.timeScale=0;
+        MissionVariants.Survey=0;
+        Map=11;
+        var preview=new GameObject("Rusthaven | Preview").AddComponent<MissionTravel>();
+        DontDestroyOnLoad(preview.gameObject);
+        preview.StartCoroutine(preview.SettlementPhotos());
+    }
+
+    IEnumerator SettlementPhotos()
+    {
+        yield return SceneManager.LoadSceneAsync(SceneManager.GetActiveScene().path);
+        // The lobby restores its clock on unload. Freeze the newly loaded map too.
+        Time.timeScale=0;
+        yield return null;
+        var rig=FindAnyObjectByType<HangarCamera>();
+        if(!rig || !rig.player || !rig.TryGetComponent(out Camera lens))
+            throw new System.InvalidOperationException("Frontier / Missing preview camera or pilot");
+        rig.enabled=false;
+        var output=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),"Builds","Previews");
+        System.IO.Directory.CreateDirectory(output);
+        const int width=2560,height=1440;
+        var target=new RenderTexture(width,height,24,RenderTextureFormat.ARGB32) {antiAliasing=4};
+        var frame=new Texture2D(width,height,TextureFormat.RGB24,false);
+        var previous=lens.targetTexture;
+        var ui=FindObjectsByType<Canvas>(FindObjectsSortMode.None);
+        var enabledBefore=System.Array.ConvertAll(ui,c=>c.enabled);
+        void Pose(float z,float yaw,float pitch,float size)
+        {
+            // The deck and interiors are culled around the pilot, the banks
+            // around the camera. Keep both origins near this shot, pilot offscreen.
+            rig.player.position=ColonyPath.Point(z+46);
+            var rotation=Quaternion.Euler(pitch,yaw,0);
+            lens.transform.SetPositionAndRotation(ColonyPath.Point(z)-rotation*Vector3.forward*34,rotation);
+            lens.orthographicSize=size;
+            Physics.SyncTransforms();
+        }
+        IEnumerator Shoot(string name,float z,float yaw,float pitch,float size)
+        {
+            Pose(z,yaw,pitch,size);
+            // Give the culling scripts two LateUpdates and let Unity's active
+            // render pipeline resolve the multisampled target before readback.
+            yield return null;
+            yield return null;
+            var old=RenderTexture.active;
+            try
+            {
+                RenderTexture.active=target;
+                frame.ReadPixels(new Rect(0,0,width,height),0,0,false);
+                frame.Apply(false);
+            }
+            finally { RenderTexture.active=old; }
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,"Rusthaven-"+name+".png"),frame.EncodeToPNG());
+        }
+        try
+        {
+            foreach(var canvas in ui)canvas.enabled=false;
+            lens.orthographic=true;
+            lens.aspect=width/(float)height;
+            lens.targetTexture=target;
+            yield return Shoot("01-Start",23,-21,63,16.9f);
+            yield return Shoot("02-Road",126,13,66,16.0f);
+            yield return Shoot("03-Garages",473,-18,42,13.8f);
+            Debug.Log("Frontier / Trzy podglądy mapy 11 zapisano w "+output);
+        }
+        finally
+        {
+            if(lens)lens.targetTexture=previous;
+            for(int i=0;i<ui.Length;i++)if(ui[i])ui[i].enabled=enabledBefore[i];
+            target.Release();
+            Destroy(target);
+            Destroy(frame);
+            Destroy(gameObject);
+        }
+        Pose(125,19,66,15.2f);
+        var view=UnityEditor.EditorWindow.GetWindow<UnityEditor.SceneView>();
+        view.LookAt(ColonyPath.Point(125),lens.transform.rotation,24,true,true);
+        view.Focus();
+        UnityEditor.EditorApplication.isPaused=true;
+        Debug.Log("Frontier / Podgląd mapy 11 w oknie Scene. Zakończ Play, aby zamknąć podgląd.");
+    }
+
     // Exercise campaign spawning under the actual terrain and scene colliders.
     // The game clock stays frozen and no mission or reward is completed.
     internal static void VerifyMaps(bool pictures=false)
@@ -160,7 +250,7 @@ public sealed partial class MissionTravel : MonoBehaviour
             if(i>=2)ServicePassage.VerifyLive();
         }
         MissionVariants.Survey=-1;
-        Debug.Log("Frontier / Survey / Completed 10 maps x 3 variants");
+        Debug.Log($"Frontier / Survey / Completed {MapCount} maps x 3 variants");
         Destroy(gameObject);
         SoloMenu.OpenCampaign();
     }

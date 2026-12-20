@@ -20,12 +20,12 @@ public sealed class BestiaryPortrait : MonoBehaviour, IDragHandler
     bool dirty;
     UniversalRenderPipeline.SingleCameraRequest capture;
 
-    internal void Show(int id)
+    internal void Show(int id,int map)
     {
         studio=new GameObject("Guide / studio"){layer=StudioLayer};
         studio.transform.position=new Vector3(0,860,0);
         var rig=studio.AddComponent<FoeRig>();
-        rig.Build(id,1);
+        rig.Build(id,1,map:map);
         var skin=studio.GetComponentInChildren<SkinnedMeshRenderer>();
         if(!skin)return;
         // The soft contact patch is intended for a lit ground plane only.

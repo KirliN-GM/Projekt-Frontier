@@ -7,7 +7,7 @@ using UnityEngine;
 public static class ColonyPath
 {
     static int Map => MissionTravel.Map;
-    public static int SectorCount(int map) => map switch { 1 or 2 => 5, 3 => 10, 4 or 5 => 6, _ => map+2 };
+    public static int SectorCount(int map) => map switch { 1 or 2 => 5, 3 => 10, 4 or 5 => 6, 11 => SectorCount(10), _ => map+2 };
     public static int Count => SectorCount(Map);
     public static int End => Count*50+20;
     public static int Final => (Count-1)*50;
@@ -24,7 +24,8 @@ public static class ColonyPath
         if(z<0 || z>=Final || (Map==3 && z>=200 && z<250))return original;
         float depth=z%50;
         int sector=(int)(z/50);
-        float reach=6f+((Map+sector)%3);
+        int profile=Map==11?10:Map;
+        float reach=6f+((profile+sector)%3);
         float flare=Mathf.InverseLerp(3,14,Mathf.Min(depth,50-depth));
         return original+Mathf.SmoothStep(0,reach,flare);
     }
@@ -34,7 +35,9 @@ public static class ColonyPath
         if(Map==3) open=Mathf.Max(open, Mathf.InverseLerp(38,25,Mathf.Abs(z-225)));
         float span=Map>=6?14+2.6f*Mathf.Pow(Mathf.Sin(z*Mathf.PI/50),2):Map==3?15:14;
         float width=Mathf.Lerp(span,21,Mathf.SmoothStep(0,1,open));
-        return Mathf.Min(width,23.8f-Mathf.Abs(Center(z)));
+        // Match Nexus at every cross-section without displacing the settlement grid.
+        float offset=Map==11?ColonyTraversal.RouteBend(10,z):Center(z);
+        return Mathf.Min(width,23.8f-Mathf.Abs(offset));
     }
     // Stagger the pairs together with their cover. Preserve the outside lane.
     public static int Side(int sector) => ((sector+(Map>=6?Map:0))%2==1?-1:1);
@@ -54,7 +57,8 @@ public static class ColonyPath
         new[]{"Kaldera","Chłodnia","Stalownia","Suwnice","Piec łukowy","Kratery","Rozlewnia","Komin","Tygiel"},
         new[]{"Port orbitalny","Złomowisko","Dok C","Mostek","Sterówka","Rój wraków","Pas orbitalny","Rampa","Maszt","Drednot"},
         new[]{"Wejście","Źródło","Gaj","Staw","Krypta","Jezioro","Zarodniki","Laboratorium","Zatoka","Świetliki","Krąg grzybni"},
-        new[]{"Próg","Archiwum","Satelity","Zwornik","Wieże","Matryca","Sygnał","Zegar","Pierścień","Przekaźnik","Pieczęć","Osobliwość"}
+        new[]{"Próg","Archiwum","Satelity","Zwornik","Wieże","Matryca","Sygnał","Zegar","Pierścień","Przekaźnik","Pieczęć","Osobliwość"},
+        new[]{"Przedmieście","Kantyna","Trakt","Składnica","Przychodnia","Pasaż","Sypialnie","Brama serwisowa","Warsztaty","Garaże","Osadniki","Złomowisko"}
     };
     static readonly string[][] en={
         new[]{"Sun shaft","Pump house","Flooded quarters","Filters","The rotor","Reservoir","Turbines","The dam","Core gate","Spillway"},
@@ -64,7 +68,8 @@ public static class ColonyPath
         new[]{"Caldera","Cooling plant","Steelworks","Cranes","Arc furnace","Craters","Casting line","Chimney","Crucible"},
         new[]{"Orbital port","Scrapyard","Dock C","Bridge","Helm","Debris field","Orbital belt","Ramp","Mast","Dreadnought"},
         new[]{"Mouth","Spring","Grove","Pond","Crypt","Lake","Spore beds","Laboratory","Cove","Fireflies","Fungal ring"},
-        new[]{"Threshold","Archive","Satellites","Keystone","Towers","Matrix","Signal","Clock","Ring","Repeater","Seal","Singularity"}
+        new[]{"Threshold","Archive","Satellites","Keystone","Towers","Matrix","Signal","Clock","Ring","Repeater","Seal","Singularity"},
+        new[]{"Outskirts","Canteen","Highway","Warehouse","Infirmary","Arcade","Dormitories","Service gate","Workshops","Garages","Settling tanks","Scrapyard"}
     };
     public static string Title(int area,bool english) => (english?en:pl)[Map-3][area-1];
     static string T(string pl,string en) => LocalGameSettings.Text(pl,en);
@@ -83,7 +88,7 @@ public static class ColonyPath
     public static string BossName(int id,int sector=0) => id switch {
         1=>"Regent",2=>T("Królowa Szczeliny","Rift Queen"),6=>T("Lewiatan","Leviathan"),
         7=>T("Hefajstos","Hephaestus"),8=>T("Złomiarz","Scrapper"),9=>T("Grzybnia","Mycelium"),
-        10=>T("Arbiter","Arbiter"), _=>id==3 ?
+        10=>T("Arbiter","Arbiter"),11=>T("Nadzorca","Overseer"), _=>id==3 ?
         (sector==5?T("Prasa","Hydraulic press"):T("Strażnik Głębin","Deep Guardian")) :
         id==4?T("Gromowładca","Storm Lord"):T("Matka Korzeni","Root Mother") };
 }

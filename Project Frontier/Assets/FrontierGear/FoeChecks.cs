@@ -161,19 +161,26 @@ public sealed class FoeChecks : MonoBehaviour
 
     void CheckAllPoses()
     {
-        for(int i=0;i<FoeCatalog.Units.Length;i++)
+        Mesh excavator=null;
+        void Pose(int i,int map)
         {
-            var obj=new GameObject("Specimen "+i);
+            var obj=new GameObject($"Specimen {i} / {map}");
             obj.transform.SetParent(transform,false);
             obj.transform.SetPositionAndRotation(new Vector3(700,3,-500),Quaternion.Euler(0,77,0));
             var rig=obj.AddComponent<FoeRig>();
-            rig.Build(i,1.3f);
+            rig.Build(i,1.3f,defer:map==11,map:map);
+            var mesh=rig.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh;
+            if(map==11)
+                Require(excavator && mesh!=excavator && mesh.vertexCount>excavator.vertexCount,"Overseer chassis");
+            else if(i==20)excavator=mesh;
             rig.Tick(2,-.8f,.3f,0,0);
             rig.Tick(0,0,0,1,0);
             VerifyGround(obj,obj.name,2);
             Destroy(obj);
         }
-        Debug.Log(Log+"26 poses on raised ground OK");
+        for(int i=0;i<FoeCatalog.Units.Length;i++)Pose(i,1);
+        Pose(C.FoeEncounters.Boss(11),11);
+        Debug.Log(Log+$"{FoeCatalog.Units.Length+1} poses on raised ground OK");
     }
 
     IEnumerator Run()

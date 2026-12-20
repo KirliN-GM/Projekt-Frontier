@@ -213,6 +213,45 @@ public sealed partial class FoeRig
             }
         }
 
+        // Rusthaven's foreman has retrofitted an excavator with a shielded
+        // command cab and twin anchor launchers. Both recoil on their own pivots.
+        void Overseer()
+        {
+            var oxide=C(0x9E3925);
+            var trim=C(0xDB6230);
+            var arc=C(0x35FFCF,true);
+            RPlate(0,P(0,1.43f,.36f),P(.674f,.612f,.128f),oxide,trim);
+            Box(0,P(0,1.51f,.431f),P(.593f,.181f,.062f),rRubber);
+            Box(0,P(0,1.51f,.468f),P(.514f,.046f,.024f),arc);
+            RLens(0,P(0,1.51f,.511f),.119f,arc);
+            for(int i=0;i<3;i++)
+                Box(0,P(0,1.19f+.065f*i,.435f),P(.36f-.053f*i,.035f,.055f),rGraphite);
+            RPlate(0,P(0,1.981f,-.21f),P(.986f,.192f,.331f),rGraphite,oxide);
+            for(int s=-1;s<=1;s+=2)
+            {
+                var socket=P(.369f*s,2.185f,-.186f);
+                int gun=Joint(Motion.Gun,socket,s);
+                RPlate(gun,socket,P(.291f,.27f,.64f),oxide,trim);
+                RStripe(gun,socket+P(0,.176f,.02f),4,.047f);
+                var muzzle=socket+P(0,0,.81f);
+                Tube(gun,socket,muzzle,.112f,.087f,rGraphite,8);
+                for(int i=0;i<3;i++)
+                {
+                    var collar=muzzle-P(0,0,.065f+i*.119f);
+                    Tube(gun,collar,collar+P(0,0,.058f),.115f,.115f,i==1?arc:rNickel,8);
+                }
+                RLens(gun,muzzle,.071f,arc);
+                // Rear capacitor banks remain visible from the top camera.
+                var foot=P(.249f*s,1.02f,-.52f);
+                Tube(0,foot,foot+P(0,.812f,0),.142f,.142f,rSteel,8);
+                for(int i=0;i<3;i++)
+                {
+                    var band=foot+P(0,.12f+i*.246f,0);
+                    Tube(0,band,band+P(0,.063f,0),.155f,.155f,arc,8);
+                }
+            }
+        }
+
         // 21. Twin rotating four-barrel clusters, thermite tubes rising from
         // the back of a dark spherical receiver and long reverse-jointed legs.
         void RRotor()

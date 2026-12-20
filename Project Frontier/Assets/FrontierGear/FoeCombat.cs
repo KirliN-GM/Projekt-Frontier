@@ -138,6 +138,12 @@ public sealed partial class FoeAgent
             case Pattern.Cross:
                 Add(point);Add(point+front);Add(point-front);Add(point+left);Add(point-left);
                 break;
+            // The head spans the target. Step straight away from the caster
+            // to clear it. Warning rings and hits both use this locked T.
+            case Pattern.Anvil:
+                for(int i=-2;i<=2;i++)Add(point+left*i);
+                Add(point-front);Add(point-front*2);
+                break;
             case Pattern.Grid:
                 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)Add(point+(front*i+left*j)*1.12f);
                 break;

@@ -129,7 +129,7 @@ public sealed partial class MissionHud
             }
             foreach(var item in test.GetComponentsInChildren<Graphic>(true))
                 if(item.raycastTarget)throw new System.InvalidOperationException("Frontier / Mission HUD / blocked touch");
-            Debug.Log("Frontier / Mission HUD / OK / 10 main + 30 side stories, progress, reward, completion, HP clearance and touch pass-through");
+            Debug.Log($"Frontier / Mission HUD / OK / {MissionTravel.MapCount} main + {3*MissionTravel.MapCount} side stories, progress, reward, completion, HP clearance and touch pass-through");
         }
         finally{test.gameObject.SetActive(false);Destroy(test.gameObject);}
     }

@@ -152,6 +152,20 @@ internal static class MissionVariants
                 new(K.Archive,"Zabierz mapę skoków","Take the jump chart"),new(K.Console,"Chroń szyfrowanie","Guard encryption",seconds:10),
                 "Nexus odtwarza ślad statku. Zabierz mapę skoków i osłoń terminal podczas szyfrowania trasy.",
                 "Nexus is tracking us. Get the jump chart and cover the terminal while it encrypts our route.")
+        },
+        {
+            new("Odzyskaj klucze do garaży","Recover the garage keys",
+                new(K.Case,"Zabierz skrzynkę z kluczami","Take the key box"),new(K.Console,"Zakoduj klucze","Encode the keys",3),
+                "Złomiarze zostawili klucze w skrzynce przy wrakach. Zakoduj je w terminalu i przynieś mi. Musimy wyprowadzić wozy z garaży.",
+                "The salvagers left the keys in a box by the wrecks. Encode them at the terminal and bring them back. We need to get the trucks out of the garages."),
+            new("Znajdź zaginioną zmianę","Find the missing crew",
+                new(K.Scanner,"Namierz sygnał załogi","Trace the crew signal",-3),new(K.Drone,"Wyślij drona ratunkowego","Dispatch the rescue drone",2),
+                "Nocna zmiana nie wróciła ze złomowiska. Namierz ich nadajnik i wyślij drona, żeby wskazał im drogę do osady.",
+                "The night shift is still missing at the scrapyard. Trace their transmitter and send a drone to guide them home."),
+            new("Zabezpiecz punkt medyczny","Secure the aid station",
+                new(K.Medkit,"Zabierz leki","Collect the medicine"),new(K.Beacon,"Obroń punkt medyczny","Guard the aid station",seconds:10),
+                "W mieszkaniach są ranni. Zabierz leki ze składu i osłaniaj punkt medyczny do przybycia transportu.",
+                "We have wounded people in the flats. Pick up medicine from the depot and defend the aid station until the transport arrives.")
         }
     };
 
@@ -207,6 +221,8 @@ internal static class MissionVariants
 
     internal static void Verify()
     {
+        if(catalogue.GetLength(0)!=MissionTravel.MapCount || catalogue.GetLength(1)!=3)
+            throw new System.InvalidOperationException("Side story catalogue size");
         var dice=new System.Random(127);
         var pl=new System.Collections.Generic.HashSet<string>();
         var en=new System.Collections.Generic.HashSet<string>();
@@ -231,7 +247,7 @@ internal static class MissionVariants
                 state=Advance(state,dice);
             }
         }
-        Debug.Log("Frontier / Side stories / OK / 30 localized variants, 3000 draws, no duplicate in set or across boundary");
+        Debug.Log($"Frontier / Side stories / OK / {catalogue.Length} localized variants, {300*MissionTravel.MapCount} draws, no duplicate in set or across boundary");
     }
 #endif
 }

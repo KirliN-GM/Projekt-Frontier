@@ -438,7 +438,7 @@ public sealed class PlayerProgression : MonoBehaviour
             }
             finally{Destroy(obj);}
         }
-        Debug.Log("Frontier / Mission rewards / OK / 20 unique tasks, credits, duplicates, save, XP by class and cap");
+        Debug.Log($"Frontier / Mission rewards / OK / {names.Count} unique tasks, credits, duplicates, save, XP by class and cap");
     }
 #endif
 

@@ -25,7 +25,7 @@ internal static class FrontierLootChecks
             Expect(kinds.Count==9,"weapon kinds");
             int tested=0;
             int[] firstMap={4,1,7,10,13,18}, firstLevel={1,1,7,15,25,35};
-            foreach(int map in new[]{1,3,4,6,7,9,10,12,13,17,18,19})
+            foreach(int map in new[]{1,3,4,6,7,9,10,11,12,13,17,18,19})
             foreach(int level in new[]{1,5,7,10,14,15,24,25,34,35})
             foreach(int threat in new[]{0,1,3,8,10000})
             {

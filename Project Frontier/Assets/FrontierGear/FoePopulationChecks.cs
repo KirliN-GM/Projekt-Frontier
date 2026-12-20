@@ -53,6 +53,13 @@ internal static partial class FoeEncounters
     internal static void VerifyPopulation()
     {
         FoeCatalog.Verify();
+        Check(Planets.Length==MissionTravel.MapCount-2,"colony roster count");
+        foreach(var mix in Planets)
+        {
+            Check(mix.Length==8,"incomplete patrol roster");
+            for(int i=0;i<mix.Length;i++)
+                Check(FoeCatalog.Units[mix[i]].rank==(i<4?0:i<6?1:2),"patrol rank "+mix[i]);
+        }
         int deckCount=0;
         for(int room=1;room<Decks.Length;room++)deckCount+=Decks[room].Length;
         Check(deckCount==25 && Canyon.Length==AmbushLayout.Canyon.Length,"ship/canyon pads");

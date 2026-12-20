@@ -38,6 +38,10 @@ public sealed partial class FoeRig : MonoBehaviour
     MeshRenderer floor;
     [System.NonSerialized] MaterialPropertyBlock block;
     int species;
+    // Keep species IDs stable in saves, but never share a live or fallen mesh
+    // between the industrial command chassis and the standard excavator.
+    bool overseer;
+    int ModelKey => overseer ? ~species : species;
     bool flying, settled;
     float size, clock, stride, cycle;
 
@@ -46,7 +50,7 @@ public sealed partial class FoeRig : MonoBehaviour
     MeshRenderer reserve;
     internal int DeferredJoints => reserve?hinges.Length:0;
     internal float Top => skin ? skin.sharedMesh.bounds.max.y*size : 1.75f;
-    public void Build(int id,float scale,bool defer=false)
+    public void Build(int id,float scale,bool defer=false,int map=0)
     {
         if(rig)return;
         if(!surface)
@@ -60,11 +64,12 @@ public sealed partial class FoeRig : MonoBehaviour
             surface=new Material(shader){name="Frontier / bestiary"};
         }
         species=id;
+        overseer=id==20 && map==11;
         size=Max(.05f,scale);
-        if(!catalogue.TryGetValue(id,out Shape model))
+        if(!catalogue.TryGetValue(ModelKey,out Shape model))
         {
-            model=new Sculpt().Make(id);
-            catalogue.Add(id,model);
+            model=new Sculpt().Make(id,overseer);
+            catalogue.Add(ModelKey,model);
         }
         flying=model.flying;
         hinges=model.hinges;
@@ -163,8 +168,8 @@ public sealed partial class FoeRig : MonoBehaviour
     {
         if(block!=null)return;
         if(!surface)surface=skin.sharedMaterial;
-        if(!catalogue.ContainsKey(species))
-            catalogue.Add(species,new Shape{mesh=skin.sharedMesh,hinges=hinges,flying=flying});
+        if(!catalogue.ContainsKey(ModelKey))
+            catalogue.Add(ModelKey,new Shape{mesh=skin.sharedMesh,hinges=hinges,flying=flying});
         block=new MaterialPropertyBlock();
         users++;
         if(!floor)return;
@@ -299,7 +304,7 @@ public sealed partial class FoeRig : MonoBehaviour
     void Settle()
     {
         settled=true;
-        var shape=catalogue[species];
+        var shape=catalogue[ModelKey];
         if(!shape.remains)
         {
             var mesh=new Mesh{name="Frontier / fallen "+species};
@@ -332,14 +337,15 @@ public sealed partial class FoeRig : MonoBehaviour
         readonly List<int> indices=new(8500);
         readonly List<BoneWeight> weights=new(3072);
         readonly List<Hinge> nodes=new(24);
-        internal Shape Make(int id)
+        internal Shape Make(int id,bool overseer)
         {
             metal=id>=19;
             Joint(Motion.Body,P(0,.82f,0));
             if(id<9)Chitin(id);
             else if(id<19)Beasts(id);
             else Robots(id);
-            var mesh=new Mesh{name="Frontier / specimen "+id};
+            if(overseer)Overseer();
+            var mesh=new Mesh{name=overseer?"Frontier / Overseer":"Frontier / specimen "+id};
             mesh.SetVertices(pos);
             mesh.SetNormals(norms);
             mesh.SetUVs(0,pos);

@@ -41,6 +41,7 @@ public sealed class FieldDialogue : MonoBehaviour
         7=>T("Mistrzyni odlewni","Foundry forewoman"),
         8=>T("Mechanik orbitalny","Orbital mechanic"),
         9=>T("Mykolożka","Mycologist"),
+        11=>T("Mechaniczka osady","Settlement mechanic"),
         _=>T("Nawigator","Navigator")
     };
 

@@ -83,9 +83,11 @@ public sealed partial class SoloMenu
         if(tab==1 || (tab==0 && HeavyPilot.Role!=FrontierRole.Scout && !HeavyPilot.Selected))
             back.uvRect=Crop(Tile(0,5),ratio,2);
         else back.uvRect=new Rect(Mathf.Clamp(centre-.5f*uvWidth,0,1-uvWidth),.012f,uvWidth,.988f);
-        if(art)art.uvRect=Crop(Tile(selectedMap-1,5),ratio,2);
+        if(art)art.uvRect=Crop(MapTile(selectedMap),ratio,2);
     }
 
+    static Texture2D MapArt(int map)=>map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
+    static Rect MapTile(int map)=>map==11?new Rect(0,0,1,1):Tile(map-1,5);
     static Rect Tile(int k,int rows=2)
     {
         const float gap=.0025f;
@@ -114,9 +116,9 @@ public sealed partial class SoloMenu
     RawImage Paint(string resource,int index,float x,float y,float w,float h,bool fit=true)
     {
         var pic=Node(resource,x,y,w,h).gameObject.AddComponent<RawImage>();
-        pic.texture=Resources.Load<Texture2D>(resource);
         bool maps=resource=="planetAtlas";
-        var tile=Tile(index,maps?5:2);
+        pic.texture=maps?MapArt(index+1):Resources.Load<Texture2D>(resource);
+        var tile=maps?MapTile(index+1):Tile(index);
         pic.uvRect=fit?Crop(tile,w/h,maps?2:1):tile;
         pic.raycastTarget=false;return pic;
     }
@@ -169,7 +171,7 @@ public sealed partial class SoloMenu
         if(tab==2){
             art=Box("Destination",overlay).gameObject.AddComponent<RawImage>();Stretch(art.rectTransform);
             art.transform.SetSiblingIndex(1);
-            art.texture=Resources.Load<Texture2D>("planetAtlas");art.raycastTarget=false;
+            art.texture=MapArt(selectedMap);art.raycastTarget=false;
             Mark(S.Fade,-480,0,1800,1500,Shadow,Faint);
             Mark(S.Shade,0,-391,3200,615,Shadow,Faint);
         }
@@ -191,18 +193,20 @@ public sealed partial class SoloMenu
     void Destinations()
     {
         int begin=selectedMap>5?6:1;
-        for(int k=0;k<5;k++){
+        int count=begin==1?5:MissionTravel.MapCount-5;
+        float step=500f/count;
+        for(int k=0;k<count;k++){
             int id=begin+k;
-            float y=252-k*100;
+            float y=302f-(k+.5f)*step;
             bool sel=id==selectedMap;
             string name=MissionTravel.Name(id).ToUpperInvariant();
-            Press($"{id:00}   {name}","",-601,y,616,92,()=>{selectedMap=id;Draw(2);},sel);
-            Paint("planetAtlas",id-1,-804,y,187,78);
+            Press($"{id:00}   {name}","",-601,y,616,step-8,()=>{selectedMap=id;Draw(2);},sel);
+            Paint("planetAtlas",id-1,-804,y,187,Mathf.Min(78,step-16));
             Type($"{id:00}",-645,y,80,54,30,sel?Aqua:Pale,A.Center);
             Type(name,-449,y,290,60,35,White,A.MidlineLeft,true,1);
         }
         Press("Maps.First","01  –  05",-759,-250,299,84,()=>{selectedMap=1;Draw(2);},begin==1);
-        Press("Maps.Next","06  –  10",-442,-250,299,84,()=>{selectedMap=6;Draw(2);},begin==6);
+        Press("Maps.Next",$"06  –  {MissionTravel.MapCount:00}",-442,-250,299,84,()=>{selectedMap=6;Draw(2);},begin==6);
         Mark(S.Fade,516,61,1200,535,Faint,new Color32(4,15,24,243));
         string map=MissionTravel.Name(selectedMap).ToUpperInvariant();
         Type(map,461,181,852,107,90,White,A.MidlineRight,true,3);

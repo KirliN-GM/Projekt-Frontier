@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 public static class FoeCatalog
 {
     public enum Style { Cut, Nova, Shot, Blast, Dash, Bomb }
-    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid }
+    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil }
     public sealed class Move
     {
         public readonly Style kind;
@@ -178,6 +178,11 @@ public static class FoeCatalog
             Blast("Siatka egzekucji","Execution grid",33,1.77f,Pattern.Grid,1.39f,22),
             Shot("Kaskada plazmy","Plasma cascade",29,24,9,0.97f,10,6,0.076f),
             Dash("Ostateczny werdykt","Final verdict",19.3f,2.3f,0.76f,1.08f,25)),
+        new(20, "Nadzorca",
+            Dash("Przebicie świdrem","Auger breach",18.4f,2.15f,0.81f,1.18f,26),
+            Nova("Impuls złomowiska","Scrapyard pulse",8.6f,3.35f,2,1.28f,15),
+            Shot("Salwa kotew","Anchor volley",31,25,7,0.92f,11,4.5f,0.104f),
+            Blast("Kowadło orbitalne","Orbital anvil",34,2.08f,Pattern.Anvil,1.43f,23)),
     };
 
     public static readonly Move[] Press={
@@ -205,7 +210,7 @@ public static class FoeCatalog
         {
             if(Units[i].rank!=3)Test(Units[i].kit,2);
             float last=0;
-            for(int map=1;map<=10;map++){
+            for(int map=1;map<=Bosses.Length;map++){
                 var d=Durability(i,map);
                 var b=BaseDefense(i,map);
                 int factor=Units[i].rank switch { 1=>3, 2=>5, 3=>10, _=>1 };
@@ -223,6 +228,11 @@ public static class FoeCatalog
                 if(post.id<19 || (room==5 ? post.id!=Bosses[0].id : Units[post.id].rank==3))
                     throw new System.Exception("Invalid ship unit "+post.id);
         }
+        if(Bosses.Length!=Frontier.Campaign.MissionTravel.MapCount)
+            throw new System.Exception("Missing boss encounter");
+        var overseer=Durability(Bosses[10].id,11);
+        if(overseer.hp!=70000 || overseer.plating!=28000)
+            throw new System.Exception("Overseer defense");
         for(int m=1;m<=Bosses.Length;m++)
         {
             int id=Frontier.Campaign.FoeEncounters.Boss(m);

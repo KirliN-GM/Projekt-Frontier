@@ -40,7 +40,8 @@ public static class ColonyTraversal
         new Span[]{ new(52,67,85,91,2.35f),new(152,166,185,191,2.25f,true),new(203,217,235,249,5.45f),new(302,317,335,359,5.5f) },
         new Span[]{ new(8,17,35,41,2.2f,true),new(98,109,135,148,4),new(248,267,285,305,5.7f,true),new(358,367,385,401,3.4f) },
         new Span[]{ new(46,65,86,91,2.3f),new(147,158,185,198,3.8f,true),new(248,267,285,301,4.8f),new(408,417,435,452,3.7f) },
-        new Span[]{ new(8,17,35,41,2.35f),new(52,67,85,91,2.35f,true),new(162,167,235,241,2.3f),new(298,317,335,352,5.9f),new(458,467,485,500,3.8f,true),new(505,517,535,541,2.4f) }
+        new Span[]{ new(8,17,35,41,2.35f),new(52,67,85,91,2.35f,true),new(162,167,235,241,2.3f),new(298,317,335,352,5.9f),new(458,467,485,500,3.8f,true),new(505,517,535,541,2.4f) },
+        System.Array.Empty<Span>() // Rusthaven is built around a level roadway.
     };
     internal static Span[] Crossings => spans[MissionTravel.Map-3];
 
@@ -85,12 +86,13 @@ public static class ColonyTraversal
         new float[]{0,0,-9,8,11,3,-11,-8,7,10,-6,6,-11,-3,8,10,-8,-11,9,8,0},
         new float[]{0,0,-11,8,11,-8,-11,9,10,-10,-8,11,-7,-10,7,11,-8,-11,8,-11,10,-7,0}
     };
-    internal static float Bend(float z)
+    internal static float Bend(float z)=>RouteBend(MissionTravel.Map,z);
+    internal static float RouteBend(int map,float z)
     {
-        if (MissionTravel.Map<3 || z<24 || z>ColonyPath.Final-2) return 0;
-        var line=bends[MissionTravel.Map-3];
+        if (map<3 || map==11 || z<24 || z>(ColonyPath.SectorCount(map)-1)*50-2) return 0;
+        var line=bends[map-3];
         int i=FloorToInt(z/25);
-        float b=i==line.Length-2 || (MissionTravel.Map==3 && i==7) ? 23 : 25;
+        float b=i==line.Length-2 || (map==3 && i==7) ? 23 : 25;
         return SmoothStep(line[i],line[i+1],Clamp01((z-25*i)/b));
     }
 
@@ -99,11 +101,11 @@ public static class ColonyTraversal
     // machinery island. H/K are single-sided docks with a wide approach.
     static readonly string[] halls={
         "LZDRDHDSK","HSDDR","RZLDH","LKDRSDZ","RSDHKDLZ",
-        "HLDRLDKSD","LHDZSDKRDH","ZRDLKDSHDRZ"
+        "HLDRLDKSD","LHDZSDKRDH","ZRDLKDSHDRZ","LHDRHDLSDKR"
     };
     internal static char Hall(int sector)=>halls[MissionTravel.Map-3][sector-1];
     internal static bool Switchback(int n)=> n== (MissionTravel.Map switch {
-        3=>2,4=>5,5=>3,6=>2,7=>7,8=>7,9 or 10=>8,_=>0});
+        3=>2,4=>5,5=>3,6=>2,7=>7,8=>7,9 or 10 or 11=>8,_=>0});
 
     // Reach the tread top when laying out the luminous evacuation path.
     internal static float PaintHeight(float z)

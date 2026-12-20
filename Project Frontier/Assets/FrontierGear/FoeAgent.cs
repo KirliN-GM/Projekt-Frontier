@@ -91,7 +91,7 @@ public sealed partial class FoeAgent : MonoBehaviour
         motor=new FoeMotor(this);
         previous=transform.position;
         rig=gameObject.AddComponent<FoeRig>();
-        rig.Build(Id,size,Campaign && bridge && (previous-Target.position).sqrMagnitude>35*35);
+        rig.Build(Id,size,Campaign && bridge && (previous-Target.position).sqrMagnitude>35*35,Map);
         if(TryGetComponent(out MeshRenderer original))original.enabled=false;
         if(TryGetComponent(out CapsuleCollider body))
         {

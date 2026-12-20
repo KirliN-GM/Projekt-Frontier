@@ -20,7 +20,7 @@ internal sealed class FlightOverlay
     public void ResetSkip() => Skipping=false;
     public bool Called {get; private set;}
     // Await a deliberate choice after boarding. The base is a destination
-    // of its own, never map 0 or a silent wrap from Nexus to map 1.
+    // of its own, never map 0 or a silent wrap back to map 1.
     public const int Base = -1;
     public int Choice {get; private set;}
     public float Tilt => piloting && turnStick && Mathf.Abs(turnStick.PitchInput)>.001f
@@ -147,10 +147,11 @@ internal sealed class FlightOverlay
         skip.gameObject.SetActive(canSkip);
     }
     public void Call(bool show) => call.gameObject.SetActive(show);
+    static string CampaignComplete=>MissionTravel.Name(MissionTravel.MapCount).ToUpperInvariant()+"   /   "+T("KAMPANIA UKOŃCZONA","CAMPAIGN COMPLETE");
     public void Route(int map)
     {
         bool last=map==MissionTravel.MapCount;
-        Caption(last ? T("NEXUS   /   KAMPANIA UKOŃCZONA","NEXUS   /   CAMPAIGN COMPLETE")
+        Caption(last ? CampaignComplete
                      : $"{map:00}   /   {MissionTravel.Name(map).ToUpperInvariant()}   /   "+T("MISJA UKOŃCZONA","MISSION COMPLETE"),"",false);
         chart=Plate("Flight orders",safe,new Color32(4,16,30,237),true).rectTransform;
         Anchor(chart,.5f,0,0,55,1420,278);
@@ -195,7 +196,7 @@ internal sealed class FlightOverlay
 
     void Orbit()
     {
-        Caption(T("NEXUS    /    KAMPANIA UKOŃCZONA","NEXUS    /    CAMPAIGN COMPLETE"),"",false);
+        Caption(CampaignComplete,"",false);
         chart=Plate("Debrief",safe,Ink).rectTransform;
         Anchor(chart,.5f,0,0,40,1538,378);
         chart.pivot=new Vector2(.5f,0);
@@ -214,21 +215,28 @@ internal sealed class FlightOverlay
         Destination(8,"Flight.Helix");
         Destination(9,"Flight.Lumen");
         Destination(10,"Flight.Nexus");
+        Destination(11,"Flight.Rusthaven");
         Fit();
 
         void Destination(int map,string id)
         {
             Color accent=MissionTravel.Accent(map);
-            var button=Key(chart,id,MissionTravel.Name(map).ToUpperInvariant(),282,126,
-                Color.Lerp(new Color32(8,29,44,255),accent,.16f),Color.white,34,()=>Select(map));
+            var button=Key(chart,id,MissionTravel.Name(map).ToUpperInvariant(),236,126,
+                Color.Lerp(new Color32(8,29,44,255),accent,.16f),Color.white,30,()=>Select(map));
             var rt=(RectTransform)button.transform;
-            rt.anchoredPosition=new Vector2(((map-1)%5-2)*300,42-144*((map-1)/5));
-            var name=button.GetComponentInChildren<TextMeshProUGUI>().rectTransform;
-            name.offsetMax=new Vector2(0,-38);
+            const int columns=6;
+            int row=(map-1)/columns;
+            int count=Mathf.Min(columns,MissionTravel.MapCount-row*columns);
+            rt.anchoredPosition=new Vector2(((map-1)%columns-(count-1)*.5f)*250f,42-144*row);
+            var name=button.GetComponentInChildren<TextMeshProUGUI>();
+            name.enableAutoSizing=true;name.fontSizeMax=30;name.fontSizeMin=17;
+            name.textWrappingMode=TextWrappingModes.NoWrap;
+            name.rectTransform.offsetMax=new Vector2(-4,-38);
+            name.rectTransform.offsetMin=new Vector2(4,0);
             var number=Label(rt,"Map",27,accent);
             number.text=map.ToString("00");
-            Anchor(number.rectTransform,.5f,.5f,0,30,240,40);
-            Anchor(Plate("Signal",rt,accent).rectTransform,.5f,1,0,-3,282,6);
+            Anchor(number.rectTransform,.5f,.5f,0,30,224,40);
+            Anchor(Plate("Signal",rt,accent).rectTransform,.5f,1,0,-3,236,6);
         }
     }
 #if UNITY_EDITOR
@@ -237,7 +245,7 @@ internal sealed class FlightOverlay
         // Exercise the real button callbacks without starting a scene transfer.
         for(int map=1;map<=MissionTravel.MapCount;map++)
         {
-            for(int path=0;path<(map==MissionTravel.MapCount?3:2);path++)
+            for(int path=0;path<(map==MissionTravel.MapCount?4:2);path++)
             {
                 var demo=new FlightOverlay();
                 try
@@ -252,8 +260,8 @@ internal sealed class FlightOverlay
                     }
                     if(path==0)Press("Flight.Base");
                     else if(map<MissionTravel.MapCount)Press("Flight.Next");
-                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":"Flight.Base");}
-                    int expected=path!=1 ? Base : map==MissionTravel.MapCount ? 1 : map+1;
+                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Rusthaven");}
+                    int expected=path switch { 1=>map==MissionTravel.MapCount?1:map+1, 3=>11, _=>Base };
                     if(demo.Choice!=expected)throw new System.InvalidOperationException("Flight choice "+map);
                     demo.Select(expected==Base?1:Base);
                     if(demo.Choice!=expected)throw new System.InvalidOperationException("Double flight choice");
@@ -261,7 +269,7 @@ internal sealed class FlightOverlay
                 finally{demo.Remove();}
             }
         }
-        Debug.Log("Frontier / Routes / OK / 10 returns, 9 continuations, final chart, double taps");
+        Debug.Log($"Frontier / Routes / OK / {MissionTravel.MapCount} returns, {MissionTravel.MapCount-1} continuations, final chart, double taps");
     }
 #endif
     public void Remove()

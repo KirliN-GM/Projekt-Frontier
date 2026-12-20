@@ -30,7 +30,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         public bool Item => kind is K.Mineral or K.FuelPack or K.Case or K.Cell or K.Sample or K.Medkit or K.Archive;
         public float Reach=>kind==K.Shuttle ? 5.6f : 3.65f;
     }
-    readonly List<Job> route=new(8), rescue=new(4);
+    readonly List<Job> route=new(9), rescue=new(4);
     Job main=>Step<route.Count?route[Step]:null;
     Job optional=>SideStep<rescue.Count?rescue[SideStep]:null;
     Job Active,nearest;
@@ -161,8 +161,16 @@ public sealed partial class FieldJobs : MonoBehaviour
             if(!ok)throw new InvalidOperationException($"Map {map} / {Step}.{SideStep} / {part}");
         }
         Require(Current==this && For(hero)==this,"inactive objectives");
+        Require(map==MissionTravel.Map && hero.TryGetComponent(out PlayerProgression pilot) &&
+            pilot.Contracts.TotalCredits==0 && Step==0 && SideStep==0,"objectives carried over from prior scene");
         Require(variant==MissionVariants.Index(map) && MissionContracts.Title(map,true,variant)==MissionContracts.Title(map,true),"preview mismatch");
         Require(route.Count==Mathf.Max(1,map-2) && rescue.Count==(Escort?5:map==1?1:map<=3?2:map>=8?4:3),"chain length");
+        if(map==11)
+        {
+            Require(route[route.Count-1].Pos.z-DuneWorld.Origin<ColonyPath.Final,"relay beyond locked gate");
+            Require(rescue[0].kind==K.Survivor && rescue[0].model==rescue[3].model &&
+                !string.IsNullOrEmpty(Reply()) && !string.IsNullOrEmpty(Benefit()),"mechanic hand-off");
+        }
         Physics.SyncTransforms();
         int savedMain=Step,savedSide=SideStep;
         try
@@ -207,7 +215,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         {
             var obj=new GameObject("Site."+kind+"."+z){layer=LayerMask.NameToLayer("ArenaObstacle")};
             obj.transform.SetParent(transform,false);
-            obj.transform.position=map<=3?ClearSite(z,x):ColonyPath.Point(z,x)-Vector3.up;
+            obj.transform.position=(map<=3 || map==11)?ClearSite(z,x):ColonyPath.Point(z,x)-Vector3.up;
             if(map==1)obj.transform.rotation=Quaternion.Euler(0,90,0);
             var model=obj.AddComponent<FieldProp>();
             model.Build(kind,map);
@@ -233,8 +241,8 @@ public sealed partial class FieldJobs : MonoBehaviour
         void Aid(string npc,MissionVariants.Story story)
         {
             who=npc;requestPL=story.request;requestEN=story.requestEN;
-            float meetup=map switch {5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,_=>11};
-            float lateral=map switch {5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,_=>-5.7f};
+            float meetup=map switch {5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11=>66,_=>11};
+            float lateral=map switch {5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11=>-7.55f,_=>-5.7f};
             // Each traveller stays at their original post for the hand-off.
             rescue.Add(Add(K.Survivor,meetup,lateral,"Porozmawiaj","Talk"));
             SideJob(story.first,map<=5?64:map<9?111:161,7.85f);
@@ -311,7 +319,7 @@ public sealed partial class FieldJobs : MonoBehaviour
             Task(K.Beacon,10,"Oczyść tunel","Purge the tunnel",0,8);
             Aid("Ada",offer);
             break;
-        default:
+        case 10:
             Task(K.Archive,1,"Odzyskaj klucz","Retrieve the key");
             Task(K.Console,2,"Złam szyfr","Break the cipher",-3);
             Task(K.Cell,3,"Zabierz ogniwo rdzenia","Take a core cell");
@@ -321,6 +329,18 @@ public sealed partial class FieldJobs : MonoBehaviour
             Task(K.Reactor,9,"Odłącz matrycę","Disconnect the matrix",4);
             Task(K.Beacon,11,"Chroń nadajnik","Defend the uplink",0,14);
             Aid("Sol",offer);
+            break;
+        case 11:
+            Task(K.Scanner,1,"Namierz zwarcie","Trace the short circuit",-3);
+            Task(K.Valve,2,"Odetnij dopływ paliwa","Shut off the fuel");
+            Task(K.Case,3,"Zabierz bezpieczniki","Get the fuses");
+            Task(K.Generator,4,"Podłącz prąd w garażach","Power the garages",3);
+            Task(K.Cell,5,"Odzyskaj ogniwo z wraku","Salvage a power cell");
+            Task(K.Console,7,"Broń rozdzielni","Guard the substation",0,10);
+            Task(K.Drone,8,"Wyślij drona do mieszkań","Send a drone to the flats",2);
+            Task(K.Reactor,9,"Uruchom reaktor osady","Restart the reactor",4);
+            Task(K.Beacon,11,"Obroń przekaźnik","Defend the relay",0,14);
+            Aid("Runa",offer);
             break;
         }
         MakeUI();
@@ -338,7 +358,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         };
         bool ClearPosts(Vector3 p)
         {
-            if(map==3)return true; // Planet guards are placed after these colliders.
+            if(map>=3)return true; // Planet guards are placed after these colliders.
             var group=map==1?AmbushLayout.Decks[depth>80?3:2]:AmbushLayout.Canyon;
             var point=new Vector2(p.x,p.z-(map==1?0:DuneWorld.Origin));
             foreach(var pad in group)if((point-pad).sqrMagnitude<5.29f)return false;
@@ -404,6 +424,7 @@ public sealed partial class FieldJobs : MonoBehaviour
             });
         }else if(job.seconds>0){
             held=0;Active=job;until=0;works.DefenceRing(job.Pos,true);
+            if(map==11 && Helped && job==main)protectUntil=Time.time+5;
             HangarSignals.Emit(HangarSignals.Cue.Warning);
         } else if(job.circuit!=0){
             puzzle=true;
@@ -458,6 +479,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Mogę już wejść do sterowni. Włączam awaryjny obieg chłodzenia.","I can get into the control room now. I'm switching on the emergency cooling loop."),
         8=>T("Wszyscy przeszli do kapsuł. Uruchamiam zdalne naprawy twojego kombinezonu.","Everyone made it to the pods. Repair service is back online. Your suit is linked."),
         9=>T("To ten sam szczep. Surowica z kultury grzyba pomoże też leczyć twoje rany.","It's the same strain. The serum from this culture will help heal your wounds too."),
+        11=>T("Resztą zajmie się moja ekipa. Przy rozdzielni i przekaźniku włączę ci osłonę z zapasowych ogniw.","My crew can take it from here. I'll use spare cells to shield you at the substation and relay."),
         _=>T("Znam już drogę do kolonii. Przy wejściu do komory rdzenia przechwycę ich pole ochronne.","I have the route to the colony. I'll hijack their shield when you enter the core chamber.")
     };
     string Benefit()=>map switch {
@@ -467,6 +489,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Obrona sterownika krótsza o 3 s","Defend the controller for 3 s less"),
         8=>T("Naprawa po każdym głównym zadaniu  +18 PŻ","Repairs after each main objective  +18 HP"),
         9=>T("Przy zdrowiu poniżej 50% odnawia do 45 PŻ","Restores up to 45 HP while below 50% health"),
+        11=>T("5 s osłony na początku każdej obrony sieci","5 s of shielding at the start of each grid defence"),
         _=>T("3 s osłony przy wejściu na arenę","3 s shield on entering the arena")
     };
 

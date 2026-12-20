@@ -51,7 +51,8 @@ public sealed class ColonyMission : MonoBehaviour
         if(map==5){garden=site.AddComponent<EdenWorld>();garden.Build(cam);}
         if(map==6 || map==7)site.AddComponent<RiftWorld>().Build(cam,map);
         if(map==8)site.AddComponent<HelixWorld>().Build(cam);
-        if(map>=9)site.AddComponent<CoreWorld>().Build(cam,map);
+        if(map==9 || map==10)site.AddComponent<CoreWorld>().Build(cam,map);
+        if(map==11)site.AddComponent<RusthavenWorld>().Build(cam);
         works=site.AddComponent<ColonyWorks>();
         works.Build(player.transform);
         jobs=site.AddComponent<FieldJobs>();
@@ -81,6 +82,7 @@ public sealed class ColonyMission : MonoBehaviour
         }
 #if UNITY_EDITOR
         FoeEncounters.CheckDeployment(player.transform,map,originalPosts);
+        if(map==11)works.CheckRusthaven();
 #endif
         nextAlert=Time.time+.75f;
         Show(6);

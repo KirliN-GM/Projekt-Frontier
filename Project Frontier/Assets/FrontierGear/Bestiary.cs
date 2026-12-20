@@ -85,6 +85,7 @@ public sealed partial class SoloMenu
                     Pattern.Wall=>T("Wycofaj się za linię ostrzału.","Back away from the barrage line."),
                     Pattern.Pair=>T("Wycofaj się poza oba pola rażenia.","Back away from both blast zones."),
                     Pattern.Cross=>T("Uciekaj po skosie między ramionami.","Move diagonally between the arms."),
+                    Pattern.Anvil=>T("Cofnij się wprost od Nadzorcy.","Move straight away from the Overseer."),
                     Pattern.Grid=>T("Wyskocz tuż przed detonacją siatki.","Jump just before the grid detonates."),
                     _=>T("Opuść oznaczony teren przed trafieniem.","Leave the marked area before impact.")
                 };
@@ -92,7 +93,7 @@ public sealed partial class SoloMenu
     }
 
     // Zero denotes the regular kit. Bastion has a special press variant on
-    // Nereida. Bosses share a model, but every map has a different attack set.
+    // Nereida. Bosses share species IDs, but each map has its own kit.
     static List<int> GuideVersions(int id)
     {
         var maps=new List<int>(3);
@@ -177,11 +178,14 @@ public sealed partial class SoloMenu
             Mark(S.Forward,-487,-263,37,37,White);
             Type((now+1)+" / "+pages,list,-263,156,48,29,White,A.Center);
         }
-        GuideSpecimen(guideId);
-        GuideAttacks(guideId);
+        var versions=GuideVersions(guideId);
+        guideVariant=Mathf.Clamp(guideVariant,0,versions.Count-1);
+        int map=versions[guideVariant];
+        GuideSpecimen(guideId,map);
+        GuideAttacks(guideId,map,versions.Count);
     }
 
-    void GuideSpecimen(int id)
+    void GuideSpecimen(int id,int map)
     {
         const float x=-74;
         var unit=FoeCatalog.Units[id];
@@ -193,7 +197,7 @@ public sealed partial class SoloMenu
         Type(info,x,195,554,44,28,GuideColor(unit.rank),A.Center);
         var view=Node("Guide.Portrait",x,-2,560,336).gameObject;
         view.AddComponent<RawImage>();
-        view.AddComponent<BestiaryPortrait>().Show(id);
+        view.AddComponent<BestiaryPortrait>().Show(id,map);
         Type(T("Przeciągnij, aby obrócić model","Drag to rotate"),x,-192,548,38,23,Pale,A.Center,false);
         Bar(x,-215,546,2,Trim);
         if(saved==0)
@@ -205,13 +209,9 @@ public sealed partial class SoloMenu
         }
     }
 
-    void GuideAttacks(int id)
+    void GuideAttacks(int id,int map,int count)
     {
         const float x=581;
-        var versions=GuideVersions(id);
-        int count=versions.Count;
-        guideVariant=Mathf.Clamp(guideVariant,0,count-1);
-        int map=versions[guideVariant];
         var moves=GuideMoves(id,map);
         Mark(S.Panel,x,0,667,598,Ink,Trim);
         Type(T("ATAKI I SŁABE PUNKTY","ATTACKS AND COUNTERS"),x,256,604,55,33,White,A.Center,true,2);
@@ -266,7 +266,7 @@ public sealed partial class SoloMenu
                 foreach(var move in GuideMoves(id,map))
                     Check(moves.Add(move.pl) && !string.IsNullOrEmpty(GuideCounter(move)),"counter "+move.Name);
         }
-        Check(moves.Count==86,"incomplete attack list");
+        Check(moves.Count==90,"incomplete attack list");
         if(!deckRoot || tab!=0 || Time.timeScale!=0)return;
         int previousId=guideId, priorFilter=guideFilter, priorVariant=guideVariant;
         void Tap(string id)
@@ -289,6 +289,9 @@ public sealed partial class SoloMenu
             Tap("Guide.Unit.20");
             Tap("Guide.Variant");
             Check(GuideVersions(guideId)[guideVariant]==7,"boss variant");
+            Tap("Guide.Variant");
+            Tap("Guide.Variant");
+            Check(GuideVersions(guideId)[guideVariant]==11,"Overseer variant");
             Check(Time.timeScale==0,"mission clock");
             Debug.Log($"Frontier / Bestiary / OK / {species} species, {moves.Count} attacks, counters, pagination, portraits and boss variants");
         }

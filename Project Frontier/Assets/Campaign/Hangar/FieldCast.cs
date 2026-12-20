@@ -10,8 +10,8 @@ public sealed partial class FieldProp
 {
     Transform visitor;
     MeshRenderer portraitActor;
-    static float CastScale(int n)=>n switch{4=>.94f,5=>1,6=>1.085f,7=>.98f,8=>1.035f,9=>.91f,_=>1.14f};
-    static float Width(int n)=>n switch{4=>.235f,5=>.271f,6=>.32f,7=>.305f,8=>.245f,9=>.22f,_=>.277f};
+    static float CastScale(int n)=>n switch{4=>.94f,5=>1,6=>1.085f,7=>.98f,8=>1.035f,9=>.91f,11=>.97f,_=>1.14f};
+    static float Width(int n)=>n switch{4=>.235f,5=>.271f,6=>.32f,7=>.305f,8=>.245f,9=>.22f,11=>.249f,_=>.277f};
     static Vector3 Arm(int n,int s)=>P(s*Width(n),1.425f,0);
 
     public void FaceVisitor(Transform player)=>visitor=player;
@@ -68,6 +68,8 @@ public sealed partial class FieldProp
                 other=26*act;nod-=16*act;turn+=14*act;break;
             case 9: // Lift the specimen to the light.
                 pitch=26*act;elbow=7*act;turn-=11*act;nod-=11*(1-act);break;
+            case 11: // Show the spanner, then point to the work site.
+                pitch=17*act;elbow=9*act;other=-12*act;turn-=18*act;roll=5*rhythm;break;
             case 10: // Two counter-rotating gyroscopes.
                 right=Spin(P(.40f,1.30f,0),t*70,Z);
                 left=Spin(P(-.40f,1.30f,0),-t*90,X);
@@ -114,13 +116,13 @@ public sealed partial class FieldProp
             if(n==10){Navigator();return;}
             var skin=n switch {
                 4=>new Color32(169,97,62,255),5=>new Color32(117,67,48,255),6=>new Color32(209,143,109,255),
-                7=>new Color32(188,119,78,255),8=>new Color32(224,150,108,255),_=>new Color32(240,181,138,255)
+                7=>new Color32(188,119,78,255),8=>new Color32(224,150,108,255),11=>new Color32(178,108,71,255),_=>new Color32(240,181,138,255)
             };
-            Color32 coat=n switch{4=>Blue,5=>Sage,6=>Coat,7=>Canvas,8=>Ochre,_=>Coat};
-            Color32 trim=n switch{4=>Red,5=>Bone,6=>Blue,7=>Ochre,8=>Ink,_=>Purple};
+            Color32 coat=n switch{4=>Blue,5=>Sage,6=>Coat,7=>Canvas,8=>Ochre,11=>Wine,_=>Coat};
+            Color32 trim=n switch{4=>Red,5=>Bone,6=>Blue,7=>Ochre,8=>Ink,11=>Yellow,_=>Purple};
             float w=Width(n);
             float heft=n==6||n==7 ? 1.14f:n==4||n==9?.9f:1;
-            float leg=.114f*heft,stance=n switch{4=>.141f,5=>.17f,6=>.227f,7=>.21f,8=>.165f,_=>.135f};
+            float leg=.114f*heft,stance=n switch{4=>.141f,5=>.17f,6=>.227f,7=>.21f,8=>.165f,11=>.181f,_=>.135f};
             for(int s=-1;s<=1;s+=2){
                 float x=s*stance,z=s*(n==8?-.077f:.044f);
                 var heel=P(x,.196f,z);var knee=P(x,.55f,z*.73f-.05f);var hip=P(s*leg,.929f,0);
@@ -158,7 +160,7 @@ public sealed partial class FieldProp
                 var elbow=P(s*(w+.088f),1.158f,s==1?-.038f:.009f);
                 var hand=s<0?P(-w-.055f,.919f,-.173f):n switch{
                     4=>P(.294f,1.468f,-.235f),5=>P(.131f,1.227f,-.307f),6=>P(.315f,1.333f,-.315f),
-                    7=>P(.462f,1.293f,-.311f),8=>P(.214f,1.018f,-.269f),_=>P(.215f,1.198f,-.293f)
+                    7=>P(.462f,1.293f,-.311f),8=>P(.214f,1.018f,-.269f),11=>P(.34f,1.153f,-.303f),_=>P(.215f,1.198f,-.293f)
                 };
                 if(n==8 && s<0){Prosthetic(shoulder,elbow,hand);continue;}
                 float r=.096f*heft;
@@ -258,6 +260,19 @@ public sealed partial class FieldProp
                     for(int i=0;i<3;i++)Box(P(-.096f,1.34f-i*.046f,-.223f),.157f,.02f,.016f,i==2?Steel:Light);
                     Drum(1.534f,.139f,.14f,Ink);
                     break;
+                case 11:
+                    // Spare power cells and a wire spool on the mechanic's belt.
+                    Pod(P(0,1.265f,.209f),.399f,.421f,.195f,Rubber);
+                    for(int i=-1;i<=1;i++){
+                        var cell=P(.113f*i,1.085f,.308f);
+                        Tube(cell,cell+Y*.331f,.049f,Steel);
+                        Tube(cell+Y*.247f,cell+Y*.322f,.051f,Ice);
+                        Tube(cell+Y*.331f,cell+Y*.354f,.024f,Brass);
+                    }
+                    Hoop(P(-w*.77f,.867f,-d),Z,.105f,.025f,.061f,Brass);
+                    Box(P(0,1.227f,-d-.014f),.181f,.129f,.053f,Canvas);
+                    Box(P(0,1.26f,-d-.046f),.16f,.028f,.012f,Yellow);
+                    break;
                 case 9:
                     Form(Coat,16,(.579f,.30f,.209f,.024f),(.605f,.319f,.211f,.019f),(1.082f,.197f,.138f,0));
                     Form(Purple,16,(.615f,.32f,.212f,.018f),(.649f,.315f,.211f,.018f));
@@ -302,6 +317,13 @@ public sealed partial class FieldProp
                 Tube(p,p+Y*.181f,.048f,Visor);
                 Tube(p+Y*.168f,p+Y*.202f,.052f,Steel);
                 Tube(p+Y*.021f,p+Y*.123f,.049f,Lime);
+            }else if(n==11){
+                Tube(hand-Y*.129f,hand+Y*.157f,.023f,Alloy);
+                Tube(hand-Y*.117f,hand+Y*.058f,.028f,Ink);
+                Hoop(hand-Y*.146f,Z,.037f,.014f,.026f,Alloy);
+                Box(hand+Y*.177f,.131f,.045f,.04f,Alloy);
+                for(int s=-1;s<=1;s+=2)
+                    Box(hand+P(.053f*s,.218f,0),.027f,.073f,.041f,Alloy,-7*s);
             }
         }
 
@@ -408,6 +430,17 @@ public sealed partial class FieldProp
                     Tube(P(-.078f,1.743f,-.178f),P(-.078f,1.743f,-.192f),.041f,Ice);
                     Tube(P(-.087f,1.741f,-.132f),P(-.148f,1.725f,0),.017f,Steel);
                     Tube(P(-.126f,1.729f,0),P(-.184f,1.729f,0),.062f,Quartz);
+                    break;
+                case 11:
+                    Ball(P(0,1.731f,.115f),.26f,.353f,.207f,Black);
+                    Ball(P(0,1.862f,.011f),.357f,.284f,.394f,Ochre,16);
+                    Pod(P(0,1.827f,-.048f),.385f,.034f,.431f,Yellow);
+                    Pod(P(0,1.91f,-.173f),.139f,.083f,.073f,Rubber);
+                    Box(P(0,1.91f,-.214f),.092f,.047f,.016f,Ice);
+                    for(int s=-1;s<=1;s+=2){
+                        Tube(P(.139f*s,1.718f,0),P(.181f*s,1.718f,0),.061f,Ink);
+                        Tube(P(.181f*s,1.718f,0),P(.194f*s,1.718f,0),.045f,Yellow);
+                    }
                     break;
                 case 9:
                     Ball(P(0,1.75f,.088f),.338f,.403f,.255f,Black,16);

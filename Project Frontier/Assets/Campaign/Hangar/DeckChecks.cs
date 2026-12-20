@@ -54,7 +54,8 @@ public sealed partial class SoloMenu
         menu.VerifyHangar();
         menu.VerifyRange();
     }
-    const string Survey="Frontier/Test 10 map", Flight="Frontier/Test lotu";
+    const string Survey="Frontier/Test 11 map", Flight="Frontier/Test lotu", Preview="Frontier/Podgląd mapy 11";
+    [MenuItem(Preview,true)]
     [MenuItem(Survey,true)]
     [MenuItem(Flight,true)]
     static bool CanSurvey() => CanCheck() && MissionTravel.Map==1 && !ShuttleFlight.Active;
@@ -63,6 +64,12 @@ public sealed partial class SoloMenu
     static void CheckMaps()
     {
         if(CanSurvey()) MissionTravel.VerifyMaps();
+    }
+
+    [MenuItem(Preview)]
+    static void PreviewSettlement()
+    {
+        if(CanSurvey()) MissionTravel.PreviewSettlement();
     }
 
     [MenuItem(Flight)]
@@ -137,9 +144,13 @@ public sealed partial class SoloMenu
             }
             Tap("Deck.2");
             Expect(stage.Find("Map.Contracts"),"mission preview");
-            Tap("Maps.Next");Expect(stage.Find("10   NEXUS"),"last map");
+            Tap("Maps.Next");Expect(stage.Find("10   NEXUS"),"Nexus");
             Tap("10   NEXUS");
-            Expect(stage.Find("Map.Contracts") && selectedMap==10,"last mission preview");
+            Expect(stage.Find("Map.Contracts") && selectedMap==10,"Nexus mission preview");
+            Tap("11   "+MissionTravel.Name(11).ToUpperInvariant());
+            Expect(stage.Find("Map.Contracts") && selectedMap==11 && art && art.texture &&
+                   art.uvRect.yMin>=0 && art.uvRect.yMax<=1,"Rusthaven mission preview");
+            Tap("Maps.First");Expect(selectedMap==1,"first page");
             Tap("Deck.3");Tap("Kit.1");Tap("Kit.2");Tap("Kit.0");
             Tap("Deck.4");
             for(int i=0;i<5;i++)
@@ -155,7 +166,7 @@ public sealed partial class SoloMenu
                 }
             }
             Expect(Time.timeScale==0 && tab==6 && priorState==JsonUtility.ToJson(bag),"inventory/clock");
-            Debug.Log("Frontier / Menu / OK / 9 home links, 5 classes, 24 avatars, 9 slots, 6 tiers, 10 maps, abilities & settings");
+            Debug.Log($"Frontier / Menu / OK / 9 home links, 5 classes, 24 avatars, 9 slots, 6 tiers, {MissionTravel.MapCount} maps, abilities & settings");
         }
         finally
         {
