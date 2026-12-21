@@ -1,0 +1,79 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/HUD.h"
+#include "FrontierData.h"
+#include "FrontierDuel.h"
+#include "FrontierGame.generated.h"
+
+class USoundBase;
+class UStaticMesh;
+class UStaticMeshComponent;
+class UMaterialInterface;
+
+UCLASS()
+class FRONTIER_API AFrontierMode : public AGameModeBase
+{
+    GENERATED_BODY()
+public:
+    AFrontierMode();
+};
+
+UCLASS()
+class FRONTIER_API AFrontierHUD : public AHUD
+{
+    GENERATED_BODY()
+public:
+    virtual void DrawHUD() override;
+private:
+    void GroundLine(const FVector& A, const FVector& B, FLinearColor Color, float Thickness = 2.f);
+    void Arc(FVector Center, double Radius, double Start, double Sweep, FLinearColor Color);
+};
+
+UCLASS()
+class FRONTIER_API AFrontierPilot : public ACharacter
+{
+    GENERATED_BODY()
+public:
+    AFrontierPilot();
+    virtual void Tick(float Seconds) override;
+
+protected:
+    virtual void BeginPlay() override;
+
+private:
+    friend class AFrontierHUD;
+    void Choose(int32 Index);
+    void Retry();
+    void Shoot(float Seconds, bool bFire);
+    void Advance(float Seconds);
+    void UpdateDuel(float Seconds);
+    void PlayCue(FName Cue);
+    void Tint(UStaticMeshComponent* Part, FColor Color);
+    UStaticMeshComponent* Marker(FName Label, FColor Color, FVector Size);
+    FVector BossPosition() const;
+    FVector Feet() const;
+
+    UPROPERTY() TObjectPtr<UStaticMesh> Cube;
+    UPROPERTY() TObjectPtr<UMaterialInterface> Surface;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Body;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Gate;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Objective;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Enemy;
+    UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Audio;
+
+    FFrontierData Campaign;
+    FFrontierDuel Duel;
+    FString LoadError;
+    int32 RoleIndex = 4;
+    int32 JobIndex = 0;
+    int32 Deaths = 0;
+    int32 Ammo = 0;
+    FVector RollDirection = FVector::ZeroVector;
+    FVector ShotEnd = FVector::ZeroVector;
+    float Life = 0, Roll = 0, Recovery = 0, GunDelay = 0, Reload = 0, Flash = 0;
+    float Hurt = 0, Hold = 0, CueDelay = 0;
+    bool bReady = false, bCleared = false, bChest = false, bSwap = false, bCheckpoint = false;
+};
