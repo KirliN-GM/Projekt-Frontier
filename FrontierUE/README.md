@@ -1,18 +1,22 @@
 # Project Frontier w Unreal Engine 5.9
 
-Pierwszy etap migracji obejmuje dane kampanii i prototyp rozgrywki na mapie 16. Projekt gry to `Frontier.uproject` w tym katalogu. Punktem odniesienia pozostaje wersja Unity z commita `58cdbd8` w sąsiednim katalogu `Project Frontier`. Do przeglądania mapy nie potrzeba Unity ani osobnej kopii repozytorium.
+W grze testowej możesz poruszać się Tytanem po mapie 16, Czerwonym Arsenale. Pełny projekt z modułem C++ znajduje się w `Frontier.uproject`. Wersja Unity z commita `58cdbd8` w sąsiednim katalogu `Project Frontier` pozostaje punktem odniesienia.
 
-## Podgląd bez SDK
+## Zagraj Tytanem bez Windows SDK
 
-W PowerShell w katalogu FrontierUE uruchom `./Tools/Preview.ps1`. Skrypt tworzy podgląd w `Saved/Preview/ArsenalPreview.uproject` i otwiera go w edytorze. Przy innej lokalizacji edytora dodaj parametr `-UnrealRoot` ze ścieżką do folderu UE_5.9. Podgląd jest tymczasowy. Nie zapisuj w nim docelowych zmian.
+1. Na komputerze z przygotowanym podglądem kliknij dwukrotnie `Graj-Tytanem.cmd`. Gra otwiera się w oknie 1280 × 720. Skrypt wymaga UE 5.9 w folderze `%USERPROFILE%\Epic Games\UE_5.9`.
+2. Poruszaj się klawiszami **WASD**. **Q** i **E** obracają postać razem z kamerą. **F** wykonuje skok. **Alt+F4** zamyka okno.
+3. Przy pierwszym uruchomieniu po pobraniu repozytorium lub po zmianach w zasobach uruchom w PowerShell w katalogu FrontierUE `./Tools/Preview.ps1 -Play`. Flaga `-PrepareOnly` przygotowuje podgląd bez uruchamiania. W razie innej lokalizacji UE dodaj `-UnrealRoot` ze ścieżką instalacji.
 
-- Otwiera się poziom `/Game/Maps/RedArsenal`. W panelu Outliner wyszukaj `Frontier_Landing`, zaznacz punkt i naciśnij **F** w widoku sceny, aby przejść do startu.
-- W trybie Play podgląd używa standardowego GameModeBase. Służy do oglądania przestrzeni. Sterowanie Frontier, walka, zadania i nagrody wymagają skompilowania projektu gry.
-- Poziom ma 12 sektorów i 5 kładek na wysokości 4,5 m. Siatki są grupowane według sektora, materiału i rodzaju kolizji. Oświetlenie, geometria mebli i wygląd postaci są wstępne.
+![Tytan w Czerwonym Arsenale w działającym Unreal Engine](Docs/Arsenal-Tytan.png)
+
+Ten podgląd działa przez Blueprinty na PC. Tytan ma roboczy pancerz, animowany krok i model broni. Kamera obraca się z postacią i unosi się wraz z nią podczas skoku. Brak tu walki, wyboru klasy, celów misji, nagród i sterowania dotykowego. Pięć kładek na wysokości 4,5 m łączy dwa poziomy mapy. Nocne światło jest zapisane w teksturze obejmującej 380 źródeł i 1181 cieni.
+
+Do pracy w edytorze uruchom `./Tools/Preview.ps1` bez parametrów. Wybierz **Play**. Aby obejrzeć miejsce startu przed grą, znajdź `Frontier_Landing` w panelu Outliner i po zaznaczeniu naciśnij **F** w widoku sceny. Podgląd w `Saved/Preview/ArsenalPreview.uproject` można odtworzyć. Zmiany w tym folderze znikną podczas odświeżenia zasobów.
 
 ## Projekt gry z C++
 
-Potrzebne są UE 5.9, Visual Studio z MSVC x64 i Windows SDK 10.0.22621.0 lub nowszy. Zainstalowana wersja UE wskazuje 10.0.26100.0 jako preferowaną. W Visual Studio Installer wybierz Modyfikuj, następnie Pojedyncze składniki i Windows 11 SDK (10.0.26100.0).
+Na tym etapie pełna kompilacja i rozgrywka C++ wymagają jeszcze sprawdzenia. Potrzebne są UE 5.9, Visual Studio z MSVC x64 i Windows SDK 10.0.22621.0 lub nowszy. Zainstalowana wersja UE wskazuje 10.0.26100.0 jako preferowaną. W Visual Studio Installer wybierz Modyfikuj, następnie Pojedyncze składniki i Windows 11 SDK (10.0.26100.0).
 
 1. Uruchom `./Tools/Build.ps1` w katalogu FrontierUE. Dziennik kompilacji znajduje się w `Saved/FrontierBuild.log`.
 2. Po udanej kompilacji otwórz `Frontier.uproject`. W testach automatyzacji UE uruchom `Frontier.Data.CampaignAndArsenal`.
@@ -30,14 +34,17 @@ Potrzebne są UE 5.9, Visual Studio z MSVC x64 i Windows SDK 10.0.22621.0 lub no
 
 Kod prototypu obsługuje pięć zestawów startowych, amunicję, przeładowanie, 14 kolejnych punktów misji, bramę, punkt kontrolny, walkę z Komendantem i jednorazowe losowanie skrzynki przy ewakuacji. HUD nie pokazuje pasków życia. Model areny zakłada płaski teren. Reakcja bossa na celowanie i uproszczone trafienia wymagają porównania z Unity. Poziom 16 korzysta z podstawowych statystyk klas, więc przed oceną trudności trzeba jeszcze przenieść progresję i wyposażenie.
 
-Nie ukończono geometrii map 1–15, patroli i pełnego AI, zdolności klas, modeli i animacji, otwierania skrótu serwisowego, zapisu profilu i przedmiotów, menu, bazy, sieci ani kompilacji na Androida. Losowanie skrzynki w tym etapie pokazuje wynik w pamięci. Nie przyznaje przedmiotów w zapisie gracza.
+Nie ukończono geometrii map 1–15, patroli i pełnego AI, zdolności klas, docelowych animacji szkieletowych, otwierania skrótu serwisowego, zapisu profilu i przedmiotów, menu, bazy, sieci ani kompilacji na Androida. Losowanie skrzynki w tym etapie pokazuje wynik w pamięci. Nie przyznaje przedmiotów w zapisie gracza.
 
 ## Odtwarzanie i testy
 
-- `./Tools/Check.ps1` porównuje dane z Unity, uruchamia testy Node i kompiluje samodzielny test ataków bossa przez MSVC w C++17 i C++20. Potem otwiera podgląd w procesie UnrealEditor-Cmd i sprawdza każdą instancję, kolizje i PlayerStart. Ten test nie kompiluje modułu Frontier. Potrzebuje Node, MSVC i UE.
+- `./Tools/Check.ps1` porównuje dane z Unity, uruchamia testy Node i sprawdza 37 warunków ruchu i walki z bossem przez MSVC w C++17 i C++20. UnrealEditor-Cmd weryfikuje rozmieszczenie obiektów, kolizje, materiały i miejsce startu. Na osobnej kopii podglądu w Saved/PreviewQA mierzy ruch, obrót, pracę nóg, kamerę, skok i lądowanie w dwóch przebiegach gry po 150 klatek. Opcja `-SkipPilot` pomija część z postacią. Test nie kompiluje modułu Frontier.
 - `node Tools/MigrateData.cjs` eksportuje do Campaign.json dane 16 map, 154 sektorów, 5 klas, 53 definicji broni, 124 modułów, 63 przedmiotów użytkowych i 26 gatunków. Nie wszystkie bronie występują w aktualnej puli grywalnej. Dane obejmują 142 wpisy ataków oraz reguły nagród.
 - `node Tools/Arsenal.cjs` tworzy Arsenal.json z opisem poziomu i sprawdza drogi przejścia. Po zmianie geometrii trzeba ponownie zbudować mapę.
 - `node Tools/MediaInventory.cjs` buduje Media.json z identyfikatorami, ścieżkami i sumami kontrolnymi. Dodanie `--check` do każdego z tych trzech poleceń sprawdza zgodność bez zapisu.
+- `node Tools/Pilots.cjs` zapisuje 494 elementy pięciu zestawów startowych, punkty obrotu oraz wyloty luf w Pilots.json. `Tools/BakePilots.py` generuje z nich 36 siatek i Blueprinty. Przy przebudowie użyj osobnego projektu roboczego z włączonym GeometryScripting, Campaign.json i Pilots.json w Content/FrontierData oraz pustymi katalogami Pilots i Playtest w Content/Frontier. Gotowy podgląd nie wymaga tego dodatku.
+- `node Tools/Meshes.cjs` i `node Tools/Meshes.cjs --rigged` tworzą pliki wymiany GLB w Saved/Meshes. Po imporcie tekstur wykonaj w UE kolejno `Tools/ImportMeshes.py` i `Tools/ImportRigged.py`. W Originals są cztery oryginalne postacie i pięć broni. W Skinned są cztery postacie z 19 kośćmi każda i zestawami fizyki. UE przy imporcie usunął ze statycznego modelu Recon 1270 trójkątów o zerowej powierzchni. Modele szkieletowe czekają na podłączenie animacji.
+- Przy zmianie oświetlenia uruchom `node Tools/ArsenalLight.cjs`. W czystym projekcie tymczasowym w `Saved/LightStage1` umieść Arsenal.json w Content/FrontierData oraz DuneMetalWear i DuneSandField w Content/Frontier/Textures. Uruchom tam `BakeMap.py`, potem `LightMap.py`, następnie `VerifyMap.py`. Przenieś zweryfikowane Surfaces i RedArsenal.umap do projektu. Zwykła przebudowa mapy używa istniejących materiałów.
 - Po kompilacji modułu import można powtórzyć poleceniami poniżej z poziomu FrontierUE. Przy zmianie katalogu instalacji popraw pierwszą linię. Przebudowa nadpisuje wygenerowaną mapę, także ręczne zmiany w jej obrębie. Przed przebudową zatwierdź własne zmiany w Git.
 
 ```powershell

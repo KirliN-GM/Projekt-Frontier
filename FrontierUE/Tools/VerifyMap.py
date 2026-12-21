@@ -104,6 +104,7 @@ def verify(world, data):
     if not near(start, (x, y, z + 100), POSITION_CM):
         raise RuntimeError(f"Unexpected PlayerStart at {start}, expected {(x, y, z + 100)}")
 
+    surfaces = set()
     instances = components = solids = 0
     for actor in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor):
         for component in actor.get_components_by_class(unreal.InstancedStaticMeshComponent):
@@ -116,6 +117,17 @@ def verify(world, data):
                 raise RuntimeError(f"Unexpected primitive {mesh.get_path_name()}")
             solid = collision(component)
             hidden = component.get_editor_property("hidden_in_game")
+            if not hidden:
+                material = component.get_material(0)
+                if not isinstance(material, unreal.MaterialInstanceConstant):
+                    raise RuntimeError(f"Missing surface on {component.get_path_name()}")
+                parent = material.get_editor_property("parent")
+                if not parent or not parent.get_editor_property("used_with_instanced_static_meshes"):
+                    raise RuntimeError(f"Material falls back to grey on instances: {material.get_name()}")
+                expected = "M_Signal" if material.get_name().startswith("MI_Light_") else "M_Workshop"
+                if parent.get_name() != expected:
+                    raise RuntimeError(f"Expected {expected} for {material.get_name()}")
+                surfaces.add(material.get_name())
             for i in range(count):
                 transform = component.get_instance_transform(i, True)
                 if transform is None:
@@ -128,7 +140,7 @@ def verify(world, data):
         missing = next(box for values in index.values() for box in values)
         raise RuntimeError(f"Got {instances} of {len(data['boxes'])} instances, missing {missing}")
     return {"map": LEVEL, "components": components, "instances": instances,
-            "solids": solids, "playerStartCm": start}
+            "solids": solids, "surfaces": len(surfaces), "playerStartCm": start}
 
 
 def main():

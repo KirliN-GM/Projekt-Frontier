@@ -6,8 +6,11 @@
 #include "GameFramework/HUD.h"
 #include "FrontierData.h"
 #include "FrontierDuel.h"
+#include "FrontierMotion.h"
 #include "FrontierGame.generated.h"
 
+class UCameraComponent;
+class UChildActorComponent;
 class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -49,6 +52,9 @@ private:
     void Retry();
     void Shoot(float Seconds, bool bFire);
     void Advance(float Seconds);
+    void UpdatePose(float Seconds);
+    void FollowFloor(float Seconds, int32 Width, int32 Height);
+    FVector MuzzleLocation() const;
     void UpdateDuel(float Seconds);
     void PlayCue(FName Cue);
     void Tint(UStaticMeshComponent* Part, FColor Color);
@@ -58,7 +64,10 @@ private:
 
     UPROPERTY() TObjectPtr<UStaticMesh> Cube;
     UPROPERTY() TObjectPtr<UMaterialInterface> Surface;
-    UPROPERTY() TObjectPtr<UStaticMeshComponent> Body;
+    UPROPERTY() TObjectPtr<UChildActorComponent> Suit;
+    UPROPERTY() TObjectPtr<UCameraComponent> View;
+    UPROPERTY() TMap<FName,TObjectPtr<UStaticMeshComponent>> Joints;
+    FVector RotorRest = FVector::ZeroVector;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Gate;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Objective;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Enemy;
@@ -71,9 +80,10 @@ private:
     int32 JobIndex = 0;
     int32 Deaths = 0;
     int32 Ammo = 0;
-    FVector RollDirection = FVector::ZeroVector;
+    FFrontierMotion PilotMotion;
+    float Stride = 0, BarrelAngle = 0, Kick = 0;
     FVector ShotEnd = FVector::ZeroVector;
-    float Life = 0, Roll = 0, Recovery = 0, GunDelay = 0, Reload = 0, Flash = 0;
+    float Life = 0, GunDelay = 0, Reload = 0, Flash = 0;
     float Hurt = 0, Hold = 0, CueDelay = 0;
     bool bReady = false, bCleared = false, bChest = false, bSwap = false, bCheckpoint = false;
 };

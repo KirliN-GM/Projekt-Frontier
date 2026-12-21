@@ -60,7 +60,7 @@ void AFrontierHUD::DrawHUD()
         (P->bCheckpoint ? FString::Printf(TEXT("Komendant    /    faza %d"), Duel.Phase) : TEXT("Przejdź przez bramę"));
     if (bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->JobIndex].Hold-P->Hold);
     if (P->Hurt > 0) DrawRect(FLinearColor(1,0,0,.42f*P->Hurt),0,0,W,H);
-    if (P->Flash > 0) GroundLine(P->GetActorLocation()+FVector(0,0,25),P->ShotEnd,Signal,3);
+    if (P->Flash > 0) GroundLine(P->MuzzleLocation(),P->ShotEnd,Signal,3);
     const FLinearColor Alert = Duel.Transition > 0 ? (Duel.Phase == 2 ? Signal : FLinearColor(1,.1f,.85f)) : Danger;
     for (int32 I = 0; I < Duel.TellCount; ++I)
     {
@@ -100,7 +100,7 @@ void AFrontierHUD::DrawHUD()
     Label(FString::Printf(TEXT("16    %s    /    %02d    %s"),*Arena.Name,Sector+1,*Arena.Sectors[Sector]),20*Scale,11*Scale,Paper,1.08f);
     Label(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),20*Scale,43*Scale,Signal,1.24f);
     Label(FString::Printf(TEXT("%s   /   %s   %d"),*Kit.Name,*Kit.Weapon,P->Ammo),W-380*Scale,11*Scale,Paper);
-    Label(P->Reload>0 ? TEXT("Przeładowanie") : FString::Printf(TEXT("Zgony  %d    /    Unik  %.1f"),P->Deaths,FMath::Max(0.f,P->Recovery)),W-380*Scale,44*Scale,Signal);
+    Label(P->Reload>0 ? TEXT("Przeładowanie") : FString::Printf(TEXT("Zgony  %d    /    Unik  %.1f"),P->Deaths,P->PilotMotion.Remaining()),W-380*Scale,44*Scale,Signal);
     if (P->Life <= 0 || P->bCleared)
     {
         DrawRect(Panel,0,H*.39f,W,H*.22f);

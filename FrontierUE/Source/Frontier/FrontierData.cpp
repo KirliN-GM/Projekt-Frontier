@@ -217,6 +217,34 @@ bool ReadBox(const FJsonObject& Row, FFrontierBox& Box)
     return true;
 }
 
+bool LoadMuzzles(FFrontierData& Data, FString& OutError)
+{
+    TSharedPtr<FJsonObject> Root;
+    if (!ReadFile(TEXT("Pilots.json"),Root,OutError)) return false;
+    const FValues* Rows = nullptr;
+    if (!Root->TryGetArrayField(TEXT("pilots"),Rows) || Rows->Num()!=Data.Classes.Num())
+    {
+        OutError = TEXT("Niezgodna liczba modeli postaci w Pilots.json.");
+        return false;
+    }
+    for (int32 I=0; I<Rows->Num(); ++I)
+    {
+        const FJsonObject* Row = ObjectAt(*Rows,I);
+        int32 Id = -1;
+        FString Weapon;
+        auto& Kit = Data.Classes[I];
+        if (!Row || !Integer(*Row,TEXT("id"),Id) || Id!=Kit.Id ||
+            !String(*Row,TEXT("weapon"),Weapon) || Weapon!=Kit.Weapon ||
+            !Vector(*Row,TEXT("muzzle"),Kit.Muzzle) || Kit.Muzzle.X <= 0 ||
+            Kit.Muzzle.Z <= 0 || Kit.Muzzle.Size() > 350)
+        {
+            OutError = FString::Printf(TEXT("Niezgodna broń lub wylot lufy dla klasy %d."),I);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool Arsenal(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
 {
     const FValues* Jobs = nullptr;
@@ -283,7 +311,8 @@ bool FFrontierData::Load(FString& OutError)
     FFrontierData Loaded;
     TSharedPtr<FJsonObject> Root;
     if (!FrontierDataPrivate::ReadFile(TEXT("Campaign.json"), Root, OutError)
-        || !FrontierDataPrivate::Campaign(*Root, Loaded, OutError))
+        || !FrontierDataPrivate::Campaign(*Root, Loaded, OutError)
+        || !FrontierDataPrivate::LoadMuzzles(Loaded, OutError))
     {
         return false;
     }
@@ -314,6 +343,7 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     TestEqual(TEXT("Chest percent"), Data.ChestPercent, 80);
     TestEqual(TEXT("Polish names"), Data.Maps[15].Name, FString(TEXT("Czerwony Arsenał")));
     TestEqual(TEXT("Commandant health"), Data.Maps[15].HP, 65800.f);
+    TestTrue(TEXT("Cyclone muzzle (cm)"),Data.Classes[4].Muzzle.Equals(FVector(118,49,130.011),.01));
     TestEqual(TEXT("Pilot weapon"), Data.Classes[4].Weapon, FString(TEXT("Cyclone")));
     constexpr float Ranges[] = {46.f, 26.f, 19.f, 30.f, 30.f};
     constexpr float Reloads[] = {3.2f, 2.f, 1.55f, 4.f, 4.15f};

@@ -65,6 +65,7 @@ def light_base():
             raise RuntimeError('Unrecognized signal material')
         return mat
     mat = TOOLS.create_asset(name, MATERIALS, ue.Material, ue.MaterialFactoryNew())
+    mat.set_editor_property('used_with_instanced_static_meshes', True)
     mat.set_editor_property('shading_model', ue.MaterialShadingModel.MSM_UNLIT)
     tint = ML.create_material_expression(mat, ue.MaterialExpressionVectorParameter, -480, 0)
     tint.set_editor_property('parameter_name', 'Color')
@@ -133,8 +134,8 @@ def main():
         make_group(index,key,transforms)
     # A cold key and a softer warm fill keep both walkways readable without baked light.
     for name,pitch,yaw,power,tint,shadows in [
-        ('Arsenal_Key',-63,-31,5.0,(209,229,255),True),
-        ('Arsenal_Fill',-28,148,2.1,(255,208,162),False)
+        ('Arsenal_Key',-63,-31,1.68,(209,229,255),True),
+        ('Arsenal_Fill',-28,148,.88,(255,208,162),False)
     ]:
         sun = spawn(ue.DirectionalLight, name, ue.Vector(500,0,1200),
                     ue.Rotator(roll=0,pitch=pitch,yaw=yaw))

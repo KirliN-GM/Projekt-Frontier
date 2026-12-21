@@ -7,7 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
-#include "GameFramework/SpringArmComponent.h"
+#include "Components/ChildActorComponent.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -19,8 +19,7 @@ namespace
     constexpr float HalfHeight = 98.f;
     constexpr float Reach = 250.f;
     constexpr int32 ArsenalIndex = 15;
-    const FColor PilotColors[] = { FColor(48,207,230), FColor(255,156,56), FColor(80,224,133),
-                                   FColor(164,132,253), FColor(70,167,255) };
+
 }
 
 AFrontierMode::AFrontierMode()
@@ -38,8 +37,8 @@ AFrontierPilot::AFrontierPilot()
     Move->bOrientRotationToMovement = false;
     Move->MaxStepHeight = 42.f;
     Move->SetWalkableFloorAngle(46.f);
-    Move->GravityScale = 4.998f;
-    Move->JumpZVelocity = 1714.f; // 3 m in a 0.7 s flight.
+    Move->GravityScale = FFrontierMotion::GravityScale;
+    Move->JumpZVelocity = FFrontierMotion::JumpSpeedCm; // 3 m in a 0.7 s flight.
     Move->AirControl = .8f;
     Move->MaxAcceleration = 7200.f;
     Move->BrakingDecelerationWalking = 7800.f;
@@ -50,26 +49,14 @@ AFrontierPilot::AFrontierPilot()
     Cube = Box.Object;
     Surface = Material.Object;
 
-    Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PilotArmor"));
-    Body->SetupAttachment(GetRootComponent());
-    Body->SetStaticMesh(Cube);
-    Body->SetRelativeScale3D(FVector(.63,.78,1.76));
-    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    auto* Gun = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Barrel"));
-    Gun->SetupAttachment(GetRootComponent());
-    Gun->SetStaticMesh(Cube);
-    Gun->SetRelativeScale3D(FVector(1.09,.18,.19));
-    Gun->SetRelativeLocation(FVector(72,18,35));
-    Gun->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-
-    auto* Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Rig"));
-    Arm->SetupAttachment(GetRootComponent());
-    Arm->SetRelativeRotation(FRotator(-55.f,0.f,0.f));
-    Arm->TargetArmLength = 1442.f;
-    Arm->bDoCollisionTest = false;
-    auto* Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("TopDown"));
-    Camera->SetupAttachment(Arm,USpringArmComponent::SocketName);
-    Camera->FieldOfView = 72.f;
+    Suit = CreateDefaultSubobject<UChildActorComponent>(TEXT("PilotArmor"));
+    Suit->SetupAttachment(GetRootComponent());
+    Suit->SetRelativeLocation(FVector(0,0,-HalfHeight));
+    View = CreateDefaultSubobject<UCameraComponent>(TEXT("TopDown"));
+    View->SetupAttachment(GetRootComponent());
+    View->SetRelativeLocation(FVector(-FFrontierMotion::CameraBackCm,0,FFrontierMotion::CameraHeightCm-HalfHeight));
+    View->SetRelativeRotation(FRotator(FFrontierMotion::CameraPitch,0,0));
+    View->FieldOfView = FFrontierMotion::HorizontalFov(16.f/9.f);
 }
 
 void AFrontierPilot::Tint(UStaticMeshComponent* Part, FColor Color)
@@ -149,7 +136,29 @@ void AFrontierPilot::Choose(int32 Index)
     Life = Pilot.HP;
     Ammo = Pilot.Capacity;
     GetCharacterMovement()->MaxWalkSpeed = Pilot.Speed * 100;
-    Tint(Body, PilotColors[Index]);
+    const FString Model = FString::Printf(TEXT("/Game/Frontier/Pilots/BP_Operator%d.BP_Operator%d_C"),Index,Index);
+    UClass* Rig = LoadClass<AActor>(nullptr,*Model);
+    const AActor* PreviousModel = Suit->GetChildActor();
+    Joints.Reset();
+    if (Rig) Suit->SetChildActorClass(Rig);
+    AActor* ModelActor = Suit->GetChildActor();
+    if (!Rig || !ModelActor)
+    {
+        LoadError = FString::Printf(TEXT("Nie można wczytać pancerza klasy %s"),*Pilot.Name);
+        bReady = false;
+        UE_LOG(LogTemp,Error,TEXT("%s"),*LoadError);
+        return;
+    }
+    TInlineComponentArray<UStaticMeshComponent*> Pieces(ModelActor);
+    for (UStaticMeshComponent* Piece : Pieces)
+    {
+        if (Piece->ComponentTags.Num()) Joints.Add(Piece->ComponentTags[0],Piece);
+    }
+    if (PreviousModel != ModelActor)
+    {
+        if (const auto* Rotor = Joints.Find(TEXT("rotor"))) RotorRest = (*Rotor)->GetRelativeLocation();
+    }
+    Stride = BarrelAngle = Kick = 0;
 }
 
 void AFrontierPilot::Retry()
@@ -160,7 +169,8 @@ void AFrontierPilot::Retry()
     Duel.Z = Campaign.Boss.X * .01f;
     Enemy->SetVisibility(true);
     Enemy->SetWorldLocation(BossPosition()+FVector(0,0,190));
-    Roll = Recovery = GunDelay = Reload = Flash = Hurt = Hold = CueDelay = 0;
+    PilotMotion.Stop();
+    GunDelay = Reload = Flash = Hurt = Hold = CueDelay = 0;
     Choose(RoleIndex);
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -212,7 +222,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
         if (Reload <= 0) Ammo = Kit.Capacity;
         return;
     }
-    if (!bFire || Roll > 0)
+    if (!bFire || PilotMotion.Dodging())
     {
         GunDelay = FMath::Max(0.f,GunDelay);
         return;
@@ -222,20 +232,24 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
         GunDelay += 1.f / Kit.Rate;
         --Ammo;
         if (Ammo <= 0) Reload = FMath::Max(.01f,Kit.Reload);
-        FVector A = GetActorLocation()+FVector(0,0,25);
+        // Keep the aim aligned to the centre line and check the short path to the muzzle.
+        const FVector Origin = GetActorLocation() + FVector(0,0,25);
+        const FVector A = MuzzleLocation();
         const FVector Ray = GetActorForwardVector();
-        ShotEnd = A + Ray * (100.f * Kit.Range);
+        ShotEnd = Origin + Ray * (100.f * Kit.Range);
         FHitResult Result;
         FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierFire),false,this);
-        if (GetWorld()->LineTraceSingleByChannel(Result,A,ShotEnd,ECC_Visibility,Params))
+        if (GetWorld()->LineTraceSingleByChannel(Result,Origin,A,ECC_Visibility,Params)
+            || GetWorld()->LineTraceSingleByChannel(Result,Origin,ShotEnd,ECC_Visibility,Params))
             ShotEnd = Result.ImpactPoint;
-        const double Along = FVector::DotProduct(BossPosition()-A,Ray);
-        if (Duel.bActive && Along > 0 && Along <= FVector::Dist(A,ShotEnd)
-            && FVector::Dist2D(A + Ray*Along,BossPosition()) < 130 && A.Z <= 380)
+        const double Along = FVector::DotProduct(BossPosition()-Origin,Ray);
+        if (Duel.bActive && Along > 0 && Along <= FVector::Dist(Origin,ShotEnd)
+            && FVector::Dist2D(Origin + Ray*Along,BossPosition()) < 130 && A.Z <= 380)
         {
-            ShotEnd = A + Ray*Along;
+            ShotEnd = Origin + Ray*Along;
             Duel.Hit(Kit.Hit);
         }
+        Kick = 1.f;
         Flash = .052f;
         if (CueDelay <= 0) { PlayCue(TEXT("Pulse")); CueDelay = .085f; }
     }
@@ -260,7 +274,7 @@ void AFrontierPilot::UpdateDuel(float Seconds)
     const FVector Here = Feet();
     Duel.Step(Seconds,Here.Y*.01f,Here.X*.01f);
     Enemy->SetWorldLocation(BossPosition()+FVector(0,0,190));
-    if (Duel.DamageDue > 0 && Roll <= 0)
+    if (Duel.DamageDue > 0 && !PilotMotion.Dodging())
     {
         Life -= Duel.DamageDue*(1.f-Campaign.Classes[RoleIndex].Armor*.01f);
         Hurt = .28f;
@@ -268,6 +282,7 @@ void AFrontierPilot::UpdateDuel(float Seconds)
         if (Life <= 0)
         {
             ++Deaths;
+            PilotMotion.Stop();
             GetCharacterMovement()->DisableMovement();
         }
     }
