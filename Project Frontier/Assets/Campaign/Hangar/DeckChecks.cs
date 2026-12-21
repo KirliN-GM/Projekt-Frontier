@@ -54,9 +54,12 @@ public sealed partial class SoloMenu
         menu.VerifyHangar();
         menu.VerifyRange();
     }
-    const string Survey="Frontier/Test 15 map", Flight="Frontier/Test lotu", Preview="Frontier/Podgląd mapy 11";
+    const string Survey="Frontier/Test 16 map", Flight="Frontier/Test lotu", Preview="Frontier/Podgląd mapy 11";
     const string Helios="Frontier/Podgląd mapy 12";
     const string Ferrum="Frontier/Podgląd mapy 13";
+    const string Arsenal="Frontier/Podgląd mapy 16";
+    [MenuItem(Arsenal,true)]static bool CanOpenArsenal()=>CanSurvey();
+    [MenuItem(Arsenal)]static void OpenArsenal(){if(CanSurvey())MissionTravel.PreviewSettlement(16);}
     const string Polar="Frontier/Podgląd mapy 15";
     [MenuItem(Polar,true)]static bool CanOpenPolar()=>CanSurvey();
     [MenuItem(Polar)]static void OpenPolar(){if(CanSurvey())MissionTravel.PreviewSettlement(15);}
@@ -175,6 +178,8 @@ public sealed partial class SoloMenu
             Expect(selectedMap==14 && stage.Find("Map.Contracts") && art.texture && art.texture.name=="NeonArcade","Night market preview");
             Tap("15   "+MissionTravel.Name(15).ToUpperInvariant());
             Expect(selectedMap==15 && stage.Find("Map.Contracts") && art.texture && art.texture.name=="PolarStation","polar preview");
+            Tap("16   "+MissionTravel.Name(16).ToUpperInvariant());
+            Expect(selectedMap==16 && stage.Find("Map.Contracts") && art.texture && art.texture.name=="RedArsenal","arsenal preview");
             Tap("Maps.First");Expect(selectedMap==1,"first page");
             Tap("Deck.3");Tap("Kit.1");Tap("Kit.2");Tap("Kit.0");
             Tap("Deck.4");

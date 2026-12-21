@@ -8,7 +8,8 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class FrontierAbilities : MonoBehaviour
 {
-    const float WaveDamage=60f, WaveRadius=22f, WaveTime=.36f, OrbRadius=.32f, OrbSpeed=28f, BurstRadius=6.6f;
+    internal const float WaveDamage=60f, OrbDamage=350f;
+    const float WaveRadius=22f, WaveTime=.36f, OrbRadius=.32f, OrbSpeed=28f, BurstRadius=6.6f;
     internal float WaveReady { get; private set; }
     internal float OrbReady { get; private set; }
     WeaponShooting action;
@@ -170,12 +171,12 @@ public sealed class FrontierAbilities : MonoBehaviour
             float distance=direct ? 0 : Vector3.Distance(center,point);
             if (distance>BurstRadius || (!direct && Physics.Linecast(point,center,solids,QueryTriggerInteraction.Ignore))) continue;
             float falloff=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.6f,BurstRadius,distance));
-            hp.TakeDamage(Mathf.Lerp(350,85,falloff));
+            hp.TakeDamage(Mathf.Lerp(OrbDamage,85,falloff));
             hit=true;
             killed |= hp.IsDead;
         }
         if (hit) HangarSignals.Emit(killed ? HangarSignals.Cue.Cleared : HangarSignals.Cue.Hit);
-        if (contact && contact.TryGetComponent(out HangarBreakable scenery)) scenery.DamageBy(350);
+        if (contact && contact.TryGetComponent(out HangarBreakable scenery)) scenery.DamageBy(OrbDamage);
     }
 }
 }

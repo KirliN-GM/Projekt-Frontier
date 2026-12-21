@@ -92,6 +92,7 @@ public sealed partial class SoloMenu
                     Pattern.Pour=>T("Zejdź w bok z rozwidlenia strugi.","Step sideways out of the fork."),
                     Pattern.Chorus=>T("Zejdź w bok między łukami fali.","Sidestep between the two arcs."),
                     Pattern.Glacier=>T("Wyjdź w bok z pęknięcia lodu.","Sidestep out of the ice fracture."),
+                    Pattern.Battery=>T("Zbliż się do Komendanta.","Move in toward the Commandant."),
                     Pattern.Grid=>T("Wyskocz tuż przed detonacją siatki.","Jump just before the grid detonates."),
                     _=>T("Opuść oznaczony teren przed trafieniem.","Leave the marked area before impact.")
                 };
@@ -325,6 +326,8 @@ public sealed partial class SoloMenu
             Tap("Guide.Variant");
             Tap("Guide.Variant");
             Check(GuideVersions(guideId)[guideVariant]==15,"Frost Warden variant");
+            Tap("Guide.Variant");
+            Check(GuideVersions(guideId)[guideVariant]==16,"Commandant variant");
             Tap("Guide.Phases");
             Check(guidePhases,"phase counters");
             Tap("Guide.Phases");

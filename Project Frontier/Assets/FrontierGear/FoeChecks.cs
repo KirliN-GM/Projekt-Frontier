@@ -234,6 +234,16 @@ public sealed class FoeChecks : MonoBehaviour
                 rig.Tick(0,0,1,0,0);
                 Require(Quaternion.Angle(ready,fin.localRotation)>20,"Frost radiator opening");
             }
+            else if(map==16)
+            {
+                Require(mesh.name=="Frontier / Commandant" && mesh.vertexCount<7600,"Commandant chassis");
+                rig.Tick(0,0,-1,0,0);
+                var cannon=rig.transform.Find("Carapace 20/Body/Gun");
+                Require(cannon,"Commandant cannon");
+                var ready=cannon.localRotation;
+                rig.Tick(0,0,1,0,0);
+                Require(Quaternion.Angle(ready,cannon.localRotation)>7,"Commandant recoil");
+            }
             else if(i==20)excavator=mesh;
             rig.Tick(2,-.8f,.3f,0,0);
             rig.Tick(0,0,0,1,0);
@@ -246,7 +256,8 @@ public sealed class FoeChecks : MonoBehaviour
         Pose(C.FoeEncounters.Boss(13),13);
         Pose(C.FoeEncounters.Boss(14),14);
         Pose(C.FoeEncounters.Boss(15),15);
-        Debug.Log(Log+$"{FoeCatalog.Units.Length+5} poses on raised ground OK");
+        Pose(C.FoeEncounters.Boss(16),16);
+        Debug.Log(Log+$"{FoeCatalog.Units.Length+6} poses on raised ground OK");
     }
 
     IEnumerator Run()

@@ -36,6 +36,7 @@ internal static class FieldTones
             10=>(137f,.15f,.168f),  // alien field
             11=>(0f,.165f,0f),      // wind in ruins
             12=>(198f,.295f,.078f), // cooling fans
+            16=>(62f,.24f,.049f),   // transformer hum
             15=>(89f,.21f,.056f),   // low compressor and wind
             14=>(123f,.13f,.069f),  // neon transformer hum
             13=>(82f,.24f,.146f),   // extractors
@@ -164,6 +165,12 @@ internal static class FieldTones
                         Note(0,.19f,868,869,.37f,.016f);
                         Note(.22f,.38f,694,697,.29f,.015f);
                         Note(.12f,.85f,235,116,.26f,.16f,.72f);
+                        break;
+                    case 16: // breech slides home, then the cartridge hits steel
+                        Note(0,.35f,512,77,.46f,.19f,.81f);
+                        Note(.26f,.13f,392,121,.34f);
+                        Note(.83f,.22f,1352,1129,.13f);
+                        Note(1.02f,.11f,1352,1129,.08f);
                         break;
                     case 15: // cryopod telemetry in the compressor's pressure release
                         Note(0,1.3f,290,103,.42f,.29f,.85f);

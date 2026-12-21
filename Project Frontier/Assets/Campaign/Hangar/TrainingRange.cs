@@ -707,9 +707,45 @@ internal sealed class TrainingRange : MonoBehaviour
         Check(!Sample(),"no fire after reset");
     }
 
+    // One stationary target, uninterrupted fire, direct hits on cooldown.
+    // Strip the saved pilot's talents. A dash interrupts fire and is optional.
+    void VerifyBalance()
+    {
+        float low=float.MaxValue,high=0;
+        int starters=0;
+        for(int i=0;i<PlayerProgression.ClassCount;i++)
+        {
+            var role=(FrontierRole)i;
+            var kit=new GearBag{library=bag.library,role=role};
+            kit.Restore(1);
+            float talents=PilotTalents.Power(role)*PilotTalents.Cadence(role);
+            foreach(var entry in kit.library.entries)
+            {
+                if(!GearLibrary.CanWield(role,entry.category))continue;
+                bool starter=entry.id==kit.Current.id;
+                var copy=starter?kit.Current:kit.Add(entry.id,Grade.Common);
+                var shot=gun.BaseFire(kit,copy);
+                float dps=shot.hit*shot.rate/talents;
+                float sustained=role==FrontierRole.Heavy
+                    ? dps*(1+(CycloneLaser.BurstMultiplier-1)*HeavyPilot.Duration/WeaponShooting.OrbCooldown)
+                    : dps+FrontierAbilities.WaveDamage/WeaponShooting.WaveCooldown+
+                        FrontierAbilities.OrbDamage/WeaponShooting.OrbCooldown;
+                Check(sustained>=260 && sustained<=300,"sustained DPS "+role+"/"+entry.id+" = "+sustained);
+                if(!starter)continue;
+                starters++;
+                Check(dps>=235 && dps<=260,"base DPS "+role+" = "+dps);
+                low=Min(low,sustained);
+                high=Max(high,sustained);
+            }
+        }
+        Check(starters==PlayerProgression.ClassCount,"missing class starter");
+        Check(high<=low*1.08f,"starter DPS spread "+low+" / "+high);
+    }
+
     internal void VerifyShots()
     {
         Check(look && walk && look!=walk && buffer && damage>0 && interval>0,"bindings");
+        VerifyBalance();
         var ammo=gun.projectilePrefab.GetComponent<ProjectileMovement>();
         Check(Abs(damage-ammo.damage*gun.WeaponDamageScale*(heavy?CycloneLaser.Power:1))<.001f &&
             Abs(1/interval-gun.fireRate*2f*(heavy?CycloneLaser.SpeedMultiplier:1))<.001f &&

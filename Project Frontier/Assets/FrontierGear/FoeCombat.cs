@@ -231,6 +231,12 @@ public sealed partial class FoeAgent
                     Add(point-front+left*s*.52f);
                 }
                 break;
+            case Pattern.Battery:
+                // The gun line closes both flanks and the outer arc. Advance toward the gun.
+                for(int row=0;row<3;row++)
+                    for(int i=row-2;i<=2-row;i++)
+                        Add(point+front*row+left*i);
+                break;
             case Pattern.Grid:
                 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)Add(point+(front*i+left*j)*1.12f);
                 break;

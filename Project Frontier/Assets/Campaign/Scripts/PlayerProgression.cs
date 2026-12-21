@@ -364,12 +364,17 @@ public sealed class PlayerProgression : MonoBehaviour
 
     internal static void VerifySalvage()
     {
+        int wins=0;
+        for(int roll=0;roll<100;roll++)if(LootRules.WinsChest(roll))wins++;
+        if(wins!=80 || !LootRules.WinsChest(79) || LootRules.WinsChest(80))
+            throw new System.Exception("Frontier / wrong victory chest probability");
         var expected=new[]{5400,2500,1000,700,290,110};
         for(int i=0;i<10000;i++)expected[(int)BaseStock.Drop(i)]--;
         if(System.Array.Exists(expected,v=>v!=0))throw new System.Exception("Frontier / wrong material distribution");
         var rng=Random.state;
         try
         {
+            Random.InitState(16122026);
             int shards=0;
             for(int i=0;i<=6;i++)
             {
@@ -379,12 +384,30 @@ public sealed class PlayerProgression : MonoBehaviour
                 try
                 {
                     pilot.Stock.antimatterFragments=shards;
+                    if(pilot.Chest!=null || !pilot.PayTask(1,false))
+                        throw new System.Exception("Frontier / premature victory payout");
+                    pilot.GrantExperience(7);
+                    int gearBefore=pilot.Gear.items.Count,armorBefore=pilot.Gear.Armor.Count;
                     pilot.CollectCache(7);
                     pilot.CollectDrop(i==0?FoeDifficulty.Epic:FoeDifficulty.Boss);
                     int before=pilot.DropCount;
-                    pilot.CompleteRound(1);
-                    pilot.CompleteRound(1);
+                    // The fifth fragment must still forge antimatter with no chest.
+                    bool awarded=i%2==0;
+                    pilot.SettleVictory(1,awarded?79:80);
+                    var chest=pilot.Chest;
+                    pilot.SettleVictory(1,awarded?80:79);
                     var saved=Read<ClassSave>(JsonUtility.ToJson(pilot.committed));
+                    if(chest!=pilot.Chest || chest.Awarded!=awarded ||
+                        saved.stock.credits!=19+MissionContracts.Credits(1,false)+chest.credits ||
+                        saved.stock.premium!=chest.premium ||
+                        saved.classes[(int)FrontierRole.Heavy].experience!=MissionContracts.XP(1,false)+7 ||
+                        awarded && (chest.credits<100 || chest.credits>1000) ||
+                        !awarded && (chest.credits!=0 || chest.premium!=0 || chest.weapon!=null ||
+                            chest.module!=null || chest.armorType!=-1 || chest.piece!=null ||
+                            pilot.Gear.items.Count+saved.stock.cargo.items.Count!=gearBefore ||
+                            pilot.Gear.Armor.Count+saved.stock.cargo.outfits.Count!=armorBefore))
+                        throw new System.Exception("Frontier / invalid chest payout "+i);
+                    if(i==5)RoundRewardsView.VerifyNoChest(pilot);
                     shards=saved.stock.antimatterFragments;
                     if(shards!=i%5 || pilot.BossFragment!=(i>0) || pilot.AntimatterForged!=(i==5) ||
                         saved.stock.TotalMaterials!=before+(i==5?1:0) ||
@@ -395,6 +418,7 @@ public sealed class PlayerProgression : MonoBehaviour
             }
         }
         finally { Random.state=rng; }
+        Debug.Log($"Frontier / Victory chest / OK / {wins} of 100 rolls, 79/80, no duplicate, task, materials, XP and no-chest summary");
         Debug.Log("Frontier / Materials / OK / 10000 rolls, cache, saving, boss fragments, 5 to 1, no duplicate");
     }
 
@@ -492,13 +516,15 @@ public sealed class PlayerProgression : MonoBehaviour
         RecordDefeat(difficulty);
     }
 
-    public void CompleteRound(int materialsReward)
+    public void CompleteRound(int materialsReward) => SettleVictory(materialsReward,null);
+
+    void SettleVictory(int materialsReward,int? chestRoll)
     {
         if(completed)return;
         // Include optional objective rewards without counting the same kill twice.
         for(int i=defeated;i<materialsReward;i++)Salvage();
         completed=true;
-        Chest=new RoundChest(Gear,MissionTravel.Map,Level,Threat);
+        Chest=RoundChest.ForVictory(Gear,MissionTravel.Map,Level,Threat,chestRoll ?? Random.Range(0,100));
         AntimatterForged=BossFragment && Stock.AddFragment();
         if(AntimatterForged)
         {

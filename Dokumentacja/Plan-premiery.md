@@ -1,5 +1,7 @@
 # Project Frontier — plan wydania na Androida
 
+> **Aktualizacja kampanii.** Dodano mapę 16, Czerwony Arsenał. [Symulacja map 1–15](Symulacja.md) obejmuje nowy balans pięciu klas, obniżenie HP bossów i 80% szansy na skrzynię. Poniższe szacunki pochodzą z wcześniejszego etapu.
+
 **21 grudnia 2026 · Ocena po testach Stacji Polarnej · Praca jednej osoby**
 
 | Cel | Szacowana gotowość | Pozostała praca | Termin przy 20 h tygodniowo |

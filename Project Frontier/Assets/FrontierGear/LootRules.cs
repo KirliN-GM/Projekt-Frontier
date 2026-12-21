@@ -4,6 +4,11 @@ public enum FoeDifficulty { Standard, Veteran, Elite, Boss, Epic }
 
 public static class LootRules
 {
+    // One draw per completed campaign map, before rolling its contents.
+    // The odds below for individual items are conditional on this roll.
+    public const int VictoryChestPercent = 80;
+    public static bool WinsChest(int roll) => (uint)roll < VictoryChestPercent;
+
     // One-based destination and character level. Common is intentionally absent from maps 1–3.
     static readonly int[] FirstMap = {4,1,7,10,13,18};
     static readonly int[] FirstLevel = {1,1,7,15,25,35};

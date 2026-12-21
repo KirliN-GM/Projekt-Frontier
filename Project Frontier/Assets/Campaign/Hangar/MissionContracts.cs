@@ -22,6 +22,7 @@ internal sealed class MissionContracts
         ("Odzyskaj piece dla kolonii","Reclaim the colony furnaces"), // Ferrum Foundry
         ("Wyłącz sygnał łowców","Silence the hunting signal"), // Night Arcade
         ("Wybudź kolonistów z kriokomór","Wake the colonists from cryosleep"), // Polar Station
+        ("Powstrzymaj atak na konwój","Stop the attack on the convoy"), // Red Arsenal
     };
 
     internal static string Title(int map,bool side,int variant=-1)

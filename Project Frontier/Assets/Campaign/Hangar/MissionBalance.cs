@@ -37,7 +37,7 @@ internal sealed class MissionBalance
     }
 
     // Only the material roll changes. All material that drops reaches storage
-    // on victory. The one guaranteed chest and currency amounts are unchanged.
+    // on victory. The chest roll is independent of these material drops.
     internal static int Chance(int map,FoeDifficulty difficulty) =>
         map<=1 ? 100 : difficulty switch {
             FoeDifficulty.Standard=>50,FoeDifficulty.Veteran=>65,FoeDifficulty.Elite=>75,_=>100
@@ -55,6 +55,9 @@ internal sealed class MissionBalance
                 throw new System.InvalidOperationException("Frontier / Mission rewards "+i);
             total+=Budget(i);
         }
+        if(Budget(16)!=4050 || MissionContracts.XP(16,false)!=200 || MissionContracts.XP(16,true)!=105 ||
+            MissionContracts.Credits(16,false)!=475 || MissionContracts.Credits(16,true)!=285)
+            throw new System.InvalidOperationException("Frontier / Red Arsenal rewards");
         if(Budget(15)!=3660 || MissionContracts.XP(15,false)!=190 || MissionContracts.XP(15,true)!=100 ||
             MissionContracts.Credits(15,false)!=450 || MissionContracts.Credits(15,true)!=270)
             throw new System.InvalidOperationException("Frontier / Polar Station rewards");

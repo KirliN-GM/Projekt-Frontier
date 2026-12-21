@@ -45,7 +45,8 @@ public static class ColonyTraversal
         System.Array.Empty<Span>(), // Helios has two overlapping, independently accessible floors.
         System.Array.Empty<Span>(), // Ferrum uses independent local gantries.
         System.Array.Empty<Span>(), // Night Arcade skywalks overlap street level.
-        System.Array.Empty<Span>()  // Polar Station bridges use the same two-level solver.
+        System.Array.Empty<Span>(), // Polar Station
+        System.Array.Empty<Span>()  // Red Arsenal uses the same two-level solver.
     };
     internal static Span[] Crossings => spans[MissionTravel.Map-3];
 
@@ -105,7 +106,7 @@ public static class ColonyTraversal
     // machinery island. H/K are single-sided docks with a wide approach.
     static readonly string[] halls={
         "LZDRDHDSK","HSDDR","RZLDH","LKDRSDZ","RSDHKDLZ",
-        "HLDRLDKSD","LHDZSDKRDH","ZRDLKDSHDRZ","LHDRHDLSDKR","KRDLHDSZDRK","HLDRKDSZDRK","LDKHDLSZDRK","KDLHDSRZDLH"
+        "HLDRLDKSD","LHDZSDKRDH","ZRDLKDSHDRZ","LHDRHDLSDKR","KRDLHDSZDRK","HLDRKDSZDRK","LDKHDLSZDRK","KDLHDSRZDLH","RDHLKDLZHRD"
     };
     internal static char Hall(int sector)=>halls[MissionTravel.Map-3][sector-1];
     internal static bool Switchback(int n)=> n== (MissionTravel.Map switch {

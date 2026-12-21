@@ -20,7 +20,7 @@ public sealed partial class SoloMenu
         FrontierRole.Assault=>T("Ruch szybszy o 35%, obrażenia mniejsze o 25%.","35% more speed and 25% less damage taken."),
         FrontierRole.Medic=>T("W polu odzyskujesz 6% zdrowia na sekundę.","Restore 6% health per second within the field."),
         FrontierRole.Technician=>T("Dron pochłania połowę obrażeń.","The drone absorbs half of incoming damage."),
-        FrontierRole.Heavy=>T("Ogień ×3, przebicie i 60% ochrony.","Triple fire rate, piercing and 60% protection."),
+        FrontierRole.Heavy=>T("Ogień +50%, przebicie i 60% ochrony.","Fire rate +50%, piercing and 60% protection."),
         _=>T("Wrogowie tracą cel i przerywają ostrzał.","Enemies lose sight of you and stop firing.")
     };
 

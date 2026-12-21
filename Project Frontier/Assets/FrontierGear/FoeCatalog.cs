@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 public static class FoeCatalog
 {
     public enum Style { Cut, Nova, Shot, Blast, Dash, Bomb }
-    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown, Pour, Chorus, Glacier }
+    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown, Pour, Chorus, Glacier, Battery }
     public class Move
     {
         public readonly Style kind;
@@ -203,6 +203,11 @@ public static class FoeCatalog
             Blast("Pęknięcie lodowca","Glacier split",36,1.96f,Pattern.Glacier,1.55f,24),
             Nova("Pierścień zamieci","Blizzard ring",9.3f,3.8f,2,1.45f,16),
             Cut("Ostrza lodu","Ice blades",6.32f,76,2,1.05f,15)),
+        new(20, "Komendant",
+            Shot("Ogień zaporowy","Suppressive fire",35,31,9,1.17f,10,5.1f,.075f),
+            Blast("Salwa baterii","Battery salvo",36,1.81f,Pattern.Battery,1.54f,23),
+            Dash("Wyłom","Breach charge",18.6f,1.95f,.89f,1.26f,26),
+            Cut("Uderzenie tarczą","Shield bash",6.04f,72,1,.97f,25)),
     };
 
     public static readonly Move[] Press={
@@ -237,6 +242,7 @@ public static class FoeCatalog
                 int factor=Units[i].rank switch { 1=>3, 2=>5, 3=>10, _=>1 };
                 float hp=factor*b.hp;
                 if(Units[i].rank is 1 or 2)hp=hp*4/5;
+                else if(Units[i].rank==3)hp=hp*7/10;
                 if(!Approximately(d.hp,hp) || d.plating!=factor*b.plating)throw new System.Exception("Rank multiplier "+i);
                 if(d.hp<=last || (Units[i].rank>=2 && d.plating<=0))throw new System.Exception("Defense "+i);
                 last=d.hp;
@@ -253,20 +259,23 @@ public static class FoeCatalog
         }
         if(Bosses.Length!=Frontier.Campaign.MissionTravel.MapCount)
             throw new System.Exception("Missing boss encounter");
+        var commandant=Durability(Bosses[15].id,16);
+        if(commandant.hp!=65800 || commandant.plating!=46060 || Bosses[15].kit[1].pattern!=Pattern.Battery)
+            throw new System.Exception("Commandant stats");
         var frost=Durability(Bosses[14].id,15);
-        if(frost.hp!=89200 || frost.plating!=42100 || Bosses[14].kit[1].pattern!=Pattern.Glacier)
+        if(frost.hp!=62440 || frost.plating!=42100 || Bosses[14].kit[1].pattern!=Pattern.Glacier)
             throw new System.Exception("Frost Warden stats");
         var siren=Durability(Bosses[13].id,14);
-        if(siren.hp!=84400 || siren.plating!=38320 || Bosses[13].kit[1].pattern!=Pattern.Chorus)
+        if(siren.hp!=59080 || siren.plating!=38320 || Bosses[13].kit[1].pattern!=Pattern.Chorus)
             throw new System.Exception("Siren Keeper stats");
         var smelter=Durability(Bosses[12].id,13);
-        if(smelter.hp!=79600 || smelter.plating!=34710 || Bosses[12].kit[0].pattern!=Pattern.Pour)
+        if(smelter.hp!=55720 || smelter.plating!=34710 || Bosses[12].kit[0].pattern!=Pattern.Pour)
             throw new System.Exception("Smelter defense or pour");
         var curator=Durability(Bosses[11].id,12);
-        if(curator.hp!=74800 || curator.plating!=31270)
+        if(curator.hp!=52360 || curator.plating!=31270)
             throw new System.Exception("Curator defense");
         var overseer=Durability(Bosses[10].id,11);
-        if(overseer.hp!=70000 || overseer.plating!=28000)
+        if(overseer.hp!=49000 || overseer.plating!=28000)
             throw new System.Exception("Overseer defense");
         for(int m=1;m<=Bosses.Length;m++)
         {
@@ -287,8 +296,13 @@ public static class FoeCatalog
     }
     internal static int DefenseScale(int rank)=>rank switch { 3=>10, 2=>5, 1=>3, _=>1 };
 
-    // Keep plating and baseline growth independent of the elite/epic HP adjustment.
-    internal static float RankHealth(float hp,int rank)=>hp*DefenseScale(rank)*(rank is 1 or 2?.8f:1f);
+    // HP discounts apply after rank scaling. Plating keeps the full multiplier.
+    internal static float RankHealth(float hp,int rank)=>hp*DefenseScale(rank)*(rank switch
+    {
+        3=>.7f,
+        1 or 2=>.8f,
+        _=>1f
+    });
 
     public static (float hp,float plating) Durability(int id,int map)
     {

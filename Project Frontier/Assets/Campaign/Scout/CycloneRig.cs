@@ -57,7 +57,7 @@ internal sealed partial class ScoutGear
     {
         bool stow=dead || HeavyPilot.Charging || dodge>.51f;
         if(cyclone.gameObject.activeSelf==stow) cyclone.gameObject.SetActive(!stow);
-        float speed=stow?0:HeavyPilot.Overdrive?3:Mathf.SmoothStep(0,1,aim);
+        float speed=stow?0:HeavyPilot.Overdrive?CycloneLaser.BurstMultiplier:Mathf.SmoothStep(0,1,aim);
         spin=Mathf.MoveTowards(spin,speed,Time.deltaTime*(speed>spin?23:9));
         angle=Mathf.Repeat(angle+Time.deltaTime*(laserHousing?235:740)*spin,360);
         var turn=Quaternion.AngleAxis(angle,Vector3.forward);

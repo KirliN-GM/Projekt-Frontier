@@ -305,7 +305,8 @@ public sealed partial class ColonyWorks
         {
             if(!ok)throw new System.InvalidOperationException("Frontier / "+MissionTravel.Name(map)+" / "+context);
         }
-        if(map==15)CheckPolar();
+        if(map==16)CheckArsenal();
+        else if(map==15)CheckPolar();
         else if(map==14)CheckNeon();
         else if(map==13)CheckFerrum();
         else Test(wings.Count==40 && ColonyPath.Count==12,"wards");
@@ -325,13 +326,20 @@ public sealed partial class ColonyWorks
             float z=i*50;
             var top=Traverse(ColonyPath.Point(z+6),Vector3.forward*5,190);
             Test(Abs(top.y-5.5f)<.09f && Abs(top.z-DuneWorld.Origin-z-25)<.2f,"ramp up "+i+" "+top);
+            if(map==16)for(int side=-1;side<=1;side+=2)
+            {
+                var across=Traverse(top,Vector3.right*(side*5),80);
+                Test(Abs(across.x-side*8)<.2f && Abs(across.y-5.5f)<.1f,"side gallery "+i+" "+across);
+                var below=Traverse(ColonyPath.Point(z+25,side*4),Vector3.right*(side*5),40);
+                Test(Abs(below.x-side*8)<.2f && Abs(below.y-1)<.1f,"under gallery "+i+" "+below);
+            }
             var exit=Traverse(top,Vector3.forward*5,190);
             Test(Abs(exit.y-1)<.09f && Abs(exit.z-DuneWorld.Origin-z-44)<.2f,"ramp down "+i+" "+exit);
             var under=Traverse(ColonyPath.Point(z+25,-4),Vector3.right*5,80);
             Test(Abs(under.x-4)<.12f && Abs(under.y-1)<.06f,"lower crossing "+i+" "+under);
             Test(Physics.Linecast(ColonyPath.Point(z+25),top,LayerMask.GetMask("Ground")),"solid grating "+i);
         }
-        Test(crossings==(map==15?4:map==14?5:map==13?3:10),"gantry count");
+        Test(crossings==(map==16?5:map==15?4:map==14?5:map==13?3:10),"gantry count");
         Debug.Log($"Frontier / {MissionTravel.Name(map)} / OK / {wings.Count} bays, {crossings} gantries, ramps, lower crossings and shot barriers");
     }
 #endif

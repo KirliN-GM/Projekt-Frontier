@@ -99,7 +99,8 @@ internal sealed class BossPhases
         new(12,"Pieczęć","Seal","1345689","Skarbiec","Vault","123589"),
         new(13,"Żużel","Dross","2578","Wylew","Overflow","1345679"),
         new(14,"Akord","Chord","3456789","Rezonans","Resonance","1235789"),
-        new(15,"Kra","Ice floe","12345679","Zawieja","Whiteout","13456789")
+        new(15,"Kra","Ice floe","12345679","Zawieja","Whiteout","13456789"),
+        new(16,"Blokada sektora","Sector lockdown","123578","Pełny ostrzał","Full barrage","1234567")
     };
 #if UNITY_EDITOR
     internal static void Verify(System.Collections.Generic.HashSet<string> pl,System.Collections.Generic.HashSet<string> en)

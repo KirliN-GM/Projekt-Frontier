@@ -220,18 +220,19 @@ internal sealed class FlightOverlay
         Destination(13,"Flight.Ferrum");
         Destination(14,"Flight.Neon");
         Destination(15,"Flight.Polar");
+        Destination(16,"Flight.Arsenal");
         Fit();
 
         void Destination(int map,string id)
         {
             Color accent=MissionTravel.Accent(map);
-            var button=Key(chart,id,MissionTravel.Name(map).ToUpperInvariant(),290,126,
+            var button=Key(chart,id,MissionTravel.Name(map).ToUpperInvariant(),239,126,
                 Color.Lerp(new Color32(8,29,44,255),accent,.16f),Color.white,30,()=>Select(map));
             var rt=(RectTransform)button.transform;
-            const int columns=5;
+            const int columns=6;
             int row=(map-1)/columns;
             int count=Mathf.Min(columns,MissionTravel.MapCount-row*columns);
-            rt.anchoredPosition=new Vector2(((map-1)%columns-(count-1)*.5f)*301f,116-144*row);
+            rt.anchoredPosition=new Vector2(((map-1)%columns-(count-1)*.5f)*251f,116-144*row);
             var name=button.GetComponentInChildren<TextMeshProUGUI>();
             name.enableAutoSizing=true;name.fontSizeMax=30;name.fontSizeMin=15;
             name.textWrappingMode=TextWrappingModes.NoWrap;
@@ -240,7 +241,7 @@ internal sealed class FlightOverlay
             var number=Label(rt,"Map",27,accent);
             number.text=map.ToString("00");
             Anchor(number.rectTransform,.5f,.5f,0,30,202,40);
-            Anchor(Plate("Signal",rt,accent).rectTransform,.5f,1,0,-3,290,6);
+            Anchor(Plate("Signal",rt,accent).rectTransform,.5f,1,0,-3,239,6);
         }
     }
 #if UNITY_EDITOR
@@ -264,7 +265,7 @@ internal sealed class FlightOverlay
                     }
                     if(path==0)Press("Flight.Base");
                     else if(map<MissionTravel.MapCount)Press("Flight.Next");
-                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Polar");}
+                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Arsenal");}
                     int expected=path switch { 1=>map==MissionTravel.MapCount?1:map+1, 3=>MissionTravel.MapCount, _=>Base };
                     if(demo.Choice!=expected)throw new System.InvalidOperationException("Flight choice "+map);
                     demo.Select(expected==Base?1:Base);

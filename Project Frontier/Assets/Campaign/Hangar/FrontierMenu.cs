@@ -84,7 +84,7 @@ public sealed partial class SoloMenu
         if(art)art.uvRect=Crop(MapTile(selectedMap),ratio,2);
     }
 
-    static Texture2D MapArt(int map)=>map==15?Resources.Load<Texture2D>("PolarStation"):map==14?Resources.Load<Texture2D>("NeonArcade"):map==13?FerrumPreview.Texture:map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
+    static Texture2D MapArt(int map)=>map==16?Resources.Load<Texture2D>("RedArsenal"):map==15?Resources.Load<Texture2D>("PolarStation"):map==14?Resources.Load<Texture2D>("NeonArcade"):map==13?FerrumPreview.Texture:map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
     static Rect MapTile(int map)=>map>=11?new Rect(0,0,1,1):Tile(map-1,5);
     static Rect Tile(int k,int rows=2)
     {
@@ -190,8 +190,8 @@ public sealed partial class SoloMenu
 
     void Destinations()
     {
-        int begin=(selectedMap-1)/5*5+1;
-        int count=Mathf.Min(5,MissionTravel.MapCount-begin+1);
+        int begin=selectedMap>10?11:selectedMap>5?6:1;
+        int count=begin==11?MissionTravel.MapCount-10:5;
         float step=500f/count;
         for(int k=0;k<count;k++){
             int id=begin+k;
@@ -277,7 +277,7 @@ public sealed partial class SoloMenu
             role=new[]{T("BROŃ CIĘŻKA","HEAVY WEAPONS"),T("SZARŻA BARKIEM","SHOULDER CHARGE"),T("PRZECIĄŻENIE","OVERDRIVE")};
             details=new[]{T("Automatyczny ostrzał po namierzeniu celu.","Fires rapid bursts on target lock."),
                 T($"10 m    /    {HeavyPilot.Power*PilotTalents.Rush:0.#} obrażeń    /    odrzut    /    8 s",$"10 m    /    {HeavyPilot.Power*PilotTalents.Rush:0.#} damage    /    knockback    /    8 s"),
-                T("6 s    /    ogień ×3    /    przebicie    /    ochrona 60%","6 s    /    fire rate ×3    /    pierce    /    60% protection")};
+                T("6 s    /    ogień +50%    /    przebicie    /    ochrona 60%","6 s    /    fire rate +50%    /    pierce    /    60% protection")};
         }
         names[0]=LootRules.WeaponLabel(progression.Gear.Current.id).ToUpperInvariant();
         details[0]=T("Broń główna   /   Zmień ją w ekwipunku","Primary weapon   /   Change in inventory");

@@ -1,3 +1,4 @@
+// Skrypt archiwalny dla af5df15. Obecny raport generuje node Dokumentacja/Symulacja.cjs wyniki 200.
 // Uruchom z katalogu repozytorium poleceniem node Dokumentacja/Balans.cjs
 // Model referencyjny. Czyta parametry broni i sceny, pozostałe reguły odtwarza z C#.
 'use strict';

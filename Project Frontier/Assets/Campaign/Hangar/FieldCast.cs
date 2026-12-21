@@ -10,8 +10,8 @@ public sealed partial class FieldProp
 {
     Transform visitor;
     MeshRenderer portraitActor;
-    static float CastScale(int n)=>n switch{4=>.94f,5=>1,6=>1.085f,7=>.98f,8=>1.035f,9=>.91f,11=>.97f,12=>1.016f,13=>1.062f,15=>1.04f,_=>1.14f};
-    static float Width(int n)=>n switch{4=>.235f,5=>.271f,6=>.32f,7=>.305f,8=>.245f,9=>.22f,11=>.249f,12=>.232f,13=>.296f,15=>.288f,_=>.277f};
+    static float CastScale(int n)=>n switch{4=>.94f,5=>1,6=>1.085f,7=>.98f,8=>1.035f,9=>.91f,11=>.97f,12=>1.016f,13=>1.062f,15=>1.04f,16=>1.01f,_=>1.14f};
+    static float Width(int n)=>n switch{4=>.235f,5=>.271f,6=>.32f,7=>.305f,8=>.245f,9=>.22f,11=>.249f,12=>.232f,13=>.296f,15=>.288f,16=>.306f,_=>.277f};
     static Vector3 Arm(int n,int s)=>P(s*Width(n),1.425f,0);
 
     public void FaceVisitor(Transform player)=>visitor=player;
@@ -72,6 +72,8 @@ public sealed partial class FieldProp
                 pitch=17*act;elbow=9*act;other=-12*act;turn-=18*act;roll=5*rhythm;break;
             case 12: // Check the triage slate and signal to the evacuation crew.
                 pitch=10*act;elbow=7*act;nod-=14*act;other=-19*(1-act);turn-=12*act;break;
+            case 16: // Check the crate scanner, then point to the loading bay.
+                pitch=13*act;elbow=7*act;nod-=16*act;turn-=12*act;other=31*(1-act);break;
             case 15: // Check the pulse monitor and wave in the rescue team.
                 pitch=15*act;elbow=9*act;nod-=12*act;turn-=9*act;other=44*(1-act);break;
             case 14: // Signal the train with the wrist receiver.
@@ -126,11 +128,11 @@ public sealed partial class FieldProp
                 4=>new Color32(169,97,62,255),5=>new Color32(117,67,48,255),6=>new Color32(209,143,109,255),
                 7=>new Color32(188,119,78,255),8=>new Color32(224,150,108,255),11=>new Color32(178,108,71,255),13=>new Color32(144,83,56,255),15=>new Color32(187,116,82,255),_=>new Color32(240,181,138,255)
             };
-            Color32 coat=n switch{4=>Blue,5=>Sage,6=>Coat,7=>Canvas,8=>Ochre,11=>Wine,13=>Ink,14=>Blue,15=>Ink,_=>Coat};
-            Color32 trim=n switch{4=>Red,5=>Bone,6=>Blue,7=>Ochre,8=>Ink,11=>Yellow,12=>Sage,13=>Orange,14=>Ice,15=>Orange,_=>Purple};
+            Color32 coat=n switch{4=>Blue,5=>Sage,6=>Coat,7=>Canvas,8=>Ochre,11 or 16=>Wine,13=>Ink,14=>Blue,15=>Ink,_=>Coat};
+            Color32 trim=n switch{4=>Red,5=>Bone,6=>Blue,7=>Ochre,8=>Ink,11=>Yellow,12=>Sage,13=>Orange,14 or 16=>Ice,15=>Orange,_=>Purple};
             float w=Width(n);
             float heft=n==6||n==7||n==15 ? 1.14f:n==4||n==9?.9f:1;
-            float leg=.114f*heft,stance=n switch{4=>.141f,5=>.17f,6=>.227f,7=>.21f,8=>.165f,11=>.181f,13=>.193f,15=>.177f,_=>.135f};
+            float leg=.114f*heft,stance=n switch{4=>.141f,5=>.17f,6=>.227f,7=>.21f,8=>.165f,11=>.181f,13=>.193f,15=>.177f,16=>.195f,_=>.135f};
             for(int s=-1;s<=1;s+=2){
                 float x=s*stance,z=s*(n==8?-.077f:.044f);
                 var heel=P(x,.196f,z);var knee=P(x,.55f,z*.73f-.05f);var hip=P(s*leg,.929f,0);
@@ -169,7 +171,7 @@ public sealed partial class FieldProp
                 var hand=s<0?P(-w-.055f,.919f,-.173f):n switch{
                     4=>P(.294f,1.468f,-.235f),5=>P(.131f,1.227f,-.307f),6=>P(.315f,1.333f,-.315f),
                     7=>P(.462f,1.293f,-.311f),8=>P(.214f,1.018f,-.269f),11=>P(.34f,1.153f,-.303f),12=>P(.194f,1.17f,-.325f),
-                    13=>P(.322f,1.206f,-.327f),15=>P(.29f,1.195f,-.351f),_=>P(.215f,1.198f,-.293f)
+                    13=>P(.322f,1.206f,-.327f),15=>P(.29f,1.195f,-.351f),16=>P(.265f,1.195f,-.36f),_=>P(.215f,1.198f,-.293f)
                 };
                 if(n==8 && s<0){Prosthetic(shoulder,elbow,hand);continue;}
                 float r=.096f*heft;
@@ -268,6 +270,20 @@ public sealed partial class FieldProp
                     Pod(P(-.093f,1.295f,-.169f),.228f,.231f,.103f,Ink);
                     for(int i=0;i<3;i++)Box(P(-.096f,1.34f-i*.046f,-.223f),.157f,.02f,.016f,i==2?Steel:Light);
                     Drum(1.534f,.139f,.14f,Ink);
+                    break;
+                case 16:
+                    // Reinforced vest, inventory tags and spare power cells.
+                    Pod(P(0,1.277f,-.175f),.426f,.33f,.105f,Ink);
+                    for(int i=-1;i<=1;i++){
+                        Pod(P(.129f*i,1.221f,-.238f),.109f,.144f,.082f,Rubber);
+                        Box(P(.129f*i,1.261f,-.285f),.089f,.019f,.015f,Brass);
+                    }
+                    for(int i=0;i<3;i++)Box(P(-.139f+.036f*i,1.371f,-.239f),.021f,.064f,.021f,Ice,-19);
+                    Pod(P(0,1.251f,.236f),.423f,.426f,.199f,Rubber);
+                    for(int s=-1;s<=1;s+=2){
+                        Tube(P(.129f*s,1.088f,.342f),P(.129f*s,1.403f,.342f),.059f,Steel);
+                        Tube(P(.129f*s,1.363f,.342f),P(.129f*s,1.388f,.342f),.061f,Ice);
+                    }
                     break;
                 case 15:
                     Form(Orange,16,(.8f,.315f,.216f,0),(.906f,.31f,.216f,0),(.972f,.256f,.18f,0));
@@ -378,6 +394,13 @@ public sealed partial class FieldProp
                 Tube(p,p+Y*.181f,.048f,Visor);
                 Tube(p+Y*.168f,p+Y*.202f,.052f,Steel);
                 Tube(p+Y*.021f,p+Y*.123f,.049f,Lime);
+            }else if(n==16){
+                var p=hand+Y*.133f;
+                Tube(hand-Y*.095f,p,.031f,Rubber);
+                Pod(p,.158f,.127f,.212f,Red);
+                Box(p-Z*.111f,.129f,.085f,.029f,Ink);
+                Box(p-Z*.128f,.101f,.017f,.015f,Ice);
+                Box(p+Z*.107f,.118f,.069f,.016f,Visor);
             }else if(n==15){
                 var p=hand+Y*.133f;
                 Tube(hand-Y*.085f,p,.033f,Rubber);
@@ -515,6 +538,17 @@ public sealed partial class FieldProp
                     Tube(P(-.078f,1.743f,-.178f),P(-.078f,1.743f,-.192f),.041f,Ice);
                     Tube(P(-.087f,1.741f,-.132f),P(-.148f,1.725f,0),.017f,Steel);
                     Tube(P(-.126f,1.729f,0),P(-.184f,1.729f,0),.062f,Quartz);
+                    break;
+                case 16:
+                    Ball(P(0,1.893f,.011f),.404f,.248f,.394f,Wine,16);
+                    Pod(P(0,1.833f,-.138f),.372f,.035f,.325f,Ink);
+                    Pod(P(0,1.911f,-.179f),.079f,.084f,.018f,Brass);
+                    Box(P(0,1.912f,-.19f),.046f,.018f,.012f,Ice);
+                    for(int s=-1;s<=1;s+=2){
+                        Ball(P(.171f*s,1.735f,.003f),.084f,.175f,.145f,Rubber);
+                        Tube(P(.171f*s,1.739f,.003f),P(.171f*s,1.877f,.003f),.021f,Steel);
+                        Box(P(.213f*s,1.742f,.002f),.017f,.071f,.04f,Ice);
+                    }
                     break;
                 case 15:
                     Ball(P(0,1.786f,.085f),.465f,.565f,.472f,Orange,16);

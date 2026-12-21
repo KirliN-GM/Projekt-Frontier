@@ -47,7 +47,9 @@ public sealed class ServicePassage : MonoBehaviour
         ("Co noc o 03.17 szyldy gasną. Przez te cztery sekundy stado przestaje nas ścigać.",
          "Every night at 03:17 the signs go dark. For those four seconds the pack stops hunting us."),
         ("System podaje zero ocalałych. Słyszę dwanaście uderzeń serca. Podłączyłam czujniki w kapsułach do masztu SOS.",
-         "The system reports no survivors. I hear twelve heartbeats. I wired the pod sensors to the SOS mast.")
+         "The system reports no survivors. I hear twelve heartbeats. I wired the pod sensors to the SOS mast."),
+        ("Na skrzyniach jest nasza pieczęć. Komendant kazał wgrać do działek sygnatury ciężarówek z konwoju.",
+         "Our seal is on the crates. The Commandant had the guns programmed to target the convoy trucks.")
     };
 
     HangarBreakable door;

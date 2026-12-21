@@ -222,6 +222,20 @@ internal static class MissionVariants
                 new(K.Drone,"Wyślij drona z flarą","Send up a flare drone",2),new(K.Beacon,"Osłoń światło naprowadzające","Guard the guiding light",seconds:9),
                 "Ratownicy minęli nas dwa razy. W tej bieli nie widzą nawet własnych śladów. Wyślij drona z flarą i broń latarni, aż dotrą do mostu. Wróć do mnie.",
                 "The medics passed us twice. They can't even see their own tracks in this blizzard. Send up a flare drone and guard the beacon until they reach the bridge. Report back.")
+        },
+        {
+            new("Znajdź zaginioną dostawę","Trace the missing shipment",
+                new(K.Archive,"Zabierz wykaz dostaw","Take the delivery log"),new(K.Scanner,"Sprawdź plomby skrzyń","Check the crate seals",-3),
+                "Podpisałem odbiór leków, a w skrzyniach jest amunicja. Znajdź wykaz dostaw, zeskanuj plomby i przynieś mi dokumenty.",
+                "I signed for medicine. The crates are full of ammo. Find the delivery log, scan the seals and bring me the papers."),
+            new("Uwolnij załogę z rampy","Free the loading crew",
+                new(K.Cell,"Zabierz ogniwo windy","Take the lift battery"),new(K.Console,"Opuść windę towarową","Lower the cargo lift",3),
+                "Magazynierzy utknęli na rampie. Zabierz ogniwo z warsztatu i opuść windę z pulpitu w hali. Wróć, gdy zjadą na dół.",
+                "The crew is stranded on the loading platform. Get a battery from the workshop and lower the lift from the hall console. Tell me when they're down."),
+            new("Oznacz bezpieczny wyjazd","Mark a safe exit",
+                new(K.Drone,"Wyślij drona na zwiad","Scout the yard by drone",2),new(K.Beacon,"Osłoń światło przy bramie","Guard the gate light",seconds:9),
+                "Dym zasłania plac. Kierowcy nie widzą, która brama jest otwarta. Wyślij drona, osłoń światło przy wyjeździe i wróć do mnie.",
+                "Smoke covers the yard. Our drivers can't see which gate is open. Send a drone to find it, guard the exit light and come back.")
         }
     };
 

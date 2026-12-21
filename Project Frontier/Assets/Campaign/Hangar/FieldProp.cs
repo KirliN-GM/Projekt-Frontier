@@ -10,7 +10,7 @@ using static UnityEngine.Mathf;
 [DisallowMultipleComponent]
 public sealed partial class FieldProp : MonoBehaviour
 {
-    public enum Kind { Survivor, Case, Cell, Generator, Console, Shuttle, Valve, Scanner, Drone, Beacon, Reactor, Sample, Archive, Medkit, FuelPack, Mineral, Ingot, Furnace, CryoPod }
+    public enum Kind { Survivor, Case, Cell, Generator, Console, Shuttle, Valve, Scanner, Drone, Beacon, Reactor, Sample, Archive, Medkit, FuelPack, Mineral, Ingot, Furnace, CryoPod, CommandKey }
     public float MarkerHeight {get; private set;}
 
     static readonly Vector3 O=Vector3.zero,X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
@@ -28,7 +28,7 @@ public sealed partial class FieldProp : MonoBehaviour
     MaterialPropertyBlock block;
     bool complete,retired,shutdown;
     float phase,finish,nextScan;
-    bool Collect => kind is Kind.FuelPack or Kind.Mineral or Kind.Case or Kind.Cell or Kind.Sample or Kind.Archive or Kind.Medkit or Kind.Ingot;
+    internal bool Collect => kind is Kind.FuelPack or Kind.Mineral or Kind.Case or Kind.Cell or Kind.Sample or Kind.Archive or Kind.Medkit or Kind.Ingot or Kind.CommandKey;
 
     public void Build(Kind kind,int map)
     {
@@ -131,6 +131,9 @@ public sealed partial class FieldProp : MonoBehaviour
             case Kind.Console:
                 a=Matrix4x4.Translate(Y*(.188f*Sin(t*2.8f)*(1-ready)));
                 break;
+            case Kind.CommandKey:
+                a=Matrix4x4.Translate(Y*(.041f*Sin(t*2.7f)+S(0,.25f,age)*.14f));
+                break;
             case Kind.Scanner:
                 a=Spin(O,Sin(t*1.36f)*37*(1-ready)+age*94*ready,Y);
                 break;
@@ -220,6 +223,7 @@ public sealed partial class FieldProp : MonoBehaviour
                 case Kind.Cell: Cylinder(false);break;
                 case Kind.Sample: Cylinder(true);break;
                 case Kind.Archive: Archive();break;
+                case Kind.CommandKey: CommandKey();break;
                 case Kind.Generator: Generator();break;
                 case Kind.Valve: Valve();break;
                 case Kind.Console: Terminal();break;
@@ -510,6 +514,30 @@ public sealed partial class FieldProp : MonoBehaviour
                 Tube(collar,collar+axis*.041f,radius,Light,radius,6);
                 Tube(collar+axis*.041f,collar+axis*(radius*1.72f),radius,Orange,.013f,6);
             }
+        }
+
+        void CommandKey()
+        {
+            Stand(.49f);
+            Drum(.413f,.29f,.182f,Steel);
+            Pod(P(0,.587f,0),.872f,.191f,.537f,Ink);
+            Box(P(0,.581f,-.27f),.375f,.055f,.018f,Light);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Pod(P(.39f*s,.835f,0),.114f,.487f,.33f,Maroon);
+                Box(P(.39f*s,.901f,-.175f),.051f,.245f,.029f,Ice);
+            }
+            // The command card floats between the two reader jaws.
+            group=1;
+            Pod(P(0,1.056f,0),.543f,.522f,.091f,Red);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Box(P(0,1.219f,s*.048f),.5f,.063f,.014f,Ink);
+                Box(P(.07f,1.026f,s*.048f),.209f,.051f,.018f,White);
+                Box(P(.146f,.99f,s*.048f),.052f,.092f,.018f,White);
+                Hoop(P(-.104f,1.026f,s*.05f),Z,.075f,.024f,.014f,White,12);
+            }
+            group=0;
         }
 
         void Archive()

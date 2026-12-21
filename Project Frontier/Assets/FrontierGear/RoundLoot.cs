@@ -90,6 +90,9 @@ public sealed class BaseStock
 
 public sealed class RoundChest
 {
+    // This receipt also carries the material delivery on a chestless victory.
+    // Never interpret grade or generate item cards when Awarded is false.
+    public readonly bool Awarded;
     internal int[] delivered;
     internal ArmorCopy piece;
     public const int ArmorPercent=40, WeaponPercent=30, PremiumPercent=5, ModulePercent=8;
@@ -103,11 +106,23 @@ public sealed class RoundChest
     static readonly string[] Names = { "Zwykła", "Niepospolita", "Rzadka", "Epicka", "Legendarna", "Mityczna" };
     public static string GradeName(Grade value) => LocalGameSettings.Text(Names[(int)value],value.ToString());
 
-    public RoundChest(GearBag bag,int map,int level,int threat)
+    public static RoundChest ForVictory(GearBag bag,int map,int level,int threat,int roll)
+        => new RoundChest(bag,map,level,threat,LootRules.WinsChest(roll));
+
+    // A guaranteed chest is still useful for the isolated preview and item tests.
+    public RoundChest(GearBag bag,int map,int level,int threat) : this(bag,map,level,threat,true) {}
+
+    RoundChest(GearBag bag,int map,int level,int threat,bool awarded)
     {
         this.map=System.Math.Max(1,map);
         this.level=System.Math.Max(1,level);
         this.threat=System.Math.Max(0,threat);
+        Awarded=awarded;
+        if(!awarded)
+        {
+            armorType=-1;
+            return;
+        }
         int bonus=LootRules.GearBonus(this.threat);
         armorChance=ArmorPercent+bonus;
         weaponChance=WeaponPercent+bonus;

@@ -38,6 +38,18 @@ public class WeaponShooting : MonoBehaviour
     internal bool HeavyBallistic { get; private set; }
     internal float WeaponDamageScale { get; private set; } = 1f;
 
+    // Scale damage per hit, leaving the rhythm and gear bonuses of each weapon intact.
+    // Both Titan weapon types use CycloneLaser.Power. Lasers start below the HMG band.
+    internal static float ClassPowerScale(FrontierRole role,GearKind category) => role switch
+    {
+        FrontierRole.Scout=>1.03f,
+        FrontierRole.Assault=>1.275f,
+        FrontierRole.Medic=>1.375f,
+        FrontierRole.Technician=>.85f,
+        FrontierRole.Heavy when category==GearKind.Laser=>1.10f,
+        _=>1f
+    };
+
     // The campaign uses continuous fire and two pilot-specific emitters.
     // Normalize magazine weapons to that cadence while preserving the
     // distinction between a rapid weapon and a slow, hard-hitting weapon.
@@ -64,7 +76,7 @@ public class WeaponShooting : MonoBehaviour
             float revised=1f+stats.reload*basis.rate/(interval*Mathf.Max(1,stats.capacity));
             cadence*=duty/revised;
         }
-        return (baseDps*bonus/baseCadence*PilotTalents.Power(bag.role),
+        return (baseDps*bonus/baseCadence*ClassPowerScale(bag.role,definition.category)*PilotTalents.Power(bag.role),
                 cadence/interval*PilotTalents.Cadence(bag.role));
     }
 

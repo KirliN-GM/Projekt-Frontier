@@ -58,7 +58,7 @@ public sealed class RoundRewardsView : MonoBehaviour
         // A preview or an empty high-tier chest should never announce rare gear.
         if (career && career.TryGetComponent(out PilotRadio source) && !LocalGameSettings.VoicesMuted)
         {
-            bool rare = chest.grade >= Grade.Rare &&
+            bool rare = chest.Awarded && chest.grade >= Grade.Rare &&
                 (chest.armorType >= 0 || chest.weapon != null || chest.module != null);
             if (rare || career.BossFragment)
             {
@@ -75,6 +75,11 @@ public sealed class RoundRewardsView : MonoBehaviour
         view.previousScale = Time.timeScale;
         view.ownsPause = true;
         Time.timeScale = 0f;
+        if (!chest.Awarded)
+        {
+            view.Finish();
+            return;
+        }
         float duration = RewardSound.Play(root);
         view.playbackRate = duration > 0 ? Duration / duration : 1f;
         view.Animate(0f);
@@ -134,26 +139,36 @@ public sealed class RoundRewardsView : MonoBehaviour
 
     void Build(RoundChest chest, int[] drops, int level, long xp, int kills, string title, PilotXP career)
     {
-        var accent = BaseStock.Colors[(int)chest.grade];
+        var accent = chest.Awarded ? BaseStock.Colors[(int)chest.grade] : Trim;
         Shape(layout, "Manifest", Orbit.Style.Panel, 0, 0, 1240, 630, Ink, Trim);
         Shape(layout, "Top rule", Orbit.Style.Fade, 0, 208, 1170, 3, Cyan, Trim);
         ProgressHeader(career, level, xp, kills, title);
 
-        crate = Node(layout, "Chest", 0, 0, 402, 382);
+        crate = Node(layout, chest.Awarded ? "Chest" : "Receipt", chest.Awarded ? 0 : -383, 0, 402, 382);
         Shape(crate, "Frame", Orbit.Style.Panel, 0, 0, 402, 382, Panel, accent);
         Label(crate, T("MAPA ", "MAP ") + chest.map + T("   /   ZAGROŻENIE ", "   /   THREAT ") + chest.threat,
             0, 164, 360, 32, 22, Muted);
-        halo = Node(crate, "Light", 0, career ? 56 : 32, 392, 214);
-        var glow = halo.gameObject.AddComponent<ChestGlow>();
-        glow.raycastTarget = false;
-        glow.color = accent;
-        portrait = Node(crate, "Lid", 0, career ? 36 : -13, career ? 145 : 216, career ? 127 : 190);
-        lid = portrait.gameObject.AddComponent<ChestPortrait>();
-        lid.Show(chest.grade);
-        Label(crate, RoundChest.GradeName(chest.grade).ToUpperInvariant(), 0, career ? -53 : -136, 366, 42, 27, accent);
-        for (int i = 0; i < 6; i++)
-            Shape(crate, "Rank", Orbit.Style.Panel, (i - 2.5f) * 32, career ? -79 : -168, 27, 6,
-                i <= (int)chest.grade ? accent : Trim, Color.clear);
+        if (chest.Awarded)
+        {
+            halo = Node(crate, "Light", 0, career ? 56 : 32, 392, 214);
+            var glow = halo.gameObject.AddComponent<ChestGlow>();
+            glow.raycastTarget = false;
+            glow.color = accent;
+            portrait = Node(crate, "Lid", 0, career ? 36 : -13, career ? 145 : 216, career ? 127 : 190);
+            lid = portrait.gameObject.AddComponent<ChestPortrait>();
+            lid.Show(chest.grade);
+            Label(crate, RoundChest.GradeName(chest.grade).ToUpperInvariant(), 0, career ? -53 : -136, 366, 42, 27, accent);
+            for (int i = 0; i < 6; i++)
+                Shape(crate, "Rank", Orbit.Style.Panel, (i - 2.5f) * 32, career ? -79 : -168, 27, 6,
+                    i <= (int)chest.grade ? accent : Trim, Color.clear);
+        }
+        else
+        {
+            Label(crate, T("MISJA UKOŃCZONA", "MISSION COMPLETE"), 0, 76, 362, 52, 31, Cyan);
+            Label(crate, T("Tym razem bez skrzyni", "No chest this time"), 0, 13, 362, 42, 26, Text);
+            Label(crate, T("Szansa po wygranej  ", "Chance per victory  ") + LootRules.VictoryChestPercent + "%",
+                0, -37, 362, 38, 22, Muted);
+        }
 
         if(career)
         {
@@ -188,14 +203,16 @@ public sealed class RoundRewardsView : MonoBehaviour
         if (cards == 0)
         {
             Shape(equipment.transform, "No gear", Orbit.Style.Panel, 0, 0, width, 118, Panel, Trim);
-            Label(equipment.transform, T("Brak sprzętu w tej skrzyni", "No equipment in this chest"),
+            Label(equipment.transform, chest.Awarded ? T("Brak sprzętu w tej skrzyni", "No equipment in this chest")
+                : T("Zapisano postępy i nagrody z misji", "Mission progress and rewards saved"),
                 0, 0, 690, 54, 27, Muted);
         }
 
         wallet = Row("Currencies", 12);
         Currency(-188, career ? T("KR. ŁĄCZNIE","TOTAL CR.") : T("KREDYTY", "CREDITS"),
             chest.credits+(career ? career.Contracts.TotalCredits : 0), Gold,
-            career ? T("Skrzynia ","Chest ")+chest.credits+T("   +   zadania ","   +   tasks ")+career.Contracts.TotalCredits : null);
+            career ? (chest.Awarded ? T("Skrzynia ","Chest ")+chest.credits+T("   +   zadania ","   +   tasks ")+career.Contracts.TotalCredits
+                : T("Zadania","Tasks")) : null);
         string shard=null;
         if(career && career.BossFragment)
             shard=career.AntimatterForged?T("Antymateria   5/5   +1 szt.","Antimatter   5/5   +1 unit"):
@@ -218,7 +235,8 @@ public sealed class RoundRewardsView : MonoBehaviour
         }
         Label(supplies.transform, T("MATERIAŁY", "MATERIALS") + "   +" + total,
             -260, 76, 214, 33, 22, Cyan, Align.MidlineLeft);
-        string chance = T("SZANSE    /    Broń ", "ODDS    /    Weapon ") + chest.weaponChance + "%" +
+        if (!chest.Awarded) return;
+        string chance = T("W SKRZYNI    /    Broń ", "IN CHEST    /    Weapon ") + chest.weaponChance + "%" +
             T("   /   Pancerz ", "   /   Armor ") + chest.armorChance + "%";
         if (chest.moduleChance > 0) chance += T("   /   Moduł ", "   /   Module ") + chest.moduleChance + "%";
         Label(supplies.transform, chance, 115, 76, 504, 33, 20, Muted, Align.MidlineRight);
@@ -269,7 +287,7 @@ public sealed class RoundRewardsView : MonoBehaviour
 
     void Footer(string nextText, Action next, string secondText, Action second, string thirdText, Action third)
     {
-        skip = ButtonAt(layout, T("Pomiń animację", "Skip animation"), 0, -253, 360, false, Finish);
+        if (lid) skip = ButtonAt(layout, T("Pomiń animację", "Skip animation"), 0, -253, 360, false, Finish);
         actions = Node(layout, "Actions", 0, -253, 1170, 78);
         int count = 1 + (second == null ? 0 : 1) + (third == null ? 0 : 1);
         int index = 0;
@@ -323,10 +341,30 @@ public sealed class RoundRewardsView : MonoBehaviour
     {
         if (revealed) return;
         revealed = true;
-        Animate(Duration);
-        skip.gameObject.SetActive(false);
+        if (lid) Animate(Duration);
+        if (skip) skip.gameObject.SetActive(false);
         actions.gameObject.SetActive(true);
     }
+
+#if UNITY_EDITOR
+    internal static void VerifyNoChest(PilotXP pilot)
+    {
+        var root = new GameObject("Reward receipt test", typeof(RectTransform));
+        root.SetActive(false);
+        try
+        {
+            var view = root.AddComponent<RoundRewardsView>();
+            view.layout = Node(root.transform, "Safe area", 0, 0, 1280, 660);
+            view.Build(pilot.Chest, pilot.Drops, pilot.Level, pilot.ExperienceEarned, 1, "Test", pilot);
+            view.Footer("OK", null, null, null, null, null);
+            view.Finish();
+            if (view.skip || view.lid || view.halo || !view.actions.gameObject.activeSelf ||
+                !view.revealed || view.wallet.alpha < 1 || view.supplies.alpha < 1)
+                throw new InvalidOperationException("Frontier / no-chest summary");
+        }
+        finally { Destroy(root); }
+    }
+#endif
 
     void Dismiss(Action handler)
     {

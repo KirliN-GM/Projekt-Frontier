@@ -1,5 +1,7 @@
 # Balans kampanii Frontier · mapy 1–15
 
+> **Wersja archiwalna.** Ten audyt i jego skrypt dotyczą kodu z rewizji `af5df15`. [Obecny raport](Symulacja.md) zawiera porównanie 1000 kampanii po zmianach z identyczną liczbą prób kontrolnych.
+
 **Największe ryzyko to czas walki z bossem i przewaga Tytana.** Medyk potrzebuje prawie 700 s ciągłego ostrzału, żeby pokonać Strażnika Szronu bronią startową. Tytan potrzebuje 335 s bez użycia mocy. Jednocześnie Tytan wytrzymuje o 44% więcej obrażeń i ma o 11 m większy zasięg. Najpierw warto zmierzyć te różnice w grze, zanim zwiększy się presję ze strony patroli.
 
 ## Zakres i odtworzenie
