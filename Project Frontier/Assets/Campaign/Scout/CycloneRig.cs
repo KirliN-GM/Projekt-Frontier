@@ -74,14 +74,15 @@ internal sealed partial class ScoutGear
         return cyclone.transform.TransformPoint(-.091f*Mathf.Sin(a),Axis+.091f*Mathf.Cos(a),.789f);
     }
 
-    void PoseCyclone(float framing,float breath,float swing,float rise,float dodge,float aim,float recoil)
+    internal static float RotorDrive => .68f+.32f*Mathf.Cos(Time.time*52);
+
+    void PoseCyclone(float framing,float breath,float swing,float rise,float dodge,float aim,float recoil,float cant)
     {
         // Kick is purely axial. A lower-frequency compression keeps the motion
         // readable when more than one discharge occurs in a single frame.
-        float drive=.68f+.32f*Mathf.Cos(Time.time*52);
         float y=-.234f+.032f*aim+.004f*breath+.009f*swing+.012f*rise-.064f*dodge;
-        var p=new Vector3(0,y*framing,.403f+.01f*swing-.045f*drive*recoil);
-        cyclone.transform.SetLocalPositionAndRotation(p,Quaternion.Euler(12*dodge-.91f*swing*(1-aim),0,0));
+        var p=new Vector3(0,y*framing,.403f+.01f*swing-.045f*RotorDrive*recoil);
+        cyclone.transform.SetLocalPositionAndRotation(p,Quaternion.Euler(12*dodge-.91f*swing*(1-aim),0,cant*.36f));
     }
 
     // One closed arc, optionally a full annulus. Flat facets and broken bands

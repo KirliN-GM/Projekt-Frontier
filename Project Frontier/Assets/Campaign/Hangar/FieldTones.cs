@@ -36,6 +36,7 @@ internal static class FieldTones
             10=>(137f,.15f,.168f),  // alien field
             11=>(0f,.165f,0f),      // wind in ruins
             12=>(198f,.295f,.078f), // cooling fans
+            15=>(89f,.21f,.056f),   // low compressor and wind
             14=>(123f,.13f,.069f),  // neon transformer hum
             13=>(82f,.24f,.146f),   // extractors
             _=>(108f,.175f,.1f)     // ship power
@@ -163,6 +164,11 @@ internal static class FieldTones
                         Note(0,.19f,868,869,.37f,.016f);
                         Note(.22f,.38f,694,697,.29f,.015f);
                         Note(.12f,.85f,235,116,.26f,.16f,.72f);
+                        break;
+                    case 15: // cryopod telemetry in the compressor's pressure release
+                        Note(0,1.3f,290,103,.42f,.29f,.85f);
+                        Note(.41f,.12f,884,880,.13f);
+                        Note(.67f,.21f,662,660,.11f);
                         break;
                     case 14: // distant electric tram and three pedestrian crossing chimes
                         Note(0,1.42f,397,106,.35f,.29f,.81f);

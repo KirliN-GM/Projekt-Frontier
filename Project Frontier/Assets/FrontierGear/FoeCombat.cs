@@ -29,7 +29,9 @@ public sealed partial class FoeAgent
     {
         get
         {
+            if(current is BossMove special)return special.Hint(beat);
             if(current!=null)return current.Name;
+            if(Time.time<transitionEnd)return ((BossMove)kit[0]).Hint(0);
             if(Armor<=0)return LocalGameSettings.Text("Pancerz przebity","Armor broken");
             int key=CeilToInt(Armor)*(LocalGameSettings.English?1:-1);
             if(lastArmor!=key || armorHint==null)
@@ -52,15 +54,36 @@ public sealed partial class FoeAgent
     public void CancelAttack()
     {
         current=null;
+        transitionEnd=0;
         volleyCount=0;
         beat=0;
         lastRelease=-2;
         readyAt=Time.time+.52f;
     }
 
+    float transitionEnd;
     void Fight()
     {
         if(current!=null){Resolve();return;}
+        if(Boss && volleyCount==0)
+        {
+            int next=BossPhases.Stage(Integrity);
+            if(next>phase)
+            {
+                phase=next;
+                kit=BossPhases.For(Id,Map).Rotation(phase);
+                cursor=0;
+                transitionEnd=Time.time+1.05f;
+                readyAt=Max(readyAt,transitionEnd);
+            }
+            if(Time.time<transitionEnd)
+            {
+                if(!signals)signals=FoeSignals.For(Target);
+                signals.Ring(this,transform.position,transform.forward,Radius+.25f+(transitionEnd-Time.time),
+                    0,180,phase==1?Color.cyan:Color.magenta);
+                return;
+            }
+        }
         if(HasDecks && floorMask==0)floorMask=LayerMask.GetMask("Ground");
         bool rangedOnly=motor.OnGantry || SplitDeck;
         int choice=cursor;
@@ -83,7 +106,7 @@ public sealed partial class FoeAgent
         bool recovering=Time.time-lastRelease<.27f;
         if(recovering)return;
         bool inCover=motor.TakeCover(Ranged(move) && !rangedOnly ? move.reach : 0);
-        if(!inCover)motor.Pursue(Max(Radius+.47f,stop),true);
+        if(!inCover)motor.Pursue(Max(Radius+.47f,stop),true,move.kind);
         if(motor.UnderCover || Evading || Time.time<readyAt || volleyCount>0)return;
         if((rangedOnly || SplitDeck) && !Ranged(move))return;
         Vector3 p=Target.position;
@@ -113,10 +136,9 @@ public sealed partial class FoeAgent
 
         motor.BeginVolley();
         current=kit[choice];
-        index=choice;
+        index=phase==0?choice:current is BossMove?4:System.Array.IndexOf(Techniques(Id,Map),current);
         cursor=(choice+1)%kit.Length;
         AttacksStarted++;
-        phase=Boss?(Integrity<=.33334f?2:Integrity<=.66667f?1:0):0;
         // Ease swarm damage on early missions while keeping epic and boss patterns intact.
         float pressure=Campaign && Rank<2 ? Lerp(.82f,.95f,Clamp01((Map-1)/9f)) : 1f;
         force=current.power*(1+.055f*(Map-1))*(1+.04f*phase)*pressure;
@@ -143,6 +165,11 @@ public sealed partial class FoeAgent
     {
         zoneCount=0;
         if(current.kind!=Style.Blast)return;
+        if(current is BossMove special)
+        {
+            zoneCount=special.Place(zones,point,axis,beat);
+            return;
+        }
         float stride=current.width*1.83f;
         var left=Vector3.Cross(axis,Vector3.up)*stride;
         var front=axis*stride;
@@ -195,6 +222,15 @@ public sealed partial class FoeAgent
                     Add(point+front*s-left*1.23f);
                 }
                 break;
+            case Pattern.Glacier:
+                Add(point);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    Add(point+(front+left*s)*.8f);
+                    Add(point+(front+left*s)*1.6f);
+                    Add(point-front+left*s*.52f);
+                }
+                break;
             case Pattern.Grid:
                 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)Add(point+(front*i+left*j)*1.12f);
                 break;
@@ -225,6 +261,7 @@ public sealed partial class FoeAgent
     void Tell(float t)
     {
         Color color=Color.Lerp(new Color(.98f,.38f,.04f),new Color(1,.044f,.017f),t)*(.61f+.39f*t);
+        if(current is BossMove)color=Color.Lerp(phase==1?Color.cyan:Color.magenta,Color.red,t);
         if(current.kind==Style.Dash)
             signals.Lane(this,origin,axis,reach,current.width,color);
         else if(current.kind==Style.Shot)
@@ -271,6 +308,7 @@ public sealed partial class FoeAgent
                 return;
             }
             beat++;
+            if(current is BossMove && beat<current.count)LockZones();
         }
         if(beat>=current.count)Finish();
         else fireAt=Time.time+current.interval;

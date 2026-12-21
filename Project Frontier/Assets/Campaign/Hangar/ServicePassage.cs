@@ -45,7 +45,9 @@ public sealed class ServicePassage : MonoBehaviour
         ("Na pancerzu każdego drona widnieje numer wytopu z Heliosa. Wytapiacz przetopił nasze kapsuły.",
          "Every drone bears a Helios batch number on its hull. The Smelter melted down our pods."),
         ("Co noc o 03.17 szyldy gasną. Przez te cztery sekundy stado przestaje nas ścigać.",
-         "Every night at 03:17 the signs go dark. For those four seconds the pack stops hunting us.")
+         "Every night at 03:17 the signs go dark. For those four seconds the pack stops hunting us."),
+        ("System podaje zero ocalałych. Słyszę dwanaście uderzeń serca. Podłączyłam czujniki w kapsułach do masztu SOS.",
+         "The system reports no survivors. I hear twelve heartbeats. I wired the pod sensors to the SOS mast.")
     };
 
     HangarBreakable door;

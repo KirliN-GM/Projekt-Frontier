@@ -125,6 +125,12 @@ public sealed partial class FoeAgent : MonoBehaviour
     {
         if(Dead)return;
         Protection(Capacity,MaxArmor);
+        if(Boss)
+        {
+            CancelAttack();
+            phase=0;
+            kit=FoeCatalog.Techniques(Id,Map);
+        }
         readyAt=Time.time+.83f;
         cursor=0;
     }

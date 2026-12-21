@@ -94,6 +94,7 @@ public sealed partial class FoeMotor
             }
         }
         if (!shelter) return false;
+        StopManeuver();
         cover = Phase.Withdraw;
         deadline = Time.time + .6f + (concealed-Plane(from)).magnitude / unit.Speed;
         return true;
@@ -179,7 +180,11 @@ public sealed partial class FoeMotor
         return true;
     }
 
-    public void BeginVolley() => ReleaseCover();
+    public void BeginVolley()
+    {
+        StopManeuver();
+        ReleaseCover();
+    }
 
 #if UNITY_EDITOR
     // A real physics fixture outside every mission, including denied peeks
@@ -196,6 +201,7 @@ public sealed partial class FoeMotor
         try
         {
             Physics.SyncTransforms();
+            VerifyTactics(shot,mask);
             for(int edge=-1;edge<=1;edge+=2)
             {
                 if (!TryEdge(block,edge,from,shot,.55f,13,mask,out var hide,out var peek) ||

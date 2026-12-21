@@ -5,8 +5,8 @@ using static UnityEngine.Mathf;
 public static class FoeCatalog
 {
     public enum Style { Cut, Nova, Shot, Blast, Dash, Bomb }
-    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown, Pour, Chorus }
-    public sealed class Move
+    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown, Pour, Chorus, Glacier }
+    public class Move
     {
         public readonly Style kind;
         public readonly string pl,en;
@@ -198,6 +198,11 @@ public static class FoeCatalog
             Blast("Chór uliczny","Street chorus",36,1.74f,Pattern.Chorus,1.53f,24),
             Dash("Ostatni kurs","Last train",20.8f,1.88f,.84f,1.23f,28),
             Nova("Fala zwrotna","Feedback wave",9.15f,3.54f,3,1.45f,14)),
+        new(20, "Strażnik Szronu",
+            Shot("Igły szronu","Rime needles",35,28,7,1.16f,12,6.6f,.096f),
+            Blast("Pęknięcie lodowca","Glacier split",36,1.96f,Pattern.Glacier,1.55f,24),
+            Nova("Pierścień zamieci","Blizzard ring",9.3f,3.8f,2,1.45f,16),
+            Cut("Ostrza lodu","Ice blades",6.32f,76,2,1.05f,15)),
     };
 
     public static readonly Move[] Press={
@@ -248,6 +253,9 @@ public static class FoeCatalog
         }
         if(Bosses.Length!=Frontier.Campaign.MissionTravel.MapCount)
             throw new System.Exception("Missing boss encounter");
+        var frost=Durability(Bosses[14].id,15);
+        if(frost.hp!=89200 || frost.plating!=42100 || Bosses[14].kit[1].pattern!=Pattern.Glacier)
+            throw new System.Exception("Frost Warden stats");
         var siren=Durability(Bosses[13].id,14);
         if(siren.hp!=84400 || siren.plating!=38320 || Bosses[13].kit[1].pattern!=Pattern.Chorus)
             throw new System.Exception("Siren Keeper stats");
@@ -267,6 +275,7 @@ public static class FoeCatalog
             Test(Techniques(id,m),4);
         }
         Test(Press,2);
+        BossPhases.Verify(names,namesEn);
         Debug.Log($"Frontier / Techniki / OK / {Units.Length} models / {Bosses.Length} bosses / {names.Count} distinct attacks");
     }
 #endif

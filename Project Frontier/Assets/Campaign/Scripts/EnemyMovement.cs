@@ -25,6 +25,7 @@ public partial class EnemyMovement : MonoBehaviour
     // actors take part in the attack queue, flanking and dodge calculations.
     static readonly List<EnemyMovement> Occupied = new(32);
     internal static IReadOnlyList<EnemyMovement> Units => Occupied;
+    internal static IReadOnlyList<EnemyMovement> AlertUnits => Active;
     float stunnedUntil;
     internal float Recoil { get; private set; }
     internal void SetAlert(bool alert)

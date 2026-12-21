@@ -26,7 +26,7 @@ public sealed class WeatherFront : MonoBehaviour
         if(!rig || air)return;
         lens=rig.GetComponent<Camera>();
         var front=CampaignRules.Indoor(map)?Front.Filters:
-            map is 4 or 14?Front.Rain:map==6?Front.Snow:map==9?Front.Spores:Front.Sand;
+            map is 4 or 14?Front.Rain:map is 6 or 15?Front.Snow:map==9?Front.Spores:Front.Sand;
         var shader=Resources.Load<Shader>("FrontierWeather");
         if(shader && shader.isSupported)
         {

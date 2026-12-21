@@ -39,6 +39,78 @@ public sealed partial class ScoutMotion
     static float RampGrip(float t, float a, float b) =>
         Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a,b,t));
 
+    // Offsets live on the visible skeleton only. Pelvis and grip distances
+    // are in metres, torso and weapon roll in degrees. The stock travels first,
+    // then the shoulder absorbs the impulse and the stock settles back.
+    struct FirePose
+    {
+        internal Vector3 pelvis, torso, neck, grip;
+        internal float roll, kick;
+    }
+
+    static FirePose SampleFire(FrontierRole role, float age, float brace, float weight,
+        float travel, float flash, bool laser)
+    {
+        if (weight <= 0 || (brace <= 0 && flash <= 0)) return new FirePose { kick=flash };
+        Vector3 seat, spine, hold;
+        float cant, strength, returnTime;
+        switch (role)
+        {
+            case FrontierRole.Scout:
+                // Long sight line. Sink onto the rear leg, cheek against the stock.
+                seat=new(-.023f,-.062f,-.022f); spine=new(8,10,-7);
+                hold=new(-.035f,.028f,.018f); cant=-2; strength=1.14f; returnTime=.15f;
+                break;
+            case FrontierRole.Assault:
+                // Square the shoulders and drive the rifle forward in bursts.
+                seat=new(.006f,-.041f,.038f); spine=new(12,-11,2);
+                hold=new(-.015f,.009f,.034f); cant=3; strength=.87f; returnTime=.097f;
+                break;
+            case FrontierRole.Medic:
+                // Tuck the compact stock in and keep the off side free.
+                seat=new(.026f,-.019f,-.004f); spine=new(3,5,7);
+                hold=new(-.042f,-.018f,-.056f); cant=-12; strength=.53f; returnTime=.069f;
+                break;
+            case FrontierRole.Technician:
+                // Take the belt-fed receiver's weight on the support side.
+                seat=new(-.039f,-.074f,.014f); spine=new(7,-4,-8);
+                hold=new(.032f,-.034f,-.024f); cant=8; strength=1.04f; returnTime=.124f;
+                break;
+            default:
+                // Counterbalance the rotary yoke. The capacitor has less kick.
+                seat=new(-.052f,-.083f,.028f); spine=new(9,-15,4);
+                hold=new(-.027f,-.011f,.021f); cant=-4;
+                strength=laser ? .58f : .91f; returnTime=.108f;
+                break;
+        }
+        float set = brace * weight;
+        float planted = set * (1-.62f*travel);
+        float stroke = 1-RampGrip(age,.005f,returnTime);
+        float rebound = RampGrip(age,.61f*returnTime,returnTime)
+            * (1-RampGrip(age,returnTime,1.42f*returnTime));
+        float shoulder = strength * set * (.2f+.8f*RampGrip(age,0,.033f))
+            * (1-RampGrip(age,.04f,returnTime+.072f));
+        Vector3 turn = spine*set + new Vector3(-4.4f,3.8f,-2.1f)*shoulder;
+        return new FirePose
+        {
+            pelvis = seat*planted + new Vector3(0,-.009f,-.015f)*shoulder,
+            torso = turn,
+            neck = new Vector3(-.72f*turn.x,-turn.y,-.46f*turn.z),
+            grip = hold*set,
+            roll = cant*set - 3.2f*shoulder,
+            kick = Mathf.Lerp(flash,strength*(stroke-.095f*rebound),weight)
+        };
+    }
+
+    static void SeatWeapon(in FirePose pose, Quaternion pivot, ref Vector3 grip, ref Quaternion orientation)
+    {
+        grip += pivot * pose.grip;
+        // Roll about the sight axis, preserving its direction. Both wrist
+        // targets are computed afterwards on the same rigid weapon.
+        if (pose.roll!=0) orientation *= Quaternion.AngleAxis(pose.roll,Vector3.forward);
+        grip += orientation * Vector3.back * (.078f*pose.kick);
+    }
+
     void SupportPose(ref Vector3 grip, ref Quaternion orientation, out Vector3 contact, out Quaternion palm)
     {
         AlignGrip(dressedRole, cell, exchange, exchangeWeight, ref grip, ref orientation, out contact, out palm);
@@ -120,8 +192,66 @@ public sealed partial class ScoutMotion
         VerifyGestures();
         VerifyStow();
         Frontier.Campaign.ReloadAudio.Verify();
+        int fired = VerifyFire();
         int samples = VerifyGrips();
-        Debug.Log("Frontier / Animacje postaci OK / 5 klas, skok, lądowanie, bezczynność, interakcje, umiejętności, zmiana broni, dźwięk, podłoże, trafienia, śmierć, przeładowanie, chwyt x " + samples);
+        Debug.Log($"Frontier / Animacje postaci OK / 5 klas, skok, lądowanie, bezczynność, interakcje, umiejętności, zmiana broni, dźwięk, podłoże, trafienia, śmierć, przeładowanie, chwyt x {samples}, walka x {fired}");
+    }
+
+    static int VerifyFire()
+    {
+        int count=0;
+        var roles=(FrontierRole[])System.Enum.GetValues(typeof(FrontierRole));
+        foreach (var role in roles)
+        {
+            bool titan=role==FrontierRole.Heavy;
+            var start=SampleFire(role,0,1,1,0,1,false);
+            var absorb=SampleFire(role,.034f,1,1,0,1,false);
+            var settled=SampleFire(role,.23f,1,1,0,0,false);
+            var running=SampleFire(role,.23f,1,1,1,0,false);
+            var clear=SampleFire(role,0,1,0,0,0,false);
+            if (start.kick<.5f || absorb.kick>=start.kick || settled.kick!=0 ||
+                absorb.pelvis.z>=start.pelvis.z || start.pelvis.z>=settled.pelvis.z ||
+                running.pelvis.sqrMagnitude>=settled.pelvis.sqrMagnitude ||
+                clear.torso!=Vector3.zero || clear.grip!=Vector3.zero || clear.pelvis!=Vector3.zero ||
+                clear.kick!=0 || clear.roll!=0 ||
+                (titan && SampleFire(role,0,1,1,0,1,true).kick>=start.kick))
+                throw new System.InvalidOperationException("Recoil, recovery or interruption: "+role);
+            foreach (var other in roles)
+            {
+                if (other==role) break;
+                var test=SampleFire(other,.23f,1,1,0,0,false);
+                if ((settled.torso-test.torso).sqrMagnitude<9 || (settled.grip-test.grip).sqrMagnitude<.0001f)
+                    throw new System.InvalidOperationException($"Identical firing stance: {role}/{other}");
+            }
+            float max=titan ? .654f : .554f;
+            foreach (int fps in new[] { 30,60,120 })
+            foreach (int pitch in new[] { -75,0,75 })
+            foreach (int travel in new[] { 0,1 })
+            for (int step=0;step<=fps/2;step++)
+            {
+                float t=step/(float)fps;
+                var fire=SampleFire(role,t,1,1,travel,1,false);
+                var spine=Quaternion.Euler(12,25,-7)*Quaternion.Euler(fire.torso);
+                var shoulder=spine*Vector3.right*(titan ? .30f : .228f);
+                var sight=Quaternion.Euler(pitch,0,0);
+                var pivot=Quaternion.Euler(.46f*pitch,0,0);
+                var goal=pivot*(titan ? new Vector3(.49f,-.18f,.398f) : new Vector3(.145f,-.133f,.386f));
+                var rot=sight;
+                if (titan) fire.kick*=.42f;
+                SeatWeapon(fire,pivot,ref goal,ref rot);
+                AlignGrip(role,false,-1,0,ref goal,ref rot,out var contact,out var palm);
+                var left=rot*(palm*ScoutGear.Socket-contact)-shoulder;
+                var right=rot*(ScoutGear.PalmRotation*ScoutGear.Socket)+shoulder;
+                var fit=FitGrip(goal,left,max,right,max);
+                float l=(fit-left).magnitude, r=(fit-right).magnitude;
+                if (!(l<=max+.0001f && r<=max+.0001f && l>.047f && r>.047f &&
+                    (rot*Vector3.forward-sight*Vector3.forward).sqrMagnitude<.000001f &&
+                    fire.pelvis.magnitude<.115f && fire.kick>=-.12f && fire.kick<=1.15f))
+                    throw new System.InvalidOperationException($"Firing pose: {role}, pitch {pitch}, {fps} fps, frame {step}, {l}/{r}");
+                count++;
+            }
+        }
+        return count;
     }
 
     internal static int VerifyGrips()

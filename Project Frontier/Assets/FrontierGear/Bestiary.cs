@@ -12,6 +12,7 @@ public sealed partial class SoloMenu
 {
     const int GuideTab=10, GuidePageSize=6;
     int guideId=25, guideFilter, guideVariant;
+    bool guidePhases;
     // The seven machine species introduced by the opening map, followed by
     // wildlife ordered by threat. Save keys use catalog IDs, never this order.
     static readonly int[] GuideOrder={
@@ -57,6 +58,7 @@ public sealed partial class SoloMenu
     // in FoeCombat. No unsupported elemental multipliers or weak hitboxes.
     static string GuideCounter(FoeCatalog.Move m)
     {
+        if(m is BossMove special)return special.Counter;
         switch(m.kind)
         {
             case Kind.Cut:
@@ -88,6 +90,8 @@ public sealed partial class SoloMenu
                     Pattern.Anvil=>T("Cofnij się wprost od Nadzorcy.","Move straight away from the Overseer."),
                     Pattern.Lockdown=>T("Wyrwij się w stronę Kustosza.","Break out toward the Curator."),
                     Pattern.Pour=>T("Zejdź w bok z rozwidlenia strugi.","Step sideways out of the fork."),
+                    Pattern.Chorus=>T("Zejdź w bok między łukami fali.","Sidestep between the two arcs."),
+                    Pattern.Glacier=>T("Wyjdź w bok z pęknięcia lodu.","Sidestep out of the ice fracture."),
                     Pattern.Grid=>T("Wyskocz tuż przed detonacją siatki.","Jump just before the grid detonates."),
                     _=>T("Opuść oznaczony teren przed trafieniem.","Leave the marked area before impact.")
                 };
@@ -116,6 +120,7 @@ public sealed partial class SoloMenu
     void SelectSpecimen(int id)
     {
         guideId=id;
+        guidePhases=false;
         guideVariant=0;
         Draw(GuideTab);
     }
@@ -216,7 +221,15 @@ public sealed partial class SoloMenu
         const float x=581;
         var moves=GuideMoves(id,map);
         Mark(S.Panel,x,0,667,598,Ink,Trim);
-        Type(T("ATAKI I SŁABE PUNKTY","ATTACKS AND COUNTERS"),x,256,604,55,33,White,A.Center,true,2);
+        if(moves.Length==4)
+        {
+            Type(guidePhases?T("FAZY I UNIKI","PHASES AND DODGES"):T("ATAKI I UNIKI","ATTACKS AND DODGES"),
+                x-103,256,399,55,28,White,A.Center,true,2);
+            Press("Guide.Phases",guidePhases?T("Ataki","Attacks"):T("Fazy II i III","Phases II & III"),
+                x+207,256,192,52,()=>{guidePhases=!guidePhases;Draw(GuideTab);});
+            if(guidePhases)moves=BossPhases.For(id,map).specials;
+        }
+        else Type(T("ATAKI I SŁABE PUNKTY","ATTACKS AND COUNTERS"),x,256,604,55,33,White,A.Center,true,2);
         string subtitle=map==0?T(FoeCatalog.Units[id].weapon,GuideWeapons[id])
             : $"{map:00}   /   "+ColonyPath.BossName(map,id==FoeEncounters.PressId?5:0);
         if(count>1)
@@ -235,13 +248,16 @@ public sealed partial class SoloMenu
             float y=149-stride*(i+.5f);
             Bar(x,y+stride*.5f,600,2,Trim);
             float offset=boss?29:75;
-            Type(GuideStyle(move.kind).ToUpperInvariant(),x-66,y+offset,468,32,23,Gold,
+            string label=move is BossMove ? T("FAZA ","PHASE ")+(i==0?"II   /   2/3":"III   /   1/3")
+                +T(" PŻ I PANCERZA"," HP AND ARMOR") : GuideStyle(move.kind).ToUpperInvariant();
+            Type(label,x-66,y+offset,468,32,23,Gold,
                  A.MidlineLeft,true,2);
             Type($"{i+1:00}",x+251,y+offset,94,32,23,Pale,A.MidlineRight);
             Type(move.Name,x,y+(boss?-1:30),600,39,boss?30:36,White);
             if(!boss)
             {
-                string detail=T("Przygotowanie","Wind-up")+"   "+move.delay.ToString("0.##")+" s";
+                float delay=move is BossMove?move.delay*(1-.09f*(i+1)):move.delay;
+                string detail=T("Przygotowanie","Wind-up")+"   "+delay.ToString("0.##")+" s";
                 if(move.count>1)detail+=T("     /     Seria","     /     Burst")+"   ×"+move.count;
                 Type(detail,x,y-18,600,42,27,Pale,A.MidlineLeft,false);
             }
@@ -265,14 +281,20 @@ public sealed partial class SoloMenu
         {
             Check(id>=0 && id<species && ids.Add(id) && !string.IsNullOrEmpty(GuideName(id)),"species "+id);
             foreach(int map in GuideVersions(id))
+            {
                 foreach(var move in GuideMoves(id,map))
                     Check(moves.Add(move.pl) && !string.IsNullOrEmpty(GuideCounter(move)),"counter "+move.Name);
+                if(FoeCatalog.Units[id].rank==3)
+                    foreach(var move in BossPhases.For(id,map).specials)
+                        Check(moves.Add(move.pl) && !string.IsNullOrEmpty(GuideCounter(move)),"phase "+move.Name);
+            }
         }
-        int expected=FoeCatalog.Press.Length+FoeCatalog.Bosses.Length*4;
+        int expected=FoeCatalog.Press.Length+FoeCatalog.Bosses.Length*6;
         foreach(var unit in FoeCatalog.Units)expected+=unit.kit.Length;
         Check(moves.Count==expected,"incomplete attack list");
         if(!deckRoot || tab!=0 || Time.timeScale!=0)return;
         int previousId=guideId, priorFilter=guideFilter, priorVariant=guideVariant;
+        bool priorPhases=guidePhases;
         void Tap(string id)
         {
             var node=stage.Find(id);
@@ -300,12 +322,20 @@ public sealed partial class SoloMenu
             Check(GuideVersions(guideId)[guideVariant]==12,"Curator variant");
             Tap("Guide.Variant");
             Check(GuideVersions(guideId)[guideVariant]==13,"Smelter variant");
+            Tap("Guide.Variant");
+            Tap("Guide.Variant");
+            Check(GuideVersions(guideId)[guideVariant]==15,"Frost Warden variant");
+            Tap("Guide.Phases");
+            Check(guidePhases,"phase counters");
+            Tap("Guide.Phases");
+            Check(!guidePhases,"basic attacks");
             Check(Time.timeScale==0,"mission clock");
             Debug.Log($"Frontier / Bestiary / OK / {species} species, {moves.Count} attacks, counters, pagination, portraits and boss variants");
         }
         finally
         {
             guideId=previousId;guideFilter=priorFilter;guideVariant=priorVariant;
+            guidePhases=priorPhases;
             Draw(0);
         }
     }

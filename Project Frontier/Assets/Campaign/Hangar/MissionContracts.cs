@@ -21,6 +21,7 @@ internal sealed class MissionContracts
         ("Ewakuuj oddział Heliosa","Evacuate the Helios ward"), // Helios Bastion
         ("Odzyskaj piece dla kolonii","Reclaim the colony furnaces"), // Ferrum Foundry
         ("Wyłącz sygnał łowców","Silence the hunting signal"), // Night Arcade
+        ("Wybudź kolonistów z kriokomór","Wake the colonists from cryosleep"), // Polar Station
     };
 
     internal static string Title(int map,bool side,int variant=-1)

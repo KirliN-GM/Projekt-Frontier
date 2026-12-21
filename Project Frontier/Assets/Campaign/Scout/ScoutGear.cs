@@ -162,7 +162,7 @@ internal sealed partial class ScoutGear
     }
 
     public void Animate(PlayerHealth health, float breath, float swing, float rise, float dodge, float turn,
-        float aim = 0, float recoil = 0)
+        float aim, float flashStrength, float recoil, float cant)
     {
         if (!surface) return;
         SetPilot();
@@ -178,7 +178,7 @@ internal sealed partial class ScoutGear
             surface.SetFloat(Vitality, value);
             lastVitality = value;
         }
-        float pulse = Mathf.Clamp01(aim * .13f + recoil);
+        float pulse = Mathf.Clamp01(aim * .13f + flashStrength);
         if (pulse != lastPulse)
         {
             surface.SetFloat(Pulse, pulse);
@@ -188,15 +188,15 @@ internal sealed partial class ScoutGear
         UpdateFeed(health.IsDead);
         if (!view) return;
         if (!heavy && glove.gameObject.activeSelf == health.IsDead) glove.gameObject.SetActive(!health.IsDead);
-        Pose(breath, swing, rise, dodge, turn, aim, recoil);
+        Pose(breath, swing, rise, dodge, turn, aim, recoil, cant);
     }
 
-    void Pose(float breath, float swing, float rise, float dodge, float turn, float aim = 0, float recoil = 0)
+    void Pose(float breath, float swing, float rise, float dodge, float turn, float aim = 0, float recoil = 0, float cant = 0)
     {
         float framing = Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f) / .65f;
         if (heavy)
         {
-            PoseCyclone(framing,breath,swing,rise,dodge,aim,recoil);
+            PoseCyclone(framing,breath,swing,rise,dodge,aim,recoil,cant);
             FrameStow(cyclone.transform,framing);
             PoseFeed(cyclone.transform,framing);
             return;
@@ -207,7 +207,7 @@ internal sealed partial class ScoutGear
             .47f + .016f * swing);
         var focus = new Vector3(0f, -.279f * framing, .474f);
         var hold = Quaternion.Euler(-1.2f * swing + 20 * dodge, 0f, 0f);
-        var raised = Quaternion.identity;
+        var raised = Quaternion.AngleAxis(cant*.36f,Vector3.forward);
         var obj = emitter.transform;
         // The entire camera prop and its glove recede together. A pulse has
         // no pitch or yaw term, so the lens and reticle stay completely still.

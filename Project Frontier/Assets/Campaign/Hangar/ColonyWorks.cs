@@ -146,7 +146,8 @@ public sealed partial class ColonyWorks : MonoBehaviour
         accent=MissionTravel.Accent(map);accent.a=32;
         plate=map==3 ? new Color32(38,138,150,255) : map==4 ? new Color32(197,88,53,255):new Color32(112,143,69,255);
         int end=ColonyPath.End;
-        if(map==14)ConstructNeon();
+        if(map==15)ConstructPolar();
+        else if(map==14)ConstructNeon();
         else if(GantryGuard.HasDecks(map))ConstructRockCut(map==13);
         else if(map==11) ConstructRusthaven();
         else if(map>=6) ConstructDeck(map);
@@ -171,6 +172,7 @@ public sealed partial class ColonyWorks : MonoBehaviour
         {
             if(ColonyPath.Arena(n)){sectors.Add(null);continue;}
             float z=(n-1)*50;
+            if(map==15){PolarBlock(n,z);continue;}
             if(map==14){NeonBlock(n,z);continue;}
             if(map==13){FerrumBlock(n,z);continue;}
             if(map==12){HeliosBlock(n,z);continue;}

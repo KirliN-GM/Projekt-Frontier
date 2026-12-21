@@ -10,7 +10,7 @@ using static UnityEngine.Mathf;
 [DisallowMultipleComponent]
 public sealed partial class FieldProp : MonoBehaviour
 {
-    public enum Kind { Survivor, Case, Cell, Generator, Console, Shuttle, Valve, Scanner, Drone, Beacon, Reactor, Sample, Archive, Medkit, FuelPack, Mineral, Ingot, Furnace }
+    public enum Kind { Survivor, Case, Cell, Generator, Console, Shuttle, Valve, Scanner, Drone, Beacon, Reactor, Sample, Archive, Medkit, FuelPack, Mineral, Ingot, Furnace, CryoPod }
     public float MarkerHeight {get; private set;}
 
     static readonly Vector3 O=Vector3.zero,X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
@@ -152,6 +152,12 @@ public sealed partial class FieldProp : MonoBehaviour
                 b=Matrix4x4.Translate(X*(open*.324f));
                 c=Spin(Y*1.904f,age*ready*114,Y);
                 break;
+            case Kind.CryoPod:
+                float slide=.344f*S(.15f,1.42f,age);
+                a=Matrix4x4.Translate(-X*slide);
+                b=Matrix4x4.Translate(X*slide);
+                c=Spin(P(0,1.75f,-.2f),S(1,2.1f,age)*(19+3*Sin(t*2)),X);
+                break;
             case Kind.Sample:
                 a=Spin(O,t*63,Y);
                 break;
@@ -224,6 +230,7 @@ public sealed partial class FieldProp : MonoBehaviour
                 case Kind.Reactor: Reactor();break;
                 case Kind.Ingot: Ingot();break;
                 case Kind.Furnace: Furnace();break;
+                case Kind.CryoPod: CryoPod();break;
             }
             var mesh=new Mesh{name=role==0?"Recovery / "+kind:"Resident / "+MissionTravel.Name(role)};
             mesh.SetVertices(pos);mesh.SetNormals(normals);mesh.SetColors(colors);
@@ -354,6 +361,42 @@ public sealed partial class FieldProp : MonoBehaviour
             for(int i=-1;i<=1;i++)
                 Box(P(i*.074f,.545f,-.163f),.037f,.105f,.014f,White,-24);
             Box(P(0,.135f,-.438f),.404f,.047f,.024f,Local);
+        }
+
+        // A single mesh for both wards. The frost shutters slide into the side
+        // rails and the patient lifts their head as the status bars turn green.
+        void CryoPod()
+        {
+            Pod(P(0,.15f,0),1.53f,.3f,1.24f,Ink);
+            Pod(P(0,1.38f,.135f),1.39f,2.41f,.76f,Alloy);
+            Pod(P(0,1.37f,-.182f),1.22f,2.22f,.31f,Ink);
+            Pod(P(0,1.38f,-.31f),1.05f,2.05f,.12f,Glass);
+            Pod(P(0,2.415f,-.44f),.97f,.28f,.33f,Coat);
+            Box(P(0,2.42f,-.614f),.51f,.059f,.024f,Light);
+            Pod(P(0,1.39f,-.382f),.478f,.735f,.287f,Coat,.84f);
+            Pod(P(0,1.53f,-.518f),.273f,.16f,.049f,Quartz);
+            for(int i=-1;i<=1;i++)Box(P(i*.066f,1.529f,-.551f),.036f,.077f,.018f,Lime);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Tube(P(s*.124f,1.082f,-.416f),P(s*.135f,.4f,-.424f),.115f,Steel,.089f);
+                Tube(P(s*.214f,1.62f,-.394f),P(s*.276f,1.04f,-.428f),.097f,Coat,.073f);
+                Ball(P(s*.277f,1.038f,-.44f),.132f,.184f,.14f,Ink);
+                Tube(P(s*.61f,.251f,-.302f),P(s*.61f,2.332f,-.302f),.129f,Steel);
+                for(int i=0;i<6;i++)Box(P(s*.624f,.48f+.31f*i,.516f),.092f,.184f,.049f,Light);
+                group=s<0?1:2;
+                float x=s*.182f;
+                Pod(P(x,1.32f,-.59f),.36f,1.95f,.087f,Steel);
+                Pod(P(x,1.33f,-.635f),.307f,1.82f,.047f,Visor);
+                Box(P(s*.035f,1.31f,-.668f),.029f,1.624f,.025f,Ice);
+                for(int i=0;i<3;i++)Box(P(x,.747f+.076f*i,-.674f),.16f,.032f,.037f,Light);
+                Box(P(x,1.303f,-.692f),.171f,.065f,.059f,Alloy);
+                group=0;
+            }
+            group=3;
+            Ball(P(0,1.913f,-.371f),.354f,.418f,.324f,Ink,16);
+            Pod(P(0,1.924f,-.507f),.298f,.146f,.077f,Glass);
+            Box(P(0,1.922f,-.549f),.229f,.029f,.024f,Light);
+            group=0;
         }
 
         void Furnace()

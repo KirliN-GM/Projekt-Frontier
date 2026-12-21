@@ -24,15 +24,25 @@ public sealed partial class ColonyWorks
 
     void StartSoil()
     {
-        int h=(ColonyPath.End+22)*PixelsPerMetre;
-        stamps=new byte[StampWidth*h];
-        yardShadows=new Texture2D(StampWidth,h,TextureFormat.R8,false,true)
-            {name="Rusthaven | baked cover",wrapMode=TextureWrapMode.Clamp};
         yardSoil=new Material(Resources.Load<Shader>("RusthavenGround")){name="Rusthaven | compacted earth"};
         yardSoil.SetTexture("_Field",Resources.Load<Texture2D>("DuneSandField"));
         yardSoil.SetTexture("_Wear",Resources.Load<Texture2D>("DuneMetalWear"));
-        yardSoil.SetTexture("_Shade",yardShadows);
-        yardSoil.SetVector("_Stamp",new Vector4(PixelsPerMetre/(float)StampWidth,PixelsPerMetre/(float)h,.5f,20f*PixelsPerMetre/h));
+        StartShadowMask(yardSoil);
+    }
+    void StartShadowMask(Material receiver)
+    {
+        int h=(ColonyPath.End+22)*PixelsPerMetre;
+        stamps=new byte[StampWidth*h];
+        yardShadows=new Texture2D(StampWidth,h,TextureFormat.R8,false,true)
+            {name=receiver.name+" | baked cover",wrapMode=TextureWrapMode.Clamp};
+        receiver.SetTexture("_Shade",yardShadows);
+        receiver.SetVector("_Stamp",new Vector4(PixelsPerMetre/(float)StampWidth,PixelsPerMetre/(float)h,.5f,20f*PixelsPerMetre/h));
+    }
+    void FinishShadowMask()
+    {
+        yardShadows.LoadRawTextureData(stamps);
+        yardShadows.Apply(false,true);
+        stamps=null;
     }
     void Shadow(Vector3 p,float yaw,float w,float d,float darkness,float feather)
     {
@@ -474,12 +484,7 @@ public sealed partial class ColonyWorks
                 }
             }
         }
-        if(n==ColonyPath.Count-1)
-        {
-            yardShadows.LoadRawTextureData(stamps);
-            yardShadows.Apply(false,true);
-            stamps=null;
-        }
+        if(n==ColonyPath.Count-1)FinishShadowMask();
         sectors.Add(Finish("Rusthaven | market "+n));
     }
 

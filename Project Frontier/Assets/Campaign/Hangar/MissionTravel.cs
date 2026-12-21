@@ -10,7 +10,7 @@ using UnityEngine.UI;
 // worlds, never when crossing a sector, so the two sets of assets don't pile up.
 public sealed partial class MissionTravel : MonoBehaviour
 {
-    public const int MapCount = 14;
+    public const int MapCount = 15;
     public static int Map {get; private set;} = 1;
     public static bool Planet => Map > 1;
     public static string Name(int map) => map switch {
@@ -18,6 +18,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         6 => "Borealis", 7 => "Vulcan", 8 => "Helix", 9 => "Lumen", 10 => "Nexus",
         11 => T("Rdzawy Azyl","Rusthaven"),
         12 => "Bastion Helios",
+        15 => T("Stacja Polarna","Polar Station"),
         14 => T("Nocny Pasaż","Night Arcade"),
         13 => T("Odlewnia Ferrum","Ferrum Foundry"),
         _ => "Frontier" };
@@ -33,6 +34,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         10 => T("Rdzeń obcych","Alien core"),
         11 => T("Osada złomiarzy","Salvage settlement"),
         12 => T("Dwupoziomowa stacja badawcza","Two-level research facility"),
+        15 => T("Kompleks hibernacyjny pod lodem","Glacial cryostasis complex"),
         14 => T("Neonowa dzielnica handlowa","Neon market district"),
         13 => T("Podziemna fabryka dronów","Underground drone factory"),
         _ => T("Statek zwiadowczy","Scout ship") };
@@ -44,6 +46,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         10 => new Color32(255,116,146,255),
         11 => new Color32(250,173,105,255),
         12 => new Color32(129,212,255,255),
+        15 => new Color32(104,248,241,255),
         14 => new Color32(255,109,204,255),
         13 => new Color32(255,195,55,255),
         _ => new Color32(150,207,255,255) };
@@ -155,7 +158,7 @@ public sealed partial class MissionTravel : MonoBehaviour
                 frame.Apply(false);
                 // Keep the menu thumbnail tied to the actual district. Capture
                 // a 2:1 crop once in the editor, never allocate this in play.
-                if(Map==14 && name=="01-Pasaz")
+                if((Map==14 && name=="01-Pasaz") || (Map==15 && name=="01-Stacja"))
                 {
                     var small=RenderTexture.GetTemporary(1024,512,0,RenderTextureFormat.ARGB32);
                     var still=new Texture2D(1024,512,TextureFormat.RGB24,false);
@@ -164,7 +167,7 @@ public sealed partial class MissionTravel : MonoBehaviour
                         RenderTexture.active=small;
                         still.ReadPixels(new Rect(0,0,1024,512),0,0,false);
                         still.Apply(false);
-                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,"NeonArcade.png"),still.EncodeToPNG());
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,Map==15?"PolarStation.png":"NeonArcade.png"),still.EncodeToPNG());
                     } finally {
                         RenderTexture.active=target;
                         RenderTexture.ReleaseTemporary(small);
@@ -173,7 +176,7 @@ public sealed partial class MissionTravel : MonoBehaviour
                 }
             }
             finally { RenderTexture.active=old; }
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,(Map==14?"Neon-":Map==13?"Ferrum-":Map==12?"Helios-":"Rusthaven-")+name+".png"),frame.EncodeToPNG());
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,(Map==15?"Polarna-":Map==14?"Neon-":Map==13?"Ferrum-":Map==12?"Helios-":"Rusthaven-")+name+".png"),frame.EncodeToPNG());
         }
         try
         {
@@ -181,7 +184,13 @@ public sealed partial class MissionTravel : MonoBehaviour
             lens.orthographic=true;
             lens.aspect=width/(float)height;
             lens.targetTexture=target;
-            if(Map==14)
+            if(Map==15)
+            {
+                yield return Shoot("01-Stacja",21,-24,52,13.2f);
+                yield return Shoot("02-Most",74,-31,47,13.2f);
+                yield return Shoot("03-Reaktor",587,-22,50,18.2f);
+            }
+            else if(Map==14)
             {
                 yield return Shoot("01-Pasaz",24,-7,68,14.2f);
                 yield return Shoot("02-Kladka",74,-31,47,13.2f);

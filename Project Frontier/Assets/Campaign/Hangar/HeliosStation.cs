@@ -305,7 +305,8 @@ public sealed partial class ColonyWorks
         {
             if(!ok)throw new System.InvalidOperationException("Frontier / "+MissionTravel.Name(map)+" / "+context);
         }
-        if(map==14)CheckNeon();
+        if(map==15)CheckPolar();
+        else if(map==14)CheckNeon();
         else if(map==13)CheckFerrum();
         else Test(wings.Count==40 && ColonyPath.Count==12,"wards");
         int crossings=0;
@@ -330,7 +331,7 @@ public sealed partial class ColonyWorks
             Test(Abs(under.x-4)<.12f && Abs(under.y-1)<.06f,"lower crossing "+i+" "+under);
             Test(Physics.Linecast(ColonyPath.Point(z+25),top,LayerMask.GetMask("Ground")),"solid grating "+i);
         }
-        Test(crossings==(map==14?5:map==13?3:10),"gantry count");
+        Test(crossings==(map==15?4:map==14?5:map==13?3:10),"gantry count");
         Debug.Log($"Frontier / {MissionTravel.Name(map)} / OK / {wings.Count} bays, {crossings} gantries, ramps, lower crossings and shot barriers");
     }
 #endif

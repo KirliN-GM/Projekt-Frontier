@@ -426,9 +426,22 @@ public sealed class PlayerProgression : MonoBehaviour
                     if(side)player.Gear.role=FrontierRole.Scout;
                 }
                 var saved=Read<ClassSave>(JsonUtility.ToJson(player.committed));
+                // The polar side job pays exactly one level. Check the persisted
+                // total independently of Credit(), including XP spent on levels.
+                long Banked(FrontierRole role)
+                {
+                    var track=saved.classes[(int)role];
+                    int Cost(int level)=>Threshold(level,player.firstLevelThreshold,player.thresholdGrowthPercent);
+                    Require(track.level>=1 && track.level<=player.maxLevel &&
+                        track.experience>=0 && track.experience<Cost(track.level),"invalid saved track");
+                    long xp=track.experience;
+                    for(int i=1;i<track.level;i++)xp+=Cost(i);
+                    return xp;
+                }
                 Require(saved.stock.credits==19+total &&
-                    saved.classes[(int)FrontierRole.Heavy].experience==MissionContracts.XP(map,true),
-                    "early claim must not bank kills");
+                    Banked(FrontierRole.Heavy)==MissionContracts.XP(map,true) &&
+                    Banked(FrontierRole.Scout)==MissionContracts.XP(map,false),
+                    "early claim must not bank kills on map "+map);
                 player.live.CopyTo(player.committed.classes,0);
                 player.completed=true;
                 Require(!player.PayTask(map,true) && player.Stock.credits==19+total,"victory");

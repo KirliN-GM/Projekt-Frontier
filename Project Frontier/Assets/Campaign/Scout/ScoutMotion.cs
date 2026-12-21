@@ -241,7 +241,13 @@ public sealed partial class ScoutMotion : MonoBehaviour
         UpdateStow(dt, sprint);
         UpdateHandling(dt);
         float breath = IdleBreath(dt, hit, GestureActive || StowActive) * alive;
-        gear?.Animate(health, breath, swing * drive, airborne - landing * .85f, lean, handTurn, aim, pulse);
+        // Priority goes to ability, loading and evasive poses. Never use an
+        // input event here: use the time of the accepted shot or ability.
+        float weightOnGun = dead || StowActive || !action || action.LastActionPower>1 ? 0 :
+            (1-cue.weight)*(1-exchangeWeight)*(1-lean)*(1-charge)*(1-movement.SlideBlend);
+        var fire = SampleFire(dressedRole,age,aim,weightOnGun,Mathf.Max(stride,airborne),pulse,cell);
+        gear?.Animate(health, breath, swing * drive, airborne - landing * .85f, lean, handTurn,
+            aim, pulse, fire.kick, fire.roll);
 
         for (int i = 0; i < 2; i++)
         {
@@ -265,6 +271,9 @@ public sealed partial class ScoutMotion : MonoBehaviour
         float hipYaw = 7 * push + 14 * sidestep * drive + 4 * aim;
         var tilt = Quaternion.Euler(0, hipYaw, -2f * weight * walk - .55f*sidestep*balance);
         pelvis.x += idleWeightShift;
+        // Apply before fitting either knee to the ground, keeping the planted
+        // sole and the capsule stationary even under a sustained burst.
+        pelvis += fire.pelvis * (1-airborne);
         bool onFoot = !jumping && !dead && lean < .05f && charge < .05f && movement.SlideBlend < .05f;
         for (int i = 0; i < 2; i++)
         {
@@ -330,9 +339,14 @@ public sealed partial class ScoutMotion : MonoBehaviour
         }
         float slide = Mathf.SmoothStep(0,1,movement.SlideBlend)*alive*(1-lean);
         PoseIdle();
+        if (fire.torso.sqrMagnitude>0)
+        {
+            chest.localRotation *= Quaternion.Euler(fire.torso);
+            head.localRotation *= Quaternion.Euler(fire.neck);
+        }
         if (slide>0) Slide(slide, breath);
         ReactToHit();
-        PoseArms(swing * drive * (1-slide), breath, landing, pulse, slide);
+        PoseArms(swing * drive * (1-slide), breath, landing, fire, slide);
         FinishStow(swing * drive);
         ApplyGesture();
         if (charge>0) ShoulderCharge(charge);
@@ -345,7 +359,7 @@ public sealed partial class ScoutMotion : MonoBehaviour
 
     // Both hands track points on one rigid prop. The world model still hangs
     // from Wrist 1, while the independent simulation stays on the player root.
-    void PoseArms(float swing, float breath, float landing, float recoil, float slide)
+    void PoseArms(float swing, float breath, float landing, FirePose fire, float slide)
     {
         Quaternion frame = transform.rotation;
         var carry = new Vector3(.121f + .013f * swing - .014f * yawRate,
@@ -362,7 +376,7 @@ public sealed partial class ScoutMotion : MonoBehaviour
             carry = Vector3.Lerp(carry,new Vector3(.455f,-.076f,.399f),slide);
             ready = Vector3.Lerp(ready,new Vector3(.49f,-.058f,.415f),slide);
             lowered = Quaternion.Slerp(lowered,Quaternion.Euler(1,-8,-2),slide);
-            recoil *= .42f;
+            fire.kick *= .42f * ScoutGear.RotorDrive;
         }
         // Follow the physical emitter with both hands. The rifle remains
         // attached to the palm; only the arm pose responds to the incline.
@@ -374,7 +388,8 @@ public sealed partial class ScoutMotion : MonoBehaviour
         }
         var orientation = Quaternion.Slerp(lowered,sight,aim);
         var pivot = Quaternion.Slerp(Quaternion.identity,sight,.46f*aim);
-        var grip = Vector3.Lerp(carry, pivot*ready, aim) + orientation*Vector3.back*(.078f*recoil);
+        var grip = Vector3.Lerp(carry, pivot*ready, aim);
+        SeatWeapon(fire,pivot,ref grip,ref orientation);
 
         SupportPose(ref grip, ref orientation, out var contact, out var supportRotation);
         StowGrip(ref grip, ref orientation);

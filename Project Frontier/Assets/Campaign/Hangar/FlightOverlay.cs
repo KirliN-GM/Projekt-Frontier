@@ -198,13 +198,13 @@ internal sealed class FlightOverlay
     {
         Caption(CampaignComplete,"",false);
         chart=Plate("Debrief",safe,Ink).rectTransform;
-        Anchor(chart,.5f,0,0,40,1538,378);
+        Anchor(chart,.5f,0,0,40,1538,520);
         chart.pivot=new Vector2(.5f,0);
         var text=Label(chart,"Debrief title",38,Color.white);
         text.text=T("Wybierz lądowisko","Select a landing zone");
-        Anchor(text.rectTransform,.5f,.5f,0,145,950,60);
+        Anchor(text.rectTransform,.5f,.5f,0,215,950,60);
         var home=Key(chart,"Flight.Base",T("DO BAZY","BASE"),250,70,new Color32(9,70,78,255),Mint,29,()=>Select(Base));
-        ((RectTransform)home.transform).anchoredPosition=new Vector2(-601,145);
+        ((RectTransform)home.transform).anchoredPosition=new Vector2(-601,215);
         Destination(1,"Flight.Restart");
         Destination(2,"Flight.Planet");
         Destination(3,"Flight.Nereida");
@@ -219,18 +219,19 @@ internal sealed class FlightOverlay
         Destination(12,"Flight.Helios");
         Destination(13,"Flight.Ferrum");
         Destination(14,"Flight.Neon");
+        Destination(15,"Flight.Polar");
         Fit();
 
         void Destination(int map,string id)
         {
             Color accent=MissionTravel.Accent(map);
-            var button=Key(chart,id,MissionTravel.Name(map).ToUpperInvariant(),208,126,
+            var button=Key(chart,id,MissionTravel.Name(map).ToUpperInvariant(),290,126,
                 Color.Lerp(new Color32(8,29,44,255),accent,.16f),Color.white,30,()=>Select(map));
             var rt=(RectTransform)button.transform;
-            const int columns=7;
+            const int columns=5;
             int row=(map-1)/columns;
             int count=Mathf.Min(columns,MissionTravel.MapCount-row*columns);
-            rt.anchoredPosition=new Vector2(((map-1)%columns-(count-1)*.5f)*218f,42-144*row);
+            rt.anchoredPosition=new Vector2(((map-1)%columns-(count-1)*.5f)*301f,116-144*row);
             var name=button.GetComponentInChildren<TextMeshProUGUI>();
             name.enableAutoSizing=true;name.fontSizeMax=30;name.fontSizeMin=15;
             name.textWrappingMode=TextWrappingModes.NoWrap;
@@ -239,7 +240,7 @@ internal sealed class FlightOverlay
             var number=Label(rt,"Map",27,accent);
             number.text=map.ToString("00");
             Anchor(number.rectTransform,.5f,.5f,0,30,202,40);
-            Anchor(Plate("Signal",rt,accent).rectTransform,.5f,1,0,-3,208,6);
+            Anchor(Plate("Signal",rt,accent).rectTransform,.5f,1,0,-3,290,6);
         }
     }
 #if UNITY_EDITOR
@@ -263,7 +264,7 @@ internal sealed class FlightOverlay
                     }
                     if(path==0)Press("Flight.Base");
                     else if(map<MissionTravel.MapCount)Press("Flight.Next");
-                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Neon");}
+                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Polar");}
                     int expected=path switch { 1=>map==MissionTravel.MapCount?1:map+1, 3=>MissionTravel.MapCount, _=>Base };
                     if(demo.Choice!=expected)throw new System.InvalidOperationException("Flight choice "+map);
                     demo.Select(expected==Base?1:Base);

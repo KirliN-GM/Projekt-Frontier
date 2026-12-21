@@ -182,6 +182,22 @@ public sealed partial class FieldJobs : MonoBehaviour
             Require(rescue[0].kind==K.Survivor && rescue[0].model==rescue[3].model &&
                 !string.IsNullOrEmpty(Reply()) && !string.IsNullOrEmpty(Benefit()),"survivor hand-off");
         }
+        if(map==15)
+        {
+            Require(route[0].kind==K.Scanner && route[4].kind==K.Generator && route[8].kind==K.Valve &&
+                route[12].kind==K.Beacon,"polar power and evacuation");
+            for(int i=9;i<=10;i++)
+            {
+                Job pod=route[i];
+                Require(pod.kind==K.CryoPod && !pod.Item && Mathf.FloorToInt((pod.Pos.z-DuneWorld.Origin)/50)==i-1 &&
+                    DefenceTime(pod,false)==(i==9?10:13) && DefenceTime(pod,true)==pod.seconds-3,"cryo ward "+(i-8));
+            }
+            Require(variant switch {
+                0=>rescue[1].kind==K.Archive && rescue[2].circuit==-3,
+                1=>rescue[1].kind==K.FuelPack && rescue[2].circuit==3,
+                _=>rescue[1].kind==K.Drone && DefenceTime(rescue[2],true)==9
+            },"Mira's rescue operation");
+        }
         if(map==14 && variant==0)Require(works && rescue[2].kind==K.Console,"tram power cut");
         if(map==13)
         {
@@ -196,6 +212,13 @@ public sealed partial class FieldJobs : MonoBehaviour
         try
         {
             Step=SideStep=0;
+            if(map==15)
+            {
+                string alone=SignalFromStation(11);
+                SideStep=rescue.Count;
+                Require(SignalFromStation(11)!=alone,"personal rescue message");
+                SideStep=0;
+            }
             foreach(bool second in new[]{false,true})
             {
                 var chain=second?rescue:route;
@@ -263,8 +286,8 @@ public sealed partial class FieldJobs : MonoBehaviour
         void Aid(string npc,MissionVariants.Story story)
         {
             who=npc;requestPL=story.request;requestEN=story.requestEN;
-            float meetup=map switch {14=>74,5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11 or 12 or 13=>66,_=>11};
-            float lateral=map switch {14=>-7.9f,5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11 or 12 or 13=>-7.55f,_=>-5.7f};
+            float meetup=map switch {14=>74,5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11 or 12 or 13 or 15=>66,_=>11};
+            float lateral=map switch {14=>-7.9f,5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11 or 12 or 13 or 15=>-7.55f,_=>-5.7f};
             // Each traveller stays at their original post for the hand-off.
             rescue.Add(Add(K.Survivor,meetup,lateral,"Porozmawiaj","Talk"));
             SideJob(story.first,map<=5?64:map<9?111:161,7.85f);
@@ -406,6 +429,22 @@ public sealed partial class FieldJobs : MonoBehaviour
             Task(K.Reactor,11,"Odłącz syreny łowców","Disconnect the hunting sirens",4);
             Aid("Ewa",offer);
             break;
+        case 15:
+            route.Add(Add(K.Scanner,22,6.7f,"Dostrój odbiornik SOS","Tune the SOS receiver",-2));
+            Task(K.Archive,1,"Odczytaj raport ewakuacji","Read the evacuation report");
+            Task(K.Valve,2,"Zamknij uszkodzony obieg","Isolate the ruptured line");
+            Task(K.Cell,3,"Zabierz ogniwo rozruchowe","Take the starter cell");
+            Task(K.Generator,4,"Zasil kriokomory","Power the cryo wards",3);
+            Task(K.Console,5,"Odbierz SI kontrolę nad stacją","Override AI control",3);
+            Task(K.Scanner,6,"Sprawdź tętno kolonistów","Check the colonists' pulses",-3);
+            Task(K.Drone,7,"Wyślij drona z lekami","Launch the medical drone",2);
+            Task(K.Valve,8,"Otwórz dopływ ciepła","Open the heating valve");
+            Task(K.CryoPod,9,"Osłoń wybudzanie grupy A","Guard group A as they wake",0,10);
+            Task(K.CryoPod,10,"Osłoń wybudzanie grupy B","Guard group B as they wake",0,13);
+            route.Add(Add(K.Console,522,-6.7f,"Włącz światła lądowiska","Turn on the landing lights",4));
+            Task(K.Beacon,11,"Daj promowi sygnał do lądowania","Send the landing signal",-3);
+            Aid("Mira",offer);
+            break;
         }
         MakeUI();
     }
@@ -480,7 +519,7 @@ public sealed partial class FieldJobs : MonoBehaviour
             bool handover=SideStep!=0;
             canvas.enabled=false;
             string goal=handover?Benefit():rescue[1].Text;
-            if(!handover && (map==13 || map==14))goal+="\n"+Benefit();
+            if(!handover && (map==13 || map==14 || map==15))goal+="\n"+Benefit();
             dialogue=FieldDialogue.Open(job.model, map,who,handover?Reply():T(requestPL,requestEN),
                 goal,handover,()=>{
                 dialogue=null;
@@ -516,6 +555,8 @@ public sealed partial class FieldJobs : MonoBehaviour
         return receipt;
     }
 
+    static float DefenceTime(Job job,bool aided)=>aided && job.kind==K.CryoPod ? job.seconds-3 : job.seconds;
+
     void Finish(Job j)
     {
         if(done || j==null || j!=main && j!=optional)return;
@@ -537,7 +578,8 @@ public sealed partial class FieldJobs : MonoBehaviour
             if(Open){
                 if(works)works.Open(grid);
                 Notify(T("Główne ukończone   ","Main completed   ")+Award(false));
-            }else Notify(T("Etap wykonany","Stage complete")+
+            }else if(map==15)Notify(SignalFromStation(Step));
+            else Notify(T("Etap wykonany","Stage complete")+
                 (Helped && map==6?T("   Osłona 6 s","   Shield 6 s"):Helped && map==8?T("   +18 PŻ","   +18 HP"):""),1.8f);
         } else {
             SideStep++;
@@ -553,6 +595,22 @@ public sealed partial class FieldJobs : MonoBehaviour
         HangarSignals.Emit(HangarSignals.Cue.Cleared);
     }
 
+    // The AI filed a false evacuation report. Each recovered signal tells the other half of the story.
+    string SignalFromStation(int step)=>step switch {
+        1=>T("SOS  ·  Odcięli nam prąd. Wciąż tu jesteśmy!","SOS  ·  They cut the power. We're still here!"),
+        2=>T("Raport SI  ·  Ewakuacja zakończona. Stacja pusta.","AI report  ·  Evacuation complete. Station empty."),
+        5=>T("Zasilanie wróciło. SI blokuje wybudzanie.","Power restored. The AI has locked the pods."),
+        6=>T("Rozkaz SI  ·  Strażniku Szronu, zablokuj lądowisko.","AI order  ·  Frost Warden, block the landing pad."),
+        7=>T("Dwanaście serc. Wszyscy żyją.","Twelve heartbeats. Everyone is alive."),
+        10=>T("Grupa A  ·  Sześć osób na nogach. Co z resztą?","Group A  ·  Six of us awake. Where are the others?"),
+        11 when Helped && variant==0=>T("Olek  ·  Mira, słyszysz mnie? Wszyscy żyjemy!","Olek  ·  Mira, can you hear me? We all made it!"),
+        11 when Helped && variant==1=>T("Grupa B  ·  Idziemy do ciepłego namiotu.","Group B  ·  We're heading for the heated tent."),
+        11 when Helped && variant==2=>T("Grupa B  ·  Patrol prowadzi nas na lądowisko.","Group B  ·  The patrol is taking us to the pad."),
+        11=>T("Grupa B  ·  Jesteśmy! Pokażcie nam drogę.","Group B  ·  We're here! Light the way for us."),
+        12=>T("Pilot  ·  Widzę światła. Podajcie sygnał do lądowania.","Pilot  ·  I see lights. Give me the landing signal."),
+        _=>T("Etap wykonany","Stage complete")
+    };
+
     string Reply()=>map switch {
         4=>T("Mam sygnał. Widzę ruch na dachach i pod pomostami. Będę pilnować twoich pleców.","Signal restored. I see movement on the roofs and under the walkways. I'll watch your back."),
         5=>T("Ranni są bezpieczni. Zostawiłem w twoim kombinezonie automatyczny opatrunek.","The wounded are safe. I fitted your suit with an emergency dressing."),
@@ -560,6 +618,16 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Mogę już wejść do sterowni. Włączam awaryjny obieg chłodzenia.","I can get into the control room now. I'm switching on the emergency cooling loop."),
         8=>T("Wszyscy przeszli do kapsuł. Uruchamiam zdalne naprawy twojego kombinezonu.","Everyone made it to the pods. Repair service is back online. Your suit is linked."),
         9=>T("To ten sam szczep. Surowica z kultury grzyba pomoże też leczyć twoje rany.","It's the same strain. The serum from this culture will help heal your wounds too."),
+        15 when Step>=11=>variant switch {
+            0=>T("Olek, mój brat, był w grupie B. Mam już wszystkie nazwiska. Nikt nie zaginął.","My brother Olek was in group B. I have all the names now. Nobody is missing."),
+            1=>T("W namiocie jest już ciepło. Cała dwunastka może się tu schronić.","The tent is warm now. All twelve can take shelter here."),
+            _=>T("Patrol dotarł do mostu. Ratownicy odprowadzą wszystkich na lądowisko.","The patrol made it to the bridge. The medics will escort everyone to the landing pad.")
+        },
+        15=>variant switch {
+            0=>T("Olek. Komora B. Mój brat. Znam już dawki leków dla całej dwunastki. Przesyłam je do komór.","Olek. Ward B. My brother. Now I know the right dose for all twelve. Sending the records to the pods."),
+            1=>T("Już czuję ciepło. Przełączę nadwyżkę mocy na wymiennik w komorach.","I can feel the heat already. I'll divert the spare power to the heat exchanger in the wards."),
+            _=>T("Widzę latarki na moście! Mamy dość rąk, żeby obsłużyć oba panele medyczne naraz.","I see flashlights on the bridge! We have enough hands to run both medical panels at once.")
+        },
         14=>T("Na peronie cisza. Podłączyłam twój pancerz do zapasowej sieci. Gdy wejdziesz na plac, dostaniesz sześć sekund osłony.","The platform is quiet. I linked your suit to the backup grid. You get six seconds of shielding when you enter the square."),
         13=>T("Teraz mamy z czego odlać rury dla kolonii. Twoją część zapasów dopisałem do ładunku. Wróci z tobą do bazy.","Now we can cast pipes for the colony. I've added your share of the supplies to the cargo. It'll come back to base with you."),
         12=>T("Dzięki tobie możemy zabrać wszystkich. Przygotowałam opatrunek ratunkowy. Kombinezon poda go, gdy stracisz większość zdrowia.","We can get everyone out thanks to you. I packed an emergency dressing. Your suit will apply it if your health drops below 40%."),
@@ -573,6 +641,9 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Obrona sterownika krótsza o 3 s","Defend the controller for 3 s less"),
         8=>T("Naprawa po każdym głównym zadaniu  +18 PŻ","Repairs after each main objective  +18 HP"),
         9=>T("Przy zdrowiu poniżej 50% odnawia do 45 PŻ","Restores up to 45 HP while below 50% health"),
+        15 when Step>=11=>T("Obie grupy już wybudzone","Both groups are awake"),
+        15 when Step==10=>T("Grupa B wybudzi się o 3 s szybciej","Group B wakes 3 s sooner"),
+        15=>T("Wybudzanie krótsze o 3 s na grupę","Each group wakes 3 s sooner"),
         14=>T("6 s osłony po wejściu na plac","6 s shield on entering the square"),
         13=>"+"+FoundrySupplies+T(" materiałów do skrzyni po ewakuacji"," supplies in your chest on extraction"),
         12=>T("Poniżej 40% zdrowia jednorazowo +65 PŻ","Recover 65 HP once below 40% health"),
@@ -743,10 +814,11 @@ public sealed partial class FieldJobs : MonoBehaviour
         {
             bool near=Distance(Active)<=8;
             if(near)held+=Time.deltaTime;
-            if(held>=Active.seconds){
+            float required=DefenceTime(Active,Helped);
+            if(held>=required){
                 var j=Active;Active=null;held=0;works.DefenceRing(Vector3.zero,false);Finish(j);
             } else if(refresh || !toast.gameObject.activeSelf){
-                note=near?T("Utrzymaj pozycję   ","Hold position   ")+Mathf.CeilToInt(Active.seconds-held)+" s":
+                note=near?T("Utrzymaj pozycję   ","Hold position   ")+Mathf.CeilToInt(required-held)+" s":
                          T("Wróć do strefy obrony","Return to the defence area");
                 until=Time.time+.4f;
             }

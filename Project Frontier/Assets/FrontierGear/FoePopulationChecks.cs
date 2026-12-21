@@ -57,6 +57,7 @@ internal static partial class FoeEncounters
         Check(bosses==1 && robots==target && creatures==total-target,log);
         if(map==12)Check(upper==20,log);
         if(map==14)Check(upper==10 && !CampaignRules.Indoor(map),log);
+        if(map==15)Check(upper==8 && !CampaignRules.Indoor(map),log);
         if(map==13)Check(upper==6 && CampaignRules.Indoor(map),log);
         if(GantryGuard.HasDecks(map))
             for(int sector=1;sector<ColonyPath.SectorCount(map);sector++)
@@ -127,6 +128,8 @@ internal static partial class FoeEncounters
             {
                 if(map==13)
                     Check(GantryGuard.HasBridge(map,sector)==(sector is 3 or 6 or 9),"Ferrum bridge "+sector);
+                if(map==15)
+                    Check(GantryGuard.HasBridge(map,sector)==(sector is 2 or 5 or 7 or 10),"Polar bridge "+sector);
                 if(map==3 && sector==5){Pair(PressId,0,0);original++;continue;}
                 int max=(sector==1?4:sector==2?5:6)+(ColonyPath.Fork(map,sector)?1:0);
                 original+=max;

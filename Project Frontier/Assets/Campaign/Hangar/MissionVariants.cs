@@ -208,6 +208,20 @@ internal static class MissionVariants
                 new(K.Scanner,"Namierz sygnał kabiny","Trace the cab signal",-3),new(K.Drone,"Wyślij drona do tunelu","Send a drone into the tunnel",2),
                 "Mam kontakt z ostatnim pociągiem, ale na obu torach słyszę ten sam głos. Skaner znajdzie źródło. Wyślij tam drona i wróć z raportem.",
                 "I can hear the last train on both tracks. Use the scanner to locate the real signal. Send in a drone and bring me the report.")
+        },
+        {
+            new("Przywróć imiona śpiącym","Give the sleepers their names back",
+                new(K.Archive,"Odzyskaj rejestr opasek","Recover the wristband log"),new(K.Scanner,"Dopasuj rytmy serc","Match the heartbeats",-3),
+                "SI wymazała nazwiska z komór. Szukam brata. Znajdź rejestr opasek, dopasuj tętna na skanerze i przynieś mi listę.",
+                "The AI erased every name on the pods. I need to find my brother. Find the wristband log, match the pulses on the scanner and bring me the list."),
+            new("Ogrzej namiot ratunkowy","Heat the rescue tent",
+                new(K.FuelPack,"Zabierz paliwo do agregatu","Take generator fuel"),new(K.Generator,"Podłącz ogrzewanie","Wire up the heaters",3),
+                "Na płótnie od środka osiada szron. Gdzie mam przyjąć ludzi po wybudzeniu? Przynieś paliwo, podłącz grzałki i wróć po mnie.",
+                "There's frost inside the tent. Anyone fresh out of a pod will freeze in a minute. Get fuel, wire up the heaters and come back for me."),
+            new("Sprowadź patrol ze śnieżycy","Guide the patrol home",
+                new(K.Drone,"Wyślij drona z flarą","Send up a flare drone",2),new(K.Beacon,"Osłoń światło naprowadzające","Guard the guiding light",seconds:9),
+                "Ratownicy minęli nas dwa razy. W tej bieli nie widzą nawet własnych śladów. Wyślij drona z flarą i broń latarni, aż dotrą do mostu. Wróć do mnie.",
+                "The medics passed us twice. They can't even see their own tracks in this blizzard. Send up a flare drone and guard the beacon until they reach the bridge. Report back.")
         }
     };
 

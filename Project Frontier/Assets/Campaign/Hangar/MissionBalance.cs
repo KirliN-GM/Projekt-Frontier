@@ -55,6 +55,10 @@ internal sealed class MissionBalance
                 throw new System.InvalidOperationException("Frontier / Mission rewards "+i);
             total+=Budget(i);
         }
+        if(Budget(15)!=3660 || MissionContracts.XP(15,false)!=190 || MissionContracts.XP(15,true)!=100 ||
+            MissionContracts.Credits(15,false)!=450 || MissionContracts.Credits(15,true)!=270)
+            throw new System.InvalidOperationException("Frontier / Polar Station rewards");
+        if(Budget(14)!=3290)throw new System.InvalidOperationException("Frontier / Night Arcade XP");
         if(Budget(13)!=2940)throw new System.InvalidOperationException("Frontier / Smelter XP");
         if(Budget(12)!=2610)throw new System.InvalidOperationException("Frontier / Curator XP");
         if(Budget(11)!=2300)throw new System.InvalidOperationException("Frontier / Rusthaven XP");

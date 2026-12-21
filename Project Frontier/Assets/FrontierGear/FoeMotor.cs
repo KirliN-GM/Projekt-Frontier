@@ -62,6 +62,7 @@ public sealed partial class FoeMotor
     void ClearDodge()
     {
         duration = DodgePose = 0;
+        StopManeuver();
         ReleaseCover();
     }
 
@@ -115,6 +116,8 @@ public sealed partial class FoeMotor
         {
             if (!unit.Campaign && !wounded && ds > wake * wake) return false;
             engaged = true;
+            attacksAtWake = unit.AttacksStarted;
+            thinkAt = 0;
             evadeAt = Time.time + .68f + seed * 1.4f + unit.Weight * .24f;
         }
         if (Evading)
@@ -242,7 +245,7 @@ public sealed partial class FoeMotor
         if (t >= 1) ClearDodge();
     }
 
-    public void Pursue(float stoppingDistance, bool allowDodge)
+    public void Pursue(float stoppingDistance, bool allowDodge, FoeCatalog.Style technique)
     {
         Vector3 p = Plane(actor.position), goal = Plane(unit.Target.position);
         Vector3 toward = goal-p;
@@ -257,6 +260,8 @@ public sealed partial class FoeMotor
         float step = Time.deltaTime * unit.Speed;
         Vector3 direction = blocked ? Route(p,goal)-p : toward;
         Turn(blocked ? direction : axis);
+        if (blocked) StopManeuver();
+        else if (Maneuver(p, axis, distance, stoppingDistance, technique, step)) return;
         float gap = blocked ? direction.magnitude : Mathf.Max(0,distance - stoppingDistance);
         Vector3 delta = Vector3.ClampMagnitude(direction, Mathf.Min(gap,step));
         delta = Steer(p,delta,step);

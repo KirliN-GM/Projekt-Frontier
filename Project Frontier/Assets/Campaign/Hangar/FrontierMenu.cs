@@ -84,7 +84,7 @@ public sealed partial class SoloMenu
         if(art)art.uvRect=Crop(MapTile(selectedMap),ratio,2);
     }
 
-    static Texture2D MapArt(int map)=>map==14?Resources.Load<Texture2D>("NeonArcade"):map==13?FerrumPreview.Texture:map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
+    static Texture2D MapArt(int map)=>map==15?Resources.Load<Texture2D>("PolarStation"):map==14?Resources.Load<Texture2D>("NeonArcade"):map==13?FerrumPreview.Texture:map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
     static Rect MapTile(int map)=>map>=11?new Rect(0,0,1,1):Tile(map-1,5);
     static Rect Tile(int k,int rows=2)
     {
@@ -190,8 +190,8 @@ public sealed partial class SoloMenu
 
     void Destinations()
     {
-        int begin=selectedMap>5?6:1;
-        int count=begin==1?5:MissionTravel.MapCount-5;
+        int begin=(selectedMap-1)/5*5+1;
+        int count=Mathf.Min(5,MissionTravel.MapCount-begin+1);
         float step=500f/count;
         for(int k=0;k<count;k++){
             int id=begin+k;
@@ -203,8 +203,9 @@ public sealed partial class SoloMenu
             Type($"{id:00}",-645,y,80,54,30,sel?Aqua:Pale,A.Center);
             Type(name,-449,y,290,60,35,White,A.MidlineLeft,true,1);
         }
-        Press("Maps.First","01  –  05",-759,-250,299,84,()=>{selectedMap=1;Draw(2);},begin==1);
-        Press("Maps.Next",$"06  –  {MissionTravel.MapCount:00}",-442,-250,299,84,()=>{selectedMap=6;Draw(2);},begin==6);
+        Press("Maps.First","01  –  05",-812,-250,194,84,()=>{selectedMap=1;Draw(2);},begin==1);
+        Press("Maps.Next","06  –  10",-601,-250,194,84,()=>{selectedMap=6;Draw(2);},begin==6);
+        Press("Maps.Last",$"11  –  {MissionTravel.MapCount:00}",-390,-250,194,84,()=>{selectedMap=11;Draw(2);},begin==11);
         Mark(S.Fade,516,61,1200,535,Faint,new Color32(4,15,24,243));
         string map=MissionTravel.Name(selectedMap).ToUpperInvariant();
         Type(map,461,181,852,107,90,White,A.MidlineRight,true,3);

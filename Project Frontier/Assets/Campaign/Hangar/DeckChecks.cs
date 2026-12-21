@@ -54,9 +54,12 @@ public sealed partial class SoloMenu
         menu.VerifyHangar();
         menu.VerifyRange();
     }
-    const string Survey="Frontier/Test 14 map", Flight="Frontier/Test lotu", Preview="Frontier/Podgląd mapy 11";
+    const string Survey="Frontier/Test 15 map", Flight="Frontier/Test lotu", Preview="Frontier/Podgląd mapy 11";
     const string Helios="Frontier/Podgląd mapy 12";
     const string Ferrum="Frontier/Podgląd mapy 13";
+    const string Polar="Frontier/Podgląd mapy 15";
+    [MenuItem(Polar,true)]static bool CanOpenPolar()=>CanSurvey();
+    [MenuItem(Polar)]static void OpenPolar(){if(CanSurvey())MissionTravel.PreviewSettlement(15);}
     const string Neon="Frontier/Podgląd mapy 14";
     [MenuItem(Neon)]
     static void OpenNeon(){if(CanSurvey())MissionTravel.PreviewSettlement(14);}
@@ -160,6 +163,7 @@ public sealed partial class SoloMenu
             Tap("Maps.Next");Expect(stage.Find("10   NEXUS"),"Nexus");
             Tap("10   NEXUS");
             Expect(stage.Find("Map.Contracts") && selectedMap==10,"Nexus mission preview");
+            Tap("Maps.Last");
             Tap("11   "+MissionTravel.Name(11).ToUpperInvariant());
             Expect(stage.Find("Map.Contracts") && selectedMap==11 && art && art.texture &&
                    art.uvRect.yMin>=0 && art.uvRect.yMax<=1,"Rusthaven mission preview");
@@ -169,6 +173,8 @@ public sealed partial class SoloMenu
             Expect(selectedMap==13 && stage.Find("Map.Contracts") && art.texture==FerrumPreview.Texture,"Ferrum preview");
             Tap("14   "+MissionTravel.Name(14).ToUpperInvariant());
             Expect(selectedMap==14 && stage.Find("Map.Contracts") && art.texture && art.texture.name=="NeonArcade","Night market preview");
+            Tap("15   "+MissionTravel.Name(15).ToUpperInvariant());
+            Expect(selectedMap==15 && stage.Find("Map.Contracts") && art.texture && art.texture.name=="PolarStation","polar preview");
             Tap("Maps.First");Expect(selectedMap==1,"first page");
             Tap("Deck.3");Tap("Kit.1");Tap("Kit.2");Tap("Kit.0");
             Tap("Deck.4");

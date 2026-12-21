@@ -224,6 +224,16 @@ public sealed class FoeChecks : MonoBehaviour
                 rig.Tick(0,0,1,0,0);
                 Require(Quaternion.Angle(ready,speaker.localRotation)>7,"Siren recoil");
             }
+            else if(map==15)
+            {
+                Require(mesh.name=="Frontier / Frost Warden" && mesh.vertexCount<7600,"Frost Warden chassis");
+                rig.Tick(0,0,-1,0,0);
+                var fin=rig.transform.Find("Carapace 20/Body/Fin");
+                Require(fin,"Frost radiator");
+                var ready=fin.localRotation;
+                rig.Tick(0,0,1,0,0);
+                Require(Quaternion.Angle(ready,fin.localRotation)>20,"Frost radiator opening");
+            }
             else if(i==20)excavator=mesh;
             rig.Tick(2,-.8f,.3f,0,0);
             rig.Tick(0,0,0,1,0);
@@ -235,7 +245,8 @@ public sealed class FoeChecks : MonoBehaviour
         Pose(C.FoeEncounters.Boss(12),12);
         Pose(C.FoeEncounters.Boss(13),13);
         Pose(C.FoeEncounters.Boss(14),14);
-        Debug.Log(Log+$"{FoeCatalog.Units.Length+4} poses on raised ground OK");
+        Pose(C.FoeEncounters.Boss(15),15);
+        Debug.Log(Log+$"{FoeCatalog.Units.Length+5} poses on raised ground OK");
     }
 
     IEnumerator Run()
@@ -246,12 +257,16 @@ public sealed class FoeChecks : MonoBehaviour
             VerifyAgents("before");
             Freeze();
             Debug.Log(Log+"start");
-            var actors=new[]{Place(4,3,true,450),Place(C.FoeEncounters.Boss(1),1,true,550),Place(25,1,false,650)};
+            var gunner=Place(24,5,true,750);
+            gunner.target.position=gunner.post+Vector3.forward*3;
+            var actors=new[]{Place(4,3,true,450),Place(C.FoeEncounters.Boss(1),1,true,550),Place(25,1,false,650),gunner};
             float start=Time.time;
-            bool closer=false;
+            bool closer=false,withdrew=false;
             while(Time.time-start<13)
             {
                 yield return null;
+                if(gunner.unit.AttacksStarted==0 && !gunner.unit.Evading)
+                    withdrew|=gunner.body.transform.position.z<gunner.post.z-.25f;
                 bool done=true;
                 foreach(var s in actors)
                 {
@@ -267,7 +282,8 @@ public sealed class FoeChecks : MonoBehaviour
             foreach(var s in actors)
             {
                 Debug.Log(Log+$"{s.Name} pursuit={s.pursued} dodge={s.dodged} attacks={s.unit.AttacksStarted} damage={s.initial-s.hero()}");
-                Require(s.pursued || s.unit.Boss,s.Name+" pursuit");
+                if(s==gunner)Require(withdrew,s.Name+" short retreat before opening fire");
+                else Require(s.pursued || s.unit.Boss,s.Name+" pursuit");
                 Require(s.dodged && s.unit.AttacksStarted>0 && s.hero()<s.initial,s.Name+" combat");
                 s.target.position=s.post+Vector3.forward*90;
             }
@@ -311,7 +327,7 @@ public sealed class FoeChecks : MonoBehaviour
             yield return null;
             Restore();
             VerifyAgents("restored");
-            Debug.Log(Log+$"OK / 4, {C.FoeEncounters.Boss(1)}, 25 / HP + armor, combat, dodge, return, 10 s");
+            Debug.Log(Log+$"OK / 4, {C.FoeEncounters.Boss(1)}, 25, 24 / HP + armor, combat, retreat, dodge, return, 10 s");
         }
         finally
         {
