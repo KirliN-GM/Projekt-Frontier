@@ -50,17 +50,23 @@ void AFrontierHUD::DrawHUD()
     const auto& Data = P->Campaign;
     const auto& Duel = P->Duel;
     const auto& Kit = Data.Classes[P->RoleIndex];
-    const auto& Arena = Data.Maps[15];
-    const int32 Sector = FMath::Clamp(int32(P->Feet().X/5000),0,Arena.Sectors.Num()-1);
+    const auto& Arena = Data.Maps[P->bShip ? 0 : 15];
+    const int32 Sector = P->SectorIndex();
     const bool bJobs = Data.Jobs.IsValidIndex(P->JobIndex);
-    const FVector Target = bJobs ? Data.Jobs[P->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
+    const FVector ShipTarget(800, Sector==0 ? 2400 : Sector==1 ? 6600 : Sector==2 ? 11200 : Sector==3 ? 16200 : 19900,0);
+    const FVector Target = P->bShip ? ShipTarget : bJobs ? Data.Jobs[P->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
         (P->bCheckpoint ? P->BossPosition() : Data.Gate + FVector(350,0,0));
     const float Distance = FVector::Dist(Target,P->Feet())*.01;
-    FString Order = bJobs ? Data.Jobs[P->JobIndex].Label : Duel.HP <= 0 ? TEXT("Dotrzyj do ewakuacji") :
+    FString Order = P->bShip ? (Sector==4 ? TEXT("Mostek • rekonesans") : TEXT("Przejdź do następnej sekcji")) : bJobs ? Data.Jobs[P->JobIndex].Label : Duel.HP <= 0 ? TEXT("Dotrzyj do ewakuacji") :
         (P->bCheckpoint ? FString::Printf(TEXT("Komendant    /    faza %d"), Duel.Phase) : TEXT("Przejdź przez bramę"));
     if (bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->JobIndex].Hold-P->Hold);
     if (P->Hurt > 0) DrawRect(FLinearColor(1,0,0,.42f*P->Hurt),0,0,W,H);
-    if (P->Flash > 0) GroundLine(P->MuzzleLocation(),P->ShotEnd,Signal,3);
+    if (P->PowerLeft>0)
+    {
+        const FLinearColor Tints[] = {{.12f,.85f,1},{1,.34f,.09f},{.18f,1,.48f},{.26f,.58f,1},{1,.14f,.02f}};
+        Arc((P->RoleIndex==2 ? P->FieldAnchor : P->Feet())+FVector(0,0,9),P->RoleIndex==2 ? 350 : 78,0,2*PI,Tints[P->RoleIndex]);
+    }
+    if (P->Flash > 0) GroundLine(P->MuzzleLocation(),P->ShotEnd,P->RoleIndex==4 && P->PowerLeft>0 ? Danger : Signal,3);
     const FLinearColor Alert = Duel.Transition > 0 ? (Duel.Phase == 2 ? Signal : FLinearColor(1,.1f,.85f)) : Danger;
     for (int32 I = 0; I < Duel.TellCount; ++I)
     {
@@ -97,10 +103,14 @@ void AFrontierHUD::DrawHUD()
 
     DrawRect(Panel,0,0,W,84*Scale);
     DrawRect(Signal,0,0,5*Scale,84*Scale);
-    Label(FString::Printf(TEXT("16    %s    /    %02d    %s"),*Arena.Name,Sector+1,*Arena.Sectors[Sector]),20*Scale,11*Scale,Paper,1.08f);
+    Label(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*Arena.Name,Sector+1,*Arena.Sectors[Sector]),20*Scale,11*Scale,Paper,1.08f);
     Label(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),20*Scale,43*Scale,Signal,1.24f);
     Label(FString::Printf(TEXT("%s   /   %s   %d"),*Kit.Name,*Kit.Weapon,P->Ammo),W-380*Scale,11*Scale,Paper);
     Label(P->Reload>0 ? TEXT("Przeładowanie") : FString::Printf(TEXT("Zgony  %d    /    Unik  %.1f"),P->Deaths,P->PilotMotion.Remaining()),W-380*Scale,44*Scale,Signal);
+    const float Clock = P->PowerLeft>0 ? P->PowerLeft : P->PowerCooldown;
+    Label(FString::Printf(TEXT("C    %s"),*Kit.Ability),W-184*Scale,11*Scale,Paper);
+    Label(Clock>0 ? FString::Printf(TEXT("%s   %.1f s"),P->PowerLeft>0 ? TEXT("Aktywna") : TEXT("Odnowienie"),Clock) : TEXT("Gotowa"),
+          W-184*Scale,44*Scale,P->PowerLeft>0 ? Danger : Signal);
     if (P->Life <= 0 || P->bCleared)
     {
         DrawRect(Panel,0,H*.39f,W,H*.22f);
@@ -110,6 +120,7 @@ void AFrontierHUD::DrawHUD()
         return;
     }
 #if PLATFORM_ANDROID || PLATFORM_IOS
+    Label(Kit.Ability,W*.43f,H*.32f,Signal);
     Label(TEXT("Zamień"),W-94*Scale,64*Scale,Signal);
     Label(P->bSwap ? TEXT("Obrót / ogień") : TEXT("Ruch"),W*.12f,H*.76f,Paper);
     Label(P->bSwap ? TEXT("Ruch") : TEXT("Obrót / ogień"),W*.80f,H*.76f,Paper);
@@ -117,9 +128,10 @@ void AFrontierHUD::DrawHUD()
     Label(TEXT("Unik"),W*.53f,H*.8f,Paper);
 #else
     DrawRect(Panel,0,H-46*Scale,W,46*Scale);
-    const bool bStart = P->JobIndex == 0 && P->Feet().X < Data.Spawn.X+600;
+    const bool bStart = P->CanChoose();
     Label(bStart ? TEXT("Klasa przy starcie    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan") :
          TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"),
          20*Scale,H-34*Scale,Paper,1.1f);
+    Label(P->bShip ? TEXT("M    Czerwony Arsenał") : TEXT("M    Statek Frontier"),W-186*Scale,H-34*Scale,Signal,1.1f);
 #endif
 }

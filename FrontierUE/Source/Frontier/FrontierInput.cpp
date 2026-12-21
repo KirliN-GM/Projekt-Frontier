@@ -17,21 +17,38 @@ void AFrontierPilot::Tick(float Seconds)
     {
         if (PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::TouchKeys[0]))
         {
-            if (bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"));
+            if (bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
             else Retry();
         }
         return;
     }
+    // A held key can be reported as a new press when travel replaces the controller.
+    if (bWaitForMapRelease)
+    {
+        if (GetWorld()->GetTimeSeconds()>.25f && !PC->IsInputKeyDown(EKeys::M))
+            bWaitForMapRelease = false;
+    }
+    else if (PC->WasInputKeyJustPressed(EKeys::M))
+    {
+        const FName NextMap = bShip ? TEXT("/Game/Maps/RedArsenal") : TEXT("/Game/Maps/MapOne");
+        UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?WaitForRelease"),RoleIndex));
+        return;
+    }
     const FKey Keys[] = { EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five };
-    if (JobIndex == 0 && Feet().X < Campaign.Spawn.X + 600)
+    if (CanChoose())
     {
         for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(Keys)); ++Index)
-            if (PC->WasInputKeyJustPressed(Keys[Index])) Choose(Index);
+        {
+            if (!PC->WasInputKeyJustPressed(Keys[Index])) continue;
+            if (RoleIndex != Index) Choose(Index);
+            break;
+        }
     }
+    if (!bReady) return;
     if (PC->WasInputKeyJustPressed(EKeys::Tab)) bSwap = !bSwap;
 #if !UE_BUILD_SHIPPING
     // QA shortcut to the arena without simulating a completed map or granting rewards.
-    if (!bCheckpoint && PC->WasInputKeyJustPressed(EKeys::F9))
+    if (!bShip && !bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
     {
         JobIndex = Campaign.Jobs.Num();
         bCheckpoint = true;
@@ -48,6 +65,7 @@ void AFrontierPilot::Tick(float Seconds)
     Controls.Right = float(PC->IsInputKeyDown(EKeys::D)) - float(PC->IsInputKeyDown(EKeys::A));
     Controls.Turn = float(PC->IsInputKeyDown(EKeys::E)) - float(PC->IsInputKeyDown(EKeys::Q));
     bool bFire = PC->IsInputKeyDown(EKeys::SpaceBar) || PC->IsInputKeyDown(EKeys::LeftMouseButton);
+    bool bPower = PC->WasInputKeyJustPressed(EKeys::C);
     Controls.bJump = PC->WasInputKeyJustPressed(EKeys::F);
     Controls.bDodge = PC->WasInputKeyJustPressed(EKeys::LeftShift);
     int32 Width = 0, Height = 0;
@@ -66,6 +84,8 @@ void AFrontierPilot::Tick(float Seconds)
             if (bNew) bSwap = !bSwap;
             continue;
         }
+        if (Y >= .25f && Y < .47f && X > .39f && X < .61f)
+            bPower |= bNew;
         if (Y < .47f) continue;
         if (X > .39f && X < .61f)
         {
@@ -114,10 +134,14 @@ void AFrontierPilot::Tick(float Seconds)
         else StopJumping();
     }
     FollowFloor(Seconds,Width,Height);
-    Advance(Seconds);
+    UpdatePower(Seconds,bPower);
+    if (!bShip) Advance(Seconds);
     Shoot(Seconds,bFire);
-    UpdateDuel(Seconds);
+    if (!bShip) UpdateDuel(Seconds);
     UpdatePose(Seconds);
+#if WITH_DEV_AUTOMATION_TESTS
+    if (bCheckRun) InspectFrame();
+#endif
 }
 
 void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)

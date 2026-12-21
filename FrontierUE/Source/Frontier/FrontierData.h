@@ -17,6 +17,8 @@ struct FFrontierClass
     int32 Id = 0;
     FString Name;
     FString Weapon;
+    FString Ability;
+    float Duration = 0, Cooldown = 0;
     FVector Muzzle = FVector::ZeroVector; // cm, relative to the soles
     float HP = 0.f;
     float Speed = 0.f; // Metres per second, before abilities.

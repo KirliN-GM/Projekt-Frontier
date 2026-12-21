@@ -7,6 +7,7 @@
 #include "FrontierData.h"
 #include "FrontierDuel.h"
 #include "FrontierMotion.h"
+#include "FrontierCommander.h"
 #include "FrontierGame.generated.h"
 
 class UCameraComponent;
@@ -49,6 +50,17 @@ protected:
 private:
     friend class AFrontierHUD;
     void Choose(int32 Index);
+    void UpdatePower(float Seconds, bool bPressed);
+    void ClearPower();
+    void BuildDrone();
+    bool CanChoose() const;
+    int32 SectorIndex() const;
+    void InspectFrame();
+    bool bShip = false, bWaitForMapRelease = false;
+    bool bCheckRun = false;
+    int32 FrameIndex = 0;
+    float PowerLeft = 0, PowerCooldown = 0;
+    FVector FieldAnchor = FVector::ZeroVector;
     void Retry();
     void Shoot(float Seconds, bool bFire);
     void Advance(float Seconds);
@@ -70,7 +82,8 @@ private:
     FVector RotorRest = FVector::ZeroVector;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Gate;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Objective;
-    UPROPERTY() TObjectPtr<UStaticMeshComponent> Enemy;
+    FFrontierCommander Commander;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Drone;
     UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Audio;
 
     FFrontierData Campaign;

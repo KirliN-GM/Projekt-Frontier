@@ -113,7 +113,12 @@ bool ReadMap(const FJsonObject& Row, int32 ExpectedId, FFrontierMap& Map)
 
 bool ReadClass(const FJsonObject& Row, int32 ExpectedId, FFrontierClass& Pilot)
 {
+    const TSharedPtr<FJsonObject>* Power = nullptr;
     return Integer(Row, TEXT("id"), Pilot.Id) && Pilot.Id == ExpectedId
+        && Row.TryGetObjectField(TEXT("power"),Power) && Power && Power->IsValid()
+        && String(**Power,TEXT("namePL"),Pilot.Ability)
+        && Number(**Power,TEXT("duration"),Pilot.Duration) && Pilot.Duration > 0
+        && Number(**Power,TEXT("cooldown"),Pilot.Cooldown) && Pilot.Cooldown >= Pilot.Duration
         && String(Row, TEXT("namePL"), Pilot.Name) && String(Row, TEXT("weapon"), Pilot.Weapon)
         && Number(Row, TEXT("hp"), Pilot.HP) && Pilot.HP > 0.f
         && Number(Row, TEXT("speed"), Pilot.Speed) && Pilot.Speed > 0.f
@@ -328,7 +333,7 @@ bool FFrontierData::Load(FString& OutError)
 
 #if WITH_DEV_AUTOMATION_TESTS
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierDataLoadTest, "Frontier.Data.CampaignAndArsenal",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 
 bool FFrontierDataLoadTest::RunTest(const FString&)
 {
@@ -344,6 +349,8 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     TestEqual(TEXT("Polish names"), Data.Maps[15].Name, FString(TEXT("Czerwony Arsenał")));
     TestEqual(TEXT("Commandant health"), Data.Maps[15].HP, 65800.f);
     TestTrue(TEXT("Cyclone muzzle (cm)"),Data.Classes[4].Muzzle.Equals(FVector(118,49,130.011),.01));
+    TestEqual(TEXT("Heavy boost duration"),Data.Classes[4].Duration,6.f);
+    TestEqual(TEXT("Medic recharge"),Data.Classes[2].Cooldown,26.f);
     TestEqual(TEXT("Pilot weapon"), Data.Classes[4].Weapon, FString(TEXT("Cyclone")));
     constexpr float Ranges[] = {46.f, 26.f, 19.f, 30.f, 30.f};
     constexpr float Reloads[] = {3.2f, 2.f, 1.55f, 4.f, 4.15f};

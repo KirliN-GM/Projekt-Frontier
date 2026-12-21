@@ -22,7 +22,7 @@ struct FFrontierDuel
     float X = 0, Z = 575;
     float HP = 0, Armor = 0, MaxHP = 0, MaxArmor = 0;
     float DamageDue = 0; // Raw damage this Step. The player applies armour and invulnerability.
-    bool bActive = false, bPlayerOnGantry = false;
+    bool bActive = false, bPlayerOnGantry = false, bCloaked = false;
     int Phase = 1, Move = Idle;
     float Remaining = 0; // Time until the next impact or shot. Zero during an active rush.
     float Transition = 0; // Positive during the harmless 1.05 s phase-change ring.
@@ -380,7 +380,7 @@ private:
         EvadeIn -= Dt;
         Recoil -= Dt;
         Transition = Greater(0, Transition - Dt);
-        if (Move == Idle) Pursue(Dt, Player);
+        if (Move == Idle) { if (!bCloaked) Pursue(Dt, Player); }
         else Resolve(Dt, Player);
         AdvanceShots(Dt, Player);
     }

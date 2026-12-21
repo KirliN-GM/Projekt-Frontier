@@ -12,11 +12,11 @@ if (!$compiler) { throw 'MSVC x64 compiler not found' }
 [void][System.IO.Directory]::CreateDirectory((Join-Path $root 'Saved'))
 Push-Location -LiteralPath $root
 try {
-    foreach ($tool in @('MigrateData','Arsenal','MediaInventory','Pilots')) {
+    foreach ($tool in @('MigrateData','Arsenal','MediaInventory','Pilots','MapOne')) {
         & node "Tools/$tool.cjs" --check
         if ($LASTEXITCODE) { throw "$tool failed" }
     }
-    & node --test Tools/Data.test.cjs Tools/Media.test.cjs Tools/Pilots.test.cjs Tools/Meshes.test.cjs Tools/ArsenalLight.test.cjs
+    & node --test Tools/Data.test.cjs Tools/Media.test.cjs Tools/Pilots.test.cjs Tools/Meshes.test.cjs Tools/ArsenalLight.test.cjs Tools/MapOne.test.cjs
     if ($LASTEXITCODE) { throw 'Source validation failed' }
     foreach ($std in @('c++17','c++20')) {
         & $compiler.FullName /nologo /W4 /WX /permissive- "/std:$std" /c 'Tools\Duel.test.cpp' '/FoSaved\Duel.test.obj'

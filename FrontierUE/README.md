@@ -1,40 +1,46 @@
 # Project Frontier w Unreal Engine 5.9
 
-W grze testowej możesz poruszać się Tytanem po mapie 16, Czerwonym Arsenale. Pełny projekt z modułem C++ znajduje się w `Frontier.uproject`. Wersja Unity z commita `58cdbd8` w sąsiednim katalogu `Project Frontier` pozostaje punktem odniesienia.
+**Uruchom grę dwuklikiem w `Frontier.cmd`.** Plik otwiera skompilowany projekt C++ w oknie 1280 × 720 na mapie 16. W lewym górnym rogu powinien pojawić się napis „Czerwony Arsenał”.
 
-## Zagraj Tytanem bez Windows SDK
+**Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym katalogu. Wybierz **Play**. Przed rozpoczęciem gry możesz zaznaczyć `Frontier_Landing` w panelu Outliner i nacisnąć **F**, żeby ustawić widok na miejscu startu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego. Oryginał Unity pozostał w katalogu `Project Frontier` z commita `58cdbd8`.
 
-1. Na komputerze z przygotowanym podglądem kliknij dwukrotnie `Graj-Tytanem.cmd`. Gra otwiera się w oknie 1280 × 720. Skrypt wymaga UE 5.9 w folderze `%USERPROFILE%\Epic Games\UE_5.9`.
-2. Poruszaj się klawiszami **WASD**. **Q** i **E** obracają postać razem z kamerą. **F** wykonuje skok. **Alt+F4** zamyka okno.
-3. Przy pierwszym uruchomieniu po pobraniu repozytorium lub po zmianach w zasobach uruchom w PowerShell w katalogu FrontierUE `./Tools/Preview.ps1 -Play`. Flaga `-PrepareOnly` przygotowuje podgląd bez uruchamiania. W razie innej lokalizacji UE dodaj `-UnrealRoot` ze ścieżką instalacji.
+![Start na mapie 16 w trybie C++](Docs/Arsenal-Start.png)
 
-![Tytan w Czerwonym Arsenale w działającym Unreal Engine](Docs/Arsenal-Tytan.png)
+## Sterowanie na komputerze
 
-Ten podgląd działa przez Blueprinty na PC. Tytan ma roboczy pancerz, animowany krok i model broni. Kamera obraca się z postacią i unosi się wraz z nią podczas skoku. Brak tu walki, wyboru klasy, celów misji, nagród i sterowania dotykowego. Pięć kładek na wysokości 4,5 m łączy dwa poziomy mapy. Nocne światło jest zapisane w teksturze obejmującej 380 źródeł i 1181 cieni.
-
-Do pracy w edytorze uruchom `./Tools/Preview.ps1` bez parametrów. Wybierz **Play**. Aby obejrzeć miejsce startu przed grą, znajdź `Frontier_Landing` w panelu Outliner i po zaznaczeniu naciśnij **F** w widoku sceny. Podgląd w `Saved/Preview/ArsenalPreview.uproject` można odtworzyć. Zmiany w tym folderze znikną podczas odświeżenia zasobów.
-
-## Projekt gry z C++
-
-Na tym etapie pełna kompilacja i rozgrywka C++ wymagają jeszcze sprawdzenia. Potrzebne są UE 5.9, Visual Studio z MSVC x64 i Windows SDK 10.0.22621.0 lub nowszy. Zainstalowana wersja UE wskazuje 10.0.26100.0 jako preferowaną. W Visual Studio Installer wybierz Modyfikuj, następnie Pojedyncze składniki i Windows 11 SDK (10.0.26100.0).
-
-1. Uruchom `./Tools/Build.ps1` w katalogu FrontierUE. Dziennik kompilacji znajduje się w `Saved/FrontierBuild.log`.
-2. Po udanej kompilacji otwórz `Frontier.uproject`. W testach automatyzacji UE uruchom `Frontier.Data.CampaignAndArsenal`.
-3. Otwórz RedArsenal i wybierz Play. Na starcie użyj klawiszy 1–5, aby wybrać klasę. Domyślną klasą jest Tytan.
-
-| Działanie | Sterowanie w prototypie |
+| Działanie | Klawisze |
 |---|---|
 | Ruch i obrót postaci z kamerą | WASD i Q/E |
-| Ogień do przodu | Spacja lub lewy przycisk myszy |
+| Wybór przy starcie w promieniu 6 m | 1 Zwiadowca, 2 Szturmowiec, 3 Medyk, 4 Technik, 5 Tytan |
+| Strzał do przodu | Spacja lub lewy przycisk myszy, po opróżnieniu magazynka broń przeładowuje się automatycznie |
 | Skok i unik | F i lewy Shift |
+| Umiejętność klasy | C |
 | Aktywacja celu | Podejdź do znacznika na właściwym piętrze. Przy celu czasowym pozostań w zasięgu. |
 | Ponowienie po śmierci albo po ewakuacji | R |
-| Test areny w wersji deweloperskiej | F9 pomija zadania i przenosi do Komendanta |
-| Dotyk | Lewa strefa odpowiada za ruch, prawa za obrót i ogień. W prawym górnym rogu można zamienić strony. |
+| Przejście między mapami 16 i 1 | M zachowuje klasę, zeruje postęp bieżącej misji. Puść klawisz przed kolejnym przejściem. |
+| Skrót do Komendanta na mapie 16 | B w wersji deweloperskiej pomija wcześniejsze zadania |
+| Zamknięcie okna gry | Alt+F4 |
 
-Kod prototypu obsługuje pięć zestawów startowych, amunicję, przeładowanie, 14 kolejnych punktów misji, bramę, punkt kontrolny, walkę z Komendantem i jednorazowe losowanie skrzynki przy ewakuacji. HUD nie pokazuje pasków życia. Model areny zakłada płaski teren. Reakcja bossa na celowanie i uproszczone trafienia wymagają porównania z Unity. Poziom 16 korzysta z podstawowych statystyk klas, więc przed oceną trudności trzeba jeszcze przenieść progresję i wyposażenie.
+## Co można sprawdzić
 
-Nie ukończono geometrii map 1–15, patroli i pełnego AI, zdolności klas, docelowych animacji szkieletowych, otwierania skrótu serwisowego, zapisu profilu i przedmiotów, menu, bazy, sieci ani kompilacji na Androida. Losowanie skrzynki w tym etapie pokazuje wynik w pamięci. Nie przyznaje przedmiotów w zapisie gracza.
+- **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Ewakuacja po zwycięstwie losuje skrzynkę z szansą 80%. Wynik pozostaje w pamięci, bez przyznawania przedmiotów do profilu.
+- **Statek Frontier** ma pięć sekcji i otwarte śluzy. W hangarze wykorzystano 17 siatek z Unity. Po przejściu na statek podążaj w prawo w kierunku mostka. Na tym etapie jest to zwiedzanie i próba sterowania. Maszyny są nieruchome, część detali jest uproszczona. Brakuje patroli, misji, blokad śluz i Regenta.
+- **Klasy** korzystają z uproszczonych ruchomych modeli. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
+
+![Hangar statku Frontier](Docs/Frontier-Hangar.png)
+![Pojedynek z Komendantem](Docs/Komendant.png)
+
+Do przeniesienia pozostały między innymi geometria map 2–15, pełne AI, docelowe animacje, progresja, wyposażenie, profil, menu, baza i sieć. Arena bossa używa podstawowych statystyk klas. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
+
+## Kompilacja i testy
+
+1. W katalogu FrontierUE uruchom w PowerShell `./Tools/Build.ps1`. Build Win64 Development Editor został sprawdzony z UE 5.9, Visual Studio Community, MSVC 14.52 i Windows SDK 10.0.28000.0. Katalog domyślny silnika to `%USERPROFILE%\Epic Games\UE_5.9`. W razie innej lokalizacji dodaj do skryptu parametr `-UnrealRoot` ze ścieżką instalacji. Dziennik znajduje się w `Saved/FrontierBuild.log`.
+2. Uruchom `./Tools/CheckNative.ps1` po kompilacji. Skrypt testuje moduł gry bez grafiki w procesach UnrealEditor-Cmd. Sprawdza wczytanie danych, model Komendanta, strzelanie, obrażenia, przeładowanie, aktywację umiejętności i przejście na statek przy trzymaniu M. Dzienniki trafiają do `Saved/QA-*.log`.
+3. Uruchom `./Tools/MapOneStage.ps1`, aby odczytać geometrię statku w oddzielnym procesie UE. Parametr `-Rebuild` odtwarza dane źródłowe i przebudowuje poziom w Saved/StageOne. Po sprawdzeniu należy przenieść razem MapOne.umap oraz katalog Frontier/MapOne.
+
+### Podgląd bez SDK
+
+`Graj-Tytanem.cmd` to wcześniejszy podgląd ruchu w Blueprintach. Przygotowuje go `./Tools/Preview.ps1 -PrepareOnly`. Działa tylko na mapie 16 z Tytanem, bez walki i misji. Pliki w `Saved/Preview` są tymczasowe.
 
 ## Odtwarzanie i testy
 

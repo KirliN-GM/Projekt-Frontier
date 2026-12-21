@@ -1,4 +1,6 @@
 #include "FrontierGame.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -90,11 +92,27 @@ void AFrontierPilot::BeginPlay()
     }
     // Static geometry is already in RedArsenal.umap. Do not duplicate its colliders.
     Campaign.Boxes.Empty();
+    bShip = UGameplayStatics::GetCurrentLevelName(this,true) == TEXT("MapOne");
+#if WITH_DEV_AUTOMATION_TESTS
+    bCheckRun = FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify"));
+#endif
+    bWaitForMapRelease = GetWorld()->URL.HasOption(TEXT("WaitForRelease"));
+    const FString Requested = FString(GetWorld()->URL.GetOption(TEXT("Pilot="),TEXT("")));
+    if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,4);
     for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
-                              TEXT("Roll"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box")})
+                              TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box")})
     {
         FString Path = FString::Printf(TEXT("/Game/Frontier/Audio/%s.%s"),Name,Name);
         if (auto* Wave = LoadObject<USoundBase>(nullptr,*Path)) Audio.Add(FName(Name),Wave);
+    }
+    if (bShip)
+    {
+        Campaign.Spawn = Feet();
+        Campaign.Jobs.Empty();
+        bReady = true;
+        Choose(RoleIndex);
+        PlayCue(TEXT("Arrival"));
+        return;
     }
     // Character movement ignores components owned by its own pawn.
     auto* Door = GetWorld()->SpawnActor<AStaticMeshActor>(
@@ -107,7 +125,7 @@ void AFrontierPilot::BeginPlay()
     Tint(Gate, FColor(173,32,35));
     Gate->SetCollisionProfileName(TEXT("BlockAllDynamic"));
     Objective = Marker(TEXT("JobBeacon"), FColor(43,255,194), FVector(.44,.44,1.3));
-    Enemy = Marker(TEXT("Commandant"), FColor(240,60,27), FVector(2.5,2.5,3.8));
+    Commander.Build(*this,Cube.Get(),Surface.Get());
     bReady = true;
     Retry();
     PlayCue(TEXT("Arrival"));
@@ -131,7 +149,9 @@ FVector AFrontierPilot::BossPosition() const
 
 void AFrontierPilot::Choose(int32 Index)
 {
+    ClearPower();
     RoleIndex = Index;
+    Reload = GunDelay = Flash = 0;
     const auto& Pilot = Campaign.Classes[Index];
     Life = Pilot.HP;
     Ammo = Pilot.Capacity;
@@ -159,6 +179,7 @@ void AFrontierPilot::Choose(int32 Index)
         if (const auto* Rotor = Joints.Find(TEXT("rotor"))) RotorRest = (*Rotor)->GetRelativeLocation();
     }
     Stride = BarrelAngle = Kick = 0;
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_PILOT map=%d class=%d weapon=%s parts=%d"),bShip?1:16,RoleIndex,*Pilot.Weapon,Joints.Num());
 }
 
 void AFrontierPilot::Retry()
@@ -167,8 +188,8 @@ void AFrontierPilot::Retry()
     Duel.Reset(Arena.HP,Arena.Armor);
     Duel.X = Campaign.Boss.Y * .01f;
     Duel.Z = Campaign.Boss.X * .01f;
-    Enemy->SetVisibility(true);
-    Enemy->SetWorldLocation(BossPosition()+FVector(0,0,190));
+    Commander.Update(BossPosition(),FVector(-100,0,0),Duel);
+    PowerCooldown = 0;
     PilotMotion.Stop();
     GunDelay = Reload = Flash = Hurt = Hold = CueDelay = 0;
     Choose(RoleIndex);
@@ -214,11 +235,12 @@ void AFrontierPilot::Advance(float Seconds)
 void AFrontierPilot::Shoot(float Seconds, bool bFire)
 {
     const FFrontierClass& Kit = Campaign.Classes[RoleIndex];
-    GunDelay = FMath::Max(-Seconds, GunDelay - Seconds);
+    const float Rate = Kit.Rate * (PowerLeft>0 && RoleIndex==4 ? 1.5f : 1.f);
+    GunDelay = bFire && GunDelay == 0 ? 0.f : GunDelay - Seconds;
     if (Reload > 0)
     {
         GunDelay = 0;
-        Reload -= Seconds;
+        Reload = FMath::Max(0.f, Reload - Seconds);
         if (Reload <= 0) Ammo = Kit.Capacity;
         return;
     }
@@ -227,9 +249,10 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
         GunDelay = FMath::Max(0.f,GunDelay);
         return;
     }
+    GunDelay = FMath::Max(-.125f,GunDelay);
     while (GunDelay <= 0 && Ammo > 0)
     {
-        GunDelay += 1.f / Kit.Rate;
+        GunDelay += 1.f / Rate;
         --Ammo;
         if (Ammo <= 0) Reload = FMath::Max(.01f,Kit.Reload);
         // Keep the aim aligned to the centre line and check the short path to the muzzle.
@@ -259,7 +282,7 @@ void AFrontierPilot::UpdateDuel(float Seconds)
 {
     if (Duel.HP <= 0)
     {
-        Enemy->SetVisibility(false);
+        Commander.Hide();
         Objective->SetVisibility(true);
         Objective->SetWorldLocation(Campaign.Exit+FVector(0,0,100));
         if (FVector::Dist2D(Feet(),Campaign.Exit) <= Reach)
@@ -272,16 +295,19 @@ void AFrontierPilot::UpdateDuel(float Seconds)
     }
     if (!Duel.bActive) return;
     const FVector Here = Feet();
+    Duel.bCloaked = RoleIndex==0 && PowerLeft>0;
     Duel.Step(Seconds,Here.Y*.01f,Here.X*.01f);
-    Enemy->SetWorldLocation(BossPosition()+FVector(0,0,190));
+    Commander.Update(BossPosition(),Here-BossPosition(),Duel,Seconds);
     if (Duel.DamageDue > 0 && !PilotMotion.Dodging())
     {
-        Life -= Duel.DamageDue*(1.f-Campaign.Classes[RoleIndex].Armor*.01f);
+        const float Defence = PowerLeft<=0 ? 1.f : RoleIndex==4 ? .4f : RoleIndex==3 ? .5f : RoleIndex==1 ? .75f : 1.f;
+        Life -= Duel.DamageDue*(1.f-Campaign.Classes[RoleIndex].Armor*.01f)*Defence;
         Hurt = .28f;
         PlayCue(TEXT("Hurt"));
         if (Life <= 0)
         {
             ++Deaths;
+            ClearPower();
             PilotMotion.Stop();
             GetCharacterMovement()->DisableMovement();
         }
