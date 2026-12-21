@@ -18,7 +18,8 @@ Shader "Frontier/RiftMaterial" {
         CBUFFER_START(UnityPerMaterial)
             float _Hot;
         CBUFFER_END
-        float4 _FrontierDeckMarker;
+        #include "../CoverFade.hlsl"
+        #include "../IndustrialLight.hlsl"
         struct V {
             float4 p : SV_POSITION;
             float3 w : TEXCOORD0;
@@ -37,16 +38,7 @@ Shader "Frontier/RiftMaterial" {
         }
         half4 Frag(V i):SV_Target {
             float3 eye=GetCameraPositionWS();
-            if(_FrontierDeckMarker.z>.5 && i.w.y>.45) {
-                float3 t=_FrontierDeckMarker.xwy;
-                float3 axis=normalize(eye-t);
-                float3 diff=i.w-t;
-                float h=dot(diff,axis);
-                if(h>.2) {
-                    float f=smoothstep(1.43,2.52,length(diff-axis*h));
-                    clip(f-frac(52.982*frac(dot(floor(i.p.xy),float2(.06711,.005837))))-.0001);
-                }
-            }
+            FrontierCoverFade(i.w,i.p.xy,1.08);
             float3 ray=i.w-eye;
             float dist=length(ray);
             half3 d=ray/max(.001,dist);
@@ -108,7 +100,7 @@ Shader "Frontier/RiftMaterial" {
             }
             float haze=1-exp2(-max(0,dist-13)*lerp(.0064,.0084,_Hot));
             haze=max(haze,smoothstep(350,478,dist));
-            return half4(lerp(v,mist,haze),1);
+        return half4(lerp(industrialLight(v,i.w,a<.14?1:0),mist,haze),1);
         }
         ENDHLSL
     }

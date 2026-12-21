@@ -20,7 +20,7 @@ Shader "Frontier/StratosAlloy"
             CBUFFER_START(UnityPerMaterial)
                 float _Storm,_Power;
             CBUFFER_END
-            float4 _FrontierDeckMarker;
+            #include "../CoverFade.hlsl"
             struct V {
                 float4 p : SV_POSITION;
                 float3 w : TEXCOORD0;
@@ -46,16 +46,7 @@ Shader "Frontier/StratosAlloy"
             half4 Frag(V i):SV_Target
             {
                 float3 eye=GetCameraPositionWS();
-                if(_FrontierDeckMarker.z>.5 && i.w.y>.45) {
-                    float3 t=_FrontierDeckMarker.xwy;
-                    float3 axis=normalize(eye-t);
-                    float3 diff=i.w-t;
-                    float h=dot(diff,axis);
-                    if(h>.2) {
-                        float f=smoothstep(1.35,2.44,length(diff-axis*h));
-                        clip(f-frac(52.982*frac(dot(floor(i.p.xy),float2(.06711,.005837))))-.0001);
-                    }
-                }
+                FrontierCoverFade(i.w,i.p.xy,1.05);
                 float3 ray=i.w-eye;
                 float distanceToEye=length(ray);
                 float3 d=ray/max(.001,distanceToEye);

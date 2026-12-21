@@ -12,6 +12,7 @@ Shader "Frontier/FerrumSpill"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../IndustrialLight.hlsl"
             struct V { float4 vertex : POSITION; half4 color : COLOR; half2 uv : TEXCOORD0; };
             struct F { float4 pos : SV_POSITION; half4 tint : COLOR; half2 uv : TEXCOORD0; };
             F Vert(V v)
@@ -19,6 +20,10 @@ Shader "Frontier/FerrumSpill"
                 F o;
                 o.pos=TransformObjectToHClip(v.vertex.xyz);
                 o.tint=v.color;
+                // Door lighting dims, contact shadows stay put and the
+                // molten metal in the furnace still radiates when power trips.
+                if(v.color.g>v.color.r)o.tint.rgb*=1-.83h*_FrontierCircuit.x;
+                else o.tint.rgb*=.7h+.31h*_FrontierCircuit.z;
                 o.uv=v.uv;
                 return o;
             }

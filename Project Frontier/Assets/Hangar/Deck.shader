@@ -14,6 +14,7 @@ SubShader {
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
   float4 _FrontierDeckMarker;
   #include "FootContact.hlsl"
+  #include "IndustrialLight.hlsl"
   TEXTURE2D(_Detail); SAMPLER(sampler_Detail);
   TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
   struct V { float4 pos:POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; };
@@ -70,7 +71,7 @@ SubShader {
         c+=(half3(.47,.153,.022)*reflection+half3(.11,.18,.27)*cool)*
            grazing*saturate(grain*2.7+.17)*lerp(.45,1.0,light);
     }
-    return half4(c*scoutContact(i.world,radius),1);
+    return half4(industrialLight(c,i.world,0)*scoutContact(i.world,radius),1);
   }
   ENDHLSL
  }

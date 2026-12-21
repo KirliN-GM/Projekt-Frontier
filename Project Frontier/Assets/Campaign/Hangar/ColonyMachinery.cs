@@ -190,7 +190,7 @@ public sealed class ColonyMachinery : MonoBehaviour
             batch.enabled=rotor.enabled=gap<limit*limit;
         }
         if(!rotor.enabled || Time.timeScale<=0)return;
-        float t=Time.time+phase;
+        float t=IndustrialPower.MotorTime+phase;
         switch(type){
             case 0:case 4:arm.localRotation=Quaternion.Euler(0,0,t*(type==0?118:-48));break;
             case 1:arm.localPosition=pivot+P(3.21f*Mathf.Sin(.71f*t),0,0);break;

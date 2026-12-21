@@ -31,6 +31,7 @@ public sealed class CampaignConditions : MonoBehaviour
     PlayerProgression career;
     EnemySpawner spawner;
     WeatherFront weather;
+    IndustrialPower power;
     System.Random dice;
     int map,index,startKills;
     float elapsed,frontAt,duration,eventAt,deadline;
@@ -52,6 +53,12 @@ public sealed class CampaignConditions : MonoBehaviour
         }
         weather=gameObject.AddComponent<WeatherFront>();
         weather.Init(pilot,map);
+        if(CampaignRules.Indoor(map))
+        {
+            power=gameObject.AddComponent<IndustrialPower>();
+            power.Begin(pilot,map);
+        }
+        gameObject.AddComponent<FieldAudio>().Begin(pilot,map);
         duration=dice.Next(17,29);
         frontAt=dice.Next(13,25);
         eventAt=frontAt+duration*.55f;
@@ -70,6 +77,7 @@ public sealed class CampaignConditions : MonoBehaviour
         }
         if(jobs.Talking)return;
         float dt=Time.deltaTime;
+        if(power)power.Tick(dt,jobs);
         elapsed+=dt;
         float age=elapsed-frontAt;
         weather.Set(Intensity(age,duration));
@@ -130,6 +138,8 @@ public sealed class CampaignConditions : MonoBehaviour
            Intensity(-1,18)!=0 || Intensity(8,18)!=1 || Intensity(19,18)!=0)
             throw new System.InvalidOperationException("Frontier / campaign conditions");
         c.weather.Set(1);c.weather.Set(0);
+        IndustrialPower.Verify(c.power,c.map);
+        c.GetComponent<FieldAudio>().VerifyLive(c.map);
         Debug.Log($"Frontier / Conditions / OK / {c.map} / {CampaignRules.Forecast(c.map)} / 3 events");
     }
 #endif

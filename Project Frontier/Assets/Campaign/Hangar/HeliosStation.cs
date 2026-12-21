@@ -170,6 +170,7 @@ public sealed partial class ColonyWorks
                 int kind=WardType(n-1,s,k);
                 WardWalls(center,kind,n+s+k);
                 FurnishWard(center,kind,4*n+s+k);
+                PowerLamp(center+P(-s*4.65f,3,2.3f));
                 wings.Add(Finish($"Helios | ward {n}.{s}.{k}"));
             }
             Gantry(z);

@@ -5,6 +5,18 @@ using static UnityEngine.Mathf;
 
 public sealed partial class ColonyWorks
 {
+    internal readonly System.Collections.Generic.List<Vector3> powerLamps=new();
+    internal readonly System.Collections.Generic.List<(Vector3 center,int kind,float offset)> millSources=new();
+
+    void PowerLamp(Vector3 foot)
+    {
+        Box(foot+P(0,.036f,0),.43f,.093f,.43f,MillBlack);
+        Box(foot+P(0,.183f,0),.31f,.216f,.31f,new Color32(86,210,232,18));
+        Box(foot+P(0,.302f,0),.34f,.053f,.34f,MillFrame);
+        Box(foot+P(0,.334f,0),.18f,.016f,.18f,new Color32(86,210,232,18));
+        powerLamps.Add(transform.TransformPoint(foot+P(0,.183f,0)));
+    }
+
     // One hull per machine, supplied by the room. Keep every detail inside 3.52 × 2.26 m.
     static float FerrumHeight(int kind) => kind switch
     {
@@ -13,7 +25,63 @@ public sealed partial class ColonyWorks
     };
 
     void FerrumMachine(Vector3 center,int kind,int seed)
-        =>new MillKit(this,center,seed).Build(kind);
+    {
+        new MillKit(this,center,seed).Build(kind);
+        if(kind is 3 or 4 or 6)
+            millSources.Add((transform.TransformPoint(center+Vector3.up),kind,PressOffset(center)));
+    }
+
+    // UV0 carries a pivot or a drive phase on moving parts. Keep the existing
+    // static mesh batch, collision hull and occlusion bounds of each workshop.
+    static float PressOffset(Vector3 at)=>Repeat(at.z*.037f+at.x*.013f,1);
+    System.Collections.Generic.List<Vector2> drives;
+    void Drive(int first,Vector2 command)
+    {
+        drives??=new(pos.Count+120);
+        while(drives.Count<first)drives.Add(Vector2.zero);
+        while(drives.Count<pos.Count)drives.Add(command);
+    }
+
+    MeshRenderer FinishStation(string id)
+    {
+        if(drives==null || drives.Count==0)return Finish(id);
+        Drive(pos.Count,Vector2.zero);
+        var renderer=Finish(id,drives);
+        drives.Clear();
+        return renderer;
+    }
+
+    // The treads disappear under the striped end plates and return beneath
+    // the floor. No new gameplay collision or acceleration for the pilot.
+    void Conveyor(float z,float x=0)
+    {
+        millSources.Add((transform.TransformPoint(P(x,.12f,z)),8,0));
+        Box(P(x,.032f,z),3.22f,.032f,36.8f,MillBlack);
+        for(int s=-1;s<=1;s+=2)
+        {
+            Box(P(x+s*1.68f,.033f,z),.17f,.035f,37,MillBlack);
+            Box(P(x+s*1.68f,.057f,z),.071f,.023f,37,MillRim);
+            for(int j=0;j<12;j++)
+                Box(P(x+s*1.68f,.066f,z-17.6f+j*3.2f),.31f,.012f,.114f,MillFrame);
+            Box(P(x,.067f,z+s*18),3.31f,.044f,.82f,MillFrame);
+            for(int j=-4;j<=4;j++)
+                Quad(P(x+j*.34f,.092f,z+s*18),P(.12f,0,.32f),P(.08f,0,0),MillYellow);
+        }
+        for(int j=0;j<72;j++)
+        {
+            int first=pos.Count;
+            float distance=(j+.5f)*.5f;
+            var tread=P(x,.058f,z-18+distance);
+            Quad(tread,P(0,0,.222f),P(1.53f,0,0),j%3==0?Steel:MillFrame);
+            Quad(tread+P(0,.006f,.194f),P(0,0,.022f),P(1.51f,0,0),MillRim);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Quad(tread+P(s*1.36f,.007f,0),P(0,0,.128f),P(.094f,0,0),j%6==0?MillLamp:MillBlack);
+                if(j%6==0)Quad(tread+P(s*.38f,.008f,0),P(0,0,.064f),P(.38f,0,-s*.13f),MillYellow);
+            }
+            Drive(first,new Vector2(distance,-2));
+        }
+    }
 
     // All parts share the sector's mesh. Low alpha selects unlit panels in HeliosAlloy.
     readonly struct MillKit
@@ -187,12 +255,15 @@ public sealed partial class ColonyWorks
                     Drum(x,y,.77f*end,.79f,.24f,Gunmetal,Nickel,true);
                     Drum(x,y,.57f*end,.74f,.088f,Cyan,Cyan,true);
                     Drum(x,y,.95f*end,.62f,.10f,Nickel,Tar,true);
+                    int first=site.pos.Count;
                     for(int i=0;i<8;i++)
                     {
                         float a=i*45+variant*9;
                         Part(x+.36f*Cos(a*Deg2Rad),y+.36f*Sin(a*Deg2Rad),1.032f*end,
-                            .38f,.127f,.056f,Gunmetal,a+23);
+                            .38f,.127f,.056f,i==0?Yellow:Gunmetal,a+23);
                     }
+                    var pivot=At(x,y,0);
+                    site.Drive(first,new Vector2(pivot.x,-10f-pivot.y));
                     Drum(x,y,1.04f*end,.19f,.17f,Iron,Cyan,true);
                 }
             }
@@ -209,13 +280,16 @@ public sealed partial class ColonyWorks
                 Part(sign*1.35f,1.53f,0,.49f,1.55f,1.51f,Iron);
                 Part(sign*1.35f,1.56f,0,.30f,1.65f,1.62f,Yellow);
                 Drum(sign*.98f,1.53f,0,.096f,1.54f,Nickel,Tar);
-                Drum(sign*.57f,1.98f,0,.24f,.57f,Nickel,Iron);
                 Drum(sign*.57f,2.18f,0,.31f,.29f,Iron,Iron);
                 for(int bolt=-1;bolt<=1;bolt+=2)
                     Part(sign*1.36f,2.42f,bolt*.99f,.13f,.13f,.08f,Nickel,45);
             }
+            int first=site.pos.Count;
+            for(int s=-1;s<=1;s+=2)Drum(s*.57f,2.22f,0,.24f,.95f,Nickel,Iron);
             Part(0,1.66f,0,2.16f,.19f,1.40f,Gunmetal);
             Part(0,1.47f,0,1.28f,.19f,1.06f,Iron);
+            for(int s=-1;s<=1;s+=2)Panel(0,1.66f,s*.71f,1.73f,.089f,Yellow,s);
+            site.Drive(first,new Vector2(PressOffset(origin),-1));
             Part(0,2.42f,0,3.45f,.40f,1.93f,Yellow);
             Part(0,h-.064f,0,2.29f,.112f,1.40f,Iron);
             for(int i=-5;i<=5;i++)

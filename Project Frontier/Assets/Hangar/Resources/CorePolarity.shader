@@ -20,6 +20,8 @@ Shader "Frontier/Core Polarity"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../CoverFade.hlsl"
+            #include "../IndustrialLight.hlsl"
             TEXTURE2D(_Rock); SAMPLER(sampler_Rock);
             TEXTURE2D(_Wear); SAMPLER(sampler_Wear);
             TEXTURE2D(_Lake); SAMPLER(sampler_Lake);
@@ -70,6 +72,7 @@ Shader "Frontier/Core Polarity"
 
             half4 Frag(F i):SV_Target
             {
+                FrontierCoverFade(GetCameraPositionWS()-i.ray,i.pos.xy,1.0);
                 float3 p=i.p;
                 float t=_Clock.x;
                 float range=length(i.ray);
@@ -150,6 +153,7 @@ Shader "Frontier/Core Polarity"
                 half fog=smoothstep(12,_Clock.z,range);
                 half3 mist=_Mist.rgb;
                 if(_Mist.w<.5)mist+=half3(.094,.034,.016)*smoothstep(41,144,range);
+                c=industrialLight(c,p+float3(0,0,600),mode>=.084 && mode<.2?1:0);
                 return half4(lerp(max(c,0),mist,fog),1);
             }
             ENDHLSL

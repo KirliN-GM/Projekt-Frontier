@@ -4,6 +4,7 @@ using UnityEngine.Networking;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
+using FrontierQuality = Frontier.Campaign.FrontierQuality;
 
 [RequireComponent(typeof(Button))]
 public sealed partial class SoloMenu : MonoBehaviour
@@ -173,12 +174,8 @@ public sealed partial class SoloMenu : MonoBehaviour
         AddSettingRow(129, T("Układ joysticków", "Joystick layout"), controls == null
             ? "—" : controls.JoysticksSwapped ? T("Zamieniony", "Swapped") : T("Standardowy", "Standard"),
             step => { if (controls != null) controls.ToggleJoystickLayout(); });
-        string[] quality = { T("Niska", "Low"), T("Wysoka", "High"), "Ultra" };
-        AddSettingRow(85, T("Jakość grafiki", "Graphics quality"), quality[LocalGameSettings.Quality], step =>
-        {
-            LocalGameSettings.Set("Quality", Mathf.Clamp(LocalGameSettings.Quality + step, 0, 2));
-            LocalGameSettings.ApplyQuality();
-        });
+        AddSettingRow(85, T("Jakość grafiki", "Graphics quality"), FrontierQuality.Name(FrontierQuality.Level),
+            step => FrontierQuality.Select(FrontierQuality.Level + step));
         AddSettingRow(41, T("Głośność ogólna", "Master volume"), $"{LocalGameSettings.Volume}%", step =>
         {
             LocalGameSettings.Set("Volume", Mathf.Clamp(LocalGameSettings.Volume + step * 10, 0, 100));

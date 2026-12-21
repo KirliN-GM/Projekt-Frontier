@@ -145,9 +145,10 @@ public sealed partial class SoloMenu
             foreach(FrontierRole r in Enum.GetValues(typeof(FrontierRole)))
             {
                 Tap("Pilot."+r);
-                Expect(preview==r && stage.Find("Pilot.Active"),"preview "+r);
+                Expect(preview==r && stage.Find("Pilot.Active") && stage.Find("Rack.Armor") && stage.Find("Rack.Weapons"),"preview "+r);
                 var image=stage.Find("Class model/Class portrait").GetComponent<RawImage>();
                 Expect(image.texture && image.texture.width>0,"render target "+r);
+                Tap("Pilot.Demo");Expect(stage.Find("Ability model"),"animated power "+r);Tap("Pilot.StopDemo");
                 Expect(HeavyPilot.Role==previous && bag.role==previous,"preview changed role");
             }
             Tap("Deck.2");
@@ -168,6 +169,8 @@ public sealed partial class SoloMenu
             for(int i=0;i<5;i++)
             {
                 Tap("Options."+i);
+                if(i==0)Expect(stage.Find("Quality.0") && stage.Find("Quality.1") && stage.Find("Quality.2") && stage.Find("Quality.3") && stage.Find("Quality.Apply"),"graphics presets");
+                if(i==2)Expect(stage.Find("Pilot.Voices.Up") && stage.Find("Pilot.Voices.Down"),"radio controls");
                 if(i==1)
                 {
                     Expect(stage.Find("Aim.Auto") && stage.Find("Aim.Manual"),"aim modes");

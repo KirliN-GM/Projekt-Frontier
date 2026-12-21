@@ -26,6 +26,7 @@ public sealed partial class HangarCamera : MonoBehaviour
     public EnemyHealth AimedEnemy { get; private set; }
 
     static readonly int Marker = Shader.PropertyToID("_FrontierDeckMarker");
+    static readonly int CoverRay = Shader.PropertyToID("_FrontierCoverRay");
     const string Preference = "Frontier_HangarView_v1";
     const float ShoulderDistance = 3.05f;
     const float ShoulderOffset = .88f;
@@ -85,7 +86,7 @@ public sealed partial class HangarCamera : MonoBehaviour
     void OnDisable()
     {
         FlushPreference();
-        Shader.SetGlobalVector(Marker, Vector4.zero);
+        ResetCover();
         SetFirstPerson(false);
         if (scenery) scenery.SetOverhead(true);
     }
@@ -144,9 +145,31 @@ public sealed partial class HangarCamera : MonoBehaviour
         HeavyPilot.CameraImpulse(transform);
     }
 
+    // One segment per camera update. No extra physics casts or materials,
+    // even for bridges that have separate collision and rendering meshes.
+    internal static void SetCover(Vector3 actor, Vector3 camera, bool overhead, bool visible)
+    {
+        Shader.SetGlobalVector(Marker, new Vector4(actor.x, actor.z, overhead && visible ? 1f : 0f, actor.y));
+        Vector3 offset = camera - actor;
+        float distance = offset.magnitude;
+        if (!visible || distance < .1f)
+        {
+            Shader.SetGlobalVector(CoverRay, Vector4.zero);
+            return;
+        }
+        Vector3 axis = offset / distance;
+        Shader.SetGlobalVector(CoverRay, new Vector4(axis.x, axis.y, axis.z, overhead ? distance : -distance));
+    }
+
+    internal static void ResetCover()
+    {
+        Shader.SetGlobalVector(CoverRay, Vector4.zero);
+        Shader.SetGlobalVector(Marker, Vector4.zero);
+    }
+
     public void Follow()
     {
-        if (!player || !started) return;
+        if (!player || !started) { ResetCover(); return; }
         Vector3 p = player.position;
         Quaternion yaw = Quaternion.Euler(0, player.eulerAngles.y, 0);
         bool overhead = Mode == View.Overhead;
@@ -155,8 +178,7 @@ public sealed partial class HangarCamera : MonoBehaviour
         bool alive = !health || !health.IsDead;
         AimedEnemy = null;
         clearMuzzle = false;
-        bool drawMarker = overhead && player.gameObject.activeInHierarchy;
-        Shader.SetGlobalVector(Marker, new Vector4(p.x, p.z, drawMarker ? 1f : 0f, p.y));
+        bool visible = isActiveAndEnabled && player.gameObject.activeInHierarchy;
 
         if (overhead)
         {
@@ -167,6 +189,7 @@ public sealed partial class HangarCamera : MonoBehaviour
             // Vertical aim changes the muzzle only. The deck keeps its
             // framing even when arriving from FPS with an extreme pitch.
             PlaceOverhead(transform,p,elevation,yaw);
+            SetCover(p, transform.position, true, visible);
             if (ShowReticle) UpdateReticle(yaw,pitch,0);
             return;
         }
@@ -210,6 +233,7 @@ public sealed partial class HangarCamera : MonoBehaviour
         Quaternion view = eyes ? sight :
             Quaternion.LookRotation(eye + sight * Vector3.forward * 10f - position,sight * Vector3.up);
         transform.SetPositionAndRotation(position,view);
+        SetCover(p, position, false, visible && !eyes);
         if (ShowReticle) UpdateReticle(yaw,pitch,slide);
     }
 

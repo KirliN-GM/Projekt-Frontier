@@ -443,6 +443,10 @@ public sealed partial class ScoutMotion : MonoBehaviour
     // Analytic two-link IK. Preserve the bind pose's small outboard offsets
     // and share the winding of the glove between lower arm and wrist.
     void SolveArm(int i, Vector3 toWrist, Quaternion wrist, Quaternion frame)
+        => SolveArm(i,toWrist,wrist,frame,chest,arms,elbows,hands,fall);
+
+    static void SolveArm(int i, Vector3 toWrist, Quaternion wrist, Quaternion frame,
+        Transform chest, Transform[] arms, Transform[] elbows, Transform[] hands, float fall)
     {
         float side = i == 0 ? -1 : 1;
         Vector3 upper = elbows[i].localPosition, lower = hands[i].localPosition;

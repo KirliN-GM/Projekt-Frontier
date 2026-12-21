@@ -160,18 +160,25 @@ public sealed partial class SoloMenu
             var grade=armor?(Grade)part.grade:gun.grade;
             int required=armor?part.RequiredLevel:bag.RequiredLevel(gun);
             float y=54-row*76;
-            Press("Inventory.Item."+index,"",-464,y,896,70,()=>{inventoryIndex=index;Draw(5);},inventoryIndex==index);
+            var entry=armor?new BenchItem(part):new BenchItem(gun);
+            bool wrong=WrongClass(bag,entry);
+            bool blocked=wrong || required>Level;
+            var button=Press("Inventory.Item."+index,"",-464,y,896,68,()=>{
+                inventoryIndex=index;
+                CompareGear(bag,entry);
+            },inventoryIndex==index);
+            FrameItem(button,grade,blocked,inventoryIndex==index);
             var tint=BaseStock.Colors[(int)grade];
-            Bar(-891,y,5,50,tint);
+            if(inventoryIndex==index)Mark(S.Forward,-890,y,24,24,White);
             var def=armor?null:bag.library.Find(gun.id);
             if(armor)PilotArt.Draw(Node("Armor",-825,y,62,62),24+part.type*6+part.grade);
             else if(!GearThumbnail.Draw(Node("Weapon",-825,y,94,58),def))Mark(S.Spark,-825,y,44,44,tint);
             Type((armor?PilotArt.Piece(part.type,part.grade):LootRules.WeaponLabel(gun.id))+StarLevel(armor?part.stars:gun.stars),-602,y+13,328,36,27,White);
-            Type(armor?LootRules.ArmorName(part.weight):extras?AttachmentName(def.slot):LootRules.WeaponName(def.category),-602,y-16,328,29,21,Pale);
-            Type(RoundChest.GradeName(grade),-330,y,205,54,26,tint,A.Center);
+            Type(armor?LootRules.ArmorName(part.weight):extras?AttachmentName(def.slot):LootRules.WeaponName(def.category),-602,y-16,328,29,21,blocked?White:Pale);
+            Type(RoundChest.GradeName(grade),-330,y,205,54,26,blocked?White:tint,A.Center);
             if(equipped) Type(armor||extras?T("ZAŁOŻONO","EQUIPPED"):gun==bag.Current?T("GŁÓWNA","PRIMARY"):T("DODATKOWA","SECONDARY"),-128,y,177,49,22,Aqua,A.Center);
-            else if(armor?!bag.CanWear(part):!extras&&!bag.CanWield(gun))
-                Type(T("INNA KLASA","CLASS LOCK"),-128,y,177,49,22,Pale,A.Center);
+            else if(wrong)
+                Type(T("INNA KLASA","CLASS LOCK"),-128,y,177,49,22,White,A.Center);
             else if(required>Level)Type(T("POZ. ","LV. ")+required,-128,y,177,49,23,Gold,A.Center);
         }
         if(pages>1)
@@ -185,13 +192,16 @@ public sealed partial class SoloMenu
         InventorySalvage(bag, armor || extras ? null : weapons[selected], armor ? pieces[selected] : null, page, pages);
     }
 
-    void SaveLoadout()
+    void SaveLoadout(int destination=5,bool refresh=true)
     {
         progression.SaveOutfit();
-        if(scout)scout.RefreshArmor();
-        var gun=progression.GetComponentInChildren<WeaponShooting>(true);
-        if(gun)gun.ApplyGear();
-        Draw(5);
+        if(refresh)
+        {
+            if(scout && scout.gameObject==progression.gameObject)scout.RefreshArmor();
+            var gun=progression.GetComponentInChildren<WeaponShooting>(true);
+            if(gun)gun.ApplyGear();
+        }
+        Draw(destination);
     }
 
     void ArmorSetHelp()
@@ -318,12 +328,9 @@ public sealed partial class SoloMenu
 
     // Compare weapon stats using a detached view of the selected slot. The live
     // bag and other class masks stay intact until the player taps Attach.
-    string ModuleComparison(GearBag bag,GearCopy item,GearCopy current)
+    string ModuleComparison(GearBag bag,GearCopy item)
     {
-        var preview=new GearBag{role=bag.role,stock=bag.stock,library=bag.library};
-        preview.items.Add(bag.Current);
-        foreach(var g in bag.items)if(g.mounted && g!=current)preview.items.Add(g);
-        if(!item.mounted)preview.items.Add(new GearCopy{id=item.id,stars=item.stars,grade=item.grade,mounted=true});
+        var preview=WithAttachment(bag,item);
         var now=WeaponShooting.Profile(bag,bag.Current);
         var next=WeaponShooting.Profile(preview,preview.Current);
         string Field(string label,float a,float b)=>label+$"   {a:0.###}×  >  {b:0.###}×";
@@ -343,7 +350,7 @@ public sealed partial class SoloMenu
         Bar(464,-16,806,2,Trim);
         bool module=def.category==GearKind.Module,locked=required>Level;
         var current=bag.items.Find(g=>g.mounted && bag.library.Find(g.id)?.slot==def.slot);
-        Type(module?ModuleComparison(bag,item,current):T("Wyposażenie w magazynie","Utility in storage"),464,-63,805,58,30,Aqua,A.Center);
+        Type(module?ModuleComparison(bag,item):T("Wyposażenie w magazynie","Utility in storage"),464,-63,805,58,30,Aqua,A.Center);
         Type(!module?T("Przedmiot bez miejsca montażowego.","This item has no attachment slot."):
             T("Zamontowano   /   ","Mounted   /   ")+(current==null?T("Brak","None"):current.id+StarLevel(current.stars)),464,-126,805,54,29,Pale,A.Center);
         if(locked)
@@ -386,7 +393,8 @@ public sealed partial class SoloMenu
                 slot==7?T("Broń dodatkowa","Secondary weapon"):T("Moduły","Modules");
             string item=part!=null?part.Name+StarLevel(part.stars):gun!=null?LootRules.WeaponLabel(gun.id)+StarLevel(gun.stars):
                 slot==8?T("Zamontowano   ","Mounted   ")+bag.items.FindAll(g=>g.mounted).Count:T("Puste","Empty");
-            Press("Inventory.Slot."+slot,"",x,y,592,116,()=>ShowSlot(slot));
+            var tile=Press("Inventory.Slot."+slot,"",x,y,592,116,()=>ShowSlot(slot));
+            if(part!=null || gun!=null)FrameItem(tile,part!=null?(Grade)part.grade:gun.grade,false);
             var color=part!=null?BaseStock.Colors[part.grade]:gun!=null?BaseStock.Colors[(int)gun.grade]:Pale;
             if(part!=null)PilotArt.Draw(Node("Plate",x-216,y,89,89),24+slot*6+part.grade);
             else if(gun!=null)

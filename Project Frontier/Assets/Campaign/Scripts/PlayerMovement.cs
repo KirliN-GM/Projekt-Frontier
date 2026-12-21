@@ -162,7 +162,9 @@ public class PlayerMovement : MonoBehaviour
     public void TryJump()
     {
         if (!isActiveAndEnabled || Time.timeScale <= 0f || HeavyPilot.Charging) return;
-        if (motion.Jump(transform.position.y - groundHeight, Time.timeAsDouble)) EndSlide();
+        if (!motion.Jump(transform.position.y - groundHeight, Time.timeAsDouble)) return;
+        EndSlide();
+        if (TryGetComponent(out PilotRadio radio)) radio.React(PilotRadio.Cue.Jump);
     }
 
     public void TryDodge()
@@ -170,6 +172,7 @@ public class PlayerMovement : MonoBehaviour
         if (!isActiveAndEnabled || Time.timeScale <= 0f || HeavyPilot.Charging || IsDodging || DodgeCooldownRemaining > 0) return;
         if (!motion.Dodge(GetDodgeDirection(), dodgeDistance, Time.timeAsDouble)) return;
         EndSlide();
+        if (TryGetComponent(out PilotRadio radio)) radio.React(PilotRadio.Cue.Dodge);
         HangarSignals.Emit(HangarSignals.Cue.Roll);
     }
 

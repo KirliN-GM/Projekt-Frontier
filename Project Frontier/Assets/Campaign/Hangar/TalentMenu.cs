@@ -14,10 +14,7 @@ public sealed partial class SoloMenu
     void TalentButton()
     {
         int free=P.Budget(P.Level(preview))-P.Spent(P.Build(preview));
-        Press("Pilot.Talents","",-141,-237,568,88,()=>{talentSlot=0;Draw(TalentPage);});
-        Mark(S.Spark,-363,-235,52,52,Aqua);
-        Type(T("TALENTY","TALENTS"),-172,-236,275,54,33,White,A.MidlineLeft,true,3);
-        Type(free+T(" PKT"," PTS"),47,-236,140,51,29,free>0?Gold:Pale,A.MidlineRight);
+        Press("Pilot.Talents",T("TALENTY","TALENTS")+"    /    "+free+T(" PKT"," PTS"),-277,-259,456,72,()=>{talentSlot=0;Draw(TalentPage);},free>0,false,26);
     }
 
     static string BranchName(FrontierRole role,int row) => (role,row) switch

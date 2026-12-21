@@ -125,7 +125,7 @@ internal sealed partial class ScoutGear
             b.Plate(-.203f-.022f*i,-.091f,p.z,.013f,.047f,.083f,.005f,Oxide);
     }
 
-    void BuildHousing(Builder b)
+    static void BuildHousing(Builder b)
     {
         // A broad ivory ceramic saddle with a floating black centre and
         // two asymmetric angled rescue marks on each reinforcement.

@@ -14,7 +14,8 @@ SubShader {
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
   float4 _Mist;
-  float4 _FrontierDeckMarker;
+  #include "../IndustrialLight.hlsl"
+  #include "../CoverFade.hlsl"
   TEXTURE2D(_Wear); SAMPLER(sampler_Wear);
   struct Vertex {
       float4 vertex : POSITION;
@@ -32,9 +33,11 @@ SubShader {
 
   Pixel Vert(Vertex v) {
       Pixel o;
-      o.world = TransformObjectToWorld(v.vertex.xyz);
+      float3 p=v.vertex.xyz, n=v.normal;
+      millMotion(p,n,v.uv);
+      o.world = TransformObjectToWorld(p);
       o.pos = TransformWorldToHClip(o.world);
-      o.normal = TransformObjectToWorldNormal(v.normal);
+      o.normal = TransformObjectToWorldNormal(n);
       o.tint = half4(v.material.rgb*v.material.rgb, v.material.a);
       half3 axis=abs(o.normal);
       o.uv = .42 * (axis.y>.71h ? o.world.xz : (axis.x>.71h ? o.world.zy : o.world.xy));
@@ -43,17 +46,7 @@ SubShader {
 
   half4 Frag(Pixel i):SV_Target {
       float3 eye=GetCameraPositionWS();
-      if (_FrontierDeckMarker.z>.5) {
-          float3 target=_FrontierDeckMarker.xwy;
-          float3 toEye=normalize(eye-target);
-          float3 d=i.world-target;
-          float depth=dot(toEye,d);
-          if(depth>.2) {
-              float dist=length(d-toEye*depth);
-              float clear=smoothstep(1.15,2.4,dist);
-              clip(clear-frac(52.982*frac(dot(floor(i.pos.xy),float2(.06711,.005837))))-.0001);
-          }
-      }
+      FrontierCoverFade(i.world,i.pos.xy,1.0);
 
       float3 ray=eye-i.world;
       float len=length(ray);
@@ -83,6 +76,7 @@ SubShader {
           color+=highlight*(.06h+.19h*metal.b)+rim*half3(.055,.078,.099);
           color*=.45h+.55h*saturate(i.world.y*1.14h);
       }
+      color=industrialLight(color,i.world,glow>.04h && glow<.1h?1:0);
       half haze=smoothstep(18.0,94.0,len);
       return half4(lerp(max(color,0),_Mist.rgb,haze),1);
   }

@@ -70,6 +70,18 @@ public sealed partial class ColonyWorks : MonoBehaviour
         void Part(float a,float b,float c,float w,float h,float d,Color32 t,float r=0)
             => Box(basePoint+P(a,b,c),w,h,d,t,r);
         int map=MissionTravel.Map;
+        if(CampaignRules.Indoor(map))
+        {
+            PowerLamp(basePoint+P(0,top,0));
+            if((map==7 && style==1) || (map is 3 or 8 && style==2))
+            {
+                int kind=map==7?4:3;
+                var basePlate=top-FerrumHeight(kind);
+                Box(basePoint+P(0,basePlate*.5f,0),3.62f,basePlate,2.25f,Dark);
+                FerrumMachine(basePoint+P(0,basePlate,0),kind,Mathf.RoundToInt(z*3+x));
+                return;
+            }
+        }
         if(map>=6 && style!=1)
         {
             // Different silhouettes break up the repetitive storage aisles.
@@ -171,7 +183,7 @@ public sealed partial class ColonyWorks : MonoBehaviour
                 for (int j=-1;j<=1;j+=2) for (int k=-1;k<=1;k+=2)
                     Box(P(ColonyPath.Center(z+25)+j*4.05f,ColonyTraversal.Height(z+25)+1.44f+k*.33f,z+23.76f),1.25f,.144f,.06f,accent,-j*k*33);
             }
-            sectors.Add(Finish("Station "+n));
+            sectors.Add(FinishStation("Station "+n));
         }
         if(map==3)
         {

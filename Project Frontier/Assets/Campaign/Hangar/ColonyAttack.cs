@@ -216,13 +216,13 @@ public sealed partial class ColonyAttack : MonoBehaviour
             if(beats==0 && progress>=.34f)
             {
                 beats=1;
-                HangarSignals.Emit(HangarSignals.Cue.Warning);
+                HangarSignals.Emit(HangarSignals.Cue.Warning,source);
             }
         }
         else if (move==Move.Piston && beats<3 && progress>=.09f+beats*.29f)
         {
             beats++;
-            HangarSignals.Emit(beats==2 ? HangarSignals.Cue.Swipe : HangarSignals.Cue.ClawHit);
+            HangarSignals.Emit(beats==2 ? HangarSignals.Cue.Swipe : HangarSignals.Cue.ClawHit,source);
         }
         return locked;
     }
@@ -247,7 +247,7 @@ public sealed partial class ColonyAttack : MonoBehaviour
             Move.Salvage => HangarSignals.Cue.ClawHit,
             Move.Forge => HangarSignals.Cue.OrbBurst,
             _ => HangarSignals.Cue.Swipe
-        });
+        },source);
         Vector3 p=player.transform.position;
         if(batch && owner && !owner.ColonyBoss && (move==Move.Forge || move==Move.Spores))
             damage=LeaveResidue(player,damage);

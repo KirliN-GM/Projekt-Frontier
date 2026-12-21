@@ -1,18 +1,19 @@
 using UnityEngine;
+using Frontier.Campaign;
 
 public static class LocalGameSettings
 {
     private const string Prefix = "Frontier_Options_";
-    // Keep saved indices stable. All mobile presets use a scaled buffer
-    // without changing screen MSAA when switching quality during play.
-    private static readonly string[] QualityNames = { "Frontier Low", "Frontier High", "Frontier Ultra" };
 
 #if FRONTIER_PRIVATE_TEST || UNITY_EDITOR
     public static bool English => Read("English", 0) != 0;
 #else
     public static bool English => Read("English", 1) != 0;
 #endif
-    public static int Quality => Mathf.Clamp(Read("Quality", 1), 0, QualityNames.Length - 1);
+    // Procedural maps and their shaders have three authored detail bands.
+    // Medium and High share geometry, with different lighting and resolution.
+    public static int Quality => FrontierQuality.Detail;
+    internal static int SavedQuality => Read("Quality", -1);
     public static int Volume => Mathf.Clamp(Read("Volume", 100), 0, 100);
     public static int Sensitivity => Mathf.Clamp(Read("Sensitivity", 100), 50, 150);
     public static int MoveSensitivity { get; private set; } = 100;
@@ -54,6 +55,7 @@ public static class LocalGameSettings
     }
     public static bool MusicMuted => Read("MusicMuted", 0) != 0;
     public static bool EffectsMuted => Read("EffectsMuted", 0) != 0;
+    public static bool VoicesMuted => Read("VoicesMuted", 0) != 0;
 
     public static string Text(string polish, string english) => English ? english : polish;
 
@@ -64,32 +66,7 @@ public static class LocalGameSettings
         PlayerPrefs.Save();
     }
 
-    public static void ApplyQuality()
-    {
-        bool mobile = Application.isMobilePlatform && !Application.isEditor;
-        if (mobile && !PlayerPrefs.HasKey(Prefix + "Quality"))
-        {
-            int memory = SystemInfo.systemMemorySize;
-            int cores = SystemInfo.processorCount;
-            bool low = memory > 0 && (memory <= 3072 || (memory <= 4096 && cores > 0 && cores <= 4));
-            Set("Quality", low ? 0 : 1);
-        }
-
-        int quality = Quality;
-        int index = System.Array.IndexOf(QualitySettings.names, QualityNames[quality]);
-        if (index >= 0 && index != QualitySettings.GetQualityLevel())
-            QualitySettings.SetQualityLevel(index, true);
-
-        // Mipmapped world textures use quarter, half or full linear resolution.
-        int limit=2-quality;
-        if(QualitySettings.globalTextureMipmapLimit!=limit)
-            QualitySettings.globalTextureMipmapLimit=limit;
-        QualitySettings.anisotropicFiltering=quality==0 ? AnisotropicFiltering.Disable :
-            quality==1 ? AnisotropicFiltering.Enable : AnisotropicFiltering.ForceEnable;
-
-        if (mobile)
-            Application.targetFrameRate = quality == 0 ? 30 : 60;
-    }
+    public static void ApplyQuality() => FrontierQuality.ApplySaved();
 
     public static void ApplyVolume()
     {

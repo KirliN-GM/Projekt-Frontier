@@ -23,7 +23,8 @@ Shader "Frontier/Helix Salvage Alloy"
             CBUFFER_START(UnityPerMaterial)
                 float4 _State;
             CBUFFER_END
-            float4 _FrontierDeckMarker;
+            #include "../CoverFade.hlsl"
+            #include "../IndustrialLight.hlsl"
             struct V {float4 p:POSITION; float3 n:NORMAL; float2 uv:TEXCOORD0; half4 c:COLOR;};
             struct F {float4 pos:SV_POSITION; float3 p:TEXCOORD0; half3 n:TEXCOORD1; float2 uv:TEXCOORD2; half4 c:COLOR; float3 eye:TEXCOORD3;};
             F Vert(V v)
@@ -42,13 +43,7 @@ Shader "Frontier/Helix Salvage Alloy"
             {
                 float t=_State.x;
                 float range=length(i.eye);
-                if (_FrontierDeckMarker.z>.5 && i.p.y>.72 && range<28)
-                {
-                    float lift=GetCameraPositionWS().y-_FrontierDeckMarker.w;
-                    float2 eyeDelta=GetCameraPositionWS().xz-_FrontierDeckMarker.xy;
-                    float2 diff=i.eye.xz-eyeDelta*saturate(i.eye.y/max(.1,lift));
-                    clip(max(length(diff)-1.9-.11*i.p.y,i.eye.y-lift+.26));
-                }
+                FrontierCoverFade(i.p,i.pos.xy,1.10);
                 half3 v=i.eye/max(.001,range);
                 half3 n=normalize(i.n);
                 if(dot(n,v)<0)n=-n;
@@ -114,6 +109,7 @@ Shader "Frontier/Helix Salvage Alloy"
                     rgb=tint*lit+half3(.056,.097,.215)*rim*rim+.57h*gloss*smoothMetal;
                 }
                 half mist=smoothstep(18,166,range);
+                rgb=industrialLight(rgb,i.p,type<.1?1:0);
                 return half4(lerp(rgb,half3(.018,.035,.071),mist*.69),1);
             }
             ENDHLSL

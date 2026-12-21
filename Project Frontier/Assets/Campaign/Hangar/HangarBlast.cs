@@ -17,7 +17,7 @@ public sealed class HangarBlast : MonoBehaviour
         detonated = true;
         if(Time.timeScale>0)
         {
-            HangarSignals.Emit(Plasma?HangarSignals.Cue.OrbBurst:HangarSignals.Cue.Wave);
+            HangarSignals.Emit(Plasma?HangarSignals.Cue.OrbBurst:HangarSignals.Cue.Wave,center);
             FrontierAbilityFX.Tank(center,radius,Plasma);
         }
         // Deduplicate actors with multiple hurtboxes. Each target receives the

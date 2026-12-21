@@ -152,24 +152,17 @@ public sealed partial class ColonyWorks
                 var origin=P(side*(half+5.88f),0,z+depth);
                 int seed=4*n+bay;
                 FerrumBay(origin,half,reach,machine,seed);
-                var room=Finish($"Ferrum | {n}.{bay} / {machine}");
+                var room=FinishStation($"Ferrum | {n}.{bay} / {machine}");
                 room.sharedMaterial=heliosMetal;
                 wings.Add(room);
             }
             if(GantryGuard.HasBridge(13,n))Gantry(z);
             else
             {
-                // Inlaid conveyor. Flush with the deck, never an invisible step.
-                for(int s=-1;s<=1;s+=2)
-                {
-                    Box(P(s*1.68f,.033f,z+25),.17f,.035f,37,MillBlack);
-                    Box(P(s*1.68f,.057f,z+25),.071f,.023f,37,MillRim);
-                    for(int j=0;j<12;j++)
-                        Box(P(s*1.68f,.066f,z+7.4f+j*3.2f),.31f,.012f,.114f,MillFrame);
-                }
+                Conveyor(z+25);
             }
         }
-        sectors.Add(Finish("Ferrum | transfer "+n));
+        sectors.Add(FinishStation("Ferrum | transfer "+n));
         FinishLight(n);
     }
     void FerrumBay(Vector3 at,float half,float reach,int kind,int seed)
@@ -252,6 +245,8 @@ public sealed partial class ColonyWorks
         if(hot)FerrumPool(at,P(4.7f,0,4.82f),new Color32(94,16,1,0));
         else if(kind is 1 or 7)FerrumPool(at,P(3.43f,0,2.88f),new Color32(2,18,26,0));
         FerrumMachine(at+P(0,lift,0),kind,seed);
+        var pole=at+P(-Sign(at.x)*half,(kind is 5 or 2?1.54f:kind is 1 or 7?2.63f:3.11f)+.08f,2.55f);
+        PowerLamp(pole);
         Solid(at+P(0,(height+lift)*.5f,0),P(3.56f,height+lift,2.3f),"Ferrum | machine "+kind);
     }
 
@@ -277,6 +272,20 @@ public sealed partial class ColonyWorks
             if(!room || !room.GetComponent<MeshFilter>().sharedMesh)
                 throw new System.InvalidOperationException("Ferrum / empty bay");
         }
+        int presses=0,turbines=0,belts=0,moving=0;
+        foreach(var m in millSources)
+        {
+            if(m.kind==4)presses++;
+            if(m.kind==3)turbines++;
+            if(m.kind==8)belts++;
+        }
+        foreach(var m in wings)
+            if(m.GetComponent<MeshFilter>().sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0))moving++;
+        foreach(var m in sectors)
+            if(m && m.GetComponent<MeshFilter>().sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0))moving++;
+        if(presses!=5 || turbines!=5 || belts!=7 || moving!=presses+turbines+belts || powerLamps.Count<count)
+            throw new System.InvalidOperationException("Ferrum / incomplete mechanical drive or missing beacon");
+        Debug.Log($"Frontier / Ferrum drives / OK / {presses} presses, {turbines} turbine pairs, {belts} conveyors, {powerLamps.Count} beacons");
     }
 #endif
 }

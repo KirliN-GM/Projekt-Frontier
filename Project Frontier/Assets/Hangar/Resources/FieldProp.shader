@@ -24,7 +24,7 @@ Shader "Frontier/Recovery equipment"
                 half4 _Status;
                 half4 _Region;
             CBUFFER_END
-            float4 _FrontierDeckMarker;
+            #include "../CoverFade.hlsl"
             TEXTURE2D(_Wear); SAMPLER(sampler_Wear);
 
             struct V { float4 p:POSITION; float3 n:NORMAL; float2 joint:TEXCOORD0; half4 paint:COLOR; };
@@ -72,18 +72,7 @@ Shader "Frontier/Recovery equipment"
             half4 Frag(F i):SV_Target
             {
                 float3 eye=GetCameraPositionWS();
-                if(_FrontierDeckMarker.z>.5)
-                {
-                    float3 hero=_FrontierDeckMarker.xwy;
-                    float3 axis=normalize(eye-hero);
-                    float3 d=i.world-hero;
-                    float z=dot(d,axis);
-                    if(z>.25)
-                    {
-                        float open=smoothstep(.57,1.21,length(d-axis*z));
-                        clip(open-frac(52.982*frac(dot(floor(i.pos.xy),float2(.06711,.005837))))-.0001);
-                    }
-                }
+                FrontierCoverFade(i.world,i.pos.xy,.57);
                 half3 n=normalize(i.normal);
                 half3 v=normalize(eye-i.world);
                 half3 sun=half3(-.44,.80,-.405);

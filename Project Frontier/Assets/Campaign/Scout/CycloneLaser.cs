@@ -7,7 +7,7 @@ using UnityEngine;
 [DefaultExecutionOrder(65), DisallowMultipleComponent]
 public sealed class CycloneLaser : MonoBehaviour
 {
-    const float Power=.55f, SpeedMultiplier=2.5f, BurstMultiplier=3;
+    internal const float Power=.55f, SpeedMultiplier=2.5f, BurstMultiplier=3;
     const int Capacity=48;
     readonly RaycastHit[] sweep=new RaycastHit[Capacity];
     readonly Collider[] overlap=new Collider[8];

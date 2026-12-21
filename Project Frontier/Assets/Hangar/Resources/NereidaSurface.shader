@@ -27,7 +27,8 @@ Shader "Frontier/Nereida Hydro Works"
                 float4 _Flow;
                 float _Detail;
             CBUFFER_END
-            float4 _FrontierDeckMarker;
+            #include "../CoverFade.hlsl"
+            #include "../IndustrialLight.hlsl"
             struct V {float4 p:POSITION; float3 n:NORMAL; float2 uv:TEXCOORD0; half4 c:COLOR;};
             struct F {float4 pos:SV_POSITION; float3 p:TEXCOORD0; half3 n:TEXCOORD1; float2 uv:TEXCOORD2; half4 c:COLOR; float3 eye:TEXCOORD3;};
             F Vert(V v)
@@ -103,13 +104,7 @@ Shader "Frontier/Nereida Hydro Works"
                 half kind=i.c.a;
                 half3 tone=i.c.rgb;
                 half3 rgb;
-                if (_FrontierDeckMarker.z>.5 && p.y>.6)
-                {
-                    float lift=GetCameraPositionWS().y-_FrontierDeckMarker.w;
-                    float2 eyeDelta=GetCameraPositionWS().xz-_FrontierDeckMarker.xy;
-                    float2 away=i.eye.xz-eyeDelta*saturate(i.eye.y/max(.1,lift));
-                    clip(max(length(away)-2-.12*p.y,i.eye.y-lift+.24));
-                }
+                FrontierCoverFade(GetCameraPositionWS()-i.eye,i.pos.xy,1.10);
                 UNITY_BRANCH if (kind<.15h)
                 {
                     half signal=sin(p.z*.58-t*2.5);
@@ -172,6 +167,7 @@ Shader "Frontier/Nereida Hydro Works"
                 half haze=smoothstep(7,119,len);
                 half3 air=lerp(half3(.067,.232,.283),half3(.343,.529,.56),high);
                 rgb+=half3(.022,.065,.057)*shaft*smoothstep(2,40,len);
+                rgb=industrialLight(rgb,p+float3(0,0,600),kind<.15?1:0);
                 return half4(lerp(max(rgb,0),air,haze),1);
             }
             ENDHLSL

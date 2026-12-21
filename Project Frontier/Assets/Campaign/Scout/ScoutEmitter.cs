@@ -72,7 +72,8 @@ internal sealed partial class ScoutGear
 
     // The same geometry is viewed from the shoulder and from the eyes.
     // All decoration uses the existing suit material and its vertex finishes.
-    static void BuildEmitter(Builder b)
+    static void BuildEmitter(Builder b) => BuildEmitter(b,HeavyPilot.Role);
+    static void BuildEmitter(Builder b, FrontierRole role)
     {
         var ivory = new Color32(230, 224, 206, 126);
         var slate = new Color32(57, 78, 91, 150);
@@ -215,9 +216,9 @@ internal sealed partial class ScoutGear
         // Socket remains visible while the magazine is out.
         b.Plate(0,.045f,.084f,.073f,.035f,.09f,.008f,Gunmetal);
         b.Plate(0,.027f,.084f,.059f,.005f,.078f,.002f,Recess);
-        if(HeavyPilot.Role!=FrontierRole.Medic)
+        if(role!=FrontierRole.Medic)
         {
-            Barrel(b,HeavyPilot.Role);
+            Barrel(b,role);
             return;
         }
         // Four broken arcs frame the crystal without covering the open top.

@@ -14,7 +14,7 @@ Shader "Frontier/Sandstone escarpments"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             TEXTURE2D(_Stone); SAMPLER(sampler_Stone);
-            float4 _FrontierDeckMarker;
+            #include "../CoverFade.hlsl"
 
             struct V { float4 pos:POSITION; half4 stone:COLOR; };
             struct F
@@ -86,18 +86,7 @@ Shader "Frontier/Sandstone escarpments"
                 iron += half3(.15,.16,.12)*smoothstep(.76h,.97h,lower);
                 rgb *= lerp(half3(1,1,1), iron, seamStrength);
 
-                // Only cut the narrow cone between the scout and the high camera.
-                // Open silhouettes remain solid when viewed from the shoulder.
-                if (_FrontierDeckMarker.z > .5)
-                {
-                    float lift = _WorldSpaceCameraPos.y - _FrontierDeckMarker.w;
-                    float t = saturate(i.eye.y / max(.1,lift));
-                    float2 delta = _WorldSpaceCameraPos.xz - _FrontierDeckMarker.xy;
-                    float2 away = i.eye.xz - delta * t;
-                    float cut = max(length(away) - (1.86 + .085 * p.y), i.eye.y - lift + .28);
-                    clip(cut);
-                    rgb *= .48h+.52h*smoothstep(.0,.32,cut);
-                }
+                FrontierCoverFade(GetCameraPositionWS()-i.eye,i.pos.xy,1.1);
                 // Amber dust hangs low over the basin. Keep the cooler high
                 // silhouettes legible even when seen from the far landing pad.
                 float depth = max(0, eyeDist - 21);

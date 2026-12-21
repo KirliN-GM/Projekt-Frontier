@@ -4,6 +4,7 @@ using UnityEngine;
 
 // Locally authored PCM, with the filter sweeps, harmonics, spatial reflections
 // and tails baked into the assets. The game only mixes short, preloaded clips.
+[DefaultExecutionOrder(110)]
 [DisallowMultipleComponent]
 public sealed class HangarSignals : MonoBehaviour
 {
@@ -25,6 +26,7 @@ public sealed class HangarSignals : MonoBehaviour
 
     static HangarSignals active;
     readonly AudioSource[] voices = new AudioSource[gain.Length];
+    readonly Vector3?[] origins = new Vector3?[gain.Length];
     readonly double[] busyUntil = new double[gain.Length];
     int pulse;
     int clawFrame = -1;
@@ -49,8 +51,18 @@ public sealed class HangarSignals : MonoBehaviour
                 Debug.LogError("Missing Frontier audio clip " + key, this);
                 continue;
             }
-            var source = voices[i] = gameObject.AddComponent<AudioSource>();
+            // These cues can be either local UI/ability feedback or world
+            // events. Give each its own transform without adding a voice.
+            bool positional = (Cue)i is Cue.Warning or Cue.Swipe or Cue.ClawHit or Cue.OrbCast or Cue.OrbBurst or Cue.Wave;
+            var host = gameObject;
+            if (positional)
+            {
+                host = new GameObject("Signal / " + key);
+                host.transform.SetParent(transform,false);
+            }
+            var source = voices[i] = host.AddComponent<AudioSource>();
             source.playOnAwake = false;
+            if (positional) FieldAudio.Configure(source,42);
             source.ignoreListenerPause = IsFlight(i);
             source.spatialBlend = 0;
             source.volume = gain[i];
@@ -75,7 +87,11 @@ public sealed class HangarSignals : MonoBehaviour
     void OnDestroy()
     {
         // Clips are shared Resources assets, not per-scene AudioClip instances.
-        foreach (var voice in voices) if (voice) Destroy(voice);
+        foreach (var voice in voices) if (voice)
+        {
+            if (voice.gameObject == gameObject) Destroy(voice);
+            else Destroy(voice.gameObject);
+        }
     }
 
     internal void StopFlight() => Silence();
@@ -118,6 +134,12 @@ public sealed class HangarSignals : MonoBehaviour
         active.Trigger(cue, AudioSettings.dspTime);
     }
 
+    internal static void Emit(Cue cue, Vector3 origin)
+    {
+        if (!active || Time.timeScale <= 0 || LocalGameSettings.EffectsMuted) return;
+        active.Trigger(cue, AudioSettings.dspTime,origin);
+    }
+
     public static void FlightStep(Vector3 position, bool onRamp)
     {
         if (!active) return;
@@ -134,7 +156,7 @@ public sealed class HangarSignals : MonoBehaviour
 
     bool Busy(int i, double now) => busyUntil[i] > now || (voices[i] && voices[i].isPlaying);
 
-    void Trigger(Cue cue, double now)
+    void Trigger(Cue cue, double now, Vector3? origin=null)
     {
         // The HUD also notices the health loss during LateUpdate. Use just
         // the claw's impact for this frame instead of doubling the thump.
@@ -161,6 +183,14 @@ public sealed class HangarSignals : MonoBehaviour
         // A group of hits or several cooldowns ending together plays one cue.
         var voice = voices[i];
         if (!voice || (cue != Cue.Footstep && Busy(i,now))) return;
+        if (voice.transform != transform)
+        {
+            // Keep a centre component in threat warnings even at the edge
+            // of hearing range and for single-speaker phones.
+            origins[i] = origin;
+            voice.spatialBlend = origin.HasValue && FieldAudio.Place(voice,origin.Value)
+                ? (cue == Cue.Warning ? .7f : 1f) : 0f;
+        }
         if (cue == Cue.Footstep)
         {
             boots.Prepare(voice, deck, HeavyPilot.Selected);
@@ -197,6 +227,9 @@ public sealed class HangarSignals : MonoBehaviour
         if (Time.timeScale <= 0) StopGameplay();
         double now = AudioSettings.dspTime;
         if (now > end + .1) { gameplayActive = sounding = false; duck = headroom = 1; return; }
+        for (int i=0; i<voices.Length; i++)
+            if (origins[i].HasValue && voices[i] && voices[i].isPlaying)
+                FieldAudio.Place(voices[i],origins[i].Value);
         if (duck < 1 || headroom < 1) Mix(now, Time.unscaledDeltaTime);
     }
 

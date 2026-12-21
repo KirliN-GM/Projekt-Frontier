@@ -15,6 +15,7 @@ Shader "Frontier/OrbitalDock"
   #pragma fragment Frag
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
   #include "../Orbit.hlsl"
+  #include "../CoverFade.hlsl"
   TEXTURE2D(_Wear); SAMPLER(sampler_Wear);
   TEXTURE2D(_Clouds); SAMPLER(sampler_Clouds);
 
@@ -111,6 +112,7 @@ Shader "Frontier/OrbitalDock"
   {
     float3 d=normalize(i.sight);
     if(i.c.a<.02h) return half4(Horizon(d),1);
+    FrontierCoverFade(GetCameraPositionWS()+i.sight,i.p.xy,1.0);
     if(i.c.a<.4h)
     {
         half bright=1.36;

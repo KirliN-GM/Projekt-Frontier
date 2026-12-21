@@ -68,6 +68,15 @@ public class WeaponShooting : MonoBehaviour
                 cadence/interval*PilotTalents.Cadence(bag.role));
     }
 
+    // Unboosted campaign output, using the same projectile and emitter as FollowAim.
+    internal (float hit,float rate) BaseFire(GearBag bag,GearCopy item)
+    {
+        var p=Profile(bag,item);
+        bool titan=bag.role==FrontierRole.Heavy;
+        return (originalDamage*p.power*(titan?CycloneLaser.Power:1f),
+                originalRate*p.cadence*2f*(titan?CycloneLaser.SpeedMultiplier:1f));
+    }
+
     internal void ApplyGear()
     {
         var owner=GetComponentInParent<PlayerProgression>();

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 // This studio owns only a skeleton, a renderer and its lights. Never instantiate
 // a gameplay controller, change the selected class or move the active player.
-public sealed class PilotPreview : MonoBehaviour, IDragHandler
+public sealed partial class PilotPreview : MonoBehaviour, IDragHandler
 {
     const int StudioLayer=28;
     const int Mask=1<<StudioLayer;
@@ -22,7 +22,10 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler
     float turn, targetTurn, clock;
     RectTransform frame;
 
-    internal static void Show(RectTransform host, FrontierRole role)
+    internal static void Show(RectTransform host, FrontierRole role) => Mount(host,role,false);
+    internal static void ShowAbility(RectTransform host, FrontierRole role) => Mount(host,role,true);
+
+    static void Mount(RectTransform host, FrontierRole role, bool ability)
     {
         if(!host)return;
         var panel=new GameObject("Class portrait",typeof(RectTransform),typeof(CanvasRenderer),typeof(RawImage));
@@ -35,6 +38,7 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler
         var preview=panel.AddComponent<PilotPreview>();
         preview.frame=rect;
         preview.Build(role);
+        if(ability)preview.BuildShowcase();
     }
 
     static Transform Child(Transform parent,string label)
@@ -52,7 +56,7 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler
         studio=Child(null,"Frontier / class preview");
         studio.position=new Vector3(1100,600,-500);
         actor=Child(studio,role.ToString());
-        var skin=actor.gameObject.AddComponent<SkinnedMeshRenderer>();
+        skin=actor.gameObject.AddComponent<SkinnedMeshRenderer>();
         var bones=new Dictionary<Transform,Transform>{{source.transform,actor}};
         Transform Copy(Transform original)
         {
@@ -105,19 +109,20 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler
             float s=i==0?-1:1;
             var leg=Copy(source.thighs[i]);
             var arm=shoulders[i]=Copy(source.arms[i]);
-            var elbow=Copy(source.elbows[i]);
+            var elbow=elbows[i]=Copy(source.elbows[i]);
+            hands[i]=Copy(source.hands[i]);
             if(heavy)
             {
                 leg.localPosition=new Vector3(s*.138f,-.01f,0);
                 arm.localPosition=new Vector3(s*.30f,.347f,0);
                 elbow.localPosition=new Vector3(s*.056f,-.351f,0);
-                Copy(source.hands[i]).localPosition=new Vector3(s*.016f,-.312f,0);
+                hands[i].localPosition=new Vector3(s*.016f,-.312f,0);
             }
             leg.localRotation=Quaternion.Euler(-6+s*5,s*9,s*(heavy?6:4));
             Copy(source.calves[i]).localRotation=Quaternion.Euler(10-s*3,0,0);
             Copy(source.feet[i]).localRotation=Quaternion.Euler(-4-s*2,0,-s*(heavy?6:4));
             elbow.localRotation=Quaternion.Euler(-21+s*5,s*9,-s*12);
-            Copy(source.hands[i]).localRotation=Quaternion.Euler(7,-s*7,s*3);
+            hands[i].localRotation=Quaternion.Euler(7,-s*7,s*3);
             Copy(source.skirts[i]).localRotation=Quaternion.Euler(1,s*2,s*5);
         }
         Pose();
@@ -128,7 +133,7 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler
         measure.RecalculateBounds();
         var bounds=measure.bounds;
         Destroy(measure);
-        float h=Mathf.Max(1f,bounds.size.y);
+        float h=height=Mathf.Max(1f,bounds.size.y);
         actor.localPosition=Vector3.up*(-bounds.center.y+.032f*h);
         float floor=-.468f*h;
         BuildFloor(h,floor,role);
@@ -152,6 +157,9 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler
             name="Frontier / portrait",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp
         };
         lens.targetTexture=portrait;
+        // RawImage stretches the texture to the panel. Keep the rig's real
+        // proportions even on the wider ability page.
+        if(frame.rect.height>0 && frame.rect.width>0)lens.aspect=frame.rect.width/frame.rect.height;
         GetComponent<RawImage>().texture=portrait;
         studio.gameObject.SetActive(isActiveAndEnabled);
     }
@@ -242,6 +250,7 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler
         float counter=-.4f*idle.chest.z;
         shoulders[0].localRotation=Quaternion.Euler(4+.8f*lift,-2,-9-.6f*lift+counter);
         shoulders[1].localRotation=Quaternion.Euler(5+.8f*lift,4,10+.6f*lift+counter);
+        if(weapon)AnimateShowcase();
     }
     void LateUpdate()
     {
@@ -256,6 +265,7 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler
     void OnDisable(){if(studio)studio.gameObject.SetActive(false);}
     void OnDestroy()
     {
+        ReleaseShowcase();
         if(lens)lens.targetTexture=null;
         if(studio)Destroy(studio.gameObject);
         if(portrait){portrait.Release();Destroy(portrait);}

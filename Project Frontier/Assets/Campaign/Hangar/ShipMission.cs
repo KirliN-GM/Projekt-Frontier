@@ -36,6 +36,7 @@ public sealed class ShipMission : MonoBehaviour
     // The branch begins at the east face (24,8). All later decks and gates
     // share a single local axis, including enemy pads and checkpoint headings.
     internal static Vector3 East(float x, float z) => new Vector3(z - 12, 0, 8 - x);
+    internal static float GateDepth(int number)=>Centres[number]+Depth[number]-.65f;
     static readonly Quaternion Heading = Quaternion.Euler(0, 90, 0);
 
     internal void Begin(EnemySpawner owner, HangarRoutes nav)
@@ -63,7 +64,7 @@ public sealed class ShipMission : MonoBehaviour
             if (i == 5) continue;
             var frame = new GameObject("Transfer gate " + i);
             frame.layer = LayerMask.NameToLayer("ArenaObstacle");
-            frame.transform.SetPositionAndRotation(East(0, Centres[i] + Depth[i] - .65f), Heading);
+            frame.transform.SetPositionAndRotation(East(0,GateDepth(i)), Heading);
             gates[i] = frame.AddComponent<ShipGate>();
             gates[i].SetOpen(false);
             for (int s = -1; s <= 1; s += 2)

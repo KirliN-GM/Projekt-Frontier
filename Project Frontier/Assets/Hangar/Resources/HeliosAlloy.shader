@@ -17,27 +17,32 @@ Shader "Frontier/HeliosAlloy"
             #pragma target 3.0
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../FootContact.hlsl"
+            #include "../IndustrialLight.hlsl"
+            #include "../CoverFade.hlsl"
 
             TEXTURE2D(_Wear); SAMPLER(sampler_Wear);
             TEXTURE2D(_Rock); SAMPLER(sampler_Rock);
-            struct V { float4 vertex : POSITION; half4 color : COLOR; half3 normal : NORMAL; };
+            struct V { float4 vertex : POSITION; half4 color : COLOR; half3 normal : NORMAL; float2 drive : TEXCOORD0; };
             struct F { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 local : TEXCOORD1;
                 half3 normal : TEXCOORD2; half4 tint : TEXCOORD3; };
 
             F vert(V a)
             {
                 F o;
-                o.world=TransformObjectToWorld(a.vertex.xyz);
+                float3 p=a.vertex.xyz, n=a.normal;
+                millMotion(p,n,a.drive);
+                o.world=TransformObjectToWorld(p);
                 o.pos=TransformWorldToHClip(o.world);
                 o.local=a.vertex.xyz;
                 o.tint=half4(a.color.rgb*a.color.rgb,a.color.a);
-                o.normal=TransformObjectToWorldNormal(a.normal);
+                o.normal=TransformObjectToWorldNormal(n);
                 return o;
             }
 
             half4 frag(F i) : SV_Target
             {
                 float2 p=i.local.xz;
+                FrontierCoverFade(i.world,i.pos.xy,1.0);
                 float3 view=GetCameraPositionWS()-i.world;
                 half direct=saturate(dot(i.normal,half3(-.6,.72,.35)));
                 half4 steel=SAMPLE_TEXTURE2D(_Wear,sampler_Wear,(p+i.local.yy*.55)/3.2);
@@ -150,6 +155,7 @@ Shader "Frontier/HeliosAlloy"
                     c*=scoutContact(i.world,0);
                 }
                 else c*=max(.15h,.47h+direct)*(.75h+steel.g*.45h);
+                c=industrialLight(c,i.world,id<.1h?1:0);
                 half haze=smoothstep(35,108,length(view));
                 return half4(lerp(c,half3(.053,.081,.132),haze),1);
             }

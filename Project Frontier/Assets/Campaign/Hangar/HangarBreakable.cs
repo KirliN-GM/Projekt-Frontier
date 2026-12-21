@@ -56,7 +56,7 @@ public sealed class HangarBreakable : MonoBehaviour
         model.enabled=false;
         if(routes)routes.RefreshArea(collision);
         if(TryGetComponent(out HangarBlast blast)) blast.Detonate(visible.center);
-        else if(Time.timeScale>0)HangarSignals.Emit(HangarSignals.Cue.ClawHit);
+        else if(Time.timeScale>0)HangarSignals.Emit(HangarSignals.Cue.ClawHit,visible.center);
         if(Time.timeScale>0 && fragment)StartCoroutine(BreakApart(visible));
         else Destroy(gameObject);
         Destroyed?.Invoke();

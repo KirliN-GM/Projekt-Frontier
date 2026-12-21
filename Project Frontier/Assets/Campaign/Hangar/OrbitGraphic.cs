@@ -10,6 +10,7 @@ public sealed class OrbitGraphic : MaskableGraphic
     public enum Style {Panel, Play, Orbit, Pilot, World, Spark, Gear, Back, Forward, Shade, Fade, Case, Crate, Base, Mail, Shield, Tag, Calendar}
     public Style shape;
     public Color32 edge;
+    public float borderWidth=2;
     protected override void OnPopulateMesh(VertexHelper v)
     {
         v.Clear();Rect r=rectTransform.rect;
@@ -121,7 +122,7 @@ public sealed class OrbitGraphic : MaskableGraphic
                 Color32 top=action?new Color32(255,221,126,255):color;
                 Quad(a,d,e,g,bottom,top,top,bottom);Quad(l,b,d,a,bottom,top,top,bottom);
                 Quad(g,e,m,f,bottom,top,top,bottom);
-                float thick=action?3:2;
+                float thick=action?3:borderWidth;
                 Line(a,l,thick,edge);Line(l,b,thick,edge);Line(b,d,thick,edge);
                 Line(d,e,thick,edge);Line(e,m,thick,edge);Line(m,f,thick,edge);
                 Line(f,g,thick,edge);Line(g,a,thick,edge);

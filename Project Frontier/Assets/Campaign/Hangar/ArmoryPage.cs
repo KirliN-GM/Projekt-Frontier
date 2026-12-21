@@ -42,7 +42,8 @@ public sealed partial class SoloMenu
             var piece=items[i];
             float y=154-94*(i%4);
             var tint=BaseStock.Colors[(int)piece.Grade];
-            Press("Armory.Item."+index,"",-581,y,638,85,()=>SelectItem(index,benchArmor),index==benchIndex);
+            var button=Press("Armory.Item."+index,"",-581,y,638,85,()=>SelectItem(index,benchArmor),index==benchIndex);
+            FrameItem(button,piece.Grade,WrongClass(bag,piece) || NeedsLevel(bag,piece)>Level,index==benchIndex);
             Bar(-879,y,6,56,tint);
             BenchIcon(piece,piece.Work.livery,-802,y,112,71);
             Type(piece.Name+StarLevel(piece.Stars),-553,y+15,339,41,28,White);

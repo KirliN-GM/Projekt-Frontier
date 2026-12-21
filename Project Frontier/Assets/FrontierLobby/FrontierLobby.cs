@@ -36,7 +36,7 @@ public sealed partial class SoloMenu
     void Header()
     {
         if(tab>0){
-            Press("Deck.Back","",-861,375,112,96,()=>Draw(tab==11?1:tab==12 || tab==14 || tab==15 || (tab==8 && guildFromBase)?7:0));
+            Press("Deck.Back","",-861,375,112,96,()=>{if(tab==1 && demonstrating){demonstrating=false;Draw(1);return;}Draw(tab==11?1:tab==12 || tab==14 || tab==15 || (tab==8 && guildFromBase)?7:0);});
             Mark(S.Back,-861,375,55,55,White);
         }
         float logo=tab==0?-721:-604;
@@ -63,13 +63,15 @@ public sealed partial class SoloMenu
         }
         Press("Deck.Profile","",692,375,444,94,()=>Account(0));
         PilotArt.Draw(Node("Pilot portrait",522,375,77,77),PilotArt.Selected);
-        string nick=PlayerPrefs.GetString(NickKey,"");
-        var active=HeavyPilot.Role;
+        string nick=tab==1?T("Podgląd klasy","Class preview"):PlayerPrefs.GetString(NickKey,"");
+        var active=tab==1?preview:HeavyPilot.Role;
+        int level=tab==1?progression.LevelFor(active):Level;
+        float xp=tab!=1?XP:progression.IsMaxFor(active)?1f:Mathf.Clamp01(progression.ExperienceFor(active)/(float)Mathf.Max(1,progression.ThresholdFor(active)));
         Type(nick.Length>0?nick:T("Pilot","Pilot"),734,402,310,38,27,White,A.MidlineLeft,true,1).richText=false;
         Type(RoleName(active).ToUpperInvariant(),683,372,208,32,22,Aqua,A.MidlineLeft,true,1);
-        Type(T("POZ. ","LV. ")+Level,837,372,108,32,22,White,A.MidlineRight);
+        Type(T("POZ. ","LV. ")+level,837,372,108,32,22,White,A.MidlineRight);
         Bar(736,345,314,6,new Color32(85,109,127,255));
-        if(XP>0)Bar(579+157*XP,345,314*XP,6,Aqua);
+        if(xp>0)Bar(579+157*xp,345,314*xp,6,Aqua);
     }
     void Nav()
     {
@@ -145,58 +147,6 @@ public sealed partial class SoloMenu
         Press("Leave.Back",T("WRÓĆ","BACK"),-245,-115,440,103,()=>Draw(0));
         Press("Leave.Confirm",T("OPUŚĆ","LEAVE"),245,-115,440,103,()=>{Close(); OpenCampaign();},false,true);
     }
-    void Pilot()
-    {
-        for(int i=0;i<5;i++){
-            var role=(FrontierRole)i;
-            bool chosen=role==preview;
-            float y=238-119*i;
-            Press("Pilot."+role,"",-698,y,427,106,()=>{preview=role;Draw(1);},chosen);
-            Type((i+1).ToString("00"),-860,y,65,56,28,chosen?Aqua:Pale,A.Center);
-            Type(RoleName(role).ToUpperInvariant(),-660,y+17,302,49,29,chosen?Aqua:White,A.MidlineLeft,true,1);
-            int level=progression.LevelFor(role);
-            float progress=progression.IsMaxFor(role)?1f:Mathf.Clamp01(progression.ExperienceFor(role)/(float)Mathf.Max(1,progression.ThresholdFor(role)));
-            Type(T("POZ. ","LV. ")+level,-750,y-23,121,34,22,Pale);
-            Bar(-610,y-23,181,6,Trim);
-            if(progress>0)Bar(-700.5f+90.5f*progress,y-23,181*progress,6,chosen?Aqua:White);
-            if(role==HeavyPilot.Role)Bar(-898,y,7,70,Gold);
-        }
-        Mark(S.Panel,-141,0,632,589,Ink,Trim);
-        PilotPreview.Show(Node("Class model",-141,48,618,474),preview);
-        TalentButton();
-        Mark(S.Panel,559,0,711,589,Glass,Trim);
-        var stat=HeavyPilot.Spec(preview);
-        var bag=progression.Gear;
-        int bit=1<<(int)preview;
-        var weapon=bag.items.Find(g=>(g.mainMask&bit)!=0 && bag.RequiredLevel(g)<=progression.LevelFor(preview) && GearLibrary.CanWield(preview,bag.library.Find(g.id)?.category));
-        string name=weapon?.id??GearLibrary.Starter(preview);
-        Type(RoleName(preview).ToUpperInvariant(),555,232,630,74,50,White,A.MidlineLeft,true,1);
-        string score=progression.IsMaxFor(preview)?T("MAKS.","MAX"):progression.ExperienceFor(preview)+" / "+progression.ThresholdFor(preview)+" EXP";
-        Type(T("Poziom ","Level ")+progression.LevelFor(preview)+"     /     "+score,555,171,630,49,28,Aqua);
-
-        string[] labels={T("BAZOWE HP","BASE HP"),T("PANCERZ","ARMOR"),T("RUCH","SPEED")};
-        string[] values={stat.hp+" HP",stat.armor+"%",stat.speed+"%"};
-        for(int i=0;i<3;i++)
-        {
-            float x=346+i*213;
-            Type(labels[i],x,110,191,37,22,Pale,A.Center,true,1);
-            Type(values[i],x,68,191,51,34,Aqua,A.Center);
-            if(i<2)Bar(x+106,88,2,62,Trim);
-        }
-        Bar(559,25,633,2,Trim);
-        Type(stat.Name,442,-16,405,54,33,Gold);
-        Type(stat.duration+" s   /   "+stat.cooldown+" s",765,-16,207,52,27,White,A.MidlineRight);
-        Type(SkillNote(preview),555,-66,630,47,27,Pale,A.MidlineLeft,false);
-        Type(LootRules.WeaponName(GearLibrary.Specialty(preview)),439,-107,398,39,26,Aqua);
-        Type(LootRules.WeaponLabel(name),767,-107,208,39,25,White,A.MidlineRight);
-        Type(T("Rodzaj pancerza","Armor type"),439,-146,398,36,24,Pale);
-        Type(LootRules.ArmorName(GearLibrary.ArmorClass(preview)),767,-146,208,36,25,White,A.MidlineRight);
-        bool same=HeavyPilot.Role==preview;
-        bool blocked=!same && (HeavyPilot.Charging || !scout || scout.IsDead);
-        Press("Pilot.Active",blocked?T("POCZEKAJ","WAIT"):same?T("WYBRANO","SELECTED"):T("WYBIERZ","SELECT"),559,-218,631,95,
-            ()=>{if(blocked)return;HeavyPilot.Choose(preview,scout);kit=0;Draw(0);},same,!blocked&&!same).interactable=!blocked;
-    }
-
     void Account(int section){accountTab=section;Draw(6);}
     void AccountPage()
     {

@@ -22,7 +22,7 @@ Shader "Frontier/Cavern relief"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Mist, _Cave;
             CBUFFER_END
-            float4 _FrontierDeckMarker;
+            #include "../CoverFade.hlsl"
             TEXTURE2D(_Stone); SAMPLER(sampler_Stone);
             struct V { float4 pos:POSITION; half4 c:COLOR; float2 uv:TEXCOORD0; };
             struct F { float4 pos:SV_POSITION; float3 local:TEXCOORD0; float3 ray:TEXCOORD1;
@@ -43,6 +43,7 @@ Shader "Frontier/Cavern relief"
             half4 Frag(F i):SV_Target
             {
                 if(_FrontierDeckMarker.z>.5) clip(2.2h-i.edge.x);
+                FrontierCoverFade(GetCameraPositionWS()-i.ray,i.pos.xy,1.1);
                 half3 eye=normalize(i.ray);
                 float3 normal=normalize(cross(ddy(i.local),ddx(i.local)));
                 half3 n=normal*(dot(normal,eye)>0?1:-1);

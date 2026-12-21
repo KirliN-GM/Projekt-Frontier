@@ -32,6 +32,8 @@ public sealed partial class ScoutMotion
     internal static void PlayGesture(Component actor, Gesture kind, float side = 0)
     {
         if (!actor) return;
+        var radio = actor.GetComponentInParent<PilotRadio>();
+        if (radio) radio.Act(kind);
         var rig = actor.GetComponentInChildren<ScoutMotion>();
         if (!rig || !rig.isActiveAndEnabled) return;
         // The support hand can interrupt a cosmetic magazine exchange.

@@ -58,7 +58,7 @@ public sealed partial class SoloMenu
             focusMap=returnDestination;
             returnDestination=0;
         }
-        selectedMap=focusMap;prefs=0;kit=0;quality=LocalGameSettings.Quality;
+        selectedMap=focusMap;prefs=0;kit=0;quality=FrontierQuality.Level;
         back=Box("Flight deck",overlay).gameObject.AddComponent<RawImage>();
         back.transform.SetAsFirstSibling();Stretch(back.rectTransform);
         back.texture=Resources.Load<Texture2D>("menuArt");back.raycastTarget=false;
@@ -152,7 +152,7 @@ public sealed partial class SoloMenu
     void Draw(int next)
     {
         if(!deckRoot)return;
-        if(next==1 && tab!=1 && tab!=11)preview=HeavyPilot.Role;
+        if(next==1 && tab!=1 && tab!=11){preview=HeavyPilot.Role;ResetRack();}
         if(next==7 && tab!=7)ChooseFacility(tab);
         if(next!=7)ClearSurvey();
         page=null;
@@ -328,27 +328,30 @@ public sealed partial class SoloMenu
         }
         if(prefs==0){
             Paint("planetAtlas",1,256,73,1274,410);
-            Mark(S.Shade,256,-60,1274,148,Shadow,Faint);
-            Type(T("JAKOŚĆ GRAFIKI","GRAPHICS QUALITY"),-6,-80,648,62,31,White,A.MidlineLeft,true,4);
+            Mark(S.Shade,256,-52,1274,164,Shadow,Faint);
+            Type(T("JAKOŚĆ GRAFIKI","GRAPHICS QUALITY"),40,-53,748,53,31,White,A.MidlineLeft,true,4);
+            Type(FrontierQuality.Summary(quality),40,-100,748,40,25,Aqua,A.MidlineLeft,false);
             bool monitor=FieldMonitor.Enabled;
             Press("Quality.Meter",T("POMIAR FPS","FPS METER")+"   "+(monitor?T("WŁ.","ON"):T("WYŁ.","OFF")),
                 655,-74,381,84,()=>{FieldMonitor.Toggle(scout);Draw(4);},monitor,false,26);
-            string[] names={"LOW","HIGH","ULTRA"};
-            for(int i=0;i<3;i++){
+            for(int i=0;i<FrontierQuality.Count;i++){
                 int level=i;
-                Press("Quality."+i,names[i],-226+i*269,-201,254,103,()=>{quality=level;savedAt=0;Draw(4);},quality==i);
+                Press("Quality."+i,FrontierQuality.Name(i).ToUpperInvariant(),-232+i*226,-201,214,103,
+                    ()=>{quality=level;savedAt=0;Draw(4);},quality==i,false,29);
             }
-            Press("Quality.Apply",savedAt>Time.unscaledTime?T("ZAPISANO","SAVED"):T("ZASTOSUJ","APPLY"),670,-201,395,103,
-                ()=>{LocalGameSettings.Set("Quality",quality);LocalGameSettings.ApplyQuality();savedAt=Time.unscaledTime+1.4f;Draw(4);},false,true);
+            Press("Quality.Apply",savedAt>Time.unscaledTime?T("ZAPISANO","SAVED"):T("ZASTOSUJ","APPLY"),717,-201,297,103,
+                ()=>{FrontierQuality.Select(quality);savedAt=Time.unscaledTime+1.4f;Draw(4);},false,true);
         } else if(prefs==1){
             ControlOptions();
         } else if(prefs==2){
-            Option("Volume",T("Głośność ogólna","Master volume"),LocalGameSettings.Volume+"%",151,d=>{
+            Option("Volume",T("Głośność ogólna","Master volume"),LocalGameSettings.Volume+"%",186,d=>{
                 LocalGameSettings.Set("Volume",Mathf.Clamp(LocalGameSettings.Volume+10*d,0,100));LocalGameSettings.ApplyVolume();});
-            Option("Music",T("Muzyka","Music"),OnOff(!LocalGameSettings.MusicMuted),2,
+            Option("Music",T("Muzyka","Music"),OnOff(!LocalGameSettings.MusicMuted),65,
                 d=>LocalGameSettings.Set("MusicMuted",LocalGameSettings.MusicMuted?0:1));
-            Option("Sfx",T("Efekty","Effects"),OnOff(!LocalGameSettings.EffectsMuted),-147,
+            Option("Sfx",T("Efekty","Effects"),OnOff(!LocalGameSettings.EffectsMuted),-56,
                 d=>LocalGameSettings.Set("EffectsMuted",LocalGameSettings.EffectsMuted?0:1));
+            Option("Pilot.Voices",T("Dialogi klas","Class dialogue"),OnOff(!LocalGameSettings.VoicesMuted),-177,
+                d=>LocalGameSettings.Set("VoicesMuted",LocalGameSettings.VoicesMuted?0:1));
         } else {
             Type(T("JĘZYK GRY","GAME LANGUAGE"),251,122,1070,87,48,White,A.Center,true,4);
             for(int i=0;i<2;i++){

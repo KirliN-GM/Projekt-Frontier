@@ -72,6 +72,8 @@ public sealed class HeavyPilot : MonoBehaviour
         current=this;
         gun=source; motor=source.playerMovement;
         skill=new PilotSkill(gun,motor);
+        if(!motor.TryGetComponent(out PilotRadio radio)) radio=motor.gameObject.AddComponent<PilotRadio>();
+        radio.Bind(gun);
         mask=LayerMask.GetMask("ArenaObstacle");
     }
     internal bool BeginRush()
@@ -85,14 +87,12 @@ public sealed class HeavyPilot : MonoBehaviour
         running=true;
         ribbon=FrontierAbilityFX.Rush(motor.transform,direction);
         Sound("Surge",.41f);
-        Shout("WalecVoice");
         return true;
     }
     internal void Boost()
     {
         ventAt=Time.time+Duration;
         Sound("SpinUp",.32f);
-        Shout("NocnaVoice");
     }
 
     void Update()
@@ -104,7 +104,6 @@ public sealed class HeavyPilot : MonoBehaviour
             if(!soundPaused)
             {
                 if(channel)channel.Pause();
-                if(speech)speech.Pause();
                 soundPaused=true;
             }
             return;
@@ -115,12 +114,10 @@ public sealed class HeavyPilot : MonoBehaviour
             if(LocalGameSettings.EffectsMuted)
             {
                 if(channel)channel.Stop();
-                if(speech)speech.Stop();
             }
             else
             {
                 if(channel)channel.UnPause();
-                if(speech)speech.UnPause();
             }
         }
         if(!motor || !motor.isActiveAndEnabled || !gun || !gun.isActiveAndEnabled || MissionTravel.Busy)
@@ -209,16 +206,6 @@ public sealed class HeavyPilot : MonoBehaviour
         if(amount<=0)return;
         camera.localRotation*=Quaternion.Euler(Mathf.Sin(Time.time*94)*amount*.65f,0,Mathf.Sin(Time.time*69)*amount*.48f);
     }
-    AudioSource speech;
-    void Shout(string key)
-    {
-#if FRONTIER_PRIVATE_TEST || UNITY_EDITOR
-        if(LocalGameSettings.EffectsMuted || (speech && speech.isPlaying))return;
-        if(!speech){speech=gameObject.AddComponent<AudioSource>();speech.playOnAwake=false;speech.spatialBlend=0;}
-        var cue=Resources.Load<AudioClip>("FrontierAudio/"+key);
-        if(cue)speech.PlayOneShot(cue,.46f);
-#endif
-    }
     void Sound(string key,float amount)
     {
         if(LocalGameSettings.EffectsMuted)return;
@@ -233,7 +220,6 @@ public sealed class HeavyPilot : MonoBehaviour
         running=false;
         ventAt=shakeUntil=0;
         if(channel)channel.Stop();
-        if(speech)speech.Stop();
         if(ribbon)ribbon.StopRush();
         struck.Clear();
     }

@@ -18,9 +18,10 @@ SubShader {
   #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
   #pragma multi_compile_fragment _ _SHADOWS_SOFT
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-  float4 _FrontierDeckMarker;
+  #include "CoverFade.hlsl"
   #include "Orbit.hlsl"
   #include "FootContact.hlsl"
+  #include "IndustrialLight.hlsl"
   float4 _Impact;
   TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
   TEXTURE2D(_Windows); SAMPLER(sampler_Windows);
@@ -32,15 +33,7 @@ SubShader {
   }
   half4 frag(F i):SV_Target {
     float3 eye=GetCameraPositionWS();
-    float3 target=_FrontierDeckMarker.xwy;
-    float3 sight=normalize(eye-target);
-    float3 delta=i.world-target;
-    float depth=dot(sight,delta);
-    if(_FrontierDeckMarker.z>.5 && depth>.25) {
-      float radius=length(delta-depth*sight);
-      float fade=smoothstep(.95,2.1,radius);
-      clip(fade-frac(52.982*frac(dot(floor(i.pos.xy),float2(.06711,.005837))))-.0001);
-    }
+    FrontierCoverFade(i.world,i.pos.xy,.95);
     if(i.color.a<.3) {
       // The glass mask belongs to the panel. Every opening samples the same
       // celestial sphere along an outgoing world-space ray, just like the hull.
@@ -53,7 +46,7 @@ SubShader {
       }
       return half4(orbitalSky(ray),1);
     }
-    if(i.color.a<.8) return half4(i.color.rgb*(1.55+.25*sin(2.4*_Time.y+i.world.z)),1);
+    if(i.color.a<.8) return half4(industrialLight(i.color.rgb*(1.55+.25*sin(2.4*_Time.y+i.world.z)),i.world,1),1);
     half3 base=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,i.uv).rgb*i.color.rgb;
     Light key=GetMainLight(TransformWorldToShadowCoord(i.world));
     half3 n=normalize(i.n);
@@ -77,7 +70,7 @@ SubShader {
         rgb*=scoutContact(i.world,radius);
         rgb+=half3(.04,.93,.8)*_FrontierDeckMarker.z*(.7*(1-smoothstep(.011,.037,ring))+.15*exp2(-ring*18));
     }
-    return half4(rgb,1);
+    return half4(industrialLight(rgb,i.world,0),1);
   }
   ENDHLSL
  }

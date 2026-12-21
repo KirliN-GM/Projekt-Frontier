@@ -27,7 +27,7 @@ Shader "Frontier/Eden Surface"
             CBUFFER_START(UnityPerMaterial)
                 float _Restore;
             CBUFFER_END
-            float4 _FrontierDeckMarker;
+            #include "../CoverFade.hlsl"
 
             struct V
             {
@@ -135,6 +135,7 @@ Shader "Frontier/Eden Surface"
             half4 Frag(F i):SV_Target
             {
                 float3 p=i.world;
+                FrontierCoverFade(p,i.vertex.xy,1.0);
                 float3 ray=GetCameraPositionWS()-p;
                 float dist=length(ray);
                 half3 v=ray/max(dist,.001);

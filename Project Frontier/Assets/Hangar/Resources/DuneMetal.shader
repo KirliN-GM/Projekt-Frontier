@@ -12,7 +12,7 @@ SubShader {
   #pragma fragment Frag
   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-  float4 _FrontierDeckMarker;
+  #include "../CoverFade.hlsl"
   TEXTURE2D(_Wear); SAMPLER(sampler_Wear);
   struct Vertex {
       float4 vertex : POSITION;
@@ -40,17 +40,7 @@ SubShader {
 
   half4 Frag(Pixel i):SV_Target {
       float3 eye=GetCameraPositionWS();
-      if (_FrontierDeckMarker.z>.5) {
-          float3 target=_FrontierDeckMarker.xwy;
-          float3 toEye=normalize(eye-target);
-          float3 d=i.world-target;
-          float depth=dot(toEye,d);
-          if(depth>.2) {
-              float dist=length(d-toEye*depth);
-              float clear=smoothstep(1.15,2.4,dist);
-              clip(clear-frac(52.982*frac(dot(floor(i.pos.xy),float2(.06711,.005837))))-.0001);
-          }
-      }
+      FrontierCoverFade(i.world,i.pos.xy,1.0);
 
       float3 ray=eye-i.world;
       float len=length(ray);

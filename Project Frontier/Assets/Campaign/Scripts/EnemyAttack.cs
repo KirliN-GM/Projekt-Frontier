@@ -190,7 +190,7 @@ public partial class EnemyAttack : MonoBehaviour
         if (CloseFighter && !swipePlayed && (1-Charge)*warningTime<=.14f)
         {
             swipePlayed = true;
-            HangarSignals.Emit(HangarSignals.Cue.Swipe);
+            HangarSignals.Emit(HangarSignals.Cue.Swipe,transform.position);
         }
         if(mark && !IsVolley && !CloseFighter) mark.Show(Charge);
         if(Charge<1) return;
@@ -250,7 +250,7 @@ public partial class EnemyAttack : MonoBehaviour
         if (player.TryGetComponent(out PlayerMovement scout) && scout.IsDodging) return;
         float hp = player.CurrentHealth;
         player.TakeDamageFrom(hitPoints,here);
-        if (player.CurrentHealth<hp) HangarSignals.Emit(HangarSignals.Cue.ClawHit);
+        if (player.CurrentHealth<hp) HangarSignals.Emit(HangarSignals.Cue.ClawHit,here);
     }
 
     void Prepare()
@@ -296,7 +296,7 @@ public partial class EnemyAttack : MonoBehaviour
                 }
             }
             FrontierAbilityFX.Melee(this);
-            HangarSignals.Emit(HangarSignals.Cue.Warning);
+            HangarSignals.Emit(HangarSignals.Cue.Warning,here);
             return;
         }
         if(role==EnemyRole.Regent)
@@ -323,7 +323,7 @@ public partial class EnemyAttack : MonoBehaviour
             if (!IsVolley && !IsRush)
             {
                 warningTime=pattern.Begin(this,colonyMap,colonyKind,attackPhase,sequence++,Aim);
-                HangarSignals.Emit(HangarSignals.Cue.Warning);
+                HangarSignals.Emit(HangarSignals.Cue.Warning,here);
                 return;
             }
         }
@@ -363,7 +363,7 @@ public partial class EnemyAttack : MonoBehaviour
                 mark.Mark(Aim,attackPhase);
             }
         }
-        HangarSignals.Emit(HangarSignals.Cue.Warning);
+        HangarSignals.Emit(HangarSignals.Cue.Warning,here);
     }
 
     void Volley(float difficulty)
