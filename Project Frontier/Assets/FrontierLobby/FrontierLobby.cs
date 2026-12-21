@@ -47,13 +47,11 @@ public sealed partial class SoloMenu
         var stock=progression?progression.Stock:null;
         if(stock!=null)
         {
-            // Leave the pilot's face clear on the illustrated home screen.
-            bool compact=tab==0 && (HeavyPilot.Selected || HeavyPilot.Role==FrontierRole.Scout);
-            float mid=compact?179:36, step=compact?164:257;
+            const float mid=36, step=257;
             Press("Deck.Wallet","",mid,375,3*step+15,94,()=>OpenInventory(2));
             void Counter(float x,string label,long value,Color32 tint)
             {
-                Type(label,x,397,step-15,35,22,Pale,A.Center,true,compact?1:3);
+                Type(label,x,397,step-15,35,22,Pale,A.Center,true,3);
                 Type(value.ToString("N0"),x,357,step-15,45,33,tint,A.Center,true);
             }
             Counter(mid-step,T("MATERIAŁY","MATERIALS"),stock.TotalMaterials,White);
@@ -91,12 +89,8 @@ public sealed partial class SoloMenu
     void Home()
     {
         var role=HeavyPilot.Role;
-        bool studio=role!=FrontierRole.Scout && role!=FrontierRole.Heavy;
-        if(studio)
-        {
-            Mark(S.Panel,-34,1,674,597,Ink,Trim);
-            PilotPreview.Show(Node("Operator",-34,19,651,536),role);
-        }
+        Mark(S.Panel,-34,1,674,597,Ink,Trim);
+        PilotPreview.Show(Node("Operator",-34,19,651,536),role,progression.Gear);
         Mark(S.Fade,-783,0,878,636,new Color32(2,10,19,227),Faint);
         string[] links={T("Profil","Profile"),T("Ekwipunek","Inventory"),T("Magazyn","Storage"),
             T("Baza","Base"),T("Skrzynka","Inbox"),T("Gildia","Guild"),T("Sklep","Shop"),T("Wydarzenia","Events"),T("Bestiariusz","Bestiary")};

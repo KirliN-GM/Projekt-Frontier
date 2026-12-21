@@ -147,6 +147,9 @@ public class PlayerHealth : MonoBehaviour
                 impactFrame = Time.frameCount;
                 ImpactLoss = 0f;
                 ImpactImpulse = Vector3.zero;
+                var normal = (source-transform.position).normalized;
+                PulseEffects.Splash(transform.position+normal*.38f,normal,
+                    armorIncoming < 1f ? PulseEffects.Mark.Armor : PulseEffects.Mark.Suit,false);
             }
             float loss = before - currentHealth;
             ImpactLoss += loss;
@@ -170,6 +173,7 @@ public class PlayerHealth : MonoBehaviour
 
         isDead = true;
 
+        if(TryGetComponent(out PilotRadio radio)) radio.Fallen();
         Debug.Log("Player has died!");
 
         SetControls(false);

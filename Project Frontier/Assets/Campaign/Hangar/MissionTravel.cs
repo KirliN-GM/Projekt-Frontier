@@ -10,7 +10,7 @@ using UnityEngine.UI;
 // worlds, never when crossing a sector, so the two sets of assets don't pile up.
 public sealed partial class MissionTravel : MonoBehaviour
 {
-    public const int MapCount = 13;
+    public const int MapCount = 14;
     public static int Map {get; private set;} = 1;
     public static bool Planet => Map > 1;
     public static string Name(int map) => map switch {
@@ -18,6 +18,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         6 => "Borealis", 7 => "Vulcan", 8 => "Helix", 9 => "Lumen", 10 => "Nexus",
         11 => T("Rdzawy Azyl","Rusthaven"),
         12 => "Bastion Helios",
+        14 => T("Nocny Pasaż","Night Arcade"),
         13 => T("Odlewnia Ferrum","Ferrum Foundry"),
         _ => "Frontier" };
     public static string Description(int map) => map switch {
@@ -32,6 +33,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         10 => T("Rdzeń obcych","Alien core"),
         11 => T("Osada złomiarzy","Salvage settlement"),
         12 => T("Dwupoziomowa stacja badawcza","Two-level research facility"),
+        14 => T("Neonowa dzielnica handlowa","Neon market district"),
         13 => T("Podziemna fabryka dronów","Underground drone factory"),
         _ => T("Statek zwiadowczy","Scout ship") };
     public static Color32 Accent(int map) => map switch {
@@ -42,6 +44,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         10 => new Color32(255,116,146,255),
         11 => new Color32(250,173,105,255),
         12 => new Color32(129,212,255,255),
+        14 => new Color32(255,109,204,255),
         13 => new Color32(255,195,55,255),
         _ => new Color32(150,207,255,255) };
     public static bool Busy {get; private set;}
@@ -131,7 +134,9 @@ public sealed partial class MissionTravel : MonoBehaviour
             // around the camera. Keep both origins near this shot, pilot offscreen.
             rig.player.position=ColonyPath.Point(z+46);
             var rotation=Quaternion.Euler(pitch,yaw,0);
-            lens.transform.SetPositionAndRotation(ColonyPath.Point(z)-rotation*Vector3.forward*34,rotation);
+            // Pull the oblique shop view inside the elevated rail line.
+            float lateral=Map==14 && yaw < -45 ? -4.25f : 0;
+            lens.transform.SetPositionAndRotation(ColonyPath.Point(z,lateral)-rotation*Vector3.forward*34,rotation);
             lens.orthographicSize=size;
             Physics.SyncTransforms();
         }
@@ -148,9 +153,27 @@ public sealed partial class MissionTravel : MonoBehaviour
                 RenderTexture.active=target;
                 frame.ReadPixels(new Rect(0,0,width,height),0,0,false);
                 frame.Apply(false);
+                // Keep the menu thumbnail tied to the actual district. Capture
+                // a 2:1 crop once in the editor, never allocate this in play.
+                if(Map==14 && name=="01-Pasaz")
+                {
+                    var small=RenderTexture.GetTemporary(1024,512,0,RenderTextureFormat.ARGB32);
+                    var still=new Texture2D(1024,512,TextureFormat.RGB24,false);
+                    try {
+                        Graphics.Blit(frame,small,new Vector2(1,8f/9),new Vector2(0,1f/18));
+                        RenderTexture.active=small;
+                        still.ReadPixels(new Rect(0,0,1024,512),0,0,false);
+                        still.Apply(false);
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,"NeonArcade.png"),still.EncodeToPNG());
+                    } finally {
+                        RenderTexture.active=target;
+                        RenderTexture.ReleaseTemporary(small);
+                        Destroy(still);
+                    }
+                }
             }
             finally { RenderTexture.active=old; }
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,(Map==13?"Ferrum-":Map==12?"Helios-":"Rusthaven-")+name+".png"),frame.EncodeToPNG());
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,(Map==14?"Neon-":Map==13?"Ferrum-":Map==12?"Helios-":"Rusthaven-")+name+".png"),frame.EncodeToPNG());
         }
         try
         {
@@ -158,7 +181,13 @@ public sealed partial class MissionTravel : MonoBehaviour
             lens.orthographic=true;
             lens.aspect=width/(float)height;
             lens.targetTexture=target;
-            if(Map==13)
+            if(Map==14)
+            {
+                yield return Shoot("01-Pasaz",24,-7,68,14.2f);
+                yield return Shoot("02-Kladka",74,-31,47,13.2f);
+                yield return Shoot("03-Noc",34,-51,38,7.5f);
+            }
+            else if(Map==13)
             {
                 yield return Shoot("01-Sluza",23,-14,69,16.9f);
                 yield return Shoot("02-Zwrotnica",223,-18,56,15.8f);

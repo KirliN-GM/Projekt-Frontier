@@ -79,6 +79,22 @@ public sealed class FieldAudio : MonoBehaviour
         if(active && active.indoor && active.Audible)active.Play(position,cue);
     }
 
+    // The two elevated lines share one moving detail voice. Trigger as
+    // the nearest carriage approaches instead of playing from a random point.
+    Transform passing;
+    internal static void Tram(Transform car)
+    {
+        var mix=active;
+        if(!mix || mix.map!=14 || !mix.Audible || Time.time<mix.nextDetail)return;
+        var jobs=FieldJobs.For(mix.pilot);
+        if(jobs && jobs.Talking)return;
+        var delta=car.position-mix.pilot.transform.position;
+        if(Mathf.Abs(delta.z)>12 || delta.sqrMagnitude>26*26)return;
+        mix.passing=car;
+        mix.Play(car.position,Noise.Detail);
+        mix.nextDetail=Time.time+3;
+    }
+
     void Play(Vector3 position,Noise cue)
     {
         int i=(int)cue;
@@ -110,12 +126,13 @@ public sealed class FieldAudio : MonoBehaviour
         float target=(talking?.037f:.095f)*voltage;
         bed.volume=Mathf.MoveTowards(bed.volume,target,.14f*Time.deltaTime);
         if(!bed.isPlaying)bed.Play();
-        if(Time.time>=nextDetail && !talking && voltage>.5f)
+        if(map!=14 && Time.time>=nextDetail && !talking && voltage>.5f)
         {
             nextDetail=Time.time+Range(5.4f,12.6f);
             Vector3 offset=Quaternion.Euler(0,Range(0,360),0)*Vector3.forward*Range(6,16);
             Play(pilot.transform.position+offset+Vector3.up*Range(-.35f,3.8f),Noise.Detail);
         }
+        if(passing)positions[(int)Noise.Detail]=passing.position;
         for(int i=0;i<channels.Length;i++)
             if(channels[i] && channels[i].isPlaying)Place(channels[i],positions[i]);
     }

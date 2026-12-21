@@ -9,12 +9,12 @@ using UnityEngine.Rendering;
 public sealed partial class ScoutMotion
 {
     internal static void Demonstrate(FrontierRole role, Transform body, Transform spine, Transform head,
-        Transform[] arms, Transform[] elbows, Transform[] hands, float time, float active)
+        Transform[] arms, Transform[] elbows, Transform[] hands, float time, float active,bool inspect=false)
     {
         bool titan=role==FrontierRole.Heavy;
         float phase=Mathf.Clamp01((time-.09f)/1.16f);
         var pose=SampleCue(titan?Gesture.Orb:Gesture.Special,role,phase,0);
-        float w=pose.weight;
+        float w=inspect?0:pose.weight;
         var frame=body.rotation;
         bool firing=titan || role==FrontierRole.Assault;
         float ready=firing?active:0;
@@ -27,6 +27,13 @@ public sealed partial class ScoutMotion
         grip=Vector3.Lerp(grip,raised,ready)-Vector3.forward*(.031f*kick);
         var angle=Quaternion.Slerp(titan?Quaternion.Euler(7,9,-4):Quaternion.Euler(12,-13,-6),
             Quaternion.Euler(-2*kick,-6,0),ready);
+        if(inspect)
+        {
+            // Present the profile across the waist, leaving the face shield
+            // and upper cuirass readable even on the smaller class card.
+            grip=titan?new Vector3(.35f,-.27f,.365f):new Vector3(.176f,-.292f,.302f);
+            angle=titan?Quaternion.Euler(10,-32,-5):Quaternion.Euler(18,-50,-6);
+        }
         AlignGrip(role,false,-1,0,ref grip,ref angle,out var contact,out var palm);
         var right=angle*ScoutGear.PalmRotation;
         var left=angle*palm;
@@ -44,25 +51,26 @@ public sealed partial class ScoutMotion
 
 internal sealed partial class ScoutGear
 {
-    internal static Mesh PortraitWeapon(FrontierRole role,out Mesh wheel)
+    internal static Mesh PortraitWeapon(FrontierRole role,GearBag bag,out Mesh wheel)
     {
         var b=new Builder();
         wheel=null;
+        BuildWeapon(b,role,bag);
         if(role==FrontierRole.Heavy)
         {
-            BuildHousing(b);
             BuildYoke(b);
-            b.Plate(-.234f,Axis-.04f,.019f,.122f,.137f,.18f,.016f,Graphite);
+            bool laser=bag?.Definition.category==GearKind.Laser;
+            if(laser)Arc(b,-.234f,Axis-.031f,-.075f,.114f,.001f,.063f,Glow);
+            else b.Plate(-.234f,Axis-.04f,.019f,.122f,.137f,.18f,.016f,Graphite);
             var barrels=new Builder();
-            BuildWheel(barrels);
+            BuildRotor(barrels,laser);
             wheel=barrels.ToMesh("Preview / barrel cluster");
         }
         else
         {
-            BuildEmitter(b,role);
             b.Plate(0,-.041f,.084f,.052f,.13f,.069f,.006f,Gunmetal);
         }
-        return b.ToMesh("Preview / "+role);
+        return b.ToMesh("Preview / "+(bag?.Current.id??GearLibrary.Starter(role)));
     }
 
     internal static Mesh PortraitDrone()
@@ -91,6 +99,8 @@ public sealed partial class PilotPreview
     SkinnedMeshRenderer skin;
     Transform weapon,rotor,guardian;
     MeshRenderer weaponSkin;
+    SkinnedMeshRenderer armor;
+    MeshRenderer spare;
     Material equipment,normal,veil;
     Mesh weaponMesh,rotorMesh,droneMesh,signals;
     float height;
@@ -112,17 +122,29 @@ public sealed partial class PilotPreview
         return t;
     }
 
-    void BuildShowcase()
+    void Dress(GearBag bag,bool ability)
     {
-        // Space for the drone, the shield edge and long barrels when rotated.
-        lens.fieldOfView=25f;
         equipment=new Material(Resources.Load<Shader>("FrontierScout")){name="Preview / weapon"};
+        ScoutGear.SetCatalog(equipment,bag);
         normal=skin.sharedMaterial;
-        weaponMesh=ScoutGear.PortraitWeapon(pilotRole,out rotorMesh);
+        var source=Resources.Load<GameObject>("FrontierRig").GetComponent<global::ScoutMotion>();
+        var worn=HeavySculpt.Armor(source,bag);
+        if(worn)armor=HeavySculpt.Wear(skin,worn,equipment);
+        var secondary=ScoutGear.Reserve(bag);
+        if(secondary)
+        {
+            var mount=Part(spine,secondary,equipment);
+            ScoutGear.Holster(mount,pilotRole);
+            spare=mount.GetComponent<MeshRenderer>();
+        }
+        weaponMesh=ScoutGear.PortraitWeapon(pilotRole,bag,out rotorMesh);
         weapon=Part(hands[1],weaponMesh,equipment);
         weaponSkin=weapon.GetComponent<MeshRenderer>();
         weapon.SetLocalPositionAndRotation(ScoutGear.Socket,Quaternion.Inverse(ScoutGear.PalmRotation));
         if(rotorMesh)rotor=Part(weapon,rotorMesh,equipment);
+        if(!ability){Pose();return;}
+        // Space for the drone, the shield edge and long barrels when rotated.
+        lens.fieldOfView=25f;
         if(pilotRole==FrontierRole.Technician)guardian=Part(studio,droneMesh=ScoutGear.PortraitDrone(),equipment);
         if(pilotRole==FrontierRole.Scout)
         {
@@ -143,10 +165,14 @@ public sealed partial class PilotPreview
 
     void AnimateShowcase()
     {
+        if(!signals)
+        {
+            ScoutMotion.Demonstrate(pilotRole,actor,spine,head,shoulders,elbows,hands,0,0,true);
+            return;
+        }
         float t=Mathf.Repeat(clock,Period);
         float active=Ramp(t,.45f,.97f)*(1-Ramp(t,3.21f,3.84f));
         ScoutMotion.Demonstrate(pilotRole,actor,spine,head,shoulders,elbows,hands,t,active);
-        if(!signals)return;
         corners.Clear();uvs.Clear();tints.Clear();indices.Clear();
         var hand=Local(hands[0].TransformPoint(ScoutGear.Socket));
         switch(pilotRole)
@@ -197,6 +223,8 @@ public sealed partial class PilotPreview
             hidden=showVeil;
             skin.sharedMaterial=hidden?veil:normal;
             weaponSkin.sharedMaterial=hidden?veil:equipment;
+            if(armor)armor.sharedMaterial=hidden?veil:equipment;
+            if(spare)spare.sharedMaterial=hidden?veil:equipment;
         }
         if(hidden)veil.SetVector("_Carrier",new Vector4(studio.position.y,1f/height,t,active));
         float surge=4*active*(1-active);
@@ -306,6 +334,8 @@ public sealed partial class PilotPreview
 
     void ReleaseShowcase()
     {
+        if(armor)Destroy(armor.sharedMesh);
+        if(spare)Destroy(spare.GetComponent<MeshFilter>().sharedMesh);
         if(weaponMesh)Destroy(weaponMesh);
         if(rotorMesh)Destroy(rotorMesh);
         if(droneMesh)Destroy(droneMesh);
@@ -321,16 +351,50 @@ public sealed partial class PilotPreview
         if(!Application.isPlaying)throw new System.InvalidOperationException("Run the ability preview check in Play mode.");
         var selected=HeavyPilot.Role;
         float speed=Time.timeScale;
-        int frames=0;
+        int frames=0,models=0;
+        var catalog=Resources.Load<GearLibrary>("GearLibrary");
         foreach(FrontierRole role in System.Enum.GetValues(typeof(FrontierRole)))
         {
+            var bag=new GearBag{role=role,library=catalog,stock=new BaseStock()};
+            var starter=bag.Add(GearLibrary.Starter(role),Grade.Common);
+            bag.Restore(100);
+            foreach(var def in catalog.entries)
+            {
+                if(!GearLibrary.CanWield(role,def.category) || def.id==starter.id)continue;
+                var gun=bag.Add(def.id,Grade.Rare);
+                bag.Assign(gun,false,100);
+                var mesh=ScoutGear.PortraitWeapon(role,bag,out var barrels);
+                try
+                {
+                    if(!mesh.HasVertexAttribute(VertexAttribute.TexCoord0) || !mesh.name.EndsWith(gun.id) ||
+                        mesh.bounds.size.z<.3f || mesh.bounds.size.z>1.3f)
+                        throw new System.InvalidOperationException("Missing weapon profile: "+gun.id);
+                    models++;
+                }
+                finally{Destroy(mesh);if(barrels)Destroy(barrels);}
+            }
+            bag.Assign(starter,true,100);
+            for(int i=0;i<6;i++)
+            {
+                var piece=new ArmorCopy(i,5-i,GearLibrary.ArmorClass(role));
+                bag.stock.AddPiece(piece);
+                bag.Wear(piece,100);
+            }
             var host=new GameObject("Preview check",typeof(RectTransform));
             try
             {
                 var rect=(RectTransform)host.transform;
                 rect.sizeDelta=new Vector2(700,560);
-                ShowAbility(rect,role);
+                ShowAbility(rect,role,bag);
                 var view=host.GetComponentInChildren<PilotPreview>();
+                if(!view.armor || !view.spare || !view.equipment.GetTexture("_Catalog") ||
+                    view.spare.transform.parent!=view.spine || view.weapon.parent!=view.hands[1])
+                    throw new System.InvalidOperationException("Missing fitted gear: "+role);
+                var joints=new HashSet<int>();
+                foreach(var weight in view.armor.sharedMesh.boneWeights)
+                    joints.Add(weight.boneIndex0);
+                if(joints.Count<14 || !joints.Contains(System.Array.IndexOf(view.skin.bones,view.head)))
+                    throw new System.InvalidOperationException("Incomplete skinned armor: "+role);
                 if(!view.signals || !view.weapon || !view.skin.sharedMesh ||
                     view.studio.GetComponentInChildren<Collider>() || view.studio.GetComponentInChildren<PlayerHealth>() ||
                     view.studio.GetComponentInChildren<ScoutMotion>() || view.studio.GetComponentInChildren<WeaponShooting>())
@@ -358,6 +422,7 @@ public sealed partial class PilotPreview
             finally{host.SetActive(false);Destroy(host);}
         }
         Debug.Log($"Frontier / ability previews / OK / 5 classes, {frames} frames, isolation, looping, cleanup");
+        Debug.Log($"Frontier / 3D loadouts / OK / {models} alternative weapon mounts, 5 classes, 6 armor slots, active and reserve");
     }
 #endif
 }

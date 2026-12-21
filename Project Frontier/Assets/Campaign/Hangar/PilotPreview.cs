@@ -22,10 +22,10 @@ public sealed partial class PilotPreview : MonoBehaviour, IDragHandler
     float turn, targetTurn, clock;
     RectTransform frame;
 
-    internal static void Show(RectTransform host, FrontierRole role) => Mount(host,role,false);
-    internal static void ShowAbility(RectTransform host, FrontierRole role) => Mount(host,role,true);
+    internal static void Show(RectTransform host, FrontierRole role,GearBag bag) => Mount(host,role,false,bag);
+    internal static void ShowAbility(RectTransform host, FrontierRole role,GearBag bag=null) => Mount(host,role,true,bag);
 
-    static void Mount(RectTransform host, FrontierRole role, bool ability)
+    static void Mount(RectTransform host, FrontierRole role, bool ability,GearBag bag)
     {
         if(!host)return;
         var panel=new GameObject("Class portrait",typeof(RectTransform),typeof(CanvasRenderer),typeof(RawImage));
@@ -38,7 +38,7 @@ public sealed partial class PilotPreview : MonoBehaviour, IDragHandler
         var preview=panel.AddComponent<PilotPreview>();
         preview.frame=rect;
         preview.Build(role);
-        if(ability)preview.BuildShowcase();
+        preview.Dress(bag,ability);
     }
 
     static Transform Child(Transform parent,string label)

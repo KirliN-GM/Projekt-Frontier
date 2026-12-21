@@ -8,7 +8,7 @@ public class GearCopy
     public string id;
     public Grade grade;
     public int stars;
-    public bool mounted;
+    public bool mounted, favorite;
     public int mainMask, sideMask, moduleMask;
     public ArmoryWork work;
 }
@@ -127,7 +127,7 @@ public sealed partial class GearBag
     {
         if(!items.Contains(item) || item.grade<Grade.Epic ||
             item.stars<1 || item.stars>=5)return null;
-        return items.Find(b=>b!=item && !b.work.Modified && b.mainMask==0 && b.sideMask==0 && b.moduleMask==0 && b.id==item.id && b.grade==item.grade && b.stars==item.stars);
+        return items.Find(b=>b!=item && !b.favorite && !b.work.Modified && b.mainMask==0 && b.sideMask==0 && b.moduleMask==0 && b.id==item.id && b.grade==item.grade && b.stars==item.stars);
     }
 
     public bool Merge(GearCopy item)

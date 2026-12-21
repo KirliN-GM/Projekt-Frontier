@@ -4,7 +4,7 @@ namespace Frontier.Campaign
 {
 public static partial class Storage
 {
-    internal enum Protection { None, Loadout, Starter, Level, Unavailable }
+    internal enum Protection { None, Loadout, Starter, Level, Unavailable, Favorite }
 
     // One quote refers to the selected copy, never to an index or a model ID.
     // Presets for unequipped pilots also occupy bits in the assignment masks.
@@ -14,6 +14,7 @@ public static partial class Storage
             !bag.library || (item.gun == null && item.part == null) ||
             (uint)item.Grade >= 6 || (uint)item.Stars > 5)
             return Protection.Unavailable;
+        if (item.Favorite) return Protection.Favorite;
         if (item.IsArmor)
         {
             var part = item.part;

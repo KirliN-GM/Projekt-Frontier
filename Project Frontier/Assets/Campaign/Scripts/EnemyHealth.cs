@@ -58,11 +58,27 @@ public class EnemyHealth : MonoBehaviour
 
     public void TakeDamage(float damage)
     {
+        var mark = TakeRound(damage);
+        // Waves, rams and splash damage have no contact manifold. Use the
+        // outside of the hurtbox facing the player. Practice targets opt out.
+        if (agent && mark != PulseEffects.Mark.None && Time.timeScale > 0)
+        {
+            Vector3 n = agent.Target ? (agent.Target.position-transform.position).normalized : transform.forward;
+            PulseEffects.Splash(transform.position+n*agent.Radius, n, mark, isDead);
+        }
+    }
+
+    // The contact effect is chosen from the SAME armor transition that
+    // consumed this shot, before a death or reward callback changes state.
+    internal PulseEffects.Mark TakeRound(float damage)
+    {
         if (!Aimable || damage <= 0f)
-            return;
+            return PulseEffects.Mark.None;
 
         if (movement && movement.ColonyExposed) damage *= 1.65f;
+        float plating = agent ? agent.Armor : 0f;
         if(agent){BestiaryLog.Spot(agent);damage=agent.Absorb(damage);}
+        var mark = PulseEffects.Target(agent ? agent.Id : -1, plating, agent ? agent.Armor : 0f);
         currentHealth -= damage;
         currentHealth = Mathf.Max(currentHealth, 0f);
 
@@ -73,6 +89,7 @@ public class EnemyHealth : MonoBehaviour
         {
             Die();
         }
+        return mark;
     }
 
     internal float Integrity => agent ? agent.Integrity : currentHealth/Mathf.Max(1f,maxHealth);

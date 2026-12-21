@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using System.Collections.Generic;
 using S=OrbitGraphic.Style;
 using A=TMPro.TextAlignmentOptions;
 using static UnityEngine.Mathf;
@@ -17,13 +18,12 @@ public sealed partial class SoloMenu
         screen.raycastTarget=false;
         var range=screen.gameObject.AddComponent<TrainingRange>();
         Mark(S.Shade,0,-411,1880,262,Shadow,Faint);
-        range.Build(screen,scout,()=>Draw(7));
+        range.Build(screen,scout,progression,selectedMap,()=>Draw(7));
         Mark(S.Panel,0,387,1878,128,Ink,Trim);
         Press("Range.Return",T("DO BAZY","TO BASE"),-793,386,241,88,()=>Draw(7),false,false,31);
         Type(T("STRZELNICA","FIRING RANGE"),-490,409,321,42,35,White,A.Center,true,2);
-        Type(LootRules.WeaponLabel(progression.Gear.Current?.id??GearLibrary.Starter(HeavyPilot.Role)).ToUpperInvariant(),
-            -490,363,322,37,25,Aqua,A.Center,true,2);
-        string[] columns={T("STRZAŁY","SHOTS"),T("TRAFIENIA","HITS"),T("CELNOŚĆ","ACCURACY"),T("OBRAŻENIA","DAMAGE"),"DPS"};
+        range.selection=Type("",-490,363,322,37,25,Aqua,A.Center,true,2);
+        string[] columns={T("STRZAŁY","SHOTS"),T("TRAFIENIA","HITS"),T("CELNOŚĆ","ACCURACY"),T("OBRAŻENIA","DAMAGE"),T("DPS TESTU","TEST DPS")};
         for(int i=0;i<columns.Length;i++)
         {
             float x=-223+193*i;
@@ -32,6 +32,24 @@ public sealed partial class SoloMenu
             range.stats[i]=Type("0",x,368,180,51,39,i==2?Aqua:i==3?Gold:White,A.Center);
         }
         Press("Range.Reset",T("WYZERUJ","RESET"),786,386,248,88,range.ResetRun,false,false,30);
+        // Keep both selectors clear of the aiming joystick and the plate tracks.
+        // Changing a specimen starts a clean run without assigning a loadout.
+        void Selector(string key,float x,System.Action<int> step,bool available)
+        {
+            Mark(S.Panel,x,257,600,108,Ink,Trim);
+            foreach(int sign in new[]{-1,1})
+            {
+                var button=Press(key+(sign<0?".Previous":".Next"),"",x+sign*247,257,95,96,()=>step(sign));
+                button.interactable=available;
+                Mark(sign<0?S.Back:S.Forward,x+sign*247,257,38,38,available?Aqua:Trim);
+            }
+        }
+        Selector("Range.Weapon",-625,range.CycleWeapon,range.CanChangeWeapon);
+        range.weapon=Type("",-625,277,385,49,32,White,A.Center);
+        range.spec=Type("",-625,233,385,39,25,Pale,A.Center);
+        Selector("Range.Target",625,range.CyclePlate,true);
+        range.target=Type("",625,277,385,49,32,White,A.Center);
+        range.health=Type("",625,233,385,39,25,Pale,A.Center);
         // Keep the main sight and assisted point distinct, even at full stick travel.
         Bar(0,0,5,5,White);
         for(int s=-1;s<=1;s+=2)
@@ -40,9 +58,13 @@ public sealed partial class SoloMenu
         }
         range.lockMark=Type("+",0,0,68,68,62,Aqua,A.Center);
         range.hitMark=Type("×",0,0,93,93,76,Gold,A.Center);
-        range.feedback=Type("",0,260,660,66,34,Gold,A.Center);
-        Mark(S.Panel,0,-265,1116,64,Ink,Trim);
-        range.hint=Type("",0,-265,1090,62,28,White,A.Center);
+        Mark(S.Panel,0,257,621,108,Glass,Trim);
+        range.feedback=Type("",0,277,596,49,32,Gold,A.Center);
+        range.readout=Type("",0,233,596,39,25,Aqua,A.Center);
+        Mark(S.Panel,-160,-262,795,78,Ink,Trim);
+        range.hint=Type("",-160,-262,766,71,29,White,A.Center);
+        Press("Range.Motion","",402,-262,306,78,range.ToggleMotion);
+        range.motion=Type("",402,-262,284,68,28,Aqua,A.Center);
         Press("Range.Mode","",-376,-372,336,101,range.ToggleMode);
         range.mode=Type("",-376,-372,302,78,29,Aqua,A.Center);
         Press("Range.Play","",0,-372,373,101,range.ToggleRun,false,true);
@@ -59,9 +81,42 @@ public sealed partial class SoloMenu
     }
 
 #if UNITY_EDITOR
+    const string RangeCapture="Frontier/Zrzut strzelnicy";
+    [UnityEditor.MenuItem(RangeCapture,true)]
+    static bool CanCaptureRange()=>CanCheck() && FindAnyObjectByType<SoloMenu>().tab==0;
+
+    [UnityEditor.MenuItem(RangeCapture)]
+    static void CaptureRange()
+    {
+        if(!CanCaptureRange())return;
+        var menu=FindAnyObjectByType<SoloMenu>();
+        menu.StartCoroutine(menu.RangePhoto());
+    }
+
+    System.Collections.IEnumerator RangePhoto()
+    {
+        Draw(13);
+        var window=stage;
+        var bench=stage.GetComponentInChildren<TrainingRange>();
+        try
+        {
+            bench.Pose();
+            Mark(S.Panel,0,0,4200,2500,Color.clear).raycastTarget=true;
+            yield return new WaitForSecondsRealtime(.55f);
+            yield return new WaitForEndOfFrame();
+            if(!window || window!=stage || !window.gameObject.activeInHierarchy)yield break;
+            var path=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"FrontierRange-"+System.Guid.NewGuid().ToString("N")+".png");
+            var image=ScreenCapture.CaptureScreenshotAsTexture();
+            try{System.IO.File.WriteAllBytes(path,image.EncodeToPNG());}
+            finally{Destroy(image);}
+            Debug.Log("Frontier / Range screenshot / "+path);
+        }
+        finally{if(deckRoot && window==stage)Draw(0);}
+    }
+
     internal void VerifyRange()
     {
-        var before=JsonUtility.ToJson(progression.Gear);
+        var before=JsonUtility.ToJson(progression.Gear)+JsonUtility.ToJson(progression.Stock);
         int xp=progression.Experience,units=EnemyMovement.Units.Count;
         var origin=scout.transform.position;
         try
@@ -71,13 +126,16 @@ public sealed partial class SoloMenu
             var range=stage.GetComponentInChildren<TrainingRange>();
             if(!range)throw new System.InvalidOperationException("Frontier / Missing range from base");
             range.VerifyShots();
+            stage.Find("Range.Target.Next").GetComponent<Button>().onClick.Invoke();
+            stage.Find("Range.Motion").GetComponent<Button>().onClick.Invoke();
+            range.VerifyBench();
             stage.Find("Range.Reset").GetComponent<Button>().onClick.Invoke();
             range.VerifyReset();
             stage.Find("Range.Return").GetComponent<Button>().onClick.Invoke();
             if(tab!=7 || Time.timeScale!=0 || origin!=scout.transform.position || xp!=progression.Experience ||
-               before!=JsonUtility.ToJson(progression.Gear) || units!=EnemyMovement.Units.Count)
+               before!=JsonUtility.ToJson(progression.Gear)+JsonUtility.ToJson(progression.Stock) || units!=EnemyMovement.Units.Count)
                 throw new System.InvalidOperationException("Frontier / Practice changed campaign state");
-            Debug.Log("Frontier / Range / OK / movement, 3 heights, aim, shots, accuracy, damage, reset and base");
+            Debug.Log("Frontier / Range / OK / 3 heights, movement, aim, damage, eligible weapons, armor, overkill, reset, no rewards");
         }
         finally { Draw(0); }
     }
@@ -97,6 +155,15 @@ internal sealed class TrainingRange : MonoBehaviour
     readonly float[] flash=new float[3];
     internal readonly TextMeshProUGUI[] stats=new TextMeshProUGUI[5];
     internal TextMeshProUGUI mode,play,feedback,hint,hitMark,lockMark;
+    internal TextMeshProUGUI selection,weapon,spec,target,health,readout,motion;
+    readonly List<GearCopy> choices=new();
+    readonly PlateState[] shields=new PlateState[3];
+    GearBag bag;
+    WeaponShooting gun;
+    int item,profile,map,lastPlate,destroyed;
+    bool fixedPlates;
+    PlateState full;
+    internal bool CanChangeWeapon=>choices.Count>1;
     Transform room,pilot;
     Camera sight;
     RenderTexture buffer;
@@ -106,7 +173,7 @@ internal sealed class TrainingRange : MonoBehaviour
     System.Action leave;
     AudioSource sound;
     AudioClip shot,hit;
-    bool automatic,heavy,running;
+    bool automatic,heavy,running,tracking;
     float speed,radius,damage,interval,rotationSpeed,reach;
     float yaw,pitch,clock,readyAt,paintAt,feedbackUntil,soundAt,firstShot;
     int fired,hits,pressId=int.MinValue;
@@ -122,22 +189,32 @@ internal sealed class TrainingRange : MonoBehaviour
         internal float left;
     }
 
-    internal void Build(RawImage output,PlayerHealth owner,System.Action onReturn)
+    // The catalog owns health scaling. Only the local plate loses armor or HP.
+    // Use real damage after armor and cap overkill to measure useful output.
+    struct PlateState
+    {
+        internal float hp,armor;
+        internal (float hp,float plating) Hit(float power)
+        {
+            float loss=FoeAgent.DamageAfterArmor(power,ref armor);
+            float wound=Min(hp,loss);
+            hp-=wound;
+            return (wound,power-loss);
+        }
+    }
+
+    internal void Build(RawImage output,PlayerHealth owner,PlayerProgression career,int selectedMap,System.Action onReturn)
     {
         leave=onReturn;
         aim=new AimSweep();
         var motor=owner.GetComponent<PlayerMovement>();
         var turning=owner.GetComponent<PlayerRotation>();
-        var gun=owner.GetComponentInChildren<WeaponShooting>(true);
-        var ammo=gun.projectilePrefab.GetComponent<ProjectileMovement>();
+        gun=owner.GetComponentInChildren<WeaponShooting>(true);
         rotationSpeed=turning.rotationSpeed;
-        heavy=HeavyPilot.Selected;
-        // Match the standard and Cyclone pulse cadence, including gear and
-        // passive talents. The range represents unarmoured targets.
-        interval=.5f/Max(.01f,gun.fireRate)/(heavy?2.5f:1);
-        damage=ammo.damage*gun.WeaponDamageScale*(heavy?.55f:1);
+        map=Clamp(selectedMap,1,MissionTravel.MapCount);
+        SetChoices(career.Gear,career.Level);
+        // All guns the current class can use share its projectile type.
         speed=gun.ShotSpeed;
-        reach=gun.ShotRange;
         radius=gun.projectilePrefab.TryGetComponent(out SphereCollider collider)
             ? collider.radius*Abs(collider.transform.lossyScale.x):.075f;
         automatic=LocalGameSettings.AutoAim;
@@ -176,18 +253,87 @@ internal sealed class TrainingRange : MonoBehaviour
             target.AddComponent<EnemyMovement>().target=pilot;
             plates[i]=target.AddComponent<EnemyHealth>();
         }
-        rounds=new Projectile[heavy?1:Clamp(CeilToInt(2.4f/interval)+2,16,96)];
-        for(int i=0;i<rounds.Length;i++)
-        {
-            var pulse=bay.Model(room,bay.tracer).transform;
-            pulse.gameObject.SetActive(false);
-            rounds[i].model=pulse;
-        }
         sound=gameObject.AddComponent<AudioSource>();
         sound.playOnAwake=false;sound.ignoreListenerPause=true;
         shot=Resources.Load<AudioClip>("FrontierAudio/Pulse");
         hit=Resources.Load<AudioClip>("FrontierAudio/Hit");
     }
+
+    void SetChoices(GearBag gear,int level)
+    {
+        bag=gear;
+        heavy=bag.role==FrontierRole.Heavy;
+        item=0;
+        choices.Clear();
+        choices.Add(bag.Current);
+        var secondary=bag.Side;
+        if(secondary!=null && secondary!=bag.Current && bag.RequiredLevel(secondary)<=level)
+            choices.Add(secondary);
+        foreach(var copy in bag.items)
+            if(copy!=bag.Current && copy!=secondary && bag.CanWield(copy) && bag.RequiredLevel(copy)<=level)
+                choices.Add(copy);
+    }
+
+    void SelectWeapon()
+    {
+        var copy=choices[item];
+        var shot=gun.BaseFire(bag,copy);
+        damage=shot.hit;
+        interval=1f/Max(.01f,shot.rate);
+        reach=Max(1f,bag.Stats(copy).range);
+        // Grow the pool only if this weapon needs longer overlapping flights.
+        int capacity=heavy?1:Clamp(CeilToInt(reach/(speed*interval))+2,16,128);
+        int allocated=rounds?.Length??0;
+        if(allocated<capacity)
+        {
+            System.Array.Resize(ref rounds,capacity);
+            for(int i=allocated;i<capacity;i++)
+            {
+                var pulse=bay.Model(room,bay.tracer).transform;
+                pulse.gameObject.SetActive(false);
+                rounds[i].model=pulse;
+            }
+        }
+        var slot=copy==bag.Current?T("GŁÓWNA","PRIMARY"):copy==bag.Side?T("DODATKOWA","SECONDARY"):T("MAGAZYN","STORAGE");
+        selection.text=slot+"   /   "+(item+1)+"  /  "+choices.Count;
+        weapon.text=LootRules.WeaponLabel(copy.id)+(copy.stars>0?"  +"+copy.stars:"");
+        weapon.color=BaseStock.Colors[(int)copy.grade];
+        spec.text=RoundChest.GradeName(copy.grade)+"    /    "+reach.ToString("0.#")+" m";
+        readout.text=T("Trafienie ","Hit ")+damage.ToString("0.##")+"    /    "+shot.rate.ToString("0.##")+T(" strz./s"," shots/s");
+    }
+
+    void SelectPlate()
+    {
+        // Use the robot profiles for Executioner and Bastion. Boss durability
+        // is selected from the actual deployment sector, including new maps.
+        if(profile>0)
+        {
+            int id=profile switch { 1=>24,2=>19,_=>FoeCatalog.Bosses[map-1].id };
+            (full.hp,full.armor)=FoeCatalog.Durability(id,map);
+        }
+        else full=default;
+        for(int i=0;i<shields.Length;i++)shields[i]=full;
+        string title=profile switch
+        {
+            1=>T("ELITA","ELITE"),2=>T("EPICKI","EPIC"),3=>"BOSS",_=>T("TARCZA","PLATE")
+        };
+        target.text=profile==0?title:title+T("    /    MAPA ","    /    MAP ")+map.ToString("00");
+        lastPlate=1;
+        destroyed=0;
+    }
+
+    internal void CycleWeapon(int step)
+    {
+        if(!CanChangeWeapon)return;
+        item=(item+step+choices.Count)%choices.Count;
+        ResetRun();
+    }
+    internal void CyclePlate(int step)
+    {
+        profile=(profile+step+4)%4;
+        ResetRun();
+    }
+    internal void ToggleMotion(){fixedPlates=!fixedPlates;ResetRun();}
 
     VirtualJoystick Stick(VirtualJoystick source,string id)
     {
@@ -261,22 +407,26 @@ internal sealed class TrainingRange : MonoBehaviour
     {
         pressId=int.MinValue;
         mode.text=automatic?T("CELOWANIE • AUTO","AIM • AUTO"):T("CELOWANIE • RĘCZNE","AIM • MANUAL");
+        motion.text=fixedPlates?T("CELE   /   STAŁE","TARGETS   /   STILL"):T("CELE   /   RUCH","TARGETS   /   MOVING");
         trigger.SetActive(!automatic && LocalGameSettings.SeparateFire);
         play.text=running?T("PAUZA","PAUSE"):clock>0?T("WZNÓW","RESUME"):"START";
         hint.text=!running
-            ?T("Trening bez nagród    /    Zmień tryb celowania lub wybierz START",
-               "Training only    /    Choose your aim mode or press START")
-            :automatic?T("Skieruj widok na tarczę    /    Ogień automatyczny","Face any plate    /    Automatic fire")
+            ?T("Trening bez nagród    /    Zmiana broni tylko na próbę",
+               "Practice only    /    No rewards or equipment changes")
+            :automatic?T("Skieruj widok na cel    /    Ogień automatyczny","Face any plate    /    Automatic fire")
             :LocalGameSettings.SeparateFire?T("Celuj drążkiem    /    OGIEŃ lub spacja","Aim with the stick    /    FIRE or Space")
             :T("Przytrzymaj drążek celowania lub spację, aby strzelać","Hold the aiming stick or Space to fire");
     }
     internal void ResetRun()
     {
-        running=false;
+        if(sound)sound.Stop();
+        SelectWeapon();
+        SelectPlate();
+        running=tracking=false;
         total=readyAt=clock=paintAt=feedbackUntil=soundAt=0;
         firstShot=-1;
         fired=hits=0;
-        feedback.text="";
+        ReportBaseline();
         lockMark.enabled=hitMark.enabled=false;
         for(int i=0;i<rounds.Length;i++)
         {
@@ -288,7 +438,7 @@ internal sealed class TrainingRange : MonoBehaviour
     }
     internal void ToggleMode(){automatic=!automatic;ResetRun();}
     internal void ToggleRun(){if(running)Pause();else StartPractice();}
-    void Pause(){running=false;Refresh();}
+    void Pause(){running=tracking=false;Score();Refresh();}
     void StartPractice()
     {
         if(running)return;
@@ -297,13 +447,14 @@ internal sealed class TrainingRange : MonoBehaviour
 
     void Targets()
     {
+        float t=fixedPlates?0:clock;
         for(int i=0;i<3;i++)
         {
             Vector3 p=i switch
             {
-                0=>new Vector3(-5.4f+Sin(clock*1.14f)*2.1f,3.04f+.24f*Sin(clock*1.3f),10),
-                1=>new Vector3(Sin(clock*.82f)*3.1f,4.5f+.68f*Sin(clock*1.41f),18),
-                _=>new Vector3(7+Sin(clock*1.31f)*2.87f,7.5f+Sin(clock*.92f),14)
+                0=>new Vector3(-5.4f+Sin(t*1.14f)*2.1f,3.04f+.24f*Sin(t*1.3f),10),
+                1=>new Vector3(Sin(t*.82f)*3.1f,4.5f+.68f*Sin(t*1.41f),18),
+                _=>new Vector3(7+Sin(t*1.31f)*2.87f,7.5f+Sin(t*.92f),14)
             };
             var face=faces[i];
             face.transform.localPosition=p;
@@ -345,13 +496,31 @@ internal sealed class TrainingRange : MonoBehaviour
         label.rectTransform.anchoredPosition=new Vector2((uv.x-.5f)*1880,(uv.y-.5f)*904);
     }
 
+    void ReportBaseline()
+    {
+        feedback.SetText(T("BAZOWY DPS    /    {0:2}","BASE DPS    /    {0:2}"),damage/interval);
+    }
+
     void Score()
     {
         stats[0].SetText("{0}",fired);
         stats[1].SetText("{0}",hits);
         stats[2].SetText("{0:1}%",fired==0?0:100f*hits/fired);
         stats[3].SetText("{0:1}",total);
-        stats[4].SetText("{0:1}",firstShot<0?0:total/Max(interval,clock-firstShot));
+        // Include each shot's firing interval, including the first one.
+        // Otherwise two perfect hits one interval apart show twice the DPS.
+        stats[4].SetText("{0:1}",firstShot<0?0:total/Max(fired*interval,clock-firstShot));
+        if(clock>0 && aim.Target && clock>=feedbackUntil)
+        {
+            int current=System.Array.IndexOf(plates,aim.Target);
+            if(current>=0)lastPlate=current;
+        }
+        float metres=Vector3.Distance(faces[lastPlate].transform.position,sight.transform.position);
+        if(profile==0)
+            health.SetText(T("0{0}   /   {1:1} m   /   Bez pancerza","0{0}   /   {1:1} m   /   Unarmored"),lastPlate+1,metres);
+        else
+            health.SetText(T("0{0}  /  {1:1} m   PANC. {2}   HP {3}","0{0}  /  {1:1} m   ARM. {2}   HP {3}"),
+                lastPlate+1,metres,Ceil(shields[lastPlate].armor),Ceil(shields[lastPlate].hp));
         paintAt=clock+.12f;
     }
 
@@ -360,6 +529,7 @@ internal sealed class TrainingRange : MonoBehaviour
         if(Input.GetKeyDown(KeyCode.Escape)){leave();return;}
         if(Input.GetKeyDown(KeyCode.Return))ToggleRun();
         if(Input.GetKeyDown(KeyCode.R)){ResetRun();return;}
+        if(Input.GetKeyDown(KeyCode.Tab)){CycleWeapon(1);return;}
         if(!running)
         {
             if(clock<=0 && ((look && look.Held) || (walk && walk.Held) || Input.GetKeyDown(KeyCode.Space)
@@ -376,14 +546,16 @@ internal sealed class TrainingRange : MonoBehaviour
         Advance(dt);
         if(feedbackUntil>0 && clock>feedbackUntil)
         {
-            feedbackUntil=0;feedback.text="";hitMark.enabled=false;
+            feedbackUntil=0;ReportBaseline();hitMark.enabled=false;
         }
         bool firing=aim.Clear && WeaponShooting.Trigger(automatic,aim.Target,look && look.Held,
             Input.GetKey(KeyCode.Space),LocalGameSettings.SeparateFire,pressId!=int.MinValue);
-        if(!firing)readyAt=Max(clock,readyAt);
-        else if(clock>=readyAt)
+        if(firing && clock+.00001f>=readyAt)
         {
-            int count=Clamp(FloorToInt((clock-readyAt)/interval)+1,1,12);
+            // Same cadence as FollowAim and CycloneLaser. Only the heavy
+            // emitter can squeeze multiple pulses into one rendered frame.
+            if(!tracking || clock-readyAt>=(heavy?.125f:interval*.55f))readyAt=clock;
+            int count=heavy?Clamp(FloorToInt((clock-readyAt+.00001f)/interval)+1,1,12):1;
             readyAt+=count*interval;
             if(shot && clock>=soundAt && !LocalGameSettings.EffectsMuted)
             {
@@ -392,6 +564,7 @@ internal sealed class TrainingRange : MonoBehaviour
             }
             for(int i=0;i<count;i++)Fire();
         }
+        tracking=firing;
         if(clock>=paintAt)Score();
     }
 
@@ -450,9 +623,23 @@ internal sealed class TrainingRange : MonoBehaviour
         int i=System.Array.IndexOf(plates,plate);
         if(i<0)return;
         hits++;
-        total+=damage;
+        lastPlate=i;
         flash[i]=clock+.066f;
-        feedback.SetText("0{0}   /   +{1:1}",i+1,damage);
+        if(profile==0)
+        {
+            total+=damage;
+            feedback.SetText("0{0}   /   +{1:2}",i+1,damage);
+        }
+        else
+        {
+            var applied=shields[i].Hit(damage);
+            total+=applied.hp+applied.plating;
+            bool down=shields[i].hp<=0;
+            if(down){destroyed++;shields[i]=full;}
+            feedback.SetText(T("PANC. {0:1}   /   HP {1:1}    /    Cele {2}","ARM. {0:1}   /   HP {1:1}    /    Cleared {2}"),
+                applied.plating,applied.hp,destroyed);
+            if(down)flash[i]=clock+.22f;
+        }
         if(hit && !LocalGameSettings.EffectsMuted && clock>=feedbackUntil-.12f)sound.PlayOneShot(hit,.11f);
         feedbackUntil=clock+.2f;
         Place(hitMark,point);
@@ -460,13 +647,30 @@ internal sealed class TrainingRange : MonoBehaviour
     }
 
 #if UNITY_EDITOR
+    internal void Pose()
+    {
+        automatic=true;fixedPlates=true;
+        CyclePlate(2);
+        Resolve();
+        for(int i=0;i<9;i++)
+        {
+            Fire();Advance(interval);clock+=interval;
+        }
+        clock+=heavy?0:Vector3.Distance(aim.Origin,aim.Impact)/speed;
+        Advance(2);Targets();Refresh();Score();
+    }
+    static void Check(bool test,string name)
+    {
+        if(!test)throw new System.InvalidOperationException("Frontier / Training / "+name);
+    }
+
     internal void VerifyShots()
     {
-        static void Check(bool test,string name)
-        {
-            if(!test)throw new System.InvalidOperationException("Frontier / Training / "+name);
-        }
         Check(look && walk && look!=walk && buffer && damage>0 && interval>0,"bindings");
+        var ammo=gun.projectilePrefab.GetComponent<ProjectileMovement>();
+        Check(Abs(damage-ammo.damage*gun.WeaponDamageScale*(heavy?CycloneLaser.Power:1))<.001f &&
+            Abs(1/interval-gun.fireRate*2f*(heavy?CycloneLaser.SpeedMultiplier:1))<.001f &&
+            Abs(reach-gun.ShotRange)<.001f,"campaign output");
         var p=faces[0].transform.position;
         clock=.54f;Targets();
         Check(Vector3.Distance(faces[0].transform.position,p)>.15f,"lateral movement");
@@ -489,6 +693,47 @@ internal sealed class TrainingRange : MonoBehaviour
         Centre();pitch=15;automatic=true;SetView();Resolve();
         Check(aim.Target==plates[1],"automatic vertical correction");
         automatic=original;
+    }
+
+    internal void VerifyBench()
+    {
+        Check(profile==1 && fixedPlates,"test toggles");
+        var anchor=plates[0].transform.position;
+        clock=1.3f;Targets();
+        var elite=FoeCatalog.Durability(24,map);
+        Check(anchor==plates[0].transform.position && full.hp==elite.hp && full.armor==elite.plating,"static elite target");
+        Resolve();Fire();Advance(2);
+        Check(hits==1 && lastPlate==1 && shields[1].armor<full.armor && shields[0].armor==full.armor &&
+            Abs(total-damage)<.001f,"independent shields");
+        shields[1]=new PlateState {hp=1,armor=2};
+        Fire();Advance(2);
+        Check(destroyed==1 && shields[1].hp==full.hp && shields[1].armor==full.armor &&
+            Abs(total-damage-3)<.001f,"overkill and rearm");
+        CyclePlate(1);
+        Check(full.hp==FoeCatalog.Durability(19,map).hp && total==0,"epic");
+        CyclePlate(1);
+        Check(full.hp==FoeCatalog.Durability(FoeCatalog.Bosses[map-1].id,map).hp,"boss");
+        CyclePlate(1);
+        Check(profile==0 && full.armor==0,"practice");
+
+        var sample=new GearBag{library=bag.library,role=FrontierRole.Heavy,stock=new BaseStock()};
+        var equipped=sample.Add("Cyclone",Grade.Common);
+        sample.Add("Mica",Grade.Common);
+        sample.Add("Hydra",Grade.Mythic);
+        var laser=sample.Add("Spectra",Grade.Epic);
+        sample.Assign(laser,true,20);
+        sample.Add("Atlas",Grade.Rare);
+        var original=JsonUtility.ToJson(sample);
+        SetChoices(sample,20);
+        Check(choices.Count==3 && choices[0]==equipped && choices[1]==laser,"eligible secondary");
+        CycleWeapon(1);
+        Check(damage==gun.BaseFire(sample,laser).hit && reach==sample.Stats(laser).range,"laser profile");
+        Resolve();Fire();
+        Check(fired==1 && hits==1 && total==damage,"laser damage");
+        CycleWeapon(1);
+        Check(fired==0 && total==0 && choices[item].id=="Atlas","reserve weapon");
+        CycleWeapon(1);
+        Check(item==0 && JsonUtility.ToJson(sample)==original,"selection never equips");
     }
 
     internal void VerifyReset()

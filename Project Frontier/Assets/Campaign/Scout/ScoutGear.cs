@@ -114,9 +114,9 @@ internal sealed partial class ScoutGear
         return true;
     }
 
-    MeshRenderer Attach(Builder shape, string name, Transform parent)
+    MeshRenderer Attach(Builder shape, string name, Transform parent) => Attach(shape.ToMesh(name),name,parent);
+    MeshRenderer Attach(Mesh mesh, string name, Transform parent)
     {
-        Mesh mesh = shape.ToMesh(name);
         owned.Add(mesh);
         var obj = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
         obj.transform.SetParent(parent, false);
@@ -224,6 +224,7 @@ internal sealed partial class ScoutGear
         if (body) body.shadowCastingMode = normalShadows;
         if (body && coat && body.sharedMaterial == coat) body.sharedMaterial = originalCoat;
         RemovePlates();
+        RemoveReserve();
         if (coat) Object.Destroy(coat);
         if (aurora) Object.Destroy(aurora.gameObject);
         if (cyclone) Object.Destroy(cyclone.gameObject);
@@ -393,7 +394,7 @@ internal sealed partial class ScoutGear
         }
     }
 
-    sealed class Builder
+    sealed partial class Builder
     {
         readonly List<Vector3> vertices = new List<Vector3>();
         readonly List<Color32> colors = new List<Color32>();
@@ -479,11 +480,11 @@ internal sealed partial class ScoutGear
         public void PaintShell(int finish)
         {
             if(finish==0)return;
-            var paint=ArmoryBench.Paint(finish);
+            var paint=finish>=6?HeavySculpt.Finish(finish-6):ArmoryBench.Paint(finish);
             for(int i=0;i<colors.Count;i++)
             {
                 var old=colors[i];
-                if(old.a>=180 || old.r+old.g+old.b<220)continue;
+                if(old.a>=180 || old.r+old.g+old.b<220 || (profile!=null && i<profile.Length))continue;
                 float light=Mathf.Clamp((old.r+old.g+old.b)/570f,.44f,1.08f);
                 byte Shade(byte channel)=>(byte)Mathf.Min(255,channel*light);
                 colors[i]=new Color32(Shade(paint.r),Shade(paint.g),Shade(paint.b),old.a);
@@ -495,6 +496,11 @@ internal sealed partial class ScoutGear
             var mesh = new Mesh { name=name };
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
+            if(profile!=null)
+            {
+                System.Array.Resize(ref profile,vertices.Count);
+                mesh.SetUVs(0,profile);
+            }
             mesh.SetTriangles(indices,0);
             mesh.RecalculateNormals();
             mesh.UploadMeshData(true);

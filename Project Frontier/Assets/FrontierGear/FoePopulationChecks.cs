@@ -56,6 +56,7 @@ internal static partial class FoeEncounters
         string log=$"map {map} / {original} -> {robots+creatures} / robots {robots}, fauna {creatures}, bosses {bosses}, upper {upper}";
         Check(bosses==1 && robots==target && creatures==total-target,log);
         if(map==12)Check(upper==20,log);
+        if(map==14)Check(upper==10 && !CampaignRules.Indoor(map),log);
         if(map==13)Check(upper==6 && CampaignRules.Indoor(map),log);
         if(GantryGuard.HasDecks(map))
             for(int sector=1;sector<ColonyPath.SectorCount(map);sector++)

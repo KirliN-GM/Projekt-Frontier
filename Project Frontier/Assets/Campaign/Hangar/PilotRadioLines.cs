@@ -32,6 +32,15 @@ public sealed partial class PilotRadio
             // Special
             new(548123, 596686, "Baza, widać mnie?", "Base, can you see me?", 574528, "Tylko twoje rachunki.", "Just your expense reports."),
             new(597966, 643406, "Znikam. Gdyby szukał mnie szef.", "I'm gone. In case the boss asks."),
+            // Boss
+            new(644686, 689796, "Szef zniknął. To moja sztuczka!", "Boss vanished. That's my trick!"),
+            new(691076, 735471, "Cel zdjęty. Mam też zdjęcie.", "Target down. Got a snapshot too."),
+            // Discovery
+            new(736751, 791002, "Baza, znalazłem skarb!", "Base, I found treasure!", 768726, "Masz wyłączoną kamerę.", "Your camera's off."),
+            new(792282, 853095, "Rarytas. Schowam go tak, że sam nie znajdę.", "A rare find. I'll hide it so well even I won't find it."),
+            // Death
+            new(854375, 900717, "Kto mnie wypatrzył?", "Who spotted me?", 876138, "Ten z drugiej strony lunety.", "The guy at the other end of the scope."),
+            new(901997, 950685, "Pozycja leżąca. Trochę za bardzo.", "Going prone. A little too prone."),
         },
         new Line[] // Assault
         {
@@ -59,6 +68,15 @@ public sealed partial class PilotRadio
             // Special
             new(576721, 635780, "Kto pierwszy, ten pisze raport!", "First one there writes the report!", 612853, "Nagle wszyscy zwolnili.", "Everyone just slowed down."),
             new(637060, 674803, "Kawa weszła. Teraz ja!", "Coffee kicked in. My turn!"),
+            // Boss
+            new(676083, 725336, "Szef padł! Kto teraz podpisze urlop?", "Boss down! Who'll sign off on my leave?"),
+            new(726616, 768197, "Cel wyeliminowany. Drzwi też.", "Target eliminated. So was the door."),
+            // Discovery
+            new(769477, 798515, "To chyba premia za nadgodziny!", "Must be my overtime pay!"),
+            new(799795, 858609, "Mogę to zatrzymać?", "Can I keep it?", 822861, "Pod warunkiem, że tego nie wysadzisz.", "If you promise not to blow it up."),
+            // Death
+            new(859889, 904143, "Plan był świetny. Aż do teraz.", "Great plan. Right up until now."),
+            new(905423, 948423, "Kto osłaniał tyły?", "Who had my back?", 927790, "Wszyscy byli z przodu.", "Everyone was out front."),
         },
         new Line[] // Medic
         {
@@ -86,6 +104,15 @@ public sealed partial class PilotRadio
             // Special
             new(507137, 571333, "Kto potrzebuje lekarza?", "Who needs a doctor?", 533659, "Księgowy. Widział koszty.", "Accounting. They saw the bill."),
             new(572613, 618990, "Leczenie grupowe. Bez zapisów!", "Group therapy. Walk-ins welcome!"),
+            // Boss
+            new(620270, 670401, "Przyczyna zgonu? Przedawkowanie ołowiu.", "Cause of death? Lead overdose."),
+            new(671681, 719350, "Szef już nie narzeka. Cud medycyny!", "Boss stopped complaining. A medical miracle!"),
+            // Discovery
+            new(720630, 748374, "Takiej próbki jeszcze nie mam!", "I don't have a sample of this one yet!"),
+            new(749654, 802823, "To jest na receptę?", "Is this prescription only?", 773032, "Teraz już na kwit magazynowy.", "Now it needs a stock form."),
+            // Death
+            new(804103, 841275, "Medyk potrzebny!", "Medic!", 825631, "Przecież to ty.", "That's you."),
+            new(842555, 870761, "Na chwilę zamykam gabinet.", "The clinic's closed for a moment."),
         },
         new Line[] // Technician
         {
@@ -113,6 +140,15 @@ public sealed partial class PilotRadio
             // Special
             new(548358, 583912, "Dronie, dziś ty robisz nadgodziny.", "Drone, you're working overtime today."),
             new(585192, 611191, "Mój stażysta już leci.", "My intern's on the way."),
+            // Boss
+            new(612471, 662315, "Szef wyłączony. Włącznika nie było.", "Boss powered off. Couldn't find a switch."),
+            new(663595, 713404, "Po szefie. Zostały części zamienne.", "Boss is gone. Plenty of spares, though."),
+            // Discovery
+            new(714684, 782310, "Mogę to rozkręcić?", "Can I take it apart?", 740506, "Najpierw pokaż, jak wygląda w całości.", "Show us what it looks like in one piece first."),
+            new(783590, 830396, "Rzadki okaz. Jeszcze ma plombę!", "Rare find. The seal's still intact!"),
+            // Death
+            new(831676, 893402, "Baza, potrzebuję restartu.", "Base, I need a reboot.", 866870, "Przytrzymaj nos i lewe ucho.", "Hold your nose and your left ear."),
+            new(894682, 921582, "A jednak czerwony przewód.", "So it was the red wire."),
         },
         new Line[] // Heavy
         {
@@ -137,6 +173,17 @@ public sealed partial class PilotRadio
             // Orb
             new(506897, 555022, "Więcej mocy? To da się zrobić.", "More power? Can do."),
             new(556302, 574910, "Cicho już było!", "Quiet time's over!"),
+            // Titan uses Wave and Orb instead of Special.
+            default, default,
+            // Boss
+            new(576190, 628837, "Szef poległ. Rozmiar to nie wszystko.", "Boss down. Size isn't everything."),
+            new(630117, 660868, "I kto tu teraz jest ciężki?", "Who's the heavyweight now?"),
+            // Discovery
+            new(662148, 710209, "Drobiazg do kolekcji.", "A little something for my collection.", 690248, "Już wysyłamy dźwig.", "Crane's on its way."),
+            new(711489, 760851, "Ale błyszczy! Pasuje mi do hełmu.", "Shiny! It matches my helmet."),
+            // Death
+            new(762131, 830873, "Baza, leżę.", "Base, I'm down.", 784351, "Potwierdzam. Czujniki sejsmiczne też.", "Confirmed. So do the seismic sensors."),
+            new(832153, 877671, "Zapiszcie, że podłoga uderzyła pierwsza.", "For the record, the floor hit me first."),
         },
     };
 }

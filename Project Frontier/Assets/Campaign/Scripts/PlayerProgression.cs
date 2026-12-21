@@ -458,13 +458,15 @@ public sealed class PlayerProgression : MonoBehaviour
     internal void CollectCache(int count)
     {
         if(completed)return;
-        for(int i=0;i<count;i++)Salvage();
+        for(int i=0;i<count;i++)Salvage(true);
     }
 
-    void Salvage()
+    void Salvage(bool field=false)
     {
-        Drops[(int)BaseStock.Drop(Random.Range(0,10000))]++;
+        var grade=BaseStock.Drop(Random.Range(0,10000));
+        Drops[(int)grade]++;
         DropCount++;
+        if(field && grade>=Grade.Rare && TryGetComponent(out PilotRadio radio))radio.Discovery();
     }
 
     public void CollectDrop(FoeDifficulty difficulty=FoeDifficulty.Standard)
@@ -473,7 +475,7 @@ public sealed class PlayerProgression : MonoBehaviour
         defeated++;
         if(difficulty==FoeDifficulty.Boss)BossFragment=true;
         int chance=MissionBalance.Chance(MissionTravel.Map,difficulty);
-        if(chance==100 || Random.Range(0,100)<chance)Salvage();
+        if(chance==100 || Random.Range(0,100)<chance)Salvage(difficulty!=FoeDifficulty.Boss);
         RecordDefeat(difficulty);
     }
 

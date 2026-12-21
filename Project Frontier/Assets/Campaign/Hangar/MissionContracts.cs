@@ -20,6 +20,7 @@ internal sealed class MissionContracts
         ("Przywróć zasilanie osady","Restore power to the settlement"), // Rusthaven
         ("Ewakuuj oddział Heliosa","Evacuate the Helios ward"), // Helios Bastion
         ("Odzyskaj piece dla kolonii","Reclaim the colony furnaces"), // Ferrum Foundry
+        ("Wyłącz sygnał łowców","Silence the hunting signal"), // Night Arcade
     };
 
     internal static string Title(int map,bool side,int variant=-1)

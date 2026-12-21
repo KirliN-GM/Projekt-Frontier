@@ -16,6 +16,7 @@ public sealed partial class SoloMenu
     void ResetRack()
     {
         rackArmor=rackPicker=demonstrating=false;
+        rackOptions=default;
         rackPage=rackFilter=0;
     }
     void Pilot()
@@ -38,10 +39,11 @@ public sealed partial class SoloMenu
             if(role==progression.Gear.role)Bar(-907,y,7,70,Gold);
         }
         var stat=HeavyPilot.Spec(preview);
+        var view=progression.Gear.FittingRoom(preview,progression.LevelFor(preview));
         if(demonstrating)
         {
             Mark(S.Panel,-107,0,800,586,Ink,Trim);
-            PilotPreview.ShowAbility(Node("Ability model",-107,0,792,576),preview);
+            PilotPreview.ShowAbility(Node("Ability model",-107,0,792,576),preview,view);
             Mark(S.Panel,615,0,600,586,Ink,Trim);
             Type(RoleName(preview).ToUpperInvariant(),615,227,526,51,30,Aqua,A.Center,true,3);
             Type(stat.Name,615,137,538,73,53,Gold,A.Center);
@@ -54,23 +56,19 @@ public sealed partial class SoloMenu
         }
 
         Mark(S.Panel,-277,90,456,406,Ink,Trim);
-        PilotPreview.Show(Node("Class model",-277,114,444,350),preview);
+        PilotPreview.Show(Node("Class model",-277,114,444,350),preview,view);
         Mark(S.Shade,-277,-64,431,89,Shadow,Faint);
         Type(T("Baza","Base")+"    /    "+stat.hp+" HP     "+T("Ochr. ","Def. ")+stat.armor+"%     "+T("Ruch ","Speed ")+stat.speed+"%",-277,-77,422,46,24,Pale,A.Center);
         Press("Pilot.Demo","",-277,-169,456,80,()=>{demonstrating=true;Draw(1);},true);
         Mark(S.Forward,-469,-169,33,33,Aqua);
         Type(T("POKAZ","DEMO")+"   /   "+stat.Name.ToUpperInvariant(),-257,-169,370,60,26,Aqua,A.Center);
         TalentButton();
-        var view=progression.Gear.FittingRoom(preview,progression.LevelFor(preview));
         Rack(view);
         bool same=progression.Gear.role==preview;
         bool blocked=!same && (HeavyPilot.Charging || !scout || scout.IsDead);
-        string allowed=LootRules.WeaponName(GearLibrary.Specialty(preview));
-        if(preview==FrontierRole.Heavy)allowed+="  +  "+LootRules.WeaponName(GearKind.Laser);
-        Type(allowed,203,-226,448,40,25,White);
-        Type(T("Pancerz","Armor")+"   /   "+LootRules.ArmorName(GearLibrary.ArmorClass(preview)),203,-265,448,40,25,Pale);
+        GearControls(view,rackOptions,rackArmor,true);
         Press("Pilot.Active",blocked?T("POCZEKAJ","WAIT"):same?T("WYBRANO","SELECTED"):T("WYBIERZ KLASĘ","SELECT CLASS"),
-            678,-247,474,94,()=>{if(blocked)return;HeavyPilot.Choose(preview,scout);kit=0;Draw(0);},same,!blocked&&!same,29).interactable=!blocked;
+            730,-247,368,94,()=>{if(blocked)return;HeavyPilot.Choose(preview,scout);kit=0;Draw(0);},same,!blocked&&!same,29).interactable=!blocked;
     }
 
     static bool WrongClass(GearBag bag,BenchItem item)=>item.IsArmor?!bag.CanWear(item.part):
@@ -106,16 +104,20 @@ public sealed partial class SoloMenu
         void SetSection(bool armor){rackArmor=armor;rackPage=rackFilter=0;rackPicker=false;Draw(1);}
         Press("Rack.Weapons","",202,252,455,82,()=>SetSection(false),!rackArmor);
         Mark(S.Spark,20,251,48,48,rackArmor?Pale:Aqua);
-        Type(T("BROŃ","WEAPONS"),228,269,342,36,26,rackArmor?White:Aqua);
+        string allowed=LootRules.WeaponName(GearLibrary.Specialty(view.role));
+        if(view.role==FrontierRole.Heavy)allowed+=T(" + lasery"," + lasers");
+        Type(T("BROŃ","WEAPONS")+"  /  "+allowed,228,269,342,36,26,rackArmor?White:Aqua);
         Type(LootRules.WeaponLabel(view.Current.id)+StarLevel(view.Current.stars),228,235,342,35,24,BaseStock.Colors[(int)view.Current.grade]);
         Press("Rack.Armor","",680,252,467,82,()=>SetSection(true),rackArmor);
         Mark(S.Shield,495,251,48,48,rackArmor?Aqua:Pale);
         Type(T("PANCERZ","ARMOR")+"     "+worn+" / 6",715,269,357,36,26,rackArmor?Aqua:White);
         Type(LootRules.ArmorName(GearLibrary.ArmorClass(view.role)),715,235,357,35,24,Pale);
         var entries=new List<BenchItem>();
+        int level=progression.LevelFor(view.role);
         var totals=new int[1+(rackArmor?WeightFilters.Length:(int)GearKind.Module)];
         void Add(BenchItem entry,int type)
         {
+            if(!rackOptions.Accept(view,entry,level))return;
             totals[0]++;totals[type]++;
             if(rackFilter==0 || rackFilter==type)entries.Add(entry);
         }
@@ -133,6 +135,7 @@ public sealed partial class SoloMenu
                 if(g!=view.Current && def?.IsWeapon==true)Add(new BenchItem(g),1+(int)def.category);
             }
         }
+        GearListing.Order(entries,view,rackOptions.order);
         int pages=Mathf.Max(1,(entries.Count+RackSize-1)/RackSize);
         rackPage=Mathf.Clamp(rackPage,0,pages-1);
         string Name(int i)=>i==0?T("Wszystkie rodzaje","All types"):rackArmor?
@@ -162,7 +165,7 @@ public sealed partial class SoloMenu
         {
             Mark(S.Panel,444,-35,937,288,Ink,Trim);
             Type(T("Brak przedmiotów tego rodzaju","No items of this type"),444,13,830,76,37,White,A.Center);
-            if(rackFilter>0)Press("Rack.All",T("POKAŻ WSZYSTKIE","SHOW ALL"),444,-81,432,74,()=>SetSection(rackArmor),true,false,26);
+            if(rackFilter>0 || rackOptions.Active)Press("Rack.All",T("POKAŻ WSZYSTKIE","SHOW ALL"),444,-81,432,74,()=>{rackOptions=default;SetSection(rackArmor);},true,false,26);
             else Type(T("Ukończ misję i otwórz skrzynię.","Finish a mission and open a chest."),444,-63,850,57,29,Pale,A.Center);
         }
         var side=view.Side;
@@ -179,7 +182,8 @@ public sealed partial class SoloMenu
             Type(ItemTitle(item),x,y-44,202,39,23,White,A.Center);
             string top=wrong?T("INNA KLASA","CLASS LOCK"):unavailable?T("POZ. ","LV. ")+need:
                 equipped?(item.IsArmor?T("ZAŁOŻONO","EQUIPPED"):item.gun==side?T("DODATKOWA","SECONDARY"):T("GŁÓWNA","PRIMARY")):ItemType(view,item);
-            Type(top,x,y+50,194,30,20,unavailable?White:equipped?Aqua:Pale,A.Center);
+            if(item.Favorite)Mark(S.Favorite,x-80,y+47,32,32,Gold);
+            Type(top,x+(item.Favorite?17:0),y+50,item.Favorite?155:194,30,20,unavailable?White:equipped?Aqua:Pale,A.Center);
         }
     }
 }

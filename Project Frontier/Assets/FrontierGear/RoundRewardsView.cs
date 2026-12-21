@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using Orbit = Frontier.Campaign.OrbitGraphic;
 using Align = TMPro.TextAlignmentOptions;
 using PilotXP = Frontier.Campaign.PlayerProgression;
+using PilotRadio = Frontier.Campaign.PilotRadio;
 using Storage = Frontier.Campaign.Storage;
 
 // This view only presents an already committed reward. Skipping and closing never
@@ -26,6 +27,8 @@ public sealed class RoundRewardsView : MonoBehaviour
     const float Duration = 1.68f, Latch = .12f, Opened = .65f, Credits = 1.27f, Materials = 1.53f;
     float previousScale, elapsed, playbackRate;
     bool ownsPause, revealed, closed;
+    PilotRadio radio;
+    bool pendingDiscovery;
 
     public static void Show(RoundChest chest, int[] drops, int level, long xp, int kills,
         string title, string continueText, Action onContinue,
@@ -40,7 +43,6 @@ public sealed class RoundRewardsView : MonoBehaviour
         if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
         var view = root.AddComponent<RoundRewardsView>();
         view.layout = Node(root.transform, "Safe area", 0, 0, 1280, 660);
-        view.Fit();
         view.Build(chest, drops, level, xp, kills, title, career);
         view.Footer(continueText, onContinue, secondText, second, thirdText, third);
         if (career && second == null && third == null)
@@ -53,6 +55,23 @@ public sealed class RoundRewardsView : MonoBehaviour
             Label(view.actions, T("W DOSTAWIE   ", "IN DELIVERY   ") + waiting,
                 415, 0, 302, 65, 24, waiting > 0 ? Gold : Muted);
         }
+        // A preview or an empty high-tier chest should never announce rare gear.
+        if (career && career.TryGetComponent(out PilotRadio source) && !LocalGameSettings.VoicesMuted)
+        {
+            bool rare = chest.grade >= Grade.Rare &&
+                (chest.armorType >= 0 || chest.weapon != null || chest.module != null);
+            if (rare || career.BossFragment)
+            {
+                var subtitle = Label(view.layout, "", 0, -343, 1200, 48, 26, Text);
+                subtitle.richText = true;
+                if (source.BeginReport(subtitle, career.BossFragment))
+                {
+                    view.radio = source;
+                    view.pendingDiscovery = rare;
+                }
+            }
+        }
+        view.Fit();
         view.previousScale = Time.timeScale;
         view.ownsPause = true;
         Time.timeScale = 0f;
@@ -65,8 +84,11 @@ public sealed class RoundRewardsView : MonoBehaviour
     {
         Rect safe = Screen.safeArea;
         if (safe.width < 1 || safe.height < 1) safe = new Rect(0, 0, Screen.width, Screen.height);
-        layout.anchoredPosition = safe.center - new Vector2(Screen.width, Screen.height) * .5f;
-        layout.localScale = Vector3.one * Mathf.Min(safe.width / 1280f, safe.height / 660f);
+        float extra = radio ? 52f : 0f;
+        float scale = Mathf.Min(safe.width / 1280f, safe.height / (660f + extra));
+        layout.anchoredPosition = safe.center - new Vector2(Screen.width, Screen.height) * .5f
+            + Vector2.up * (.5f * extra * scale);
+        layout.localScale = Vector3.one * scale;
     }
 
     void ProgressHeader(PilotXP career, int level, long xp, int kills, string title)
@@ -265,6 +287,10 @@ public sealed class RoundRewardsView : MonoBehaviour
     void Update()
     {
         Fit();
+        // Wait for the gear to be revealed AND for the boss quip to finish.
+        // Skipping the animation only reveals loot. Continue always exits at once.
+        if (pendingDiscovery && radio && (revealed || elapsed >= Opened + .52f) && radio.ReportDiscovery())
+            pendingDiscovery = false;
         if (revealed) return;
         elapsed += Time.unscaledDeltaTime * playbackRate;
         Animate(elapsed);
@@ -313,6 +339,7 @@ public sealed class RoundRewardsView : MonoBehaviour
 
     void OnDisable()
     {
+        if (radio) radio.EndReport();
         if (!ownsPause) return;
         ownsPause = false;
         if (Time.timeScale == 0f) Time.timeScale = previousScale;
@@ -353,7 +380,7 @@ public sealed class RoundRewardsView : MonoBehaviour
         return shape;
     }
 
-    static void Label(Transform parent, string text, float x, float y, float w, float h, float size,
+    static TMP_Text Label(Transform parent, string text, float x, float y, float w, float h, float size,
         Color color, Align align = Align.Center)
     {
         var label = Node(parent, "Label", x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
@@ -368,6 +395,7 @@ public sealed class RoundRewardsView : MonoBehaviour
         label.alignment = align;
         label.color = color;
         label.text = text;
+        return label;
     }
 }
 

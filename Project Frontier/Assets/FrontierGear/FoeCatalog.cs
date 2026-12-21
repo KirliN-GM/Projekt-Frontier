@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 public static class FoeCatalog
 {
     public enum Style { Cut, Nova, Shot, Blast, Dash, Bomb }
-    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown, Pour }
+    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown, Pour, Chorus }
     public sealed class Move
     {
         public readonly Style kind;
@@ -193,6 +193,11 @@ public static class FoeCatalog
             Shot("Grad żużla","Slag barrage",31,20,7,.98f,11,7.5f,.088f),
             Nova("Upust ciśnienia","Pressure release",8.4f,3.15f,2,1.34f,17),
             Cut("Uderzenie kadzi","Ladle strike",6.12f,68,1,.95f,27)),
+        new(20, "Syreniarz",
+            Shot("Staccato syren","Siren staccato",34,29,8,1.08f,12,5.8f,.084f),
+            Blast("Chór uliczny","Street chorus",36,1.74f,Pattern.Chorus,1.53f,24),
+            Dash("Ostatni kurs","Last train",20.8f,1.88f,.84f,1.23f,28),
+            Nova("Fala zwrotna","Feedback wave",9.15f,3.54f,3,1.45f,14)),
     };
 
     public static readonly Move[] Press={
@@ -225,7 +230,9 @@ public static class FoeCatalog
                 var d=Durability(i,map);
                 var b=BaseDefense(i,map);
                 int factor=Units[i].rank switch { 1=>3, 2=>5, 3=>10, _=>1 };
-                if(d.hp!=factor*b.hp || d.plating!=factor*b.plating)throw new System.Exception("Rank multiplier "+i);
+                float hp=factor*b.hp;
+                if(Units[i].rank is 1 or 2)hp=hp*4/5;
+                if(!Approximately(d.hp,hp) || d.plating!=factor*b.plating)throw new System.Exception("Rank multiplier "+i);
                 if(d.hp<=last || (Units[i].rank>=2 && d.plating<=0))throw new System.Exception("Defense "+i);
                 last=d.hp;
             }
@@ -241,6 +248,9 @@ public static class FoeCatalog
         }
         if(Bosses.Length!=Frontier.Campaign.MissionTravel.MapCount)
             throw new System.Exception("Missing boss encounter");
+        var siren=Durability(Bosses[13].id,14);
+        if(siren.hp!=84400 || siren.plating!=38320 || Bosses[13].kit[1].pattern!=Pattern.Chorus)
+            throw new System.Exception("Siren Keeper stats");
         var smelter=Durability(Bosses[12].id,13);
         if(smelter.hp!=79600 || smelter.plating!=34710 || Bosses[12].kit[0].pattern!=Pattern.Pour)
             throw new System.Exception("Smelter defense or pour");
@@ -268,11 +278,14 @@ public static class FoeCatalog
     }
     internal static int DefenseScale(int rank)=>rank switch { 3=>10, 2=>5, 1=>3, _=>1 };
 
+    // Keep plating and baseline growth independent of the elite/epic HP adjustment.
+    internal static float RankHealth(float hp,int rank)=>hp*DefenseScale(rank)*(rank is 1 or 2?.8f:1f);
+
     public static (float hp,float plating) Durability(int id,int map)
     {
         var baseline=BaseDefense(id,map);
-        int multiplier=DefenseScale(Units[id].rank);
-        return (baseline.hp*multiplier,baseline.plating*multiplier);
+        int rank=Units[id].rank;
+        return (RankHealth(baseline.hp,rank),baseline.plating*DefenseScale(rank));
     }
     static (float hp,float plating) BaseDefense(int id,int map)
     {

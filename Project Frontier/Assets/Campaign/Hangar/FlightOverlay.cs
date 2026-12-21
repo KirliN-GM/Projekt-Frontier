@@ -218,6 +218,7 @@ internal sealed class FlightOverlay
         Destination(11,"Flight.Rusthaven");
         Destination(12,"Flight.Helios");
         Destination(13,"Flight.Ferrum");
+        Destination(14,"Flight.Neon");
         Fit();
 
         void Destination(int map,string id)
@@ -262,7 +263,7 @@ internal sealed class FlightOverlay
                     }
                     if(path==0)Press("Flight.Base");
                     else if(map<MissionTravel.MapCount)Press("Flight.Next");
-                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Ferrum");}
+                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Neon");}
                     int expected=path switch { 1=>map==MissionTravel.MapCount?1:map+1, 3=>MissionTravel.MapCount, _=>Base };
                     if(demo.Choice!=expected)throw new System.InvalidOperationException("Flight choice "+map);
                     demo.Select(expected==Base?1:Base);

@@ -6,6 +6,7 @@ using System.Collections.Generic;
 public sealed class ArmorCopy
 {
     public int type,grade,stars,roles;
+    public bool favorite;
     public ArmorWeight weight;
     public ArmoryWork work;
     public ArmorCopy(int type,int grade,ArmorWeight weight=ArmorWeight.Medium)
@@ -141,7 +142,7 @@ public sealed partial class GearBag
         outfitRevision++;
     }
     public ArmorCopy Spare(ArmorCopy item)=>item!=null && Armor.Contains(item) && item.grade>=3 && item.stars>=1 && item.stars<5 ?
-        Armor.Find(x=>x!=item && !x.work.Modified && x.roles==0 && x.type==item.type && x.weight==item.weight && x.grade==item.grade && x.stars==item.stars):null;
+        Armor.Find(x=>x!=item && !x.favorite && !x.work.Modified && x.roles==0 && x.type==item.type && x.weight==item.weight && x.grade==item.grade && x.stars==item.stars):null;
     public bool Upgrade(ArmorCopy item)
     {
         var spare=Spare(item);
@@ -156,26 +157,40 @@ public sealed partial class GearBag
     {
         public float hp,incoming,damage,reload;
         public int pairs,fours,sixes;
+        internal static Effects Neutral=>new Effects{hp=1,incoming=1,damage=1,reload=1};
+        // Three bits per rarity are enough for the six slots. The advisor
+        // and the live outfit must evaluate the very same set thresholds.
+        internal static int GradeBit(int grade)=>1<<(3*grade);
+        internal void Add(ArmorCopy item)
+        {
+            incoming-=item.Defense*.01f;
+            hp+=item.work.Health;
+            reload+=item.ReloadPercent*.01f;
+        }
+        internal Effects Complete(int tiers)
+        {
+            var result=this;
+            for(int grade=0;grade<6;grade++)
+            {
+                int count=(tiers>>(3*grade))&7;
+                if(count>=2){result.hp+=.05f;result.pairs++;}
+                if(count>=4){result.incoming*=.95f;result.fours++;}
+                if(count>=6){result.damage+=.10f;result.sixes++;}
+            }
+            return result;
+        }
     }
     public Effects Bonuses(ArmorCopy preview=null)
     {
-        var effect=new Effects{hp=1,incoming=1,damage=1,reload=1};
-        Span<int> set=stackalloc int[6];
-        set.Clear();
+        var effect=Effects.Neutral;
+        int tiers=0;
         for(int i=0;i<6;i++){
             var item=Worn(i);
             if(CanWear(preview) && preview.type==i)item=item==preview?null:preview;
             if(item==null)continue;
-            effect.incoming-=item.Defense*.01f;
-            effect.hp+=item.work.Health;
-            effect.reload+=item.ReloadPercent*.01f;
-            set[item.grade]++;
+            effect.Add(item);
+            tiers+=Effects.GradeBit(item.grade);
         }
-        foreach(int count in set){
-            if(count>=2){effect.hp+=.05f;effect.pairs++;}
-            if(count>=4){effect.incoming*=.95f;effect.fours++;}
-            if(count>=6){effect.damage+=.10f;effect.sixes++;}
-        }
-        return effect;
+        return effect.Complete(tiers);
     }
 }

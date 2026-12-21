@@ -9,11 +9,12 @@ using static UnityEngine.Mathf;
 public sealed class GantryGuard : MonoBehaviour
 {
     internal const float Rise=4.5f, Half=2.7f, Low=7, High=16;
-    internal static bool HasDecks(int map) => map is 12 or 13;
+    internal static bool HasDecks(int map) => map is 12 or 13 or 14;
     internal static bool HasBridge(int map,int sector) => map switch
     {
         12 => sector is >=1 and <=11 and not 8,
         13 => sector is 3 or 6 or 9,
+        14 => sector is 2 or 4 or 7 or 9 or 11,
         _ => false
     };
     float origin;

@@ -4,6 +4,7 @@ Shader "Frontier/Scout Gear"
     {
         _Vitality("Vitality", Range(0,1)) = 1
         _Pulse("Suit pulse", Range(0,1)) = 0
+        _Catalog("Equipment atlas", 2D) = "white" {}
     }
     SubShader
     {
@@ -21,14 +22,16 @@ Shader "Frontier/Scout Gear"
                 float _Vitality;
                 float _Pulse;
             CBUFFER_END
+            TEXTURE2D(_Catalog); SAMPLER(sampler_Catalog);
 
-            struct Attributes { float3 pos:POSITION; float3 n:NORMAL; float4 tint:COLOR; };
+            struct Attributes { float3 pos:POSITION; float3 n:NORMAL; float4 tint:COLOR; float3 profile:TEXCOORD0; };
             struct Interpolators {
                 float4 pos:SV_POSITION;
                 half3 normal:TEXCOORD0;
                 half3 view:TEXCOORD1;
                 float3 local:TEXCOORD2;
                 half4 tint:COLOR;
+                float3 profile:TEXCOORD3;
             };
 
             Interpolators Vert(Attributes v)
@@ -40,11 +43,27 @@ Shader "Frontier/Scout Gear"
                 o.view=GetWorldSpaceViewDir(world);
                 o.local=v.pos;
                 o.tint=v.tint;
+                o.profile=v.profile;
                 return o;
             }
 
             half4 Frag(Interpolators i):SV_Target
             {
+                // Profiles and procedural sockets share one material. Only
+                // profile vertices carry a nonzero third texture coordinate.
+                if(i.profile.z>.5)
+                {
+                    half3 base=SAMPLE_TEXTURE2D(_Catalog,sampler_Catalog,i.profile.xy).rgb;
+                    half paint=saturate((base.r-max(base.b,base.g))*5);
+                    half signal=saturate((base.b-base.r)*3);
+                    base=lerp(base,base.r*i.tint.rgb*i.tint.rgb,paint);
+                    half3 n=normalize(i.normal),v=normalize(i.view);
+                    half3 key=normalize(half3(.4,.8,.35));
+                    half edge=1-saturate(dot(n,v));
+                    half gloss=pow(saturate(dot(n,normalize(v+key))),28);
+                    return half4(base*(.85+.65*saturate(dot(n,key))+signal*(.56+_Pulse))+
+                        gloss*.14+edge*edge*half3(.06,.08,.105),1);
+                }
                 // Vertex alpha selects the finish: matte / metal / glowing trim / life indicator.
                 if (i.tint.a>.92h)
                 {

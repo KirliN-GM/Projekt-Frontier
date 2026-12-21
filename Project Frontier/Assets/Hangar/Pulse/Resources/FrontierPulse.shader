@@ -5,7 +5,9 @@ Shader "Frontier/Pulse"
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
         Pass
         {
-            Blend One One
+            // Sparks keep alpha zero (additive). Chips, dust and droplets
+            // attenuate the background as well, including on sunlit decks.
+            Blend One OneMinusSrcAlpha
             ZWrite Off
             Cull Off
             ColorMask RGB
@@ -30,7 +32,7 @@ Shader "Frontier/Pulse"
                 half r2 = dot(p,p);
                 half3 tint = i.tint.rgb;
                 half white = 0;
-                half light;
+                half light = 0;
                 if (i.data.z < .5h)
                 {
                     // White-hot center inside a soft coloured corona.
@@ -49,12 +51,39 @@ Shader "Frontier/Pulse"
                     half d = abs(r2-.73h);
                     light = saturate(1-10*d)+.23h*saturate(1-3.75h*d);
                 }
-                else
+                else if (i.data.z < 3.5h)
                 {
                     light = saturate(1-r2);
                     white = light*light;
                 }
-                return half4(tint*light + i.tint.a*white, 1);
+                else if (i.data.z < 4.5h)
+                {
+                    half2 q = abs(p);
+                    half edge = max(q.y,dot(q,half2(.866h,.5h)));
+                    half rim = saturate(1-abs(edge-.78h)*15);
+                    half inner = saturate((.79h-edge)*10);
+                    light = rim*1.6h + .13h*inner;
+                    white = .49h*rim*rim;
+                }
+                else if (i.data.z < 5.5h)
+                {
+                    half edge = max(abs(p.y),abs(p.x+.19h*p.y)+.24h*abs(p.y));
+                    half coverage = saturate((.95h-edge)*12);
+                    half glint = saturate((p.y+.13h*p.x-.24h)*2);
+                    return half4(tint*(.32h+glint)+.46h*i.tint.a*glint,.94h*i.tint.a)*coverage;
+                }
+                else if (i.data.z < 6.5h)
+                {
+                    half dust = saturate(1-r2);
+                    return half4(tint*.41h,i.tint.a*.71h)*dust*dust;
+                }
+                else
+                {
+                    half edge = saturate((.89h-r2)*8);
+                    half sheen = saturate(1-dot(p-.27h,p-.27h)*6);
+                    return half4(tint*(.63h+.34h*p.y)+sheen*i.tint.a,.91h*i.tint.a)*edge;
+                }
+                return half4(tint*light + i.tint.a*white, 0);
             }
             ENDHLSL
         }

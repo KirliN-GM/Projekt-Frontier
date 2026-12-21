@@ -176,12 +176,13 @@ public sealed partial class FieldJobs : MonoBehaviour
             pilot.Contracts.TotalCredits==0 && Step==0 && SideStep==0,"objectives carried over from prior scene");
         Require(variant==MissionVariants.Index(map) && MissionContracts.Title(map,true,variant)==MissionContracts.Title(map,true),"preview mismatch");
         Require(route.Count==Mathf.Max(1,map-2) && rescue.Count==(Escort?5:map==1?1:map<=3?2:map>=8?4:3),"chain length");
-        if(map is 11 or 12 or 13)
+        if(map>=11)
         {
             Require(route[route.Count-1].Pos.z-DuneWorld.Origin<ColonyPath.Final,"final objective beyond locked gate");
             Require(rescue[0].kind==K.Survivor && rescue[0].model==rescue[3].model &&
                 !string.IsNullOrEmpty(Reply()) && !string.IsNullOrEmpty(Benefit()),"survivor hand-off");
         }
+        if(map==14 && variant==0)Require(works && rescue[2].kind==K.Console,"tram power cut");
         if(map==13)
         {
             for(int i=0;i<route.Count;i++)
@@ -262,15 +263,15 @@ public sealed partial class FieldJobs : MonoBehaviour
         void Aid(string npc,MissionVariants.Story story)
         {
             who=npc;requestPL=story.request;requestEN=story.requestEN;
-            float meetup=map switch {5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11 or 12 or 13=>66,_=>11};
-            float lateral=map switch {5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11 or 12 or 13=>-7.55f,_=>-5.7f};
+            float meetup=map switch {14=>74,5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11 or 12 or 13=>66,_=>11};
+            float lateral=map switch {14=>-7.9f,5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11 or 12 or 13=>-7.55f,_=>-5.7f};
             // Each traveller stays at their original post for the hand-off.
             rescue.Add(Add(K.Survivor,meetup,lateral,"Porozmawiaj","Talk"));
             SideJob(story.first,map<=5?64:map<9?111:161,7.85f);
             if(map>=8)SideJob(story.second,map==8?78:106,-8.25f);
             Job start=rescue[0];
             rescue.Add(new Job{model=start.model,box=start.box,kind=K.Survivor,
-                pl=variant==0?"Przekaż znalezisko":"Zdaj raport",en=variant==0?"Hand over the item":"Report back"});
+                pl=variant==0 && map!=14?"Przekaż znalezisko":"Zdaj raport",en=variant==0 && map!=14?"Hand over the item":"Report back"});
         }
         var offer=MissionVariants.Get(map,variant);
         switch(map){
@@ -390,6 +391,21 @@ public sealed partial class FieldJobs : MonoBehaviour
             Task(K.Console,11,"Oddaj sterowanie załodze","Return control to the crew",4);
             Aid("Igor",offer);
             break;
+        case 14:
+            route.Add(Add(K.Archive,22,6.7f,"Zabierz listę częstotliwości","Take the frequency list"));
+            Task(K.Scanner,1,"Namierz fałszywy alarm","Trace the false alarm",-2);
+            Task(K.Console,2,"Odblokuj linię kurierską","Unlock the courier line",2);
+            Task(K.Drone,3,"Wyślij sondę do głośników","Probe the loudspeakers",3);
+            Task(K.Case,4,"Odbierz filtr sygnału","Collect the signal filter");
+            Task(K.Generator,5,"Broń podstacji","Guard the substation",0,10);
+            Task(K.Cell,6,"Wyjmij ogniwo wzmacniacza","Remove the amplifier cell");
+            Task(K.Valve,7,"Schłodź przewody metra","Cool the metro lines");
+            Task(K.Console,8,"Przekieruj transmisję","Reroute the transmission",-3);
+            Task(K.Sample,9,"Pobierz próbkę przynęty","Sample the lure");
+            Task(K.Beacon,10,"Osłoń sygnał zastępczy","Guard the decoy signal",0,13);
+            Task(K.Reactor,11,"Odłącz syreny łowców","Disconnect the hunting sirens",4);
+            Aid("Ewa",offer);
+            break;
         }
         MakeUI();
     }
@@ -464,7 +480,7 @@ public sealed partial class FieldJobs : MonoBehaviour
             bool handover=SideStep!=0;
             canvas.enabled=false;
             string goal=handover?Benefit():rescue[1].Text;
-            if(!handover && map==13)goal+="\n"+Benefit();
+            if(!handover && (map==13 || map==14))goal+="\n"+Benefit();
             dialogue=FieldDialogue.Open(job.model, map,who,handover?Reply():T(requestPL,requestEN),
                 goal,handover,()=>{
                 dialogue=null;
@@ -525,6 +541,7 @@ public sealed partial class FieldJobs : MonoBehaviour
                 (Helped && map==6?T("   Osłona 6 s","   Shield 6 s"):Helped && map==8?T("   +18 PŻ","   +18 HP"):""),1.8f);
         } else {
             SideStep++;
+            if(map==14 && variant==0 && j.kind==K.Console && works)works.BrakeTrams();
             if(Helped){
                 string earned=Award(true);
                 if(map>=4)hero.FieldAid(35);
@@ -543,6 +560,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Mogę już wejść do sterowni. Włączam awaryjny obieg chłodzenia.","I can get into the control room now. I'm switching on the emergency cooling loop."),
         8=>T("Wszyscy przeszli do kapsuł. Uruchamiam zdalne naprawy twojego kombinezonu.","Everyone made it to the pods. Repair service is back online. Your suit is linked."),
         9=>T("To ten sam szczep. Surowica z kultury grzyba pomoże też leczyć twoje rany.","It's the same strain. The serum from this culture will help heal your wounds too."),
+        14=>T("Na peronie cisza. Podłączyłam twój pancerz do zapasowej sieci. Gdy wejdziesz na plac, dostaniesz sześć sekund osłony.","The platform is quiet. I linked your suit to the backup grid. You get six seconds of shielding when you enter the square."),
         13=>T("Teraz mamy z czego odlać rury dla kolonii. Twoją część zapasów dopisałem do ładunku. Wróci z tobą do bazy.","Now we can cast pipes for the colony. I've added your share of the supplies to the cargo. It'll come back to base with you."),
         12=>T("Dzięki tobie możemy zabrać wszystkich. Przygotowałam opatrunek ratunkowy. Kombinezon poda go, gdy stracisz większość zdrowia.","We can get everyone out thanks to you. I packed an emergency dressing. Your suit will apply it if your health drops below 40%."),
         11=>T("Resztą zajmie się moja ekipa. Przy rozdzielni i przekaźniku włączę ci osłonę z zapasowych ogniw.","My crew can take it from here. I'll use spare cells to shield you at the substation and relay."),
@@ -555,6 +573,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Obrona sterownika krótsza o 3 s","Defend the controller for 3 s less"),
         8=>T("Naprawa po każdym głównym zadaniu  +18 PŻ","Repairs after each main objective  +18 HP"),
         9=>T("Przy zdrowiu poniżej 50% odnawia do 45 PŻ","Restores up to 45 HP while below 50% health"),
+        14=>T("6 s osłony po wejściu na plac","6 s shield on entering the square"),
         13=>"+"+FoundrySupplies+T(" materiałów do skrzyni po ewakuacji"," supplies in your chest on extraction"),
         12=>T("Poniżej 40% zdrowia jednorazowo +65 PŻ","Recover 65 HP once below 40% health"),
         11=>T("5 s osłony na początku każdej obrony sieci","5 s of shielding at the start of each grid defence"),
@@ -591,8 +610,8 @@ public sealed partial class FieldJobs : MonoBehaviour
             hero.FieldAid(dose);
             serum-=dose;
             rescueUsed=serum<=0;
-        }else if(map==10 && Open && hero.transform.position.z-DuneWorld.Origin>=ColonyPath.Final){
-            protectUntil=Time.time+3;
+        }else if((map==10 || map==14) && Open && hero.transform.position.z-DuneWorld.Origin>=ColonyPath.Final){
+            protectUntil=Time.time+(map==14?6:3);
             rescueUsed=true;
         }
     }

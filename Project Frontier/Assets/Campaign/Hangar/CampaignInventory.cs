@@ -1,6 +1,7 @@
 namespace Frontier.Campaign
 {
 using UnityEngine;
+using System.Collections.Generic;
 using S=OrbitGraphic.Style;
 using A=TMPro.TextAlignmentOptions;
 
@@ -23,11 +24,14 @@ public sealed partial class SoloMenu
     // Section indices 0..2 are used by the home, stock and weapon shortcuts.
     const int Arms=0, Armor=1, Stores=2, Extras=3, Equipped=4;
     int armorSlot=-1;
+    BenchItem? focusCopy;
 
-    void OpenInventory(int section,int slot=-1,int index=0)
+    void OpenInventory(int section,int slot=-1,BenchItem? focus=null)
     {
         inventorySection=section;
-        inventoryIndex=index;
+        focusCopy=focus;
+        if(tab!=5 || focus.HasValue)inventoryOptions=default;
+        inventoryIndex=0;
         inventoryFilter=0;
         armorSlot=section==Armor ? slot : -1;
         pickingType=false;
@@ -61,10 +65,10 @@ public sealed partial class SoloMenu
         string Name(int index)=>index==0?T("Wszystkie","All"):
             armor?LootRules.ArmorName(WeightFilters[index-1]):
             LootRules.WeaponName((GearKind)(index-1+(inventorySection==Extras?(int)GearKind.Module:0)));
-        Press("Inventory.Filter","",-464,137,896,74,()=>{pickingType=!pickingType;Draw(5);},pickingType);
-        Type(armorSlot<0 ? T("RODZAJ","TYPE") : ArmorLocation(armorSlot),-786,137,170,54,24,Pale);
-        Type(Name(inventoryFilter)+"   ("+totals[inventoryFilter]+")",-439,137,520,55,30,Aqua,A.Center);
-        Mark(pickingType?S.Back:S.Forward,-94,137,36,36,White);
+        Press("Inventory.Filter","",-719,137,386,74,()=>{pickingType=!pickingType;Draw(5);},pickingType);
+        Type(armorSlot<0 ? T("RODZAJ","TYPE") : ArmorLocation(armorSlot),-742,154,318,30,20,Pale,A.Center);
+        Type(Name(inventoryFilter)+"   ("+totals[inventoryFilter]+")",-742,122,318,36,25,Aqua,A.Center);
+        Mark(pickingType?S.Back:S.Forward,-555,137,34,34,White);
         if(!pickingType)return;
         for(int i=0;i<totals.Length;i++)
         {
@@ -105,14 +109,36 @@ public sealed partial class SoloMenu
             if(category>=0)totals[category+1]++;
             return inventoryFilter==0 || inventoryFilter==category+1;
         }
-        var pieces=armor?bag.Armor.FindAll(part=>
-            (armorSlot<0 || armorSlot==part.type) && Include(System.Array.IndexOf(WeightFilters,part.weight))):null;
-        var weapons=armor?null:bag.items.FindAll(item=>{
-            var def=bag.library.Find(item.id);
-            return def!=null && def.IsWeapon!=extras && Include((int)def.category-(extras?(int)GearKind.Module:0));
-        });
-        int count=armor?pieces.Count:weapons.Count;
+        var entries=new List<BenchItem>();
+        if(armor)
+        {
+            foreach(var part in bag.Armor)
+            {
+                var entry=new BenchItem(part);
+                if((armorSlot<0 || armorSlot==part.type) && inventoryOptions.Accept(bag,entry,Level)
+                    && Include(System.Array.IndexOf(WeightFilters,part.weight)))entries.Add(entry);
+            }
+        }
+        else
+        {
+            foreach(var item in bag.items)
+            {
+                var def=bag.library.Find(item.id);
+                var entry=new BenchItem(item);
+                if(def!=null && def.IsWeapon!=extras && inventoryOptions.Accept(bag,entry,Level)
+                    && Include((int)def.category-(extras?(int)GearKind.Module:0)))entries.Add(entry);
+            }
+        }
+        entries.Reverse();
+        GearListing.Order(entries,bag,inventoryOptions.order);
+        int count=entries.Count;
+        if(focusCopy is BenchItem focus)
+        {
+            inventoryIndex=entries.FindIndex(x=>x.gun==focus.gun && x.part==focus.part);
+            focusCopy=null;
+        }
         TypePicker(armor,totals);
+        GearControls(bag,inventoryOptions,armor,false);
         Mark(S.Panel,464,-59,896,458,Ink,Trim);
         if(count==0)
         {
@@ -121,7 +147,7 @@ public sealed partial class SoloMenu
                 Mark(S.Panel,-464,-99,896,378,Glass,Trim);
                 Type(T("Brak przedmiotów","No items yet"),-464,-51,810,68,40,White,A.Center);
                 Type(extras?T("Sprawdź zestaw i wybierz broń.","Open the loadout to choose a weapon."):T("Ukończ rundę, aby zdobyć skrzynię.","Finish a round to earn a chest."),-464,-116,810,55,30,Pale,A.Center);
-                if(inventoryFilter!=0 || armorSlot>=0)Press("Inventory.Clear",T("POKAŻ WSZYSTKIE","SHOW ALL"),-464,-218,530,88,()=>OpenInventory(inventorySection));
+                if(inventoryFilter!=0 || armorSlot>=0 || inventoryOptions.Active)Press("Inventory.Clear",T("POKAŻ WSZYSTKIE","SHOW ALL"),-464,-218,530,88,()=>{inventoryOptions=default;OpenInventory(inventorySection);});
                 else if(extras)Press("Inventory.ViewSlots",T("ZOBACZ ZESTAW","VIEW LOADOUT"),-464,-218,530,88,()=>OpenInventory(Equipped));
             }
             if(extras)
@@ -143,24 +169,23 @@ public sealed partial class SoloMenu
         }
         inventoryIndex=Mathf.Clamp(inventoryIndex,0,count-1);
         int page=inventoryIndex/RowsPerPage, pages=(count+RowsPerPage-1)/RowsPerPage;
-        int selected=count-1-inventoryIndex;
-        if(armor)InventoryArmor(bag,pieces[selected]);
-        else if(extras)InventoryAttachment(bag,weapons[selected]);
-        else InventoryWeapon(bag,weapons[selected]);
+        var selected=entries[inventoryIndex];
+        if(armor)InventoryArmor(bag,selected.part);
+        else if(extras)InventoryAttachment(bag,selected.gun);
+        else InventoryWeapon(bag,selected.gun);
         if(pickingType)return;
-        // Newest first. Preserve the underlying order and equipped-copy identity.
+        // Only the detached listing is sorted. Assignment masks keep their copy identity.
         for(int row=0;row<RowsPerPage;row++)
         {
             int index=page*RowsPerPage+row;
             if(index>=count)break;
-            int k=count-1-index;
-            var part=armor?pieces[k]:null;
-            var gun=armor?null:weapons[k];
+            var entry=entries[index];
+            var part=entry.part;
+            var gun=entry.gun;
             bool equipped=armor?bag.Worn(part.type)==part:extras?gun.mounted:gun==bag.Current || gun==bag.Side;
             var grade=armor?(Grade)part.grade:gun.grade;
             int required=armor?part.RequiredLevel:bag.RequiredLevel(gun);
             float y=54-row*76;
-            var entry=armor?new BenchItem(part):new BenchItem(gun);
             bool wrong=WrongClass(bag,entry);
             bool blocked=wrong || required>Level;
             var button=Press("Inventory.Item."+index,"",-464,y,896,68,()=>{
@@ -169,7 +194,8 @@ public sealed partial class SoloMenu
             },inventoryIndex==index);
             FrameItem(button,grade,blocked,inventoryIndex==index);
             var tint=BaseStock.Colors[(int)grade];
-            if(inventoryIndex==index)Mark(S.Forward,-890,y,24,24,White);
+            if(entry.Favorite)Mark(S.Favorite,-886,y,33,33,Gold);
+            else if(inventoryIndex==index)Mark(S.Forward,-890,y,24,24,White);
             var def=armor?null:bag.library.Find(gun.id);
             if(armor)PilotArt.Draw(Node("Armor",-825,y,62,62),24+part.type*6+part.grade);
             else if(!GearThumbnail.Draw(Node("Weapon",-825,y,94,58),def))Mark(S.Spark,-825,y,44,44,tint);
@@ -189,7 +215,7 @@ public sealed partial class SoloMenu
             Press("Inventory.Next","",-112,-248,192,79,()=>Turn(1));
             Mark(S.Forward,-112,-248,38,38,White);
         }
-        InventorySalvage(bag, armor || extras ? null : weapons[selected], armor ? pieces[selected] : null, page, pages);
+        InventorySalvage(bag,extras?null:selected.gun,selected.part,page,pages);
     }
 
     void SaveLoadout(int destination=5,bool refresh=true)
@@ -245,7 +271,7 @@ public sealed partial class SoloMenu
             ()=>{bag.Wear(part,Level);SaveLoadout();},false,!equipped&&!locked).interactable=!locked;
         if(spare!=null)
             Press("Inventory.Upgrade",T("POŁĄCZ","FUSE"),718,-229,318,90,
-                ()=>ConfirmFusion(part.Name,part.stars,bag.Armor.IndexOf(spare)>bag.Armor.IndexOf(part),
+                ()=>ConfirmFusion(part.Name,part.stars,new BenchItem(part),
                     ()=>bag.Spare(part)==spare && bag.Upgrade(part)));
     }
 
@@ -302,13 +328,13 @@ public sealed partial class SoloMenu
         var spare=bag.Duplicate(item);
         if(spare==null)return;
         Press("Inventory.Fuse",T("POŁĄCZ","FUSE"),x,-228,width,90,
-            ()=>ConfirmFusion(item.id,item.stars,bag.items.IndexOf(spare)>bag.items.IndexOf(item),
+            ()=>ConfirmFusion(item.id,item.stars,new BenchItem(item),
                 ()=>bag.Duplicate(item)==spare && bag.Merge(item)),false,false,27);
     }
 
     // Only the spare that was shown at confirmation can be consumed. A rebuilt
     // stage cancels the dialog along with the rest of the selected inventory.
-    void ConfirmFusion(string name,int stars,bool newerSpare,System.Func<bool> apply)
+    void ConfirmFusion(string name,int stars,BenchItem kept,System.Func<bool> apply)
     {
         var cover=Mark(S.Panel,0,0,4100,2200,new Color32(1,9,17,224));
         cover.raycastTarget=true;
@@ -321,7 +347,7 @@ public sealed partial class SoloMenu
         Press("Inventory.Confirm",T("POTWIERDŹ","CONFIRM"),245,-147,448,106,()=>{
             if(!cover || !cover.gameObject.activeInHierarchy)return;
             if(!apply()){Draw(5);return;}
-            if(newerSpare)inventoryIndex=Mathf.Max(0,inventoryIndex-1);
+            focusCopy=kept;
             SaveLoadout();
         },false,true);
     }
@@ -368,20 +394,18 @@ public sealed partial class SoloMenu
     void LoadoutOverview(GearBag bag)
     {
         // Each tile opens the corresponding list at the equipped copy.
-        // List order is newest first, while save masks remain in their original order.
         void ShowSlot(int slot)
         {
             if(slot<6)
             {
-                var parts=bag.Armor.FindAll(part=>part.type==slot);
                 var worn=bag.Worn(slot);
-                OpenInventory(Armor,slot,worn==null?0:parts.Count-1-parts.IndexOf(worn));
+                OpenInventory(Armor,slot,new BenchItem(worn));
                 return;
             }
             if(slot==8){OpenInventory(Extras);return;}
             var guns=bag.items.FindAll(item=>bag.library.Find(item.id)?.IsWeapon==true);
             var focus=slot==6?bag.Current:bag.Side??guns.FindLast(g=>g!=bag.Current);
-            OpenInventory(Arms,-1,focus==null?0:guns.Count-1-guns.IndexOf(focus));
+            OpenInventory(Arms,-1,new BenchItem(focus));
         }
         for(int i=0;i<9;i++)
         {
@@ -406,6 +430,7 @@ public sealed partial class SoloMenu
             Type(title,x+45,y+25,367,41,26,Aqua);
             Type(item,x+45,y-19,367,44,28,color);
             Mark(S.Forward,x+254,y,28,28,Pale);
+            if(part?.favorite==true || gun?.favorite==true)Mark(S.Favorite,x-258,y+33,34,34,Gold);
         }
         var stats=bag.Bonuses();
         Mark(S.Panel,0,-253,1824,68,Ink,Trim);

@@ -8,7 +8,7 @@ public sealed partial class SoloMenu
 {
     // Simulate replacing exactly one module. The firing preview must include
     // all other current attachments, armor bonuses and class talent ranks.
-    static GearBag WithAttachment(GearBag bag,GearCopy candidate)
+    internal static GearBag WithAttachment(GearBag bag,GearCopy candidate)
     {
         var fit=new GearBag{role=bag.role,stock=bag.stock,library=bag.library};
         fit.items.Add(bag.Current);
@@ -171,7 +171,29 @@ public sealed partial class SoloMenu
             same?T("To jest aktualnie używana broń.","This is the current primary weapon."):
             armor?T("Uwzględniono premie za 2, 4 i 6 części.","Includes bonuses for 2, 4 and 6 pieces."):
             T("Parametry bez tymczasowych wzmocnień.","Temporary boosts excluded.");
-        Type(hint,-294,-374,1114,75,29,locked?Loss:Pale);
+        Type(hint,-479,-374,764,75,28,locked?Loss:Pale);
+        if(!starter)
+        {
+            bool favorite=armor?part.favorite:gun.favorite;
+            Press("Compare.Favorite","",105,-374,337,104,()=>{
+                if(!shown || shown!=stage || !shown.gameObject.activeInHierarchy || owner!=progression.Gear)return;
+                if(armor)
+                {
+                    if(!owner.Armor.Contains(part))return;
+                    part.favorite=choice.part.favorite=!favorite;
+                }
+                else
+                {
+                    if(!owner.items.Contains(gun))return;
+                    gun.favorite=choice.gun.favorite=!favorite;
+                }
+                progression.SaveOutfit();
+                Draw(origin);CompareGear(view,choice,secondary);
+            },favorite);
+            Mark(S.Favorite,-16,-374,47,47,favorite?Gold:Pale);
+            Type(favorite?T("ULUBIONY","FAVORITE"):T("DO ULUBIONYCH","FAVORITE"),135,-354,240,41,26,favorite?Gold:White,A.Center);
+            Type(favorite?T("Usuń ochronę","Remove lock"):T("Chroń przed utratą","Protect item"),135,-396,246,39,22,Pale,A.Center);
+        }
         string action=locked?T("ZABLOKOWANO","LOCKED"):utility?T("MAGAZYN","STORAGE"):removing?T("ZDEJMIJ","REMOVE"):
             same||starter?T("ZAŁOŻONO","EQUIPPED"):module?T("ZAMONTUJ","ATTACH"):armor?T("ZAŁÓŻ","EQUIP"):
             secondary?T("ZAŁÓŻ JAKO DODATKOWĄ","EQUIP AS SECONDARY"):T("ZAŁÓŻ JAKO GŁÓWNĄ","EQUIP AS PRIMARY");

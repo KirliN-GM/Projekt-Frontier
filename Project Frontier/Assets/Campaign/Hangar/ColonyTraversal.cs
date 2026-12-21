@@ -43,7 +43,8 @@ public static class ColonyTraversal
         new Span[]{ new(8,17,35,41,2.35f),new(52,67,85,91,2.35f,true),new(162,167,235,241,2.3f),new(298,317,335,352,5.9f),new(458,467,485,500,3.8f,true),new(505,517,535,541,2.4f) },
         System.Array.Empty<Span>(), // Rusthaven is built around a level roadway.
         System.Array.Empty<Span>(), // Helios has two overlapping, independently accessible floors.
-        System.Array.Empty<Span>()  // Ferrum uses independent local gantries.
+        System.Array.Empty<Span>(), // Ferrum uses independent local gantries.
+        System.Array.Empty<Span>()  // Night Arcade skywalks overlap street level.
     };
     internal static Span[] Crossings => spans[MissionTravel.Map-3];
 
@@ -103,11 +104,11 @@ public static class ColonyTraversal
     // machinery island. H/K are single-sided docks with a wide approach.
     static readonly string[] halls={
         "LZDRDHDSK","HSDDR","RZLDH","LKDRSDZ","RSDHKDLZ",
-        "HLDRLDKSD","LHDZSDKRDH","ZRDLKDSHDRZ","LHDRHDLSDKR","KRDLHDSZDRK","HLDRKDSZDRK"
+        "HLDRLDKSD","LHDZSDKRDH","ZRDLKDSHDRZ","LHDRHDLSDKR","KRDLHDSZDRK","HLDRKDSZDRK","LDKHDLSZDRK"
     };
     internal static char Hall(int sector)=>halls[MissionTravel.Map-3][sector-1];
     internal static bool Switchback(int n)=> n== (MissionTravel.Map switch {
-        3=>2,4=>5,5=>3,6=>2,7=>7,8=>7,9 or 10 or 11 or 12 or 13=>8,_=>0});
+        3=>2,4=>5,5=>3,6=>2,7=>7,8=>7,>=9=>8,_=>0});
 
     // Reach the tread top when laying out the luminous evacuation path.
     internal static float PaintHeight(float z)

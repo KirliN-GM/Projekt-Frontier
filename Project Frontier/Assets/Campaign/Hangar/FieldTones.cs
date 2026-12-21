@@ -36,6 +36,7 @@ internal static class FieldTones
             10=>(137f,.15f,.168f),  // alien field
             11=>(0f,.165f,0f),      // wind in ruins
             12=>(198f,.295f,.078f), // cooling fans
+            14=>(123f,.13f,.069f),  // neon transformer hum
             13=>(82f,.24f,.146f),   // extractors
             _=>(108f,.175f,.1f)     // ship power
         };
@@ -162,6 +163,15 @@ internal static class FieldTones
                         Note(0,.19f,868,869,.37f,.016f);
                         Note(.22f,.38f,694,697,.29f,.015f);
                         Note(.12f,.85f,235,116,.26f,.16f,.72f);
+                        break;
+                    case 14: // distant electric tram and three pedestrian crossing chimes
+                        Note(0,1.42f,397,106,.35f,.29f,.81f);
+                        for(int i=0;i<3;i++){
+                            float start=.16f+i*.29f;
+                            float f=i==1?740:988;
+                            Note(start,.19f,f,f-4,.16f);
+                            Note(start,.38f,2*f,1.97f*f,.053f,.02f);
+                        }
                         break;
                     case 13: // spot welding
                         for(int i=0;i<4;i++)Note(.152f*i,.121f,1572,527,.44f,.003f,.94f);

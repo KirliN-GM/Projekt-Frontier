@@ -11,6 +11,7 @@ internal readonly struct BenchItem
     internal BenchItem(GearCopy gun) { this.gun=gun;part=null; }
     internal BenchItem(ArmorCopy part) { this.part=part;gun=null; }
     internal bool IsArmor => part!=null;
+    internal bool Favorite => IsArmor?part.favorite:gun.favorite;
     internal ArmoryWork Work => IsArmor?part.work:gun.work;
     internal Grade Grade => IsArmor?(Grade)part.grade:gun.grade;
     internal string Name => IsArmor?part.Name:gun.id;

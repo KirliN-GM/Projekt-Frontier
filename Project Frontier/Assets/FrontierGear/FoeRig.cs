@@ -64,7 +64,7 @@ public sealed partial class FoeRig : MonoBehaviour
             surface=new Material(shader){name="Frontier / bestiary"};
         }
         species=id;
-        chassis=id==20 && map is 11 or 12 or 13 ? map : 0;
+        chassis=id==20 && map is 11 or 12 or 13 or 14 ? map : 0;
         size=Max(.05f,scale);
         if(!catalogue.TryGetValue(ModelKey,out Shape model))
         {
@@ -138,7 +138,7 @@ public sealed partial class FoeRig : MonoBehaviour
         r.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
     }
 
-    float CampaignDeckContact() => Frontier.Campaign.MissionTravel.Map==13 ? .106f/size : .015f;
+    float CampaignDeckContact() => Frontier.Campaign.MissionTravel.Map is 13 or 14 ? .106f/size : .015f;
 
     void Footprint()
     {
@@ -349,10 +349,11 @@ public sealed partial class FoeRig : MonoBehaviour
             else if(id<19)Beasts(id);
             else if(chassis==12)Curator();
             else if(chassis==13)Smelter();
+            else if(chassis==14)SirenKeeper();
             else Robots(id);
             if(chassis==11)Overseer();
             var mesh=new Mesh{name="Frontier / "+(chassis switch {
-                11=>"Overseer",12=>"Curator",13=>"Smelter",_=>"specimen "+id
+                11=>"Overseer",12=>"Curator",13=>"Smelter",14=>"Siren Keeper",_=>"specimen "+id
             })};
             mesh.SetVertices(pos);
             mesh.SetNormals(norms);

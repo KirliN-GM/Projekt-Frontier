@@ -128,13 +128,13 @@ public sealed class CycloneLaser : MonoBehaviour
             var hp=bodies[i];
             bodies[i]=null;
             if((!boosted && i!=front) || distances[i]>=limit || !hp || !hp.Aimable) continue;
-            hp.TakeDamage(damage);
-            PulseEffects.LaserImpact(points[i],-direction,boosted,true,hp.IsDead,kinetic);
+            var mark=hp.TakeRound(damage);
+            PulseEffects.LaserImpact(points[i],-direction,boosted,mark,hp.IsDead,kinetic);
         }
         if(obstruction)
         {
             if(obstruction.TryGetComponent(out HangarBreakable scenery)) scenery.DamageBy(damage);
-            PulseEffects.LaserImpact(end,-direction,boosted,false,false,kinetic);
+            PulseEffects.LaserImpact(end,-direction,boosted,PulseEffects.Scenery(obstruction,end),false,kinetic);
         }
     }
 

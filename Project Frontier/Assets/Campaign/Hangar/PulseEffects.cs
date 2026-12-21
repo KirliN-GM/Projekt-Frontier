@@ -6,13 +6,14 @@ using UnityEngine.Rendering;
 
 // One camera-facing batch for the hangar. The original rigidbodies still own all motion.
 [DefaultExecutionOrder(110)]
-public sealed class PulseEffects : MonoBehaviour
+public sealed partial class PulseEffects : MonoBehaviour
 {
     public static event System.Action<bool> EnemyHit;
     static PulseEffects active;
     const int Capacity = 32;
     const int Traces = 12;
-    const int Quads = Capacity * 4 + 8 * 16 + Traces * 4;
+    const int Bursts = 12;
+    const int Quads = Capacity * 4 + Bursts * 36 + Traces * 4;
     static readonly Color Ice = new Color(.05f, .8f, 1f);
     static readonly Color Hot = new Color(1f, .32f, .075f);
 
@@ -26,7 +27,8 @@ public sealed class PulseEffects : MonoBehaviour
     {
         public Vector3 point, normal;
         public float start, duration;
-        public bool hit, defeated, overdrive, kinetic;
+        public Mark mark;
+        public bool defeated, overdrive, kinetic;
     }
 
     struct Laser
@@ -38,7 +40,7 @@ public sealed class PulseEffects : MonoBehaviour
 
     readonly List<Laser> lasers = new(Traces);
     readonly List<Flight> flights = new List<Flight>(Capacity);
-    readonly List<Burst> bursts = new List<Burst>(8);
+    readonly List<Burst> bursts = new(Bursts);
     readonly List<Vector3> corners = new List<Vector3>(Quads * 4);
     readonly List<Vector3> tex = new List<Vector3>(Quads * 4);
     readonly List<Color> colors = new List<Color>(Quads * 4);
@@ -79,19 +81,10 @@ public sealed class PulseEffects : MonoBehaviour
         }
     }
 
-    internal static void LaserImpact(Vector3 point, Vector3 normal, bool red, bool enemy, bool defeated, bool kinetic)
+    internal static void LaserImpact(Vector3 point, Vector3 normal, bool red, Mark mark, bool defeated, bool kinetic)
     {
-        EnsureBatch();
-        if (active.mesh)
-        {
-            var records = active.bursts;
-            if (records.Count==8) records.RemoveAt(0);
-            records.Add(new Burst {
-                point=point+normal*.05f, normal=normal, start=Time.time, overdrive=red, kinetic=kinetic,
-                duration=defeated ? .37f : .092f, hit=enemy, defeated=defeated
-            });
-        }
-        if (enemy) EnemyHit?.Invoke(defeated);
+        Splash(point,normal,mark,defeated,red,kinetic,true);
+        if (IsTarget(mark)) EnemyHit?.Invoke(defeated);
     }
 
     public static void Attach(GameObject projectile)
@@ -137,7 +130,7 @@ public sealed class PulseEffects : MonoBehaviour
         if (lightMaterial) Destroy(lightMaterial);
     }
 
-    internal void Impact(ProjectileMovement motion, Collision collision, bool hit, bool defeated)
+    internal void Impact(ProjectileMovement motion, Collision collision, Mark mark, bool defeated)
     {
         if (mesh)
         {
@@ -149,14 +142,10 @@ public sealed class PulseEffects : MonoBehaviour
                 point = contact.point;
                 normal = contact.normal;
             }
-            if (bursts.Count == 8) bursts.RemoveAt(0);
-            bursts.Add(new Burst
-            {
-                point = point + normal * .06f, normal = normal, start = Time.time,
-                duration = defeated ? .48f : hit ? .3f : .19f, hit = hit, defeated = defeated
-            });
+            if (mark==Mark.None) mark=Scenery(collision.collider,point);
+            Splash(point,normal,mark,defeated);
         }
-        if (hit) EnemyHit?.Invoke(defeated);
+        if (IsTarget(mark)) EnemyHit?.Invoke(defeated);
     }
 
     void LateUpdate()
@@ -286,30 +275,6 @@ public sealed class PulseEffects : MonoBehaviour
                 Disc(socket,radius,tone*.78f,0);
                 Quad(socket,right*(radius*1.65f),up*(radius*.072f),tone*.46f,3);
             }
-        }
-    }
-
-    void DrawBurst(Burst b, float t)
-    {
-        float fade = 1 - t, expand = 1 - fade * fade;
-        float size = b.defeated ? 1.13f : b.hit ? .76f : .46f;
-        Vector3 p = b.point + b.normal * (expand * .1f);
-        Color edge = b.overdrive ? Scarlet : b.kinetic ? TracerGold : Ice;
-        Color bright = b.hit ? Hot : edge;
-        if (b.overdrive && !b.defeated) size *= .66f;
-        Disc(p, size * (.62f + .5f * expand), bright * (fade * fade), 0);
-        Disc(p, size * (.15f + .85f * expand), edge * (fade * fade), 2);
-        int n = b.defeated ? 13 : b.hit ? 10 : 6;
-        for (int j = 0; j < n; j++)
-        {
-            // Deterministic directions leave the spawner's random stream untouched.
-            float a = j * 2.4f + b.start * 1.7f;
-            Vector3 radial = right * Mathf.Cos(a) + up * Mathf.Sin(a);
-            float length = size * (.54f + .14f * (j % 5));
-            Vector3 center = p + radial * (length * expand) + b.normal * (expand * .25f)
-                - Vector3.up * (t * t * size * .5f);
-            Quad(center, radial * (.18f * size * fade), Vector3.Cross(forward, radial) * .022f,
-                (j % 3 == 0 ? edge : bright) * fade, 3);
         }
     }
 

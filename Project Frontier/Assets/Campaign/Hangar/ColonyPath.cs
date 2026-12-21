@@ -7,7 +7,7 @@ using UnityEngine;
 public static class ColonyPath
 {
     static int Map => MissionTravel.Map;
-    public static int SectorCount(int map) => map switch { 1 or 2 => 5, 3 => 10, 4 or 5 => 6, 11 or 12 or 13 => SectorCount(10), _ => map+2 };
+    public static int SectorCount(int map) => map switch { 1 or 2 => 5, 3 => 10, 4 or 5 => 6, >=11 => SectorCount(10), _ => map+2 };
     public static int Count => SectorCount(Map);
     public static int End => Count*50+20;
     public static int Final => (Count-1)*50;
@@ -60,7 +60,8 @@ public static class ColonyPath
         new[]{"Próg","Archiwum","Satelity","Zwornik","Wieże","Matryca","Sygnał","Zegar","Pierścień","Przekaźnik","Pieczęć","Osobliwość"},
         new[]{"Przedmieście","Kantyna","Trakt","Składnica","Przychodnia","Pasaż","Sypialnie","Brama serwisowa","Warsztaty","Garaże","Osadniki","Złomowisko"},
         new[]{"Śluza","Biura","Izolatka","Apteka","Sala operacyjna","Laboratorium","Serwerownia","Szyb serwisowy","Magazyn","Kantyna","Sterownia","Rdzeń Heliosa"},
-        new[]{"Śluza","Waga","Przenośniki","Rozdzielnia","Hala dronów","Chłodnia","Stacja zasilania","Szyb serwisowy","Piece","Lej zasypowy","Sterownia","Tygiel Ferrum"}
+        new[]{"Śluza","Waga","Przenośniki","Rozdzielnia","Hala dronów","Chłodnia","Stacja zasilania","Szyb serwisowy","Piece","Lej zasypowy","Sterownia","Tygiel Ferrum"},
+        new[]{"Pasaż X47","Most kurierów","Stacja sygnałowa","Nocny targ","Podstacja","Tarasy","Kładka metra","Zaułek serwisowy","Ogrody neonów","Pętla tramwaju","Radiowęzeł","Plac syren"}
     };
     static readonly string[][] en={
         new[]{"Sun shaft","Pump house","Flooded quarters","Filters","The rotor","Reservoir","Turbines","The dam","Core gate","Spillway"},
@@ -73,7 +74,8 @@ public static class ColonyPath
         new[]{"Threshold","Archive","Satellites","Keystone","Towers","Matrix","Signal","Clock","Ring","Repeater","Seal","Singularity"},
         new[]{"Outskirts","Canteen","Highway","Warehouse","Infirmary","Arcade","Dormitories","Service gate","Workshops","Garages","Settling tanks","Scrapyard"},
         new[]{"Airlock","Offices","Quarantine","Pharmacy","Operating theatre","Laboratory","Server room","Service shaft","Depot","Canteen","Control room","Helios core"},
-        new[]{"Intake","Weighbridge","Conveyors","Switchyard","Drone hall","Cooling plant","Power station","Service shaft","Furnaces","Hopper","Control room","Ferrum crucible"}
+        new[]{"Intake","Weighbridge","Conveyors","Switchyard","Drone hall","Cooling plant","Power station","Service shaft","Furnaces","Hopper","Control room","Ferrum crucible"},
+        new[]{"X47 arcade","Courier bridge","Signal station","Night market","Substation","Terraces","Metro crossing","Service alley","Neon gardens","Tram terminus","Broadcast tower","Siren square"}
     };
     public static string Title(int area,bool english) => (english?en:pl)[Map-3][area-1];
     static string T(string pl,string en) => LocalGameSettings.Text(pl,en);
@@ -92,7 +94,7 @@ public static class ColonyPath
     public static string BossName(int id,int sector=0) => id switch {
         1=>"Regent",2=>T("Królowa Szczeliny","Rift Queen"),6=>T("Lewiatan","Leviathan"),
         7=>T("Hefajstos","Hephaestus"),8=>T("Złomiarz","Scrapper"),9=>T("Grzybnia","Mycelium"),
-        10=>T("Arbiter","Arbiter"),11=>T("Nadzorca","Overseer"),12=>T("Kustosz","Curator"),13=>T("Wytapiacz","Smelter"), _=>id==3 ?
+        10=>T("Arbiter","Arbiter"),11=>T("Nadzorca","Overseer"),12=>T("Kustosz","Curator"),13=>T("Wytapiacz","Smelter"),14=>T("Syreniarz","Siren Keeper"), _=>id==3 ?
         (sector==5?T("Prasa","Hydraulic press"):T("Strażnik Głębin","Deep Guardian")) :
         id==4?T("Gromowładca","Storm Lord"):T("Matka Korzeni","Root Mother") };
 }

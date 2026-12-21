@@ -12,11 +12,11 @@ public sealed partial class GearBag
             stock=new BaseStock { outfits=new List<ArmorCopy>(Armor.Count), armorPieces=new int[36] }
         };
         foreach(var g in items)
-            copy.items.Add(new GearCopy { id=g.id,grade=g.grade,stars=g.stars,work=g.work,
+            copy.items.Add(new GearCopy { id=g.id,grade=g.grade,stars=g.stars,work=g.work,favorite=g.favorite,
                 mainMask=g.mainMask,sideMask=g.sideMask,moduleMask=g.moduleMask });
         foreach(var piece in Armor)
             copy.stock.outfits.Add(new ArmorCopy(piece.type,piece.grade,piece.weight) {
-                roles=piece.roles, work=piece.work, stars=piece.stars
+                roles=piece.roles, work=piece.work, stars=piece.stars, favorite=piece.favorite
             });
         copy.Restore(level);
         return copy;

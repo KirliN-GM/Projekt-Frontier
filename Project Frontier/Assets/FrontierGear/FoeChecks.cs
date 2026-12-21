@@ -214,6 +214,16 @@ public sealed class FoeChecks : MonoBehaviour
                 rig.Tick(0,0,1,0,0);
                 Require(Quaternion.Angle(ready,ladle.rotation)>40,"Smelter pouring motion");
             }
+            else if(map==14)
+            {
+                Require(mesh.name=="Frontier / Siren Keeper" && mesh.vertexCount<7600,"Siren Keeper chassis");
+                rig.Tick(0,0,-1,0,0);
+                var speaker=rig.transform.Find("Carapace 20/Body/Gun");
+                Require(speaker,"Siren driver");
+                var ready=speaker.localRotation;
+                rig.Tick(0,0,1,0,0);
+                Require(Quaternion.Angle(ready,speaker.localRotation)>7,"Siren recoil");
+            }
             else if(i==20)excavator=mesh;
             rig.Tick(2,-.8f,.3f,0,0);
             rig.Tick(0,0,0,1,0);
@@ -224,7 +234,8 @@ public sealed class FoeChecks : MonoBehaviour
         Pose(C.FoeEncounters.Boss(11),11);
         Pose(C.FoeEncounters.Boss(12),12);
         Pose(C.FoeEncounters.Boss(13),13);
-        Debug.Log(Log+$"{FoeCatalog.Units.Length+3} poses on raised ground OK");
+        Pose(C.FoeEncounters.Boss(14),14);
+        Debug.Log(Log+$"{FoeCatalog.Units.Length+4} poses on raised ground OK");
     }
 
     IEnumerator Run()

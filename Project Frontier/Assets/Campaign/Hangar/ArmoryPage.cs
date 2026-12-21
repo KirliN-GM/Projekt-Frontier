@@ -46,6 +46,7 @@ public sealed partial class SoloMenu
             FrameItem(button,piece.Grade,WrongClass(bag,piece) || NeedsLevel(bag,piece)>Level,index==benchIndex);
             Bar(-879,y,6,56,tint);
             BenchIcon(piece,piece.Work.livery,-802,y,112,71);
+            if(piece.Favorite)Mark(S.Favorite,-858,y+21,33,33,Gold);
             Type(piece.Name+StarLevel(piece.Stars),-553,y+15,339,41,28,White);
             Type(RoundChest.GradeName(piece.Grade)+(piece.Equipped(bag)?T("   /   Założono","   /   Equipped"):""),
                 -539,y-17,368,32,21,tint);

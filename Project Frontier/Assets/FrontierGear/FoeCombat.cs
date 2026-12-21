@@ -186,6 +186,15 @@ public sealed partial class FoeAgent
                     Add(point+(front-left)*(.7f*i));
                 }
                 break;
+            case Pattern.Chorus:
+                // Two arcs of sound. Leave the two exits along the left/right axis.
+                Add(point);
+                for(int s=-1;s<=1;s+=2) {
+                    Add(point+front*(s*1.6f));
+                    Add(point+front*s+left*1.23f);
+                    Add(point+front*s-left*1.23f);
+                }
+                break;
             case Pattern.Grid:
                 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)Add(point+(front*i+left*j)*1.12f);
                 break;
@@ -255,7 +264,12 @@ public sealed partial class FoeAgent
         {
             Tell(1);
             if(HitsArea(Target.position,out var impactOrigin))Hurt(force,impactOrigin);
-            if(current.kind==Style.Bomb){Suicide();return;}
+            if(current.kind==Style.Bomb)
+            {
+                if(Campaign)Frontier.Campaign.FrontierAbilityFX.Overload(origin,current.reach,Id>=19);
+                Suicide();
+                return;
+            }
             beat++;
         }
         if(beat>=current.count)Finish();

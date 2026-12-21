@@ -15,6 +15,8 @@ public sealed class BoardingScout : MonoBehaviour
     readonly Vector4[] shadowUV = new Vector4[12];
     Mesh imprint;
     Material shadow;
+    Mesh worn,primary,reserve;
+    Material equipment;
     bool heavy;
 
     public static BoardingScout Create(ScoutMotion source)
@@ -38,7 +40,7 @@ public sealed class BoardingScout : MonoBehaviour
             return node;
         }
 
-        // Copy the bone hierarchy only. No gameplay behaviours, weapon or FPS rig.
+        // Copy the bone hierarchy only. No gameplay behaviours or FPS rig.
         var skin = actor.gameObject.AddComponent<SkinnedMeshRenderer>();
         skin.sharedMesh = body.sharedMesh;
         skin.sharedMaterials = body.sharedMaterials;
@@ -57,9 +59,30 @@ public sealed class BoardingScout : MonoBehaviour
         actor.hands = System.Array.ConvertAll(source.hands, Copy);
         actor.skirts = System.Array.ConvertAll(source.skirts, Copy);
         actor.hems = System.Array.ConvertAll(source.hems, Copy);
+        var progression=source.GetComponentInParent<PlayerProgression>();
+        var bag=progression?progression.Gear:null;
+        if(bag!=null && (uint)bag.active<bag.items.Count)
+        {
+            actor.equipment=new Material(Resources.Load<Shader>("FrontierScout"));
+            ScoutGear.SetCatalog(actor.equipment,bag);
+            actor.worn=HeavySculpt.Armor(source,bag);
+            if(actor.worn)HeavySculpt.Wear(skin,actor.worn,actor.equipment);
+            void Sling(Mesh mesh,bool main)
+            {
+                if(!mesh)return;
+                var mount=new GameObject(mesh.name,typeof(MeshFilter),typeof(MeshRenderer));
+                mount.transform.SetParent(actor.chest,false);
+                mount.GetComponent<MeshFilter>().sharedMesh=mesh;
+                mount.GetComponent<MeshRenderer>().sharedMaterial=actor.equipment;
+                ScoutGear.Holster(mount.transform,bag.role,main);
+            }
+            Sling(actor.primary=ScoutGear.Reserve(bag,true),true);
+            Sling(actor.reserve=ScoutGear.Reserve(bag),false);
+        }
         foreach (var piece in source.GetComponentsInChildren<MeshRenderer>(true))
         {
             if (actor.heavy) break;
+            if (piece.name=="Life support" && bag?.Worn(5)!=null)continue;
             if (piece.name != "Life support" && piece.name != "Expedition insignia" && piece.name != "Survey guard")
                 continue;
             var part = Copy(piece.transform).gameObject;
@@ -96,6 +119,10 @@ public sealed class BoardingScout : MonoBehaviour
 
     void OnDestroy()
     {
+        if (worn) Destroy(worn);
+        if (primary) Destroy(primary);
+        if (reserve) Destroy(reserve);
+        if (equipment) Destroy(equipment);
         if (imprint) Destroy(imprint);
         if (shadow) Destroy(shadow);
     }

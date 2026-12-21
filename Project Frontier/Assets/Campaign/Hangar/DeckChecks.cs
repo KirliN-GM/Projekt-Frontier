@@ -54,13 +54,17 @@ public sealed partial class SoloMenu
         menu.VerifyHangar();
         menu.VerifyRange();
     }
-    const string Survey="Frontier/Test 13 map", Flight="Frontier/Test lotu", Preview="Frontier/Podgląd mapy 11";
+    const string Survey="Frontier/Test 14 map", Flight="Frontier/Test lotu", Preview="Frontier/Podgląd mapy 11";
     const string Helios="Frontier/Podgląd mapy 12";
     const string Ferrum="Frontier/Podgląd mapy 13";
+    const string Neon="Frontier/Podgląd mapy 14";
+    [MenuItem(Neon)]
+    static void OpenNeon(){if(CanSurvey())MissionTravel.PreviewSettlement(14);}
     [MenuItem(Ferrum)]
     static void OpenFerrum(){if(CanSurvey())MissionTravel.PreviewSettlement(13);}
     [MenuItem(Helios)]
     static void OpenHelios(){if(CanSurvey())MissionTravel.PreviewSettlement(12);}
+    [MenuItem(Neon,true)]
     [MenuItem(Ferrum,true)]
     [MenuItem(Helios,true)]
     [MenuItem(Preview,true)]
@@ -161,8 +165,10 @@ public sealed partial class SoloMenu
                    art.uvRect.yMin>=0 && art.uvRect.yMax<=1,"Rusthaven mission preview");
             Tap("12   "+MissionTravel.Name(12).ToUpperInvariant());
             Expect(selectedMap==12 && stage.Find("Map.Contracts") && art.texture==HeliosPreview.Texture,"Helios preview");
-        Tap("13   "+MissionTravel.Name(13).ToUpperInvariant());
-        Expect(selectedMap==13 && stage.Find("Map.Contracts") && art.texture==FerrumPreview.Texture,"Ferrum preview");
+            Tap("13   "+MissionTravel.Name(13).ToUpperInvariant());
+            Expect(selectedMap==13 && stage.Find("Map.Contracts") && art.texture==FerrumPreview.Texture,"Ferrum preview");
+            Tap("14   "+MissionTravel.Name(14).ToUpperInvariant());
+            Expect(selectedMap==14 && stage.Find("Map.Contracts") && art.texture && art.texture.name=="NeonArcade","Night market preview");
             Tap("Maps.First");Expect(selectedMap==1,"first page");
             Tap("Deck.3");Tap("Kit.1");Tap("Kit.2");Tap("Kit.0");
             Tap("Deck.4");

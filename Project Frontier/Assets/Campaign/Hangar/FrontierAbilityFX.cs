@@ -12,7 +12,8 @@ using static UnityEngine.Mathf;
 public sealed class FrontierAbilityFX : MonoBehaviour
 {
     enum Effect { Wave, Orb, Burst, Sweep, Shoulder, Impact }
-    enum Brush { Glow, Spark, Thread, Ring, Curtain, Core, Rupture }
+    enum Brush { Glow, Spark, Thread, Ring, Curtain, Core, Rupture, Vapor }
+    enum Source { Orb, Fuel, Plasma, Spore }
     static readonly Color Cyan = new(.015f,.8f,1f);
     static readonly Color Blue = new(.01f,.25f,1f);
     static readonly Color Violet = new(.39f,.045f,1f);
@@ -124,7 +125,8 @@ public sealed class FrontierAbilityFX : MonoBehaviour
         fx.batch.lightProbeUsage = LightProbeUsage.Off;
         fx.batch.reflectionProbeUsage = ReflectionProbeUsage.Off;
         fx.batch.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
-        int quads = effect == Effect.Orb ? 48 : effect == Effect.Sweep ? 64 : fx.low ? 168 : 324;
+        int quads = effect == Effect.Orb ? 48 : effect == Effect.Sweep ? 64 :
+            effect == Effect.Burst ? (fx.low ? 192 : 384) : fx.low ? 168 : 324;
         fx.corners = Buffer<Vector3>(4*quads);
         fx.uv = Buffer<Vector4>(4*quads);
         fx.colors = Buffer<Color>(4*quads);
@@ -387,14 +389,85 @@ public sealed class FrontierAbilityFX : MonoBehaviour
         }
     }
 
-    // Same batched debris simulation, separate palette for the two hazards.
+    // Keep the true blast radius in the ground front. The trailing effects
+    // share its draw call and do not apply any secondary damage.
+    Source source;
     Color flame=Violet,halo=Pink,spark=Gold;
-    internal static void Tank(Vector3 centre,float radius,bool plasma)
+    internal static void Tank(Vector3 centre,float radius,bool plasma) =>
+        Detonation(centre,radius,plasma ? Source.Plasma : Source.Fuel);
+
+    internal static void Overload(Vector3 centre,float radius,bool robot) =>
+        Detonation(centre,radius,robot ? Source.Plasma : Source.Spore);
+
+    static FrontierAbilityFX Detonation(Vector3 centre,float radius,Source source)
     {
-        var fx=Create(Effect.Burst,centre,radius,1.08f);
+        var fx=Create(Effect.Burst,centre,radius,source==Source.Fuel ? 1.48f : 1.08f);
+        fx.source=source;
+        if(source==Source.Spore)
+        {
+            fx.flame=new Color(.18f,.54f,.018f);
+            fx.halo=new Color(.64f,.96f,.044f);
+            fx.spark=new Color(.91f,1f,.42f);
+            return fx;
+        }
+        bool plasma=source==Source.Plasma;
         fx.flame=plasma?Blue:new Color(1f,.115f,.014f);
         fx.halo=plasma?Cyan:new Color(1f,.34f,.018f);
         fx.spark=plasma?new Color(.49f,1f,1f):new Color(1f,.74f,.21f);
+        return fx;
+    }
+
+    void Plumes()
+    {
+        bool fuel=source==Source.Fuel;
+        float life=fuel ? 1.48f : 1.08f;
+        int count=low ? 3 : FrontierQuality.Detail==2 ? 8 : 5;
+        for(int i=0;i<count;i++)
+        {
+            float delay=.085f+.044f*i;
+            float t=Clamp01((age-delay)/(life-delay));
+            if (t<=0 || t>=1) continue;
+            var ray=Radial(i*2.399963f);
+            float k=Repeat(.43f*i+.36f,1);
+            var center=ray*(size*Out(t)*(.14f+.47f*k))+
+                Vector3.up*(t*(fuel?2.36f:.98f)+.29f*Sin(t*PI+i));
+            float lift=Min(1,t*9)*Fade((t-.18f)/.82f);
+            var color=Color.Lerp(halo,fuel ? new Color(.066f,.049f,.045f) : flame,Out(t*2.32f));
+            Disc(center,size*(.13f+.27f*Out(t)),color,.68f*lift,Brush.Vapor);
+            if (fuel && !low)
+            {
+                var ember=center+ray*.43f;
+                Beam(ember,ember+Vector3.up*.29f,.043f,spark,lift);
+            }
+        }
+    }
+
+    void Filaments()
+    {
+        // Plasma forks outwards. The phase orb pulls its wake back towards
+        // the core, keeping the two attacks distinguishable even in grayscale.
+        bool plasma=source==Source.Plasma;
+        float t=Clamp01(age/.71f);
+        if (t>=1) return;
+        int paths=low ? 3 : FrontierQuality.Detail==2 ? 8 : 5;
+        int parts=low ? 4 : 7;
+        for(int i=0;i<paths;i++)
+        {
+            float phase=i*2.4f;
+            float brightness=(.75f+.23f*Sin(phase+age*38))*Fade((t-.45f)/.55f);
+            var last=Vector3.zero;
+            for(int j=0;j<=parts;j++)
+            {
+                float u=j/(float)parts;
+                float r=plasma ? Out(t*2.3f)*u : (.54f+.44f*u)*(1-t*t);
+                float twist=plasma ? .14f*Sin(j*21+phase+FloorToInt(age*21)) : t*5-u*1.6f;
+                var p=Radial(phase+twist)*(size*r);
+                p.y=plasma ? .17f*Sin(j*5+phase+age*17) : u*t*1.4f;
+                if(j>0) Beam(last,p,.078f*(1-.48f*u),plasma?Cyan:Violet,brightness,Brush.Thread);
+                last=p;
+            }
+            Disc(last,.13f,spark,brightness,Brush.Spark);
+        }
     }
 
     void DrawBurst()
@@ -405,6 +478,8 @@ public sealed class FrontierAbilityFX : MonoBehaviour
         float r = size*(.08f+.92f*pressure);
         GroundGlow(r*1.1f,halo,light*.74f);
         Ring(r,1.3f,flame,Fade((age-.23f)/.34f),.61f*light);
+        if(source is Source.Fuel or Source.Spore) Plumes();
+        else Filaments();
         if (depth>near && core>0)
         {
             // Limit angular coverage on point-blank impact in first person.
@@ -443,6 +518,41 @@ public sealed class FrontierAbilityFX : MonoBehaviour
             }
         }
     }
+
+#if UNITY_EDITOR
+    internal static void VerifyBursts()
+    {
+        var centre=Vector3.up;
+        foreach(Source kind in System.Enum.GetValues(typeof(Source)))
+        {
+            var fx=kind==Source.Orb ? Create(Effect.Burst,centre,4,1.08f) : Detonation(centre,4,kind);
+            try
+            {
+                if(!fx.mesh || !fx.material.shader.isSupported || fx.source!=kind || fx.GetComponent<Collider>())
+                    throw new System.InvalidOperationException("Frontier / Impacts / blast fixture "+kind);
+                fx.position=centre; fx.right=Vector3.right; fx.up=Vector3.up; fx.forward=Vector3.forward;
+                fx.eye=Vector3.back*10; fx.depth=10; fx.near=.1f;
+                foreach(bool lowDetail in new[]{true,false})
+                {
+                    fx.low=lowDetail;
+                    foreach(float elapsed in new[]{.08f,.22f,.58f})
+                    {
+                        fx.corners.Clear(); fx.colors.Clear(); fx.triangles.Clear(); fx.uv.Clear();
+                        fx.age=elapsed;
+                        fx.DrawBurst();
+                        var brush=kind is Source.Spore or Source.Fuel ? Brush.Vapor : Brush.Thread;
+                        if(fx.corners.Count>(lowDetail?192:384)*4 || fx.corners.Count!=fx.uv.Count ||
+                           elapsed>.1f && !fx.uv.Exists(u=>u.z==(float)brush))
+                            throw new System.InvalidOperationException("Frontier / Impacts / blast geometry "+kind);
+                        foreach(var p in fx.corners) if(!(p.sqrMagnitude<250f))
+                            throw new System.InvalidOperationException("Frontier / Impacts / blast vertex "+kind);
+                    }
+                }
+            }
+            finally{fx.gameObject.SetActive(false);Destroy(fx.gameObject);}
+        }
+    }
+#endif
 
     void GroundGlow(float r,Color color,float gain)
     {

@@ -23,6 +23,7 @@ public sealed partial class SoloMenu
         PilotPreview.CheckAbilities();
         HangarCamera.VerifyCoverFade();
         FrontierQuality.Check();
+        PulseEffects.VerifyImpacts();
     }
 
     static void RequireKit(bool good,string message)
@@ -115,16 +116,74 @@ public sealed partial class SoloMenu
             Tap("Compare.Back");
             Tap("Rack.Armor");Tap("Rack.Item.1");Tap("Compare.Equip");
             RequireKit(bag.Current==primary && bag.FittingRoom(FrontierRole.Medic,1).Worn(3)==null,"inactive UI removal");
+            Tap("Rack.Weapons");Tap("Gear.Filters");Tap("Filters.Usable");Tap("Filters.Apply");
+            // The preview has a temporary starter plus one real Mica. Only
+            // the owned copy can receive a star, the rare Kite is filtered.
+            RequireKit(stage.Find("Rack.Item.1") && !stage.Find("Rack.Item.2"),"only usable for inactive level");
+            Tap("Rack.Item.0");RequireKit(!stage.Find("Compare.Favorite"),"starter preview");Tap("Compare.Back");
+            Tap("Rack.Item.1");Tap("Compare.Favorite");Tap("Compare.Back");
+            var mica=bag.items.Find(g=>g.id=="Mica");
+            RequireKit(mica.favorite && bag.Current==primary && bag.FittingRoom(FrontierRole.Medic,1).items.Exists(g=>g.favorite && g.id=="Mica"),"inactive favorite");
+            Tap("Gear.Suggest");Tap("Suggest.Equip");
+            RequireKit(bag.FittingRoom(FrontierRole.Medic,1).Worn(3)!=null && bag.Current==primary,"inactive recommendation");
             OpenInventory(Arms);Tap("Inventory.Item.0");Tap("Compare.Back");
             Tap("Inventory.Section.1");Tap("Inventory.Item.0");Tap("Compare.Back");
+            Tap("Gear.Filters");Tap("Filters.1");Tap("Filters.Usable");Tap("Filters.Apply");
+            Tap("Inventory.Item.0");Tap("Compare.Favorite");Tap("Compare.Back");
+            var plate=bag.Armor.Find(a=>a.grade==4);
+            RequireKit(plate.favorite && !stage.Find("Inventory.Recycle"),"favorite armor first by defense");
+            Tap("Inventory.Section.0");Tap("Gear.Filters");Tap("Filters.Reset");Tap("Filters.Favorites");Tap("Filters.Apply");
+            RequireKit(stage.Find("Inventory.Item.0") && !stage.Find("Inventory.Item.1"),"favorites only");
+            Tap("Gear.Filters");Tap("Filters.Reset");Tap("Filters.3");Tap("Filters.Apply");
+            Tap("Inventory.Item.0");Tap("Compare.Favorite");Tap("Compare.Back");
+            RequireKit(bag.items.Find(g=>g.id=="Hydra").favorite,"rarity order");
+            CheckAdvisor(bag);
+            Tap("Gear.Suggest");Tap("Suggest.Back");
+            RequireKit(bag.Worn(1)==null,"no automatic equip");
+            Tap("Gear.Suggest");Tap("Suggest.Equip");
+            RequireKit(bag.Worn(1)?.grade==2 && bag.Bonuses().sixes==1 && bag.CanWield(bag.Current),"complete set preferred");
+            Tap("Gear.Suggest");RequireKit(!stage.Find("Suggest.Equip").GetComponent<Button>().interactable,"already optimal");Tap("Suggest.Back");
             RequireKit(live!=progression && original==JsonUtility.ToJson(live.Gear)+JsonUtility.ToJson(live.Stock),"save isolation");
-            Debug.Log("Frontier / Rack / OK / weapon slots, filters, armor set, red locks, grade frames, class and save isolation");
+            Debug.Log("Frontier / Rack / OK / weapon slots, filters, order, favorites, protection, set advisor, red locks, grade frames, class and save isolation");
         }
         finally
         {
             progression=live;preview=oldPreview;
             Destroy(obj);ResetRack();Draw(0);
         }
+    }
+
+    static void CheckAdvisor(GearBag source)
+    {
+        var saved=JsonUtility.ToJson(source)+JsonUtility.ToJson(source.stock);
+        var bag=GearBag.Read(source.library,JsonUtility.ToJson(source));
+        bag.stock=JsonUtility.FromJson<BaseStock>(JsonUtility.ToJson(source.stock));
+        bag.Restore(58);
+        var hydra=bag.items.Find(g=>g.id=="Hydra");
+        var plate=bag.Armor.Find(a=>a.grade==4);
+        RequireKit(hydra.favorite && plate.favorite,"favorite persistence");
+        var blocked=new Storage.RecycleQuote(bag,new BenchItem(hydra));
+        RequireKit(Storage.RecyclingGuard(bag,new BenchItem(plate),58)==Storage.Protection.Favorite &&
+            !blocked.Apply(bag,58),"favorite recycling guard");
+        var gun=bag.Add("Hydra",Grade.Mythic);
+        var part=new ArmorCopy(1,4,ArmorWeight.Heavy);
+        bag.stock.AddPiece(part);
+        plate.work=default;
+        RequireKit(!bag.Merge(gun) && !bag.Upgrade(part),"favorite cannot be consumed");
+        hydra.favorite=plate.favorite=false;
+        RequireKit(bag.Duplicate(gun)==hydra && bag.Spare(part)==plate,"protection removed");
+        var order=bag.items.ConvertAll(g=>new BenchItem(g));
+        GearListing.Order(order,bag,GearListing.Sort.Level);
+        RequireKit(order[0].gun==hydra && order[1].gun==gun,"stable level order");
+        GearListing.Order(order,bag,GearListing.Sort.Power);
+        for(int i=1;i<order.Count;i++)
+            RequireKit(GearListing.Dps(bag,order[i-1].gun)>=GearListing.Dps(bag,order[i].gun),"campaign DPS order");
+        GearListing.Order(order,bag,GearListing.Sort.Hit);
+        for(int i=1;i<order.Count;i++)
+            RequireKit(WeaponShooting.Profile(bag,order[i-1].gun).power>=WeaponShooting.Profile(bag,order[i].gun).power,"hit order");
+        var plan=new GearAdvice(source,source,58);
+        RequireKit(plan.after.sixes==1 && plan.dpsRatio*plan.healthRatio>1 &&
+            !plan.Apply(source,1) && saved==JsonUtility.ToJson(source)+JsonUtility.ToJson(source.stock),"non-mutating preview and level gate");
     }
 
     [MenuItem(EquipmentShots)]
@@ -144,7 +203,8 @@ public sealed partial class SoloMenu
         Directory.CreateDirectory(folder);
         try
         {
-            foreach(var name in new[]{"Klasy","Bron","Pancerz","Pokaz"})
+            sample.Gear.items.Find(g=>g.id=="Hydra").favorite=true;
+            foreach(var name in new[]{"Klasy","Bron","Pancerz","Pokaz","Dobor"})
             {
                 progression=sample;
                 Draw(1);preview=FrontierRole.Heavy;
@@ -153,6 +213,7 @@ public sealed partial class SoloMenu
                 var bag=sample.Gear;
                 if(name=="Bron")CompareGear(bag,new BenchItem(bag.items[bag.items.Count-1]));
                 if(rackArmor)CompareGear(bag,new BenchItem(bag.Armor[bag.Armor.Count-1]));
+                if(name=="Dobor"){bag.Wear(bag.Worn(1),sample.Level);Suggestion(bag);}
                 Mark(OrbitGraphic.Style.Panel,0,0,4200,2500,Color.clear).raycastTarget=true;
                 var displayed=stage;
                 progression=live;

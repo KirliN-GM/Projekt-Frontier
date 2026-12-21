@@ -21,6 +21,11 @@ public sealed class PlayerHealthHud : MonoBehaviour
     static readonly Color32 LockedRed = new Color32(255,30,44,255);
     static readonly Color32 ReadyMint = new Color32(107,235,213,255);
     private Image damageCue;
+    private RectTransform bearing;
+    private CanvasGroup bearingFade;
+    private int impactSequence;
+    private float receivedAt;
+    private Vector3 incoming;
     private HangarCamera.View lastMode = (HangarCamera.View)(-1);
     private RectTransform fill;
     private TextMeshProUGUI label;
@@ -220,6 +225,22 @@ public sealed class PlayerHealthHud : MonoBehaviour
         damageCue = feedback.gameObject.AddComponent<Image>();
         damageCue.raycastTarget = false;
         damageCue.enabled = false;
+        bearing = CreateRect("Incoming fire", transform);
+        bearingFade = bearing.gameObject.AddComponent<CanvasGroup>();
+        bearingFade.blocksRaycasts = false;
+        bearingFade.interactable = false;
+        for (int i = -1; i <= 1; i += 2)
+        {
+            var wing = CreateRect("Direction", bearing);
+            wing.sizeDelta = new Vector2(30, 11);
+            wing.anchoredPosition = new Vector2(i*11, 0);
+            wing.localRotation = Quaternion.Euler(0,0,-i*29);
+            AddImage(wing, new Color32(26, 7, 11, 221));
+            var tip = CreateRect("Edge", wing);
+            tip.sizeDelta = new Vector2(27, 6);
+            AddImage(tip, new Color32(255, 70, 32, 255));
+        }
+        bearing.gameObject.SetActive(false);
     }
 
     private void RefreshView()
@@ -247,11 +268,32 @@ public sealed class PlayerHealthHud : MonoBehaviour
                 reticle.localScale = Vector3.one * (contact ? 1.24f : 1f);
             }
         }
-        if (playerHealth.CurrentHealth < lastHealth)
+        // A suit change can reduce HP too. Only a confirmed hit may pulse
+        // the display, and the same-frame pellet impulses are already summed.
+        if (impactSequence != playerHealth.ImpactSequence)
         {
+            impactSequence = playerHealth.ImpactSequence;
+            incoming = -playerHealth.ImpactImpulse;
+            incoming.y = 0;
+            receivedAt = Time.time;
+            bearing.gameObject.SetActive(incoming.sqrMagnitude > .0001f);
             HangarSignals.Emit(HangarSignals.Cue.Hurt);
             damageCue.color = new Color(1f, .09f, .025f, hangarCamera.InFirstPerson ? .17f : .07f);
             damageCue.enabled = true;
+        }
+        if (bearing.gameObject.activeSelf)
+        {
+            float t = (Time.time-receivedAt)/.58f;
+            if (!available || t>=1) bearing.gameObject.SetActive(false);
+            else
+            {
+                var axis = hangarCamera.transform.right;
+                var direction = new Vector2(Vector3.Dot(axis,incoming),
+                    Vector3.Dot(Vector3.Cross(axis,Vector3.up),incoming)).normalized;
+                bearing.localRotation = Quaternion.Euler(0,0,Mathf.Atan2(-direction.x,direction.y)*Mathf.Rad2Deg);
+                bearing.anchoredPosition = direction*(106f+32f*t);
+                bearingFade.alpha = 1-t*t;
+            }
         }
         if (damageCue.enabled)
         {

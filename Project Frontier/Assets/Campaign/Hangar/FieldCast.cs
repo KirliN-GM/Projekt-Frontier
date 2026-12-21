@@ -72,6 +72,8 @@ public sealed partial class FieldProp
                 pitch=17*act;elbow=9*act;other=-12*act;turn-=18*act;roll=5*rhythm;break;
             case 12: // Check the triage slate and signal to the evacuation crew.
                 pitch=10*act;elbow=7*act;nod-=14*act;other=-19*(1-act);turn-=12*act;break;
+            case 14: // Signal the train with the wrist receiver.
+                pitch=32*act;elbow=12*act;nod-=7*act;turn+=13*act;other=24*(1-act);break;
             case 13: // Sight along the pyrometer and signal a stop with the free arm.
                 pitch=24*act;elbow=9*act;nod-=9*act;turn-=15*act;other=38*(1-act);break;
             case 10: // Two counter-rotating gyroscopes.
@@ -122,8 +124,8 @@ public sealed partial class FieldProp
                 4=>new Color32(169,97,62,255),5=>new Color32(117,67,48,255),6=>new Color32(209,143,109,255),
                 7=>new Color32(188,119,78,255),8=>new Color32(224,150,108,255),11=>new Color32(178,108,71,255),13=>new Color32(144,83,56,255),_=>new Color32(240,181,138,255)
             };
-            Color32 coat=n switch{4=>Blue,5=>Sage,6=>Coat,7=>Canvas,8=>Ochre,11=>Wine,13=>Ink,_=>Coat};
-            Color32 trim=n switch{4=>Red,5=>Bone,6=>Blue,7=>Ochre,8=>Ink,11=>Yellow,12=>Sage,13=>Orange,_=>Purple};
+            Color32 coat=n switch{4=>Blue,5=>Sage,6=>Coat,7=>Canvas,8=>Ochre,11=>Wine,13=>Ink,14=>Blue,_=>Coat};
+            Color32 trim=n switch{4=>Red,5=>Bone,6=>Blue,7=>Ochre,8=>Ink,11=>Yellow,12=>Sage,13=>Orange,14=>Ice,_=>Purple};
             float w=Width(n);
             float heft=n==6||n==7 ? 1.14f:n==4||n==9?.9f:1;
             float leg=.114f*heft,stance=n switch{4=>.141f,5=>.17f,6=>.227f,7=>.21f,8=>.165f,11=>.181f,13=>.193f,_=>.135f};
@@ -265,6 +267,12 @@ public sealed partial class FieldProp
                     for(int i=0;i<3;i++)Box(P(-.096f,1.34f-i*.046f,-.223f),.157f,.02f,.016f,i==2?Steel:Light);
                     Drum(1.534f,.139f,.14f,Ink);
                     break;
+                case 14:
+                    Pod(P(0,1.278f,.197f),.399f,.422f,.125f,Ink);
+                    for(int i=0;i<5;i++) Box(P(.059f*i-.118f,1.28f,.267f),.039f,.15f-.018f*i,.014f,i<3?Ice:Purple);
+                    Box(P(0,1.311f,-.21f),.273f,.162f,.035f,Ink);
+                    Box(P(0,1.336f,-.233f),.216f,.032f,.012f,Ice);
+                    break;
                 case 13:
                     // Reflective apron, induction power pack and insulated leads.
                     Form(Alloy,16,(.724f,.302f,.212f,0),(.807f,.296f,.212f,0),(1.044f,.257f,.182f,0));
@@ -355,6 +363,11 @@ public sealed partial class FieldProp
                 Tube(p,p+Y*.181f,.048f,Visor);
                 Tube(p+Y*.168f,p+Y*.202f,.052f,Steel);
                 Tube(p+Y*.021f,p+Y*.123f,.049f,Lime);
+            }else if(n==14){
+                var p=hand+Y*.099f;
+                Pod(p,.155f,.232f,.065f,Ink);
+                Box(p-Z*.04f,.109f,.124f,.022f,Ice);
+                Tube(p+Y*.077f,p+Y*.243f,.013f,Steel,-1,6);
             }else if(n==13){
                 var p=hand+Y*.122f;
                 Tube(hand-Y*.102f,p,.033f,Rubber);
@@ -480,6 +493,16 @@ public sealed partial class FieldProp
                     Tube(P(-.078f,1.743f,-.178f),P(-.078f,1.743f,-.192f),.041f,Ice);
                     Tube(P(-.087f,1.741f,-.132f),P(-.148f,1.725f,0),.017f,Steel);
                     Tube(P(-.126f,1.729f,0),P(-.184f,1.729f,0),.062f,Quartz);
+                    break;
+                case 14:
+                    Ball(P(0,1.89f,.026f),.392f,.242f,.405f,Blue,16);
+                    Pod(P(0,1.83f,-.122f),.445f,.042f,.363f,Ink);
+                    Box(P(0,1.856f,-.195f),.127f,.031f,.031f,Ice);
+                    for(int s=-1;s<=1;s+=2){
+                        Ball(P(.197f*s,1.746f,.006f),.096f,.208f,.171f,Ink);
+                        Ball(P(.232f*s,1.746f,.006f),.034f,.133f,.117f,Ice);
+                    }
+                    Tube(P(.229f,1.698f,0),P(.089f,1.619f,-.203f),.013f,Steel);
                     break;
                 case 13:
                     Ball(P(0,1.888f,.022f),.391f,.287f,.419f,Orange,16);

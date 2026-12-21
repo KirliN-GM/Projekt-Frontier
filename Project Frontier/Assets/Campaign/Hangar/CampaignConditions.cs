@@ -9,7 +9,7 @@ internal static class CampaignRules
 {
     internal static bool Indoor(int map)=>map is 1 or 3 or 7 or 8 or 10 or 12 or 13;
     internal static string Forecast(int map)=>Indoor(map)?LocalGameSettings.Text("Awaria filtrów","Filter failure"):
-        map==6?LocalGameSettings.Text("Śnieżyca","Blizzard"):map==4?LocalGameSettings.Text("Ulewa","Downpour"):
+        map==6?LocalGameSettings.Text("Śnieżyca","Blizzard"):map is 4 or 14?LocalGameSettings.Text("Ulewa","Downpour"):
         map==9?LocalGameSettings.Text("Chmura zarodników","Spore cloud"):LocalGameSettings.Text("Burza piaskowa","Sandstorm");
 }
 

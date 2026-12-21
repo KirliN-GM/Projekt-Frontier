@@ -79,6 +79,17 @@ Shader "Frontier/Phase cascade"
                     rgb = tint*veil*(.22h+.44h*arc+.61h*chop) + .4h*chop*veil;
                     alpha = veil*(.24h+.18h*arc+.24h*chop);
                 }
+                else if (kind > 6.5h)
+                {
+                    // Soft rolling ink. No second texture, light or screen pass.
+                    half2 drift = sin(half2(7*p.x+3*p.y+t*6, 8*p.y-5*p.x-t*4));
+                    half2 curl = sin(half2(p.x*19+t*7,p.y*23-t*9)+drift*2);
+                    half noise = dot(drift,half2(.10h,.12h))+dot(curl,half2(.055h,.045h));
+                    half r2 = dot(p,p);
+                    half gas = saturate(1-r2)*saturate((.71h+noise-r2)*2.8h);
+                    rgb = tint*gas*(.95h+noise+.32h*p.y);
+                    alpha = .83h*gas;
+                }
                 else
                 {
                     // The star's filaments flow around the bright inner kernel.

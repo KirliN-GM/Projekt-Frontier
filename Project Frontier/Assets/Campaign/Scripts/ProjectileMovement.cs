@@ -57,11 +57,11 @@ public class ProjectileMovement : MonoBehaviour
     {
         if (!gameObject.activeSelf) return;
         EnemyHealth enemy = collision.gameObject.GetComponent<EnemyHealth>();
-        bool hit = enemy && enemy.Aimable && damage > 0;
+        var mark = PulseEffects.Mark.None;
 
         if (enemy != null)
         {
-            enemy.TakeDamage(damage);
+            mark = enemy.TakeRound(damage);
         }
 
         else if(collision.gameObject.TryGetComponent(out HangarBreakable prop))
@@ -69,7 +69,7 @@ public class ProjectileMovement : MonoBehaviour
             prop.DamageBy(damage);
         }
 
-        if (pulseEffects) pulseEffects.Impact(this,collision,hit,hit && enemy.IsDead);
+        if (pulseEffects) pulseEffects.Impact(this,collision,mark,enemy && enemy.IsDead);
         Recycle();
     }
 }

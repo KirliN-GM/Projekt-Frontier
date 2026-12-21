@@ -7,7 +7,7 @@ using UnityEngine.UI;
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class OrbitGraphic : MaskableGraphic
 {
-    public enum Style {Panel, Play, Orbit, Pilot, World, Spark, Gear, Back, Forward, Shade, Fade, Case, Crate, Base, Mail, Shield, Tag, Calendar}
+    public enum Style {Panel, Play, Orbit, Pilot, World, Spark, Gear, Back, Forward, Shade, Fade, Case, Crate, Base, Mail, Shield, Tag, Calendar, Favorite}
     public Style shape;
     public Color32 edge;
     public float borderWidth=2;
@@ -40,6 +40,15 @@ public sealed class OrbitGraphic : MaskableGraphic
         }
         float t=Mathf.Min(w,h)*.062f;
         switch(shape){
+            case Style.Favorite:
+                int start=v.currentVertCount;
+                v.AddVert(c,color,Vector2.zero);
+                for(int i=0;i<10;i++){
+                    float angle=i*Mathf.PI/5, radius=(i%2==0?.5f:.23f)*Mathf.Min(w,h);
+                    v.AddVert(c+new Vector2(Mathf.Sin(angle),Mathf.Cos(angle))*radius,color,Vector2.zero);
+                }
+                for(int i=0;i<10;i++)v.AddTriangle(start,start+i+1,start+(i+1)%10+1);
+                break;
             case Style.Case:
             case Style.Mail:
             case Style.Calendar:

@@ -78,15 +78,13 @@ public sealed partial class SoloMenu
         // Keep the entire height of the scout on ultrawide phones and avoid the camera cutout.
         float ratio=Screen.width/(float)Screen.height;
         float uvWidth=Mathf.Min(1,ratio/2.1f);
-        float centre=.5f;
-        if(tab==0 && HeavyPilot.Selected)centre=.465f;
-        if(tab==1 || (tab==0 && HeavyPilot.Role!=FrontierRole.Scout && !HeavyPilot.Selected))
+        if(tab==0 || tab==1)
             back.uvRect=Crop(Tile(0,5),ratio,2);
-        else back.uvRect=new Rect(Mathf.Clamp(centre-.5f*uvWidth,0,1-uvWidth),.012f,uvWidth,.988f);
+        else back.uvRect=new Rect(.5f-.5f*uvWidth,.012f,uvWidth,.988f);
         if(art)art.uvRect=Crop(MapTile(selectedMap),ratio,2);
     }
 
-    static Texture2D MapArt(int map)=>map==13?FerrumPreview.Texture:map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
+    static Texture2D MapArt(int map)=>map==14?Resources.Load<Texture2D>("NeonArcade"):map==13?FerrumPreview.Texture:map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
     static Rect MapTile(int map)=>map>=11?new Rect(0,0,1,1):Tile(map-1,5);
     static Rect Tile(int k,int rows=2)
     {
@@ -161,7 +159,7 @@ public sealed partial class SoloMenu
         if(stage){stage.gameObject.SetActive(false);Destroy(stage.gameObject);}
         if(art){art.gameObject.SetActive(false);Destroy(art.gameObject);art=null;}
         stage=Box("Page "+tab,deckRoot);stage.sizeDelta=deckRoot.sizeDelta;
-        bool clean=tab==1 || (tab==0 && HeavyPilot.Role!=FrontierRole.Scout && !HeavyPilot.Selected);
+        bool clean=tab==0 || tab==1;
         if(clean)
         {
             back.texture=Resources.Load<Texture2D>("planetAtlas");

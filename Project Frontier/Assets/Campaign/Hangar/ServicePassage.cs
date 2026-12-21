@@ -43,7 +43,9 @@ public sealed class ServicePassage : MonoBehaviour
         ("Pomost jest pusty. Kustosz nadal liczy kroki nad oddziałem.",
          "The catwalk is empty. The Curator is still counting footsteps above the ward."),
         ("Na pancerzu każdego drona widnieje numer wytopu z Heliosa. Wytapiacz przetopił nasze kapsuły.",
-         "Every drone bears a Helios batch number on its hull. The Smelter melted down our pods.")
+         "Every drone bears a Helios batch number on its hull. The Smelter melted down our pods."),
+        ("Co noc o 03.17 szyldy gasną. Przez te cztery sekundy stado przestaje nas ścigać.",
+         "Every night at 03:17 the signs go dark. For those four seconds the pack stops hunting us.")
     };
 
     HangarBreakable door;

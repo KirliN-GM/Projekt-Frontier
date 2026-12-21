@@ -194,6 +194,20 @@ internal static class MissionVariants
                 new(K.Cell,"Zabierz ogniwo suwnicy","Take the crane cell"),new(K.Generator,"Osłaniaj napęd suwnicy","Guard the crane motor",seconds:10),
                 "Formy do rur chłodzących jadą do przetopu. Przynieś ogniwo do napędu i osłaniaj suwnicę, aż zdejmę je z taśmy. Wróć po odbiór.",
                 "Our moulds for cooling pipes are about to be melted down. Bring a cell to the motor and cover the crane while I lift them off the belt. Meet me back here.")
+        },
+        {
+            new("Zatrzymaj pusty tramwaj","Stop the runaway tram",
+                new(K.Archive,"Znajdź kod zajezdni","Find the depot code"),new(K.Console,"Odetnij zasilanie szyn","Cut power to the rails",3),
+                "Pusty tramwaj krąży po pętli. Jego dzwonek przyciąga stado pod nasz schron. Zdobądź kod i odłącz szyny. Wróć po klucz do osłony.",
+                "An empty tram keeps circling the loop. Its bell draws the pack to our shelter. Find the code and cut rail power. Come back for the shield key."),
+            new("Zaświeć drogę do schronu","Light a route to the shelter",
+                new(K.Cell,"Zabierz baterię tablicy","Take a sign battery"),new(K.Beacon,"Osłoń drogowskaz","Protect the shelter sign",seconds:9),
+                "Ludzie z peronu nie widzą wejścia do schronu. Zdobądź baterię i pilnuj tablicy, aż zapali się zielona strzałka. Daj mi znać.",
+                "The people on the platform cannot see the shelter door. Find a battery and protect the sign until the green arrow comes on. Report back."),
+            new("Odszukaj ostatni skład","Find the last train",
+                new(K.Scanner,"Namierz sygnał kabiny","Trace the cab signal",-3),new(K.Drone,"Wyślij drona do tunelu","Send a drone into the tunnel",2),
+                "Mam kontakt z ostatnim pociągiem, ale na obu torach słyszę ten sam głos. Skaner znajdzie źródło. Wyślij tam drona i wróć z raportem.",
+                "I can hear the last train on both tracks. Use the scanner to locate the real signal. Send in a drone and bring me the report.")
         }
     };
 

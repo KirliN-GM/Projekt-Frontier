@@ -21,6 +21,7 @@ public sealed partial class SoloMenu
         if (protection != Storage.Protection.None)
         {
             string reason = protection switch {
+                Storage.Protection.Favorite => T("Ulubiony","Favorite"),
                 Storage.Protection.Loadout => T("W zestawie","In a loadout"),
                 Storage.Protection.Starter => T("Broń startowa","Starter weapon"),
                 Storage.Protection.Level => T("Za niski poziom","Level too low"),

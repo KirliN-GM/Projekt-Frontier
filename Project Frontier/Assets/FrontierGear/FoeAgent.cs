@@ -117,7 +117,7 @@ public sealed partial class FoeAgent : MonoBehaviour
     public void Promote()
     {
         int multiplier=FoeCatalog.DefenseScale(Rank);
-        Protection(1450*multiplier,580*multiplier);
+        Protection(FoeCatalog.RankHealth(1450,Rank),580*multiplier);
         kit=FoeCatalog.Press;
         gameObject.name="Prasa";
     }
@@ -137,8 +137,17 @@ public sealed partial class FoeAgent : MonoBehaviour
     internal float Absorb(float damage)
     {
         flash=1;
-        float taken=Min(damage,Armor);
-        Armor-=taken;
+        float remaining=Armor;
+        float loss=DamageAfterArmor(damage,ref remaining);
+        Armor=remaining;
+        return loss;
+    }
+
+    // The practice target must apply exactly the same spill-through as a live foe.
+    internal static float DamageAfterArmor(float damage,ref float armor)
+    {
+        float taken=Min(damage,armor);
+        armor-=taken;
         return damage-taken;
     }
     internal void Killed()
