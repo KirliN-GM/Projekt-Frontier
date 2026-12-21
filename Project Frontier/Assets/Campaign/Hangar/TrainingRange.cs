@@ -135,7 +135,7 @@ public sealed partial class SoloMenu
             if(tab!=7 || Time.timeScale!=0 || origin!=scout.transform.position || xp!=progression.Experience ||
                before!=JsonUtility.ToJson(progression.Gear)+JsonUtility.ToJson(progression.Stock) || units!=EnemyMovement.Units.Count)
                 throw new System.InvalidOperationException("Frontier / Practice changed campaign state");
-            Debug.Log("Frontier / Range / OK / 3 heights, movement, aim, damage, eligible weapons, armor, overkill, reset, no rewards");
+            Debug.Log("Frontier / Range / OK / tap, hold, multi-touch, pause, 3 heights, movement, aim, damage, eligible weapons, armor, overkill, reset, no rewards");
         }
         finally { Draw(0); }
     }
@@ -177,6 +177,7 @@ internal sealed class TrainingRange : MonoBehaviour
     float speed,radius,damage,interval,rotationSpeed,reach;
     float yaw,pitch,clock,readyAt,paintAt,feedbackUntil,soundAt,firstShot;
     int fired,hits,pressId=int.MinValue;
+    bool tappedFire;
     float total;
     Projectile[] rounds;
     internal float FireX=>look && look.background.anchoredPosition.x<0 ? -641 : 641;
@@ -365,8 +366,13 @@ internal sealed class TrainingRange : MonoBehaviour
         {
             var entry=new EventTrigger.Entry{eventID=type};
             entry.callback.AddListener(data=>{
-                if(data is not PointerEventData pointer)return;
-                if(down && pressId==int.MinValue){StartPractice();pressId=pointer.pointerId;}
+                if(data is not PointerEventData pointer || pointer.button!=PointerEventData.InputButton.Left)return;
+                if(down && pressId==int.MinValue)
+                {
+                    StartPractice();
+                    pressId=pointer.pointerId;
+                    tappedFire=true;
+                }
                 else if(!down && pressId==pointer.pointerId)pressId=int.MinValue;
             });
             events.triggers.Add(entry);
@@ -381,6 +387,7 @@ internal sealed class TrainingRange : MonoBehaviour
         if(room)room.gameObject.SetActive(false);
         if(sound)sound.Stop();
         pressId=int.MinValue;
+        tappedFire=false;
     }
     void OnDestroy()
     {
@@ -406,6 +413,7 @@ internal sealed class TrainingRange : MonoBehaviour
     void Refresh()
     {
         pressId=int.MinValue;
+        tappedFire=false;
         mode.text=automatic?T("CELOWANIE • AUTO","AIM • AUTO"):T("CELOWANIE • RĘCZNE","AIM • MANUAL");
         motion.text=fixedPlates?T("CELE   /   STAŁE","TARGETS   /   STILL"):T("CELE   /   RUCH","TARGETS   /   MOVING");
         trigger.SetActive(!automatic && LocalGameSettings.SeparateFire);
@@ -524,6 +532,16 @@ internal sealed class TrainingRange : MonoBehaviour
         paintAt=clock+.12f;
     }
 
+    // The UI can deliver down and up in the same frame. As in FollowAim,
+    // consume a tap once, even if the muzzle is blocked or the gun is cooling down.
+    bool ReadFire(bool space,bool separate)
+    {
+        bool button=tappedFire || pressId!=int.MinValue;
+        tappedFire=false;
+        return aim.Clear && WeaponShooting.Trigger(automatic,aim.Target,look && look.Held,
+            space,separate,button);
+    }
+
     void Update()
     {
         if(Input.GetKeyDown(KeyCode.Escape)){leave();return;}
@@ -533,6 +551,8 @@ internal sealed class TrainingRange : MonoBehaviour
         if(!running)
         {
             if(clock<=0 && ((look && look.Held) || (walk && walk.Held) || Input.GetKeyDown(KeyCode.Space)
+                || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.S)
+                || Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.D)
                 || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow)
                 || Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Q)))
                 StartPractice();
@@ -548,8 +568,7 @@ internal sealed class TrainingRange : MonoBehaviour
         {
             feedbackUntil=0;ReportBaseline();hitMark.enabled=false;
         }
-        bool firing=aim.Clear && WeaponShooting.Trigger(automatic,aim.Target,look && look.Held,
-            Input.GetKey(KeyCode.Space),LocalGameSettings.SeparateFire,pressId!=int.MinValue);
+        bool firing=ReadFire(Input.GetKey(KeyCode.Space),LocalGameSettings.SeparateFire);
         if(firing && clock+.00001f>=readyAt)
         {
             // Same cadence as FollowAim and CycloneLaser. Only the heavy
@@ -664,6 +683,30 @@ internal sealed class TrainingRange : MonoBehaviour
         if(!test)throw new System.InvalidOperationException("Frontier / Training / "+name);
     }
 
+    void VerifyTrigger()
+    {
+        var events=trigger.GetComponent<EventTrigger>();
+        var finger=new PointerEventData(EventSystem.current){pointerId=8};
+        var other=new PointerEventData(EventSystem.current){pointerId=9};
+        bool Sample()=>ReadFire(false,true);
+        Resolve();
+        events.OnPointerDown(finger);
+        events.OnPointerUp(finger);
+        Check(running && Sample() && !Sample(),"one short tap");
+        events.OnPointerDown(finger);
+        events.OnPointerDown(other);
+        events.OnPointerUp(other);
+        Check(Sample() && Sample(),"held fire and second finger");
+        events.OnPointerExit(finger);
+        Check(!Sample(),"drag away");
+        events.OnPointerDown(finger);
+        Pause();
+        Check(!Sample(),"no fire after pause");
+        events.OnPointerDown(finger);
+        ResetRun();
+        Check(!Sample(),"no fire after reset");
+    }
+
     internal void VerifyShots()
     {
         Check(look && walk && look!=walk && buffer && damage>0 && interval>0,"bindings");
@@ -677,6 +720,7 @@ internal sealed class TrainingRange : MonoBehaviour
         ResetRun();
         bool original=automatic;
         automatic=false;
+        VerifyTrigger();
         for(int i=0;i<3;i++)
         {
             var vector=plates[i].transform.position-pilot.position;
