@@ -41,7 +41,9 @@ public sealed class ServicePassage : MonoBehaviour
         ("Ogniwo z wraku zgasiło światła. Ktoś puka od środka garażu.",
          "The salvaged cell killed the lights. Someone is knocking from inside the garage."),
         ("Pomost jest pusty. Kustosz nadal liczy kroki nad oddziałem.",
-         "The catwalk is empty. The Curator is still counting footsteps above the ward.")
+         "The catwalk is empty. The Curator is still counting footsteps above the ward."),
+        ("Na pancerzu każdego drona widnieje numer wytopu z Heliosa. Wytapiacz przetopił nasze kapsuły.",
+         "Every drone bears a Helios batch number on its hull. The Smelter melted down our pods.")
     };
 
     HangarBreakable door;
@@ -163,6 +165,7 @@ public sealed class ServicePassage : MonoBehaviour
         }
         if(Collect(feet,pilot))
         {
+            ScoutMotion.Interact(pilot,transform.position,true);
             readingUntil=Time.time+8;
             HangarSignals.Emit(HangarSignals.Cue.Uplink);
             inside=true;

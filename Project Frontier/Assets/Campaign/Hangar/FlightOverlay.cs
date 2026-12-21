@@ -217,27 +217,28 @@ internal sealed class FlightOverlay
         Destination(10,"Flight.Nexus");
         Destination(11,"Flight.Rusthaven");
         Destination(12,"Flight.Helios");
+        Destination(13,"Flight.Ferrum");
         Fit();
 
         void Destination(int map,string id)
         {
             Color accent=MissionTravel.Accent(map);
-            var button=Key(chart,id,MissionTravel.Name(map).ToUpperInvariant(),236,126,
+            var button=Key(chart,id,MissionTravel.Name(map).ToUpperInvariant(),208,126,
                 Color.Lerp(new Color32(8,29,44,255),accent,.16f),Color.white,30,()=>Select(map));
             var rt=(RectTransform)button.transform;
-            const int columns=6;
+            const int columns=7;
             int row=(map-1)/columns;
             int count=Mathf.Min(columns,MissionTravel.MapCount-row*columns);
-            rt.anchoredPosition=new Vector2(((map-1)%columns-(count-1)*.5f)*250f,42-144*row);
+            rt.anchoredPosition=new Vector2(((map-1)%columns-(count-1)*.5f)*218f,42-144*row);
             var name=button.GetComponentInChildren<TextMeshProUGUI>();
-            name.enableAutoSizing=true;name.fontSizeMax=30;name.fontSizeMin=17;
+            name.enableAutoSizing=true;name.fontSizeMax=30;name.fontSizeMin=15;
             name.textWrappingMode=TextWrappingModes.NoWrap;
             name.rectTransform.offsetMax=new Vector2(-4,-38);
             name.rectTransform.offsetMin=new Vector2(4,0);
             var number=Label(rt,"Map",27,accent);
             number.text=map.ToString("00");
-            Anchor(number.rectTransform,.5f,.5f,0,30,224,40);
-            Anchor(Plate("Signal",rt,accent).rectTransform,.5f,1,0,-3,236,6);
+            Anchor(number.rectTransform,.5f,.5f,0,30,202,40);
+            Anchor(Plate("Signal",rt,accent).rectTransform,.5f,1,0,-3,208,6);
         }
     }
 #if UNITY_EDITOR
@@ -261,7 +262,7 @@ internal sealed class FlightOverlay
                     }
                     if(path==0)Press("Flight.Base");
                     else if(map<MissionTravel.MapCount)Press("Flight.Next");
-                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Helios");}
+                    else {Press("Flight.Replay");Press(path==1?"Flight.Restart":path==2?"Flight.Base":"Flight.Ferrum");}
                     int expected=path switch { 1=>map==MissionTravel.MapCount?1:map+1, 3=>MissionTravel.MapCount, _=>Base };
                     if(demo.Choice!=expected)throw new System.InvalidOperationException("Flight choice "+map);
                     demo.Select(expected==Base?1:Base);

@@ -52,6 +52,44 @@ Shader "Frontier/HeliosAlloy"
                 {
                     c*=half3(.8,.92,1.14)*(.43h+1.1h*direct)*max(.18h,.79h+1.74h*(grit.a-.51h)+grit.g-.5h);
                 }
+                else if(id<.82h)
+                {
+                    // Ferrum. Tags separate the plate bed, painted lanes and work bays.
+                    float sector=floor(p.y/50);
+                    float station=frac(p.y/50)*50;
+                    float x=abs(p.x), passage=abs(station-25);
+                    half seam=1-smoothstep(.477,.498,gap);
+                    half bevel=smoothstep(.454,.477,gap)*seam;
+                    half bolts=1-smoothstep(.015,.031,length(slab-.424));
+                    half light=saturate(.51h+steel.g*.72h+(grit.r-.5h)*.55h);
+                    // Expose worn metal through the enamel on traffic lanes.
+                    half wear=smoothstep(.57h,.76h,.67h*steel.b+.33h*grit.g);
+                    c=lerp(c,half3(.09,.092,.084),wear*.78h);
+                    if(id>.76h)
+                    {
+                        float2 d=abs(ward-float2(0.10,0.25));
+                        half pool=exp2(-dot(ward,ward)*.074);
+                        light*=.55h+.96h*pool+.13h*steel.r;
+                        c+=half3(.026,.046,.054)*pool;
+                        light*=.38h+.62h*smoothstep(-.28,.6,max(d.x-1.97,d.y-1.31));
+                        light*=1-.38h*smoothstep(3.76,5.25,max(ward.x,ward.y));
+                    }
+                    else
+                    {
+                        // Only the three real elevated spans cast a bridge shadow.
+                        if(sector==2 || sector==5 || sector==8)
+                        {
+                            float rise=saturate((18-passage)/9);
+                            float shade=max(abs(p.x-1.23*rise)-2.69,passage-18);
+                            light*=.34h+.66h*smoothstep(-.4,.74,shade);
+                        }
+                        float lane=abs(frac(p.x*.5)-.5);
+                        light*=.81h+.17h*smoothstep(.06,.46,lane);
+                        light+=.17h*exp2(-passage*.39);
+                    }
+                    c*=light*lerp(.29h,1,seam)*(1-.68h*bolts)+bevel*.18h;
+                    c*=scoutContact(i.world,0);
+                }
                 else if(id<.995h)
                 {
                     half seam=1-smoothstep(.479,.494,gap);

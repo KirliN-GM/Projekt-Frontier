@@ -19,6 +19,7 @@ internal sealed class MissionContracts
         ("Odłącz matrycę i obroń nadajnik","Disconnect the matrix and defend the uplink"), // Nexus
         ("Przywróć zasilanie osady","Restore power to the settlement"), // Rusthaven
         ("Ewakuuj oddział Heliosa","Evacuate the Helios ward"), // Helios Bastion
+        ("Odzyskaj piece dla kolonii","Reclaim the colony furnaces"), // Ferrum Foundry
     };
 
     internal static string Title(int map,bool side,int variant=-1)

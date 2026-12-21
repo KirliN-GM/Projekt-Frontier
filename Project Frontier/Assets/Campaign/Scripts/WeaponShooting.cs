@@ -18,6 +18,15 @@ public class WeaponShooting : MonoBehaviour
     public float LastActionTime { get; private set; } = -10f;
     public float LastActionPower { get; private set; } = 1;
     float nextFireTime;
+    ReloadGesture reload;
+    readonly ReloadAudio reloadSound = new ReloadAudio();
+    internal float ReloadProgress => reload.Phase;
+    internal bool LaserFeed => reload.Laser;
+    internal void ResetReload()
+    {
+        reload.Reset();
+        reloadSound.Stop();
+    }
     bool mobileFireHeld, tappedFire, inHangar, tracking, queuedOrb;
     FrontierAbilities abilities;
     CycloneLaser cyclone;
@@ -66,7 +75,10 @@ public class WeaponShooting : MonoBehaviour
         var profile=Profile(owner.Gear,owner.Gear.Current);
         // Use the same reach from the muzzle for both manual and assisted fire.
         // Set these only when swapping equipment, never for every rendered frame.
-        ShotRange=Mathf.Max(1f,owner.Gear.Stats(owner.Gear.Current).range);
+        var stats=owner.Gear.Stats(owner.Gear.Current);
+        reload.Configure(stats.capacity, stats.reload, owner.Gear.Definition.category == GearKind.Laser);
+        reloadSound.Equip(gameObject, owner.Gear.Definition.category, owner.Gear.role);
+        ShotRange=Mathf.Max(1f,stats.range);
         ShotSpeed=originalSpeed*(owner.Gear.Definition.category==GearKind.Sniper?2f:1f);
         HeavyBallistic=owner.Gear.Definition.category==GearKind.Heavy;
         WeaponDamageScale=profile.power;
@@ -107,9 +119,15 @@ public class WeaponShooting : MonoBehaviour
         pulse.lifeTime=ShotRange/ShotSpeed;
     }
 
+    void LateUpdate() => reloadSound.Tick(reload.Phase);
+
     void Update()
     {
-        if (Time.timeScale <= 0 || !CanShoot()) return;
+        if (Time.timeScale <= 0) return;
+        bool ready = CanShoot();
+        reload.Tick(Time.time, ready && playerMovement.IsGrounded && !playerMovement.IsSliding &&
+            !playerMovement.IsJumping && !HeavyPilot.Charging, Input.GetKeyDown(KeyCode.Y));
+        if (!ready) return;
         if (inHangar)
         {
             if (Input.GetKeyDown(KeyCode.Alpha1)) TryWave();
@@ -122,7 +140,7 @@ public class WeaponShooting : MonoBehaviour
             var projectile=Instantiate(projectilePrefab,firePoint.position,firePoint.rotation);
             if(projectile.TryGetComponent(out ProjectileMovement movement))
                 Configure(movement);
-            Kick(1);
+            RecordShot();
             nextFireTime = Time.time + 1f/fireRate;
         }
     }
@@ -150,8 +168,16 @@ public class WeaponShooting : MonoBehaviour
         return true;
     }
 
+    void RecordShot(int count = 1)
+    {
+        reloadSound.Stop();
+        reload.Fired(Time.time, count);
+        Kick(1);
+    }
+
     void Kick(float power)
     {
+        if (power > 1) ResetReload();
         // A regular pulse on the same frame must not erase the heavier impulse.
         if (LastActionPower > power && Time.time - LastActionTime < .08f) return;
         LastActionPower = power;
@@ -190,7 +216,8 @@ public class WeaponShooting : MonoBehaviour
         }
         if (HeavyPilot.Selected)
         {
-            if (cyclone.Tick(this,tracking,HeavyPilot.Overdrive)) Kick(1);
+            int before = cyclone.PulseCount;
+            if (cyclone.Tick(this,tracking,HeavyPilot.Overdrive)) RecordShot(cyclone.PulseCount - before);
             tracking = true;
             return;
         }
@@ -206,7 +233,7 @@ public class WeaponShooting : MonoBehaviour
             EnemyMovement.OnPlayerPulse(pulse);
             PulseEffects.Attach(pulse.gameObject);
             HangarSignals.Emit(HangarSignals.Cue.Pulse);
-            Kick(1);
+            RecordShot();
         }
         tracking = true;
     }
@@ -225,8 +252,13 @@ public class WeaponShooting : MonoBehaviour
     // Releasing one touch should not cancel a separately queued orb.
     public void StopFiring() => mobileFireHeld = false;
     void ClearInput() => mobileFireHeld = tappedFire = tracking = queuedOrb = false;
-    void OnDisable() => ClearInput();
-    void OnApplicationFocus(bool focus) { if (!focus) ClearInput(); }
-    void OnApplicationPause(bool paused) { if (paused) ClearInput(); }
+    void OnDisable()
+    {
+        ClearInput();
+        ResetReload();
+    }
+    void OnDestroy() => reloadSound.Dispose();
+    void OnApplicationFocus(bool focus) { if (!focus) { ClearInput(); ResetReload(); } }
+    void OnApplicationPause(bool paused) { if (paused) { ClearInput(); ResetReload(); } }
 }
 }

@@ -310,6 +310,7 @@ public sealed class ShuttleFlight : MonoBehaviour
             8 => T("SZLAK OTWARTY","FLIGHT PATH CLEAR"),
             9 => T("PRZEJŚCIE ODKRYTE","PASSAGE FOUND"),
             12 => T("BASTION ODZYSKANY","BASTION RECLAIMED"),
+            13 => T("ODLEWNIA PRZEJĘTA","FOUNDRY SECURED"),
             11 => T("OSADA ZABEZPIECZONA","SETTLEMENT SECURED"),
             _ => T("RDZEŃ WYŁĄCZONY","CORE OFFLINE")
         };
@@ -630,6 +631,7 @@ public sealed class ShuttleFlight : MonoBehaviour
             8 => T("Przejdź na pomost","Step onto the gantry"),
             9 => T("Wejdź do jaskiń","Enter the caves"),
             12 => T("Przejdź do stacji badawczej","Reach the research facility"),
+            13 => T("Wejdź do śluzy odlewni","Enter the foundry airlock"),
             11 => T("Wejdź do osady złomiarzy","Enter the salvage settlement"),
             _ => T("Przekrocz próg rdzenia","Enter the core")
         };

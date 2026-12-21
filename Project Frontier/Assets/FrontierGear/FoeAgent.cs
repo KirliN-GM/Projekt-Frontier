@@ -154,10 +154,10 @@ public sealed partial class FoeAgent : MonoBehaviour
         float lethal=Capacity+MaxArmor+1;
         if(Campaign)guard.TakeDamage(lethal);else unit.TakeDamage(lethal);
     }
-    void Hurt(float damage)
+    void Hurt(float damage, Vector3 sourcePoint)
     {
         if(!TargetAlive || Dead || Returning)return;
-        if(Campaign)scout.TakeDamage(damage);else pilot.TakeDamage(damage);
+        if(Campaign)scout.TakeDamageFrom(damage,sourcePoint);else pilot.TakeDamage(damage);
     }
     internal float Ground(Vector3 p)=>!bridge?0:Campaign?C.CommandBridge.Surface(p):CommandBridge.Surface(p);
     void Update()
@@ -167,10 +167,17 @@ public sealed partial class FoeAgent : MonoBehaviour
         if(!Dead && volleyCount!=0)AdvanceShots();
     }
 
+    #if UNITY_EDITOR
+    internal bool BoundForPlay => motor!=null && rig && sound && Target && kit is {Length:>0};
+    internal string BindingState => $"motor {motor!=null} / skin {rig!=null} / sound {sound!=null} / target {Target!=null} / kit {kit?.Length}";
+    #endif
+
     float checkAt,lastPose;
     void LateUpdate()
     {
-        if(settled || Time.deltaTime<=0 || !rig)return;
+        // Restoring a paused scene between Update and LateUpdate leaves the
+        // previous non-zero deltaTime valid until the end of the frame.
+        if(settled || Time.timeScale<=0 || Time.deltaTime<=0 || !rig)return;
         float now=Time.time;
         bool rest=!Active && !Dead && !Returning && flash<=0 && Target;
         if(rest && now<checkAt)return;

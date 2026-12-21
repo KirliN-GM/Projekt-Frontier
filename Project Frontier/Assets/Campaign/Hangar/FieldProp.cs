@@ -10,7 +10,7 @@ using static UnityEngine.Mathf;
 [DisallowMultipleComponent]
 public sealed partial class FieldProp : MonoBehaviour
 {
-    public enum Kind { Survivor, Case, Cell, Generator, Console, Shuttle, Valve, Scanner, Drone, Beacon, Reactor, Sample, Archive, Medkit, FuelPack, Mineral }
+    public enum Kind { Survivor, Case, Cell, Generator, Console, Shuttle, Valve, Scanner, Drone, Beacon, Reactor, Sample, Archive, Medkit, FuelPack, Mineral, Ingot, Furnace }
     public float MarkerHeight {get; private set;}
 
     static readonly Vector3 O=Vector3.zero,X=Vector3.right,Y=Vector3.up,Z=Vector3.forward;
@@ -28,13 +28,13 @@ public sealed partial class FieldProp : MonoBehaviour
     MaterialPropertyBlock block;
     bool complete,retired,shutdown;
     float phase,finish,nextScan;
-    bool Collect => kind is Kind.FuelPack or Kind.Mineral or Kind.Case or Kind.Cell or Kind.Sample or Kind.Archive or Kind.Medkit;
+    bool Collect => kind is Kind.FuelPack or Kind.Mineral or Kind.Case or Kind.Cell or Kind.Sample or Kind.Archive or Kind.Medkit or Kind.Ingot;
 
     public void Build(Kind kind,int map)
     {
         if(batch) return;
         this.kind=kind;
-        shutdown=kind==Kind.Reactor && map==10;
+        shutdown=kind==Kind.Reactor && (map==10 || map==13);
         if(!shared)
         {
             var shader=Resources.Load<Shader>("FieldProp");
@@ -145,6 +145,13 @@ public sealed partial class FieldProp : MonoBehaviour
                 b=Spin(core,-rotor*53-run*83,P(1,.24f,0));
                 c=Spin(core,rotor*73+run*162,Z);
                 break;
+            case Kind.Furnace:
+                // The halves of the heat shield part to reveal the hot crucible.
+                float open=S(.16f,1.66f,age);
+                a=Matrix4x4.Translate(-X*(open*.324f));
+                b=Matrix4x4.Translate(X*(open*.324f));
+                c=Spin(Y*1.904f,age*ready*114,Y);
+                break;
             case Kind.Sample:
                 a=Spin(O,t*63,Y);
                 break;
@@ -215,6 +222,8 @@ public sealed partial class FieldProp : MonoBehaviour
                 case Kind.Drone: Drone();break;
                 case Kind.Shuttle: Shuttle();break;
                 case Kind.Reactor: Reactor();break;
+                case Kind.Ingot: Ingot();break;
+                case Kind.Furnace: Furnace();break;
             }
             var mesh=new Mesh{name=role==0?"Recovery / "+kind:"Resident / "+MissionTravel.Name(role)};
             mesh.SetVertices(pos);mesh.SetNormals(normals);mesh.SetColors(colors);
@@ -332,7 +341,51 @@ public sealed partial class FieldProp : MonoBehaviour
             for(int s=-1;s<=1;s+=2)Box(P(s*r*.46f,.125f,-r*.84f),.18f,.035f,.055f,Light);
         }
 
-        // The seven animated residents are built in FieldCast.
+        // Ferrum's assay pallet. Only the centre bar carries the witness marks.
+        void Ingot()
+        {
+            Pod(Y*.133f,1.21f,.242f,.852f,Ink);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Box(P(.372f*s,.168f,0),.118f,.183f,.887f,Hazard);
+                Pod(P(0,.35f,s*.192f),.879f,.186f,.33f,Steel,.89f);
+            }
+            Pod(Y*.547f,.914f,.213f,.321f,Brass,.87f);
+            for(int i=-1;i<=1;i++)
+                Box(P(i*.074f,.545f,-.163f),.037f,.105f,.014f,White,-24);
+            Box(P(0,.135f,-.438f),.404f,.047f,.024f,Local);
+        }
+
+        void Furnace()
+        {
+            Stand(.741f);
+            Drum(.413f,.262f,.62f,Alloy);
+            Drum(1.088f,1.127f,.516f,Ink,16);
+            Drum(1.703f,.166f,.627f,Hazard,16);
+            Drum(1.847f,.157f,.477f,Steel,16);
+            for(int i=0;i<5;i++)
+                Hoop(Y*(.642f+i*.211f),Y,.542f,.047f,.098f,Brass,16);
+            Pod(P(0,1.09f,-.525f),.78f,.94f,.121f,Rubber);
+            Pod(P(0,1.09f,-.593f),.611f,.773f,.028f,Orange);
+            for(int i=-2;i<=2;i++)
+                Box(P(0,1.09f+i*.129f,-.614f),.55f,.071f,.024f,Light);
+            for(int s=-1;s<=1;s+=2)
+            {
+                var feed=P(.607f*s,.432f,0);
+                Tube(feed,feed+Y*1.412f,.087f,Steel);
+                Tube(feed+Y*1.412f,feed+Y*1.412f-X*(.25f*s),.087f,Alloy);
+                group=s<0?1:2;
+                var panel=P(.174f*s,1.09f,-.662f);
+                Box(panel,.347f,.879f,.066f,Steel);
+                Box(panel-Z*.039f,.263f,.791f,.026f,Ink);
+                for(int i=-1;i<=1;i++)
+                    Box(panel+P(0,.202f*i,-.064f),.218f,.081f,.024f,Yellow,26*s);
+                group=0;
+            }
+            group=3;
+            for(int i=0;i<4;i++)Box(Y*1.944f,.76f,.043f,.068f,Brass,0,0,i*45);
+            Drum(1.977f,.092f,.156f,Light);
+        }
 
         void Cargo(bool medicine)
         {

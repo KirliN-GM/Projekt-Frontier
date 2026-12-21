@@ -87,6 +87,7 @@ public sealed partial class SoloMenu
                     Pattern.Cross=>T("Uciekaj po skosie między ramionami.","Move diagonally between the arms."),
                     Pattern.Anvil=>T("Cofnij się wprost od Nadzorcy.","Move straight away from the Overseer."),
                     Pattern.Lockdown=>T("Wyrwij się w stronę Kustosza.","Break out toward the Curator."),
+                    Pattern.Pour=>T("Zejdź w bok z rozwidlenia strugi.","Step sideways out of the fork."),
                     Pattern.Grid=>T("Wyskocz tuż przed detonacją siatki.","Jump just before the grid detonates."),
                     _=>T("Opuść oznaczony teren przed trafieniem.","Leave the marked area before impact.")
                 };
@@ -297,6 +298,8 @@ public sealed partial class SoloMenu
             Check(GuideVersions(guideId)[guideVariant]==11,"Overseer variant");
             Tap("Guide.Variant");
             Check(GuideVersions(guideId)[guideVariant]==12,"Curator variant");
+            Tap("Guide.Variant");
+            Check(GuideVersions(guideId)[guideVariant]==13,"Smelter variant");
             Check(Time.timeScale==0,"mission clock");
             Debug.Log($"Frontier / Bestiary / OK / {species} species, {moves.Count} attacks, counters, pagination, portraits and boss variants");
         }

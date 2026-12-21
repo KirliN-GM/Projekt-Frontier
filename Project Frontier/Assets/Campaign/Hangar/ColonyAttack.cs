@@ -257,7 +257,7 @@ public sealed partial class ColonyAttack : MonoBehaviour
         for(int i=0;i<count;i++)
         {
             if (!zones[i].Contains(p)) continue;
-            player.TakeDamage(damage);
+            player.TakeDamageFrom(damage,zones[i].origin);
             return true;
         }
         return false;

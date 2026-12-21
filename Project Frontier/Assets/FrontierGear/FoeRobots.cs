@@ -306,6 +306,57 @@ public sealed partial class FoeRig
             }
         }
 
+        // Ferrum. The entire crucible rotates about the axle between two
+        // trunnions. Its glowing surface and spillway share the same bone.
+        void Smelter()
+        {
+            var iron=C(0x472C28);
+            var copper=C(0xC45827);
+            var hot=C(0xFF5815,true);
+            var gold=C(0xFFB32B,true);
+            RPlate(0,P(0,.89f,0),P(1.38f,.37f,1.17f),rGraphite,iron);
+            RStripe(0,P(0,.97f,.61f),9,.093f);
+            RLens(0,P(0,.84f,.63f),.104f,rLamp);
+
+            var pivot=P(0,1.58f,.18f);
+            int ladle=Joint(Motion.Ladle,pivot);
+            void Ring(float lo,float hi,float bottom,float top,Color32 paint)
+                =>Tube(ladle,pivot+P(0,lo,0),pivot+P(0,hi,0),bottom,top,paint,14);
+            Ring(-.41f,.36f,.345f,.566f,iron);
+            Ring(-.355f,-.265f,.394f,.421f,rSteel);
+            Ring(-.162f,-.117f,.426f,.448f,hot);
+            Ring(.153f,.223f,.534f,.563f,copper);
+            Ring(.31f,.401f,.598f,.598f,rGraphite);
+            Ring(.401f,.412f,.506f,.486f,hot);
+            Ring(.412f,.42f,.394f,.355f,gold);
+            Ring(.42f,.424f,.227f,.206f,rLamp);
+            Box(ladle,pivot+P(0,.359f,.639f),P(.344f,.095f,.501f),rSteel);
+            Box(ladle,pivot+P(0,.411f,.642f),P(.191f,.021f,.486f),gold);
+            for(int s=-1;s<=1;s+=2)
+            {
+                RQuad(s,1,false);RQuad(s,-1,false);
+                var axis=pivot+P(.676f*s,0,0);
+                RLink(0,P(.565f*s,.925f,-.167f),axis,.188f,rYellow);
+                RHinge(0,axis,s,.236f,copper);
+                Box(ladle,pivot+P(s*.143f,.439f,.676f),P(.059f,.088f,.424f),iron);
+                for(int i=1;i<=5;i++)
+                {
+                    float angle=30*i*s;
+                    var radial=Quaternion.Euler(0,angle,0);
+                    Box(ladle,pivot+radial*P(0,0,.473f),P(.093f,.615f,.054f),copper,P(16,angle,0));
+                }
+                var stack=P(s*.408f,1.02f,-.464f);
+                Tube(0,stack,stack+P(0,1.173f,0),.166f,.127f,rGraphite,9);
+                for(int i=0;i<3;i++)
+                {
+                    var vent=stack+P(0,.702f+.124f*i,0);
+                    Tube(0,vent,vent+P(0,.043f,0),.154f,.154f,hot,9);
+                }
+                Tube(0,stack+P(0,1.062f,0),stack+P(0,1.199f,0),.179f,.203f,rSteel,9);
+                Tube(0,stack+P(0,1.199f,0),stack+P(0,1.204f,0),.148f,.148f,rRubber,9);
+            }
+        }
+
         // 21. Twin rotating four-barrel clusters, thermite tubes rising from
         // the back of a dark spherical receiver and long reverse-jointed legs.
         void RRotor()

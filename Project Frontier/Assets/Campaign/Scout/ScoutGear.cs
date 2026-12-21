@@ -133,11 +133,12 @@ internal sealed partial class ScoutGear
     public void SetView(bool firstPerson, Camera camera)
     {
         view = firstPerson ? camera : null;
-        cloaked=HeavyPilot.Hidden;
+        cloaked=CloakVisual;
         body.shadowCastingMode = view || cloaked ? ShadowCastingMode.ShadowsOnly : normalShadows;
         if (!surface) return;
         SelectEmitter(HeavyPilot.Selected);
         MountEmitter();
+        if (loader) loader.enabled = false;
         module.enabled = stripes.enabled = shoulder.enabled = !heavy && !view && !cloaked;
         if (view && !heavy && !glove)
         {
@@ -157,7 +158,7 @@ internal sealed partial class ScoutGear
 
     internal void SetPilot()
     {
-        if (heavy != HeavyPilot.Selected || cloaked != HeavyPilot.Hidden) SetView(view != null,view);
+        if (heavy != HeavyPilot.Selected || cloaked != CloakVisual) SetView(view != null,view);
     }
 
     public void Animate(PlayerHealth health, float breath, float swing, float rise, float dodge, float turn,
@@ -165,7 +166,7 @@ internal sealed partial class ScoutGear
     {
         if (!surface) return;
         SetPilot();
-        ApplyWorkshop(health);
+        if (!changingWeapon) ApplyWorkshop(health);
         float value = Mathf.Clamp01(health.CurrentHealth / Mathf.Max(1f, health.MaxHealth));
         if (heavy)
         {
@@ -184,6 +185,7 @@ internal sealed partial class ScoutGear
             lastPulse = pulse;
         }
         if (emitter && !heavy) emitter.enabled = !health.IsDead && (view || !cloaked);
+        UpdateFeed(health.IsDead);
         if (!view) return;
         if (!heavy && glove.gameObject.activeSelf == health.IsDead) glove.gameObject.SetActive(!health.IsDead);
         Pose(breath, swing, rise, dodge, turn, aim, recoil);
@@ -195,6 +197,8 @@ internal sealed partial class ScoutGear
         if (heavy)
         {
             PoseCyclone(framing,breath,swing,rise,dodge,aim,recoil);
+            FrameStow(cyclone.transform,framing);
+            PoseFeed(cyclone.transform,framing);
             return;
         }
         if (!emitter || !glove) return;
@@ -209,6 +213,8 @@ internal sealed partial class ScoutGear
         // no pitch or yaw term, so the lens and reticle stay completely still.
         obj.localPosition = Vector3.Lerp(resting, focus, aim) + Vector3.back * (.064f * recoil);
         obj.localRotation = Quaternion.Slerp(hold, raised, aim);
+        FrameStow(obj,framing);
+        PoseFeed(obj,framing);
         glove.localPosition = obj.localPosition + obj.localRotation * new Vector3(.038f, -.012f, -.074f);
         glove.localRotation = obj.localRotation * Quaternion.Euler(-9, -6, -81);
     }
@@ -314,7 +320,7 @@ internal sealed partial class ScoutGear
 
     static void BuildGlove(Builder b)
     {
-        // All sections run from the elbow along +Z. Only the carrying hand is visible in first person.
+        // All sections run from the elbow along +Z. The loading hand mirrors this geometry.
         b.Loft(Canvas, new Ring(.04f,-.062f,-.255f,.067f,.059f), new Ring(.018f,-.021f,-.116f,.062f,.052f),
             new Ring(.01f,-.013f,-.093f,.069f,.059f), new Ring(.008f,-.011f,-.079f,.061f,.05f),
             new Ring(.005f,-.01f,-.064f,.065f,.054f), new Ring(0,0,-.038f,.04f,.035f));

@@ -325,7 +325,7 @@ public sealed partial class FoeMotor
     void SetPosition(Vector3 p)
     {
         p.y = ship ? 1 + Campaign.CommandBridge.Surface(p) : hangar ? 1 + CommandBridge.Surface(p) : post.y;
-        if (unit.Campaign && unit.Map == 12 && actor.TryGetComponent(out Campaign.GantryGuard guard))
+        if (unit.Campaign && Campaign.GantryGuard.HasDecks(unit.Map) && actor.TryGetComponent(out Campaign.GantryGuard guard))
             p = guard.Clamp(p);
         actor.position = p;
     }

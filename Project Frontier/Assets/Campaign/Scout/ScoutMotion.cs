@@ -3,7 +3,7 @@ namespace Frontier.Campaign
 using UnityEngine;
 
 [DefaultExecutionOrder(40)]
-public sealed class ScoutMotion : MonoBehaviour
+public sealed partial class ScoutMotion : MonoBehaviour
 {
     internal int BootContact => phase < .5f ? 0 : 1;
     public Transform hips, chest, head;
@@ -16,7 +16,7 @@ public sealed class ScoutMotion : MonoBehaviour
     struct FootPose
     {
         public Vector3 point;
-        public float pitch, yaw;
+        public Quaternion rotation;
     }
 
     readonly FootPose[] poses = new FootPose[2];
@@ -25,7 +25,7 @@ public sealed class ScoutMotion : MonoBehaviour
     readonly bool[] planted = new bool[2];
     Vector3 previous, rest;
     float phase, stride, airborne, lean, fall, lastYaw, yawRate, sidestep, forward, clock;
-    float lastHit, healthBefore, aim, jumpTime, touchDown, takeOffPhase, toContact;
+    float aim, jumpTime, touchDown, takeOffPhase, toContact;
     int leadingLeg;
     bool jumping, dead;
     Vector2 cloth, velocity, blend, blendVelocity;
@@ -44,6 +44,7 @@ public sealed class ScoutMotion : MonoBehaviour
 
     void OnDisable()
     {
+        ResetGestures();
         Shader.SetGlobalVector(FootL, Vector4.zero);
         Shader.SetGlobalVector(FootR, Vector4.zero);
     }
@@ -111,7 +112,12 @@ public sealed class ScoutMotion : MonoBehaviour
             body.sharedMaterial=suit;
             body.localBounds=standard ? scoutBounds : new Bounds(Vector3.zero,Vector3.one*4.8f);
         }
-        healthBefore=health.CurrentHealth;
+        ResetFooting();
+        ResetReactions();
+        ResetHandling();
+        ResetStow();
+        ResetGestures();
+        ResetIdle();
         charge = 0;
     }
 
@@ -126,7 +132,6 @@ public sealed class ScoutMotion : MonoBehaviour
         rest = hips.localPosition;
         previous = transform.position;
         lastYaw = transform.eulerAngles.y;
-        healthBefore = health.CurrentHealth;
         ApplyPilot();
     }
 
@@ -148,7 +153,13 @@ public sealed class ScoutMotion : MonoBehaviour
             // A respawn or teleport isn't part of the previous movement.
             delta = Vector3.zero;
             fall = turn = phase = stride = yawRate = airborne = lean = sidestep = forward = 0;
-            aim = lastHit = touchDown = 0;
+            aim = touchDown = 0;
+            ResetFooting();
+            ResetReactions();
+            ResetHandling();
+            ResetStow();
+            ResetGestures();
+            ResetIdle();
             charge = 0;
             cloth = velocity = blend = blendVelocity = Vector2.zero;
             jumping = planted[0] = planted[1] = false;
@@ -158,39 +169,30 @@ public sealed class ScoutMotion : MonoBehaviour
         float speed = Mathf.Clamp01(travel / (dt * Mathf.Max(.01f, movement.moveSpeed)));
         float k = 1 - Mathf.Exp(-12 * dt);
         yawRate = Mathf.Lerp(yawRate, Mathf.Clamp(turn / (120 * dt), -1, 1), k);
-        if (health.CurrentHealth < healthBefore) lastHit = 1;
-        else lastHit = Mathf.Max(0, lastHit - dt * 4.5f);
-        healthBefore = health.CurrentHealth;
-        float hit = lastHit * lastHit;
+        float hit = UpdateReactions(dt);
         gear?.SetImpact(heavySelected ? 0f : hit);
-        fall = Mathf.MoveTowards(fall, dead ? 1 : 0, dt * 2.8f);
         float alive = 1 - fall;
         bool rushing = heavySelected && HeavyPilot.Charging && !dead;
         charge = Mathf.MoveTowards(charge,rushing?1:0,dt*(rushing ? 15 : 7));
         if (rushing && HeavyPilot.ChargeDirection.sqrMagnitude > .01f)
             rush = Quaternion.LookRotation(HeavyPilot.ChargeDirection);
 
-        if (movement.IsJumping && !jumping)
-        {
-            jumpTime = 0;
-            takeOffPhase = phase;
-            leadingLeg = phase < .5f ? 1 : 0;
-            toContact = (leadingLeg == 1 ? .5f : 1f) - phase;
-        }
-        touchDown = jumping && !movement.IsJumping && !dead ? 1 : Mathf.Max(0, touchDown - dt / .33f);
-        float landing = ScoutStride.Impact(1 - touchDown);
-        jumping = movement.IsJumping;
-        if (jumping) jumpTime += dt;
-        float flight = Mathf.Clamp01(jumpTime / Mathf.Max(.01f, movement.jumpDuration));
-        airborne = jumping ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .28f, flight)) *
-            (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.6f, 1, flight))) : 0;
+        float flight = SampleAir(dt, out float landing, out float pushOff);
         float roll = movement.DodgeProgress;
         lean = Mathf.SmoothStep(0, 1, Mathf.Min(roll, 1 - roll) * 5.5f);
         Vector3 rollTravel = lean > 0 ? transform.InverseTransformDirection(movement.DodgePoseDirection) : Vector3.zero;
-        stride = Mathf.Lerp(stride, speed, k);
+        // Brake over the loaded leg without delaying the player's own controls.
+        // The pelvis leads the first step, then settles behind the planted foot.
+        float priorStride = stride;
+        stride = Mathf.Lerp(stride, speed, 1 - Mathf.Exp(-(speed > stride ? 14f : 11f) * dt));
         Vector3 dir = delta.normalized;
-        sidestep = Mathf.Lerp(sidestep, dir.x, k);
-        forward = Mathf.Lerp(forward, dir.z, k);
+        float directionGain = 1 - Mathf.Exp(-(speed > .01f ? 19f : 8f) * dt);
+        sidestep = Mathf.Lerp(sidestep, dir.x, directionGain);
+        forward = Mathf.Lerp(forward, dir.z, directionGain);
+        float impulse = Mathf.Clamp((stride-priorStride)/dt,-7,7);
+        loadShift = Mathf.Lerp(loadShift, impulse, k);
+        float lateralRun = Mathf.Abs(sidestep);
+        float retreat = Mathf.Max(0,-forward);
 
         // Use the real path length after collision resolution. Neither turning nor
         // pushing against a wall should keep the scout sprinting in place.
@@ -203,10 +205,11 @@ public sealed class ScoutMotion : MonoBehaviour
         float sprint = Mathf.Clamp01(blend.y);
         float cycle = Mathf.Lerp(Mathf.Lerp(ScoutStride.WalkLength, ScoutStride.JogLength, run),
             ScoutStride.SprintLength, sprint);
-        if (heavySelected) cycle *= 1.074f;
+        // Shorter, quicker steps in a lateral shuffle or a backward recovery.
+        cycle *= (heavySelected ? 1.074f : 1f) * (1f-.16f*lateralRun-.11f*retreat);
         float turnStep = Mathf.Abs(yawRate) * (1 - stride);
         float ground = (1 - lean) * alive;
-        float walk = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.012f, .29f, stride)) * ground;
+        float walk = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.014f, .46f, stride)) * ground;
         float drive = Mathf.Max(stride, turnStep * .36f) * ground;
         if (jumping)
         {
@@ -218,12 +221,11 @@ public sealed class ScoutMotion : MonoBehaviour
         else
         {
             if (stride < .01f && turnStep < .01f) phase = .145f;
-            float step = Mathf.Min(travel / cycle, dt * (1.92f + .57f*charge)) + Mathf.Min(12, Mathf.Abs(turn)) * (1 - stride) / 116f;
+            float step = Mathf.Min(travel / cycle, dt * (1.92f + .25f*lateralRun + .57f*charge)) + Mathf.Min(12, Mathf.Abs(turn)) * (1 - stride) / 116f;
             phase = Mathf.Repeat(phase + step * ground, 1);
         }
         float swing = Mathf.Cos(phase * 2 * Mathf.PI);
         float sway = Mathf.Sin(phase * 2 * Mathf.PI);
-        float breath = Mathf.Sin(clock * 2.7f) * alive;
         float age = action && action.isActiveAndEnabled ? Mathf.Max(0, Time.time - action.LastActionTime) : 10;
         float targetAim = age < .24f && !movement.IsDodging && !dead ? 1 : 0;
         aim = Mathf.MoveTowards(aim, targetAim, dt * (targetAim > aim ? 14 : 4.5f));
@@ -235,68 +237,59 @@ public sealed class ScoutMotion : MonoBehaviour
         // Give the first-person hand a lateral weight shift without rolling
         // the horizon or modifying the player's heading.
         float handTurn = Mathf.Lerp(yawRate, rollTravel.x, lean);
+        UpdateGestures(dt);
+        UpdateStow(dt, sprint);
+        UpdateHandling(dt);
+        float breath = IdleBreath(dt, hit, GestureActive || StowActive) * alive;
         gear?.Animate(health, breath, swing * drive, airborne - landing * .85f, lean, handTurn, aim, pulse);
 
         for (int i = 0; i < 2; i++)
         {
             gait[i] = ScoutStride.Sample(phase + .5f * i, run, sprint);
-            if (airborne > 0) flightPose[i] = ScoutStride.Jump(flight, i == leadingLeg);
+            if (airborne > 0) flightPose[i] = AirLeg(steppedOff ? Mathf.Max(.5f, flight) : flight,
+                i == leadingLeg, forward, airLoad);
         }
         float compression = Mathf.Lerp(.019f, (gait[0].dip + gait[1].dip) * .5f, walk);
+        float transfer = ground * (1-airborne) * (1-movement.SlideBlend) * (1-charge);
+        float balance = loadShift * transfer;
+        compression += .006f*Mathf.Abs(balance) + (.024f*lateralRun+.019f*retreat)*walk*transfer;
         if(heavySelected) compression += .029f + .017f * swing * swing * drive + .126f * charge;
         compression = Mathf.Lerp(compression, .016f, airborne)
-            + (.132f - .048f * stride) * landing + .055f * hit;
+            + pushOff + (.132f - .048f * stride) * landing + .055f * hit;
         float push = Mathf.Clamp((gait[0].depth - gait[1].depth) * 1.15f, -1, 1)
             * walk * forward * (1 - airborne);
         float weight = Mathf.Sin((phase + .17f * run) * 2 * Mathf.PI);
         float shift = -Mathf.Lerp(.035f, .016f, run) * weight * walk * (1 - airborne);
-        var pelvis = rest + new Vector3(shift,
-            .005f * breath * (1 - stride) - compression, -.034f * aim - .052f * landing);
-        float hipYaw = 7 * push + 10 * sidestep * drive + 4 * aim;
-        var tilt = Quaternion.Euler(0, hipYaw, -2f * weight * walk);
-        float floor = movement.bridge ? CommandBridge.Surface(root) : 0;
+        var pelvis = rest + new Vector3(shift + sidestep*balance*.007f,
+            .005f * breath * (1 - stride) - compression, -.034f * aim - .052f * landing + forward*balance*.009f);
+        float hipYaw = 7 * push + 14 * sidestep * drive + 4 * aim;
+        var tilt = Quaternion.Euler(0, hipYaw, -2f * weight * walk - .55f*sidestep*balance);
+        pelvis.x += idleWeightShift;
+        bool onFoot = !jumping && !dead && lean < .05f && charge < .05f && movement.SlideBlend < .05f;
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1 : 1;
             float t = Mathf.Repeat(phase + .5f * i, 1);
-            float along = gait[i].depth * walk;
-            float lateral = Mathf.Max(.088f, .154f - .029f * walk + side * along * sidestep * .75f);
+            float along = gait[i].depth * walk * (1-.24f*retreat);
+            float lateral = Mathf.Max(.094f, .154f - .029f * walk + .084f*lateralRun + side * along * sidestep * .53f);
             if(heavySelected) lateral += .068f-.034f*walk;
             float depth = -.014f + along * forward + side * .09f * sidestep * drive
                 + .10f * yawRate * ground * (i == 0 ? sway : -sway);
             float arc = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.40f, .68f, t))
                 * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.68f, .98f, t)));
-            float lift = Mathf.Max(0, gait[i].lift) * walk * (1 - .5f * Mathf.Abs(sidestep))
+            float lift = Mathf.Max(0, gait[i].lift) * walk * (1 - .49f*lateralRun - .36f*retreat)
                 + .086f * turnStep * arc * ground;
-            float footPitch = gait[i].pitch * walk * (.28f + .72f * Mathf.Max(0, forward));
+            float footPitch = gait[i].pitch * walk * (.28f + .72f * Mathf.Max(0, forward) - .59f*retreat);
             depth = Mathf.Lerp(depth, flightPose[i].depth, airborne);
             lift = Mathf.Lerp(lift, flightPose[i].lift, airborne);
             footPitch = Mathf.Lerp(footPitch, flightPose[i].pitch, airborne);
             lateral += .028f * airborne;
 
-            // Roll over the heel and toe while the sole is planted. Preserve
-            // the support point when a change of gait alters the stride length.
             float contact = Mathf.Lerp(Mathf.Lerp(.57f, .30f, run), .245f, sprint);
-            bool support = t <= contact && forward > .68f && !jumping && !dead && lean < .05f;
-            if (support && planted[i] && Mathf.Abs(turn) < 4)
-            {
-                float locked = poses[i].point.z - delta.z + Rock(footPitch) - Rock(poses[i].pitch);
-                float blend = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(contact - .08f, contact, t));
-                depth += Mathf.Clamp(locked - depth, -.085f, .085f) * blend * walk;
-            }
-            planted[i] = support;
-            float height = Mathf.Max(.161f + lift, ScoutStride.Sole(footPitch));
-            Vector3 ankle = new Vector3(side * lateral, height - movement.groundHeight, depth);
-            if (movement.bridge && !jumping)
-            {
-                float slope = CommandBridge.Surface(transform.TransformPoint(ankle)) - floor;
-                // Don't pull a leg down across the unsupported edge of the catwalk.
-                if (Mathf.Abs(slope) < .24f) ankle.y += slope;
-            }
-            poses[i] = new FootPose {
-                point = ankle, pitch = footPitch,
-                yaw = side * (5 + 6 * lean - 3 * walk) + 10 * sidestep * drive
-            };
+            float toeYaw = side * (5 + 6 * lean - 3 * walk) + 14 * sidestep * drive;
+            poses[i] = FitBoot(i, new Vector3(side*lateral,0,depth), footPitch, toeYaw, lift,
+                t, contact, walk, onFoot, dt);
+            Vector3 ankle = poses[i].point;
             // Share the reach constraint of both legs before solving either knee.
             Vector3 pivot = tilt * thighs[i].localPosition;
             Vector3 offset = ankle - pelvis - pivot;
@@ -308,20 +301,20 @@ public sealed class ScoutMotion : MonoBehaviour
             pelvis.y = Mathf.Min(pelvis.y, limit) - margin * margin / (.068f * 4);
         }
         var inverse = Quaternion.Inverse(tilt);
-        hips.localPosition = Vector3.Lerp(pelvis, rest + Vector3.down * .82f, fall);
-        hips.localRotation = Quaternion.Slerp(tilt, Quaternion.Euler(-87, 0, 0), fall);
-        float pitch = 3 + 10 * stride + 1.8f * weight * push + 22 * lean + 4 * airborne + 12 * landing - 14 * hit;
+        hips.localPosition = pelvis;
+        hips.localRotation = tilt;
+        float pitch = 3 + 10 * stride + 1.8f * weight * push + 22 * lean + 4 * airborne + 12 * landing;
         // Advance the support shoulder, leaving room for the elbows to flex
         // on the return stroke. Keep the scout looking down the same line.
-        float twist = 18 + 7 * aim - hipYaw - 6 * push * (1 - aim) + 4 * yawRate + 5 * hit;
+        float twist = 18 + 7 * aim - hipYaw - 6 * push * (1 - aim) + 4 * yawRate;
         if(heavySelected)
         {
             pitch += 4 + 3*drive + 16*charge - 1.6f*pulse;
             twist = Mathf.Lerp(twist-6, -53-hipYaw,charge);
         }
         chest.localRotation = Quaternion.Euler(pitch * alive, twist * alive,
-            (-5 * yawRate - 6 * sidestep - 16 * lean * sidestep + 6 * hit) * alive);
-        head.localRotation = Quaternion.Euler(-pitch * .63f + breath * 1.6f - 6 * hit + 17 * fall,
+            (-5 * yawRate - 6 * sidestep - 16 * lean * sidestep) * alive);
+        head.localRotation = Quaternion.Euler(-pitch * .63f + breath * 1.6f + 17 * fall,
             (8 * yawRate - twist - hipYaw) * alive, 4 * sidestep * alive);
         Vector2 target = new Vector2(-14 * sidestep - 16 * yawRate,
             4 + 19 * forward + 21 * airborne + 15 * lean + 10 * landing);
@@ -336,10 +329,15 @@ public sealed class ScoutMotion : MonoBehaviour
                 2 * breath, 0, cloth.x * .4f + side * (3 + airborne * 8));
         }
         float slide = Mathf.SmoothStep(0,1,movement.SlideBlend)*alive*(1-lean);
+        PoseIdle();
         if (slide>0) Slide(slide, breath);
+        ReactToHit();
         PoseArms(swing * drive * (1-slide), breath, landing, pulse, slide);
+        FinishStow(swing * drive);
+        ApplyGesture();
         if (charge>0) ShoulderCharge(charge);
         if (lean > 0) Roll(roll, lean, rollTravel);
+        if (dead) PoseDeath();
         if (heavySelected) heavy.Animate(this,hit,charge,firstPerson);
         Shader.SetGlobalVector(FootL, Footprint(feet[0]));
         Shader.SetGlobalVector(FootR, Footprint(feet[1]));
@@ -378,15 +376,17 @@ public sealed class ScoutMotion : MonoBehaviour
         var pivot = Quaternion.Slerp(Quaternion.identity,sight,.46f*aim);
         var grip = Vector3.Lerp(carry, pivot*ready, aim) + orientation*Vector3.back*(.078f*recoil);
 
-        Quaternion left = orientation * ScoutGear.SupportRotation;
+        SupportPose(ref grip, ref orientation, out var contact, out var supportRotation);
+        StowGrip(ref grip, ref orientation);
+        Quaternion left = orientation * supportRotation;
         Quaternion right = orientation * ScoutGear.PalmRotation;
-        Vector3 support = orientation * (heavySelected?ScoutGear.CycloneSupportCenter:ScoutGear.SupportCenter) - left * ScoutGear.Socket;
+        Vector3 support = orientation * contact - left * ScoutGear.Socket;
         Vector3 palm = -(right * ScoutGear.Socket);
         // Shorten the shared reach on the extremes of a stride. This preserves
         // both points of contact instead of stretching one arm or sliding a hand.
         Vector3 middle = (arms[0].position + arms[1].position) * .5f;
         Vector3 shoulder = Quaternion.Inverse(frame) * (arms[1].position-middle);
-        grip.z -= Mathf.Max(ExcessReach(0, grip + support + shoulder), ExcessReach(1, grip + palm - shoulder));
+        grip = FitGrip(grip, -support - shoulder, Reach(0), shoulder - palm, Reach(1));
         SolveArm(0, frame * (grip + support + shoulder), frame * left, frame);
         SolveArm(1, frame * (grip + palm - shoulder), frame * right, frame);
     }
@@ -438,12 +438,7 @@ public sealed class ScoutMotion : MonoBehaviour
         }
     }
 
-    float ExcessReach(int i, Vector3 delta)
-    {
-        float reach = elbows[i].localPosition.magnitude + hands[i].localPosition.magnitude - .013f;
-        float room = Mathf.Sqrt(Mathf.Max(0, reach*reach - delta.x*delta.x - delta.y*delta.y));
-        return Mathf.Max(0, delta.z-room);
-    }
+    float Reach(int i) => elbows[i].localPosition.magnitude + hands[i].localPosition.magnitude - .013f;
 
     // Analytic two-link IK. Preserve the bind pose's small outboard offsets
     // and share the winding of the glove between lower arm and wrist.
@@ -456,7 +451,9 @@ public sealed class ScoutMotion : MonoBehaviour
         float along = (upper.sqrMagnitude - lower.sqrMagnitude + distance*distance) / (2 * distance);
         float drop = Mathf.Sqrt(Mathf.Max(0, upper.sqrMagnitude - along*along));
         Vector3 pole = frame * new Vector3(side * (i == 0 ? .48f : .65f), -1, -.24f);
-        Vector3 toElbow = axis * along + Vector3.ProjectOnPlane(pole, axis).normalized * drop;
+        Vector3 bend = Vector3.ProjectOnPlane(pole, axis);
+        if (bend.sqrMagnitude < .0001f) bend = Vector3.ProjectOnPlane(frame * Vector3.back, axis);
+        Vector3 toElbow = axis * along + bend.normalized * drop;
         Vector3 forearm = toWrist - toElbow;
         Quaternion torso = chest.rotation;
         Quaternion a = Quaternion.FromToRotation(torso * upper, toElbow) * torso;
@@ -579,7 +576,7 @@ public sealed class ScoutMotion : MonoBehaviour
         var thigh = Quaternion.AngleAxis(roll * Mathf.Rad2Deg, Vector3.forward) *
             Quaternion.AngleAxis(pitch * Mathf.Rad2Deg, Vector3.right);
         var shin = Quaternion.AngleAxis(knee * Mathf.Rad2Deg, Vector3.right);
-        var ankle = Quaternion.Inverse(thigh * shin) * inverse * Quaternion.Euler(pose.pitch, pose.yaw, 0);
+        var ankle = Quaternion.Inverse(thigh * shin) * inverse * pose.rotation;
         thighs[i].localRotation = Quaternion.Slerp(thigh, Quaternion.Euler(-9, 0, i == 0 ? -10 : 10), fall);
         calves[i].localRotation = Quaternion.Slerp(shin, Quaternion.Euler(13, 0, 0), fall);
         feet[i].localRotation = Quaternion.Slerp(ankle, Quaternion.identity, fall);

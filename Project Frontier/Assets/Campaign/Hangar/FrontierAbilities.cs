@@ -42,6 +42,7 @@ public sealed class FrontierAbilities : MonoBehaviour
     internal bool Dash()
     {
         if (!heavy.BeginRush()) return false;
+        ScoutMotion.PlayGesture(hero, ScoutMotion.Gesture.Wave);
         chargingWave=true;
         WaveReady=Time.time+WeaponShooting.WaveCooldown;
         return true;
@@ -50,6 +51,7 @@ public sealed class FrontierAbilities : MonoBehaviour
     {
         WaveReady = Time.time+WeaponShooting.WaveCooldown;
         chargingWave = true;
+        ScoutMotion.PlayGesture(hero, ScoutMotion.Gesture.Wave);
         Vector3 origin = hero.position;
         origin.y = CommandBridge.Surface(origin)+.10f;
         FrontierAbilityFX.Wave(origin,WaveRadius);
@@ -97,6 +99,7 @@ public sealed class FrontierAbilities : MonoBehaviour
     {
         OrbReady = Time.time+WeaponShooting.OrbCooldown;
         chargingOrb = true;
+        ScoutMotion.PlayGesture(hero, ScoutMotion.Gesture.Orb);
         if (HeavyPilot.Selected) {heavy.Boost();return;}
         HangarSignals.Emit(HangarSignals.Cue.OrbCast);
         var source = action.firePoint;

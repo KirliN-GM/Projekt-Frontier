@@ -307,6 +307,7 @@ public sealed class SecretRoom : MonoBehaviour
         if(lift<1)Lift(lift+Time.deltaTime*1.35f);
         if(Collect(feet,pilot))
         {
+            ScoutMotion.Interact(pilot,transform.position,true);
             stamp=Time.time+4;
             RewardSound.Play(gameObject);
         }

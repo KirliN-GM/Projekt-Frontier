@@ -105,7 +105,16 @@ public class PlayerHealth : MonoBehaviour
         if (!isDead && amount > 0) currentHealth = Mathf.Min(MaxHealth, currentHealth + amount);
     }
 
-    public void TakeDamage(float damage)
+    // Animation consumes confirmed damage, never a change to the health cap
+    // or a contact rejected by invulnerability. Combine simultaneous pellets.
+    internal int ImpactSequence { get; private set; }
+    internal Vector3 ImpactImpulse { get; private set; }
+    internal float ImpactLoss { get; private set; }
+    int impactFrame = -1;
+
+    public void TakeDamage(float damage) => TakeDamageFrom(damage, transform.position + transform.forward);
+
+    internal void TakeDamageFrom(float damage, Vector3 source)
     {
         if (isDead || damage <= 0f || HeavyPilot.Charging || FieldJobs.Protected(this))
             return;
@@ -128,8 +137,22 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
+        float before = currentHealth;
         currentHealth -= damage * armorIncoming * (HeavyPilot.Overdrive ? .4f : progression ? HeavyPilot.PowerDefense : 1f);
         currentHealth = Mathf.Max(currentHealth, 0f);
+        if (before > currentHealth)
+        {
+            if (impactFrame != Time.frameCount)
+            {
+                impactFrame = Time.frameCount;
+                ImpactLoss = 0f;
+                ImpactImpulse = Vector3.zero;
+            }
+            float loss = before - currentHealth;
+            ImpactLoss += loss;
+            ImpactImpulse += (transform.position - source).normalized * loss;
+            ImpactSequence++;
+        }
 
         Debug.Log("Player HP: " + currentHealth);
 

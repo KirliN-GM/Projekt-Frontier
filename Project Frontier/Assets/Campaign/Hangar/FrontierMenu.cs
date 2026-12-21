@@ -86,7 +86,7 @@ public sealed partial class SoloMenu
         if(art)art.uvRect=Crop(MapTile(selectedMap),ratio,2);
     }
 
-    static Texture2D MapArt(int map)=>map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
+    static Texture2D MapArt(int map)=>map==13?FerrumPreview.Texture:map==12?HeliosPreview.Texture:map==11?RusthavenPreview.Texture:Resources.Load<Texture2D>("planetAtlas");
     static Rect MapTile(int map)=>map>=11?new Rect(0,0,1,1):Tile(map-1,5);
     static Rect Tile(int k,int rows=2)
     {

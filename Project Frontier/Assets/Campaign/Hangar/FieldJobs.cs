@@ -27,7 +27,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         public Vector3 Pos=>box?box.transform.position:subject?subject.position:anchor;
         public float Pin=>model?model.MarkerHeight:2.86f;
         public string Text=>T(pl,en);
-        public bool Item => kind is K.Mineral or K.FuelPack or K.Case or K.Cell or K.Sample or K.Medkit or K.Archive;
+        public bool Item => kind is K.Mineral or K.FuelPack or K.Case or K.Cell or K.Sample or K.Medkit or K.Archive or K.Ingot;
         public float Reach=>kind==K.Shuttle ? 5.6f : 3.65f;
     }
     readonly List<Job> route=new(10), rescue=new(4);
@@ -42,6 +42,7 @@ public sealed partial class FieldJobs : MonoBehaviour
     ColonyWorks works;
     int map,variant;
     internal int Variant=>variant;
+    const int FoundrySupplies=20;
     bool Escort=>map==2 && variant==1;
     bool deployed;
     float held,until,nextRead;
@@ -175,11 +176,19 @@ public sealed partial class FieldJobs : MonoBehaviour
             pilot.Contracts.TotalCredits==0 && Step==0 && SideStep==0,"objectives carried over from prior scene");
         Require(variant==MissionVariants.Index(map) && MissionContracts.Title(map,true,variant)==MissionContracts.Title(map,true),"preview mismatch");
         Require(route.Count==Mathf.Max(1,map-2) && rescue.Count==(Escort?5:map==1?1:map<=3?2:map>=8?4:3),"chain length");
-        if(map==11 || map==12)
+        if(map is 11 or 12 or 13)
         {
             Require(route[route.Count-1].Pos.z-DuneWorld.Origin<ColonyPath.Final,"final objective beyond locked gate");
             Require(rescue[0].kind==K.Survivor && rescue[0].model==rescue[3].model &&
                 !string.IsNullOrEmpty(Reply()) && !string.IsNullOrEmpty(Benefit()),"survivor hand-off");
+        }
+        if(map==13)
+        {
+            for(int i=0;i<route.Count;i++)
+                Require(Mathf.FloorToInt((route[i].Pos.z-DuneWorld.Origin)/50)==i,"foundry sector "+(i+1));
+            Require(route[4].kind==K.Reactor && route[8].kind==K.Furnace &&
+                route[9].seconds>0 && route[10].circuit==4,"production line");
+            Require(rescue[1].Item && !rescue[2].Item && rescue[2].kind!=K.Survivor,"foundry hand-off");
         }
         Physics.SyncTransforms();
         int savedMain=Step,savedSide=SideStep;
@@ -253,8 +262,8 @@ public sealed partial class FieldJobs : MonoBehaviour
         void Aid(string npc,MissionVariants.Story story)
         {
             who=npc;requestPL=story.request;requestEN=story.requestEN;
-            float meetup=map switch {5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11 or 12=>66,_=>11};
-            float lateral=map switch {5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11 or 12=>-7.55f,_=>-5.7f};
+            float meetup=map switch {5=>31,6=>58,7=>12,8=>54,9=>85,10=>71,11 or 12 or 13=>66,_=>11};
+            float lateral=map switch {5=>-9.2f,6=>-7.5f,7=>6.9f,8=>-8,9=>-8,10=>-8.8f,11 or 12 or 13=>-7.55f,_=>-5.7f};
             // Each traveller stays at their original post for the hand-off.
             rescue.Add(Add(K.Survivor,meetup,lateral,"Porozmawiaj","Talk"));
             SideJob(story.first,map<=5?64:map<9?111:161,7.85f);
@@ -367,6 +376,20 @@ public sealed partial class FieldJobs : MonoBehaviour
             Task(K.Console,11,"Uruchom kapsuły","Launch the pods",4);
             Aid("Lena",offer);
             break;
+        case 13:
+            Task(K.Console,1,"Odblokuj śluzę dostaw","Unlock the freight airlock",2);
+            Task(K.Archive,2,"Zabierz rejestr ważeń","Take the weighbridge log");
+            Task(K.Scanner,3,"Namierz sygnał SI","Trace the AI signal",-3);
+            Task(K.Generator,4,"Broń zasilania awaryjnego","Guard backup power",0,10);
+            Task(K.Reactor,5,"Odłącz linię dronów","Shut down the drone line",3);
+            Task(K.Valve,6,"Otwórz obieg chłodzenia","Open the coolant loop");
+            Task(K.Cell,7,"Zabierz ogniwo zapłonowe","Collect the ignition cell");
+            Task(K.Drone,8,"Dostarcz ogniwo do pieców","Send the cell to the furnaces",2);
+            Task(K.Furnace,9,"Rozpal piece indukcyjne","Fire up the furnaces",3);
+            Task(K.Beacon,10,"Osłoń pierwszy wytop","Guard the first melt",0,14);
+            Task(K.Console,11,"Oddaj sterowanie załodze","Return control to the crew",4);
+            Aid("Igor",offer);
+            break;
         }
         MakeUI();
     }
@@ -440,14 +463,17 @@ public sealed partial class FieldJobs : MonoBehaviour
         if(job.kind==K.Survivor){
             bool handover=SideStep!=0;
             canvas.enabled=false;
+            string goal=handover?Benefit():rescue[1].Text;
+            if(!handover && map==13)goal+="\n"+Benefit();
             dialogue=FieldDialogue.Open(job.model, map,who,handover?Reply():T(requestPL,requestEN),
-                handover?Benefit():rescue[1].Text,handover,()=>{
+                goal,handover,()=>{
                 dialogue=null;
                 if(!this || done || !hero || hero.IsDead || MissionTravel.Busy)return;
                 protectUntil=Mathf.Max(protectUntil,Time.time+1);
                 Finish(job);
             });
         }else if(job.seconds>0){
+            ScoutMotion.Interact(hero,job.Pos,false);
             held=0;Active=job;until=0;works.DefenceRing(job.Pos,true);
             if(map==11 && Helped && job==main)protectUntil=Time.time+5;
             HangarSignals.Emit(HangarSignals.Cue.Warning);
@@ -461,13 +487,26 @@ public sealed partial class FieldJobs : MonoBehaviour
 
     string Award(bool side)
     {
-        MissionContracts.Complete(hero,side);
-        return hero.TryGetComponent(out PlayerProgression progress)?progress.Contracts.Receipt(side):string.Empty;
+        bool paid=MissionContracts.Complete(hero,side);
+        if(!hero.TryGetComponent(out PlayerProgression progress))return string.Empty;
+        string receipt=progress.Contracts.Receipt(side);
+        // Only a new hand-in can add cargo. As with the hidden cache, a
+        // successful extraction is required before it goes into storage.
+        if(paid && side && map==13)
+        {
+            progress.CollectCache(FoundrySupplies);
+            receipt+="   +"+FoundrySupplies+T(" mat."," supplies");
+        }
+        return receipt;
     }
 
     void Finish(Job j)
     {
         if(done || j==null || j!=main && j!=optional)return;
+        // Animate confirmed actions only. Combat callbacks and timed defence
+        // completions can fire while the player is far from the device.
+        if(j.seconds<=0 && (!j.Combat || j.circuit!=0) && (j.kind!=K.Survivor || SideStep>0))
+            ScoutMotion.Interact(hero,j.Pos,j.Item);
         if(j.Item || j.kind==K.Shuttle || j.kind==K.Drone){
             var bounds=j.box.bounds;
             j.box.enabled=false;grid.RefreshArea(bounds);
@@ -504,6 +543,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Mogę już wejść do sterowni. Włączam awaryjny obieg chłodzenia.","I can get into the control room now. I'm switching on the emergency cooling loop."),
         8=>T("Wszyscy przeszli do kapsuł. Uruchamiam zdalne naprawy twojego kombinezonu.","Everyone made it to the pods. Repair service is back online. Your suit is linked."),
         9=>T("To ten sam szczep. Surowica z kultury grzyba pomoże też leczyć twoje rany.","It's the same strain. The serum from this culture will help heal your wounds too."),
+        13=>T("Teraz mamy z czego odlać rury dla kolonii. Twoją część zapasów dopisałem do ładunku. Wróci z tobą do bazy.","Now we can cast pipes for the colony. I've added your share of the supplies to the cargo. It'll come back to base with you."),
         12=>T("Dzięki tobie możemy zabrać wszystkich. Przygotowałam opatrunek ratunkowy. Kombinezon poda go, gdy stracisz większość zdrowia.","We can get everyone out thanks to you. I packed an emergency dressing. Your suit will apply it if your health drops below 40%."),
         11=>T("Resztą zajmie się moja ekipa. Przy rozdzielni i przekaźniku włączę ci osłonę z zapasowych ogniw.","My crew can take it from here. I'll use spare cells to shield you at the substation and relay."),
         _=>T("Znam już drogę do kolonii. Przy wejściu do komory rdzenia przechwycę ich pole ochronne.","I have the route to the colony. I'll hijack their shield when you enter the core chamber.")
@@ -515,6 +555,7 @@ public sealed partial class FieldJobs : MonoBehaviour
         7=>T("Obrona sterownika krótsza o 3 s","Defend the controller for 3 s less"),
         8=>T("Naprawa po każdym głównym zadaniu  +18 PŻ","Repairs after each main objective  +18 HP"),
         9=>T("Przy zdrowiu poniżej 50% odnawia do 45 PŻ","Restores up to 45 HP while below 50% health"),
+        13=>"+"+FoundrySupplies+T(" materiałów do skrzyni po ewakuacji"," supplies in your chest on extraction"),
         12=>T("Poniżej 40% zdrowia jednorazowo +65 PŻ","Recover 65 HP once below 40% health"),
         11=>T("5 s osłony na początku każdej obrony sieci","5 s of shielding at the start of each grid defence"),
         _=>T("3 s osłony przy wejściu na arenę","3 s shield on entering the arena")

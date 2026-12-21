@@ -43,6 +43,7 @@ public sealed class FieldDialogue : MonoBehaviour
         9=>T("Mykolożka","Mycologist"),
         11=>T("Mechaniczka osady","Settlement mechanic"),
         12=>T("Lekarka oddziałowa","Ward physician"),
+        13=>T("Technik pieców indukcyjnych","Induction furnace technician"),
         _=>T("Nawigator","Navigator")
     };
 

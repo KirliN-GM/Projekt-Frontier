@@ -17,12 +17,12 @@ public sealed partial class ColonyWorks
     static readonly int[] leftWing={1,1,0,2,5,0,6,0,2,6,1};
     static readonly int[] rightWing={2,3,5,0,0,5,1,0,1,4,3};
 
-    void ConstructHelios()
+    void ConstructRockCut(bool ferrum)
     {
-        var mist=new Color(.117f,.146f,.218f);
+        var mist=ferrum?new Color(.083f,.097f,.112f):new Color(.117f,.146f,.218f);
         material.SetColor("_Mist",mist);
-        plate=Slate;
-        heliosMetal=new Material(Resources.Load<Shader>("HeliosAlloy")){name="Helios | anodised steel"};
+        plate=ferrum?MillYellow:Slate;
+        heliosMetal=new Material(Resources.Load<Shader>("HeliosAlloy")){name=ferrum?"Ferrum | rolled steel":"Helios | anodised steel"};
         heliosMetal.SetTexture("_Wear",Resources.Load<Texture2D>("DuneMetalWear"));
         heliosMetal.SetTexture("_Rock",Resources.Load<Texture2D>("DuneSandField"));
         var orbital=GameObject.Find("OrbitalSky");
@@ -35,20 +35,22 @@ public sealed partial class ColonyWorks
         }
         var random=new System.Random(2237);
         float R(float a,float b)=>Lerp(a,b,(float)random.NextDouble());
-        var rock=new Color32(66,72,87,155);
+        var rock=ferrum?new Color32(61,62,64,155):new Color32(66,72,87,155);
         for(int i=0;i<ColonyPath.Count;i++)
         {
             float from=i==0?-18:i*50,to=i==ColonyPath.Count-1?ColonyPath.End:(i+1)*50;
             var middle=P(0,0,(from+to)*.5f);
-            // Plate floor and two gridded corridors; the wards stamp their own
-            // medical or administrative finish above the underlying subfloor.
-            Quad(middle,Vector3.forward*((to-from)*.5f),Vector3.right*26,new Color32(82,91,117,252));
-            Quad(middle+P(0,.009f,0),P(0,0,(to-from)*.5f),P(4.44f,0,0),new Color32(94,108,124,217));
             float z=i*50+25;
-            Quad(P(0,.013f,z),P(0,0,4.2f),P(23,0,0),new Color32(102,112,136,217));
+            if(ferrum) FerrumFloor(i+1,from,to);
+            else
+            {
+                Quad(middle,Vector3.forward*((to-from)*.5f),Vector3.right*26,new Color32(82,91,117,252));
+                Quad(middle+P(0,.009f,0),P(0,0,(to-from)*.5f),P(4.44f,0,0),new Color32(94,108,124,217));
+                Quad(P(0,.013f,z),P(0,0,4.2f),P(23,0,0),new Color32(102,112,136,217));
+            }
             for(int s=-1;s<=1;s+=2)
             {
-                for(int k=0;k<2;k++)
+                for(int k=0;!ferrum && k<2;k++)
                 {
                     float t=i*50+(k==0?14.35f:35.65f);
                     if(i==7 || i==11) continue;
@@ -58,7 +60,7 @@ public sealed partial class ColonyWorks
                     Quad(P(s*10.86f,.025f,t),P(0,0,5.5f),P(4.8f,0,0),floor);
                 }
                 Quad(P(s*45,-.58f,middle.z),P(0,0,(to-from)*.5f),P(24,0,0),rock);
-                Box(P(s*4.29f,.015f,middle.z),.14f,.03f,to-from,Trim12);
+                if(!ferrum)Box(P(s*4.29f,.015f,middle.z),.14f,.03f,to-from,Trim12);
                 for(float start=from;start<to;start+=2)
                 {
                     float x=ColonyPath.Width(start),x2=ColonyPath.Width(start+2);
@@ -68,12 +70,12 @@ public sealed partial class ColonyWorks
                     SalvageBlock(center+P(s*.24f,1.58f,0),.52f,3.16f,length+.09f,yaw,Ink12);
                     SalvageBlock(center+P(s*.20f,3.14f,0),.66f,.2f,length+.09f,yaw,Trim12);
                     SalvageBlock(center+P(-s*.055f,1.73f,0),.05f,2.4f,length-.11f,yaw,Slate);
-                    SalvageBlock(center+P(-s*.12f,.47f,0),.065f,.095f,length-.33f,yaw,Icy);
+                    SalvageBlock(center+P(-s*.12f,.47f,0),.065f,.095f,length-.33f,yaw,ferrum?MillLamp:Icy);
                     if((int)start%6==0)
                     {
                         Box(center+P(-s*.24f,1.81f,0),.32f,3.62f,.34f,Trim12);
                         Box(center+P(-s*.24f,3.7f,0),.21f,.19f,.21f,Warm);
-                        Box(P(s*4.16f,.034f,start),.08f,.032f,1.64f,Icy);
+                        if(!ferrum)Box(P(s*4.16f,.034f,start),.08f,.032f,1.64f,Icy);
                     }
                     // Jagged columns and ridge line, with no geometry on the inner aisle.
                     float edge=Max(x,x2);
@@ -90,7 +92,7 @@ public sealed partial class ColonyWorks
                 {
                     float yaw=k*7.5f;
                     Vector3 radial=Quaternion.Euler(0,yaw,0)*Vector3.forward;
-                    SalvageBlock(P(0,.021f,z)+radial*14,1.742f,.031f,.64f,yaw,k%4==0?Icy:Trim12);
+                    SalvageBlock(P(0,.021f,z)+radial*14,1.742f,.031f,.64f,yaw,k%4==0?(ferrum?MillLamp:Icy):Trim12);
                     SalvageBlock(P(0,.022f,z)+radial*13.4f,1.70f,.028f,.16f,yaw,Sealant);
                 }
             }
@@ -104,7 +106,7 @@ public sealed partial class ColonyWorks
                     Box(P(j*3.28f,4.88f,t),2.18f,.12f,.45f,Critical);
                 }
             }
-            var part=Finish("Helios | rock cut "+(i+1));
+            var part=Finish((ferrum?"Ferrum | rock cut ":"Helios | rock cut ")+(i+1));
             part.sharedMaterial=heliosMetal;
             deck.Add(part);
         }
@@ -242,7 +244,7 @@ public sealed partial class ColonyWorks
                 Quad(p+f,u,v,col);Quad(p-f,-u,v,col);Quad(p+u,v,f,col);
                 Quad(p-u,-v,f,col);Quad(p+v,f,u,col);Quad(p-v,-f,u,col);
             }
-            Solid(At(0,-.125f,0),P(half*2,.25f,length),"Helios | grating",0,true).transform.localRotation=q;
+            Solid(At(0,-.125f,0),P(half*2,.25f,length),"Gantry | grating",0,true).transform.localRotation=q;
             Part(0,-.135f,0,half*2,.21f,length,Ink12);
             int steps=CeilToInt(length/.25f);
             for(int i=0;i<steps;i++)
@@ -289,20 +291,22 @@ public sealed partial class ColonyWorks
         }
     }
 
-    void CullHelios(float z)
+    void CullWings()
     {
         foreach(var room in wings)
             room.enabled=Abs(room.bounds.center.z-scout.position.z)<84;
     }
 
 #if UNITY_EDITOR
-    internal void CheckHelios()
+    internal void CheckGantries(int map)
     {
         void Test(bool ok,string context)
         {
-            if(!ok)throw new System.InvalidOperationException("Frontier / Helios / "+context);
+            if(!ok)throw new System.InvalidOperationException("Frontier / "+MissionTravel.Name(map)+" / "+context);
         }
-        Test(wings.Count==40 && ColonyPath.Count==12,"wards");
+        if(map==13)CheckFerrum();
+        else Test(wings.Count==40 && ColonyPath.Count==12,"wards");
+        int crossings=0;
         // Exercise the same sweeps as a real walking player, above AND below.
         Vector3 Traverse(Vector3 begin, Vector3 velocity, int ticks)
         {
@@ -313,7 +317,8 @@ public sealed partial class ColonyWorks
         }
         for(int i=0;i<11;i++)
         {
-            if(i==7)continue;
+            if(!GantryGuard.HasBridge(map,i+1))continue;
+            crossings++;
             float z=i*50;
             var top=Traverse(ColonyPath.Point(z+6),Vector3.forward*5,190);
             Test(Abs(top.y-5.5f)<.09f && Abs(top.z-DuneWorld.Origin-z-25)<.2f,"ramp up "+i+" "+top);
@@ -323,7 +328,8 @@ public sealed partial class ColonyWorks
             Test(Abs(under.x-4)<.12f && Abs(under.y-1)<.06f,"lower crossing "+i+" "+under);
             Test(Physics.Linecast(ColonyPath.Point(z+25),top,LayerMask.GetMask("Ground")),"solid grating "+i);
         }
-        Debug.Log("Frontier / Helios / OK / 40 wards, 10 ascents, 10 descents, 10 lower crossings and shot barriers");
+        Test(crossings==(map==13?3:10),"gantry count");
+        Debug.Log($"Frontier / {MissionTravel.Name(map)} / OK / {wings.Count} bays, {crossings} gantries, ramps, lower crossings and shot barriers");
     }
 #endif
 }

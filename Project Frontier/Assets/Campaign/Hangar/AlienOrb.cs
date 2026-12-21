@@ -141,7 +141,7 @@ public sealed class AlienOrb : MonoBehaviour
             {
                 flying.RemoveAt(i);
                 BurstAt(o.point + o.direction * (contact ? body * distance : hit.distance), o.radius, o.tint);
-                if (contact) target.TakeDamage(o.damage);
+                if (contact) target.TakeDamageFrom(o.damage, o.point-o.direction);
                 continue;
             }
             o.point += step;

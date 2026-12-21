@@ -9,6 +9,13 @@ using static UnityEngine.Mathf;
 public sealed class GantryGuard : MonoBehaviour
 {
     internal const float Rise=4.5f, Half=2.7f, Low=7, High=16;
+    internal static bool HasDecks(int map) => map is 12 or 13;
+    internal static bool HasBridge(int map,int sector) => map switch
+    {
+        12 => sector is >=1 and <=11 and not 8,
+        13 => sector is 3 or 6 or 9,
+        _ => false
+    };
     float origin;
     void Awake()
     {
@@ -21,7 +28,7 @@ public sealed class GantryGuard : MonoBehaviour
     internal static float Surface(Vector3 p)
     {
         float z=p.z-DuneWorld.Origin;
-        if(z<0 || z>=ColonyPath.Final || Abs(p.x)>Half || (z>=350 && z<400))return 0;
+        if(z<0 || z>=ColonyPath.Final || Abs(p.x)>Half || !HasBridge(MissionTravel.Map,1+FloorToInt(z/50)))return 0;
         float t=z%50;
         float y=Rise*InverseLerp(Low,High,Min(t,50-t));
         return p.y>=y+.36f ? y : 0;

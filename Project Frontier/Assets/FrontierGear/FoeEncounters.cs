@@ -35,7 +35,8 @@ internal static partial class FoeEncounters
         new[]{ 9,12,13,18,14, 6, 7, 4}, // Lumen
         new[]{ 8,15,25, 1, 0,24,22,17}, // Nexus
         new[]{25,12,23,13,21,14,19, 4}, // Rusthaven
-        new[]{25,23,18, 3,21,24,22,19}  // Quarantine complex
+        new[]{25,23,18, 3,21,24,22,19}, // Quarantine complex
+        new[]{23,25, 5,13,24,14,19,22}  // Ferrum Foundry
     };
 
     internal static int Boss(int map) => FoeCatalog.Bosses[map-1].id;

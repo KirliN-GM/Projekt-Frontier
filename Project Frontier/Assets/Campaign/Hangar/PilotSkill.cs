@@ -36,6 +36,7 @@ internal sealed class PilotSkill
         var spec=HeavyPilot.Spec(role);
         expires=Time.time+spec.duration;
         readyAt=Time.time+spec.cooldown;
+        ScoutMotion.PlayGesture(motor, ScoutMotion.Gesture.Special);
         anchor=motor.transform.position;
         field=new GameObject(spec.Name);
         field.transform.position=anchor;

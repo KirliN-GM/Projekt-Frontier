@@ -43,7 +43,7 @@ public sealed partial class ColonyAttack
         for(int i=0;i<count;i++)
         {
             if(!zones[i].Contains(p)) continue;
-            exposedPlayer.TakeDamage(tickPower);
+            exposedPlayer.TakeDamageFrom(tickPower,zones[i].origin);
             return;
         }
     }

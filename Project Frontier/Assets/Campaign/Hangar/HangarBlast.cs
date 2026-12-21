@@ -40,7 +40,7 @@ public sealed class HangarBlast : MonoBehaviour
                 Component target = player ? (Component)player : enemy;
                 if (!target || !seen.Add(target)) continue;
                 if ((target.transform.position - center).sqrMagnitude > radius * radius) continue;
-                if (player) player.TakeDamage(Damage);
+                if (player) player.TakeDamageFrom(Damage,center);
                 else enemy.TakeDamage(Damage);
             }
         }

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 // This studio owns only a skeleton, a renderer and its lights. Never instantiate
 // a gameplay controller, change the selected class or move the active player.
-public sealed class PilotPreview : MonoBehaviour, IDragHandler, IBeginDragHandler, IEndDragHandler
+public sealed class PilotPreview : MonoBehaviour, IDragHandler
 {
     const int StudioLayer=28;
     const int Mask=1<<StudioLayer;
@@ -18,8 +18,8 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler, IBeginDragHandle
     RenderTexture portrait;
     Mesh suit, platform;
     Material fabric, glow;
+    FrontierRole pilotRole;
     float turn, targetTurn, clock;
-    bool dragging;
     RectTransform frame;
 
     internal static void Show(RectTransform host, FrontierRole role)
@@ -46,6 +46,7 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler, IBeginDragHandle
 
     void Build(FrontierRole role)
     {
+        pilotRole=role;
         var source=Resources.Load<GameObject>("FrontierRig").GetComponent<global::ScoutMotion>();
         var recon=source.GetComponent<SkinnedMeshRenderer>();
         studio=Child(null,"Frontier / class preview");
@@ -222,7 +223,6 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler, IBeginDragHandle
         renderer.sharedMaterial=glow=new Material(shader);
     }
 
-    public void OnBeginDrag(PointerEventData e){dragging=true;}
     public void OnDrag(PointerEventData e)
     {
         var camera=e.pressEventCamera;
@@ -230,28 +230,30 @@ public sealed class PilotPreview : MonoBehaviour, IDragHandler, IBeginDragHandle
            RectTransformUtility.ScreenPointToLocalPointInRectangle(frame,e.position-e.delta,camera,out var from))
             targetTurn-=(to.x-from.x)*260/Mathf.Max(1,frame.rect.width);
     }
-    public void OnEndDrag(PointerEventData e){dragging=false;}
 
     void Pose()
     {
-        float breath=Mathf.Sin(clock*2.35f);
-        actor.localRotation=Quaternion.Euler(0,153+turn+4*Mathf.Sin(clock*.68f),0);
-        spine.localRotation=Quaternion.Euler(2+1.25f*breath,5,1.2f);
-        head.localRotation=Quaternion.Euler(-1-.65f*breath,12+4*Mathf.Sin(clock*.94f),-1);
-        shoulders[0].localRotation=Quaternion.Euler(4+.8f*breath,-2,-9-.6f*breath);
-        shoulders[1].localRotation=Quaternion.Euler(5+.8f*breath,4,10+.6f*breath);
+        var idle=PilotIdle.Sample(pilotRole,clock,clock);
+        // Keep the boots fixed on the plinth. Dragging only controls the root.
+        actor.localRotation=Quaternion.Euler(0,153+turn,0);
+        spine.localRotation=Quaternion.Euler(new Vector3(2,5,1.2f)+idle.chest);
+        head.localRotation=Quaternion.Euler(new Vector3(-1,12,-1)+idle.head);
+        float lift=idle.breath;
+        float counter=-.4f*idle.chest.z;
+        shoulders[0].localRotation=Quaternion.Euler(4+.8f*lift,-2,-9-.6f*lift+counter);
+        shoulders[1].localRotation=Quaternion.Euler(5+.8f*lift,4,10+.6f*lift+counter);
     }
     void LateUpdate()
     {
         if(!actor)return;
         float dt=Mathf.Min(.08f,Time.unscaledDeltaTime);
-        if(!dragging)clock+=dt;
+        clock+=dt;
         turn=Mathf.Lerp(turn,targetTurn,1-Mathf.Exp(-22*dt));
         Pose();
     }
 
     void OnEnable(){if(studio)studio.gameObject.SetActive(true);}
-    void OnDisable(){dragging=false;if(studio)studio.gameObject.SetActive(false);}
+    void OnDisable(){if(studio)studio.gameObject.SetActive(false);}
     void OnDestroy()
     {
         if(lens)lens.targetTexture=null;

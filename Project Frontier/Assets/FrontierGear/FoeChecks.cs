@@ -40,9 +40,31 @@ public sealed class FoeChecks : MonoBehaviour
     static void Check()
     {
         if(!Available()) return;
+        // An interrupted test from a previous editor domain can lose its
+        // controller while its hidden dummies remain. Match their unique
+        // off-map hierarchy and target, never a campaign enemy or prefab.
+        foreach(var old in FindObjectsByType<FoeAgent>(FindObjectsSortMode.None))
+        {
+            if(!old || !old.gameObject.activeInHierarchy || old.BoundForPlay)continue;
+            var root=old.transform.root;
+            if(root.name!="Bestiary test" || !old.Target || old.Target.name!="Test dummy" ||
+                old.Target.root!=root || old.transform.position.z>-400 || EditorUtility.IsPersistent(root))continue;
+            Debug.Log(Log+"retiring interrupted fixture with "+root.GetComponentsInChildren<FoeAgent>(true).Length+" test enemies");
+            root.gameObject.SetActive(false);
+            Destroy(root.gameObject);
+        }
         FoeMotor.VerifyCover();
-        current=new GameObject("Bestiary test"){ hideFlags=HideFlags.DontSave }.AddComponent<FoeChecks>();
+        // Keep ordinary scene ownership so Stop and scene unload release the dummies.
+        current=new GameObject("Bestiary test").AddComponent<FoeChecks>();
         current.StartCoroutine(current.Run());
+    }
+
+    static void VerifyAgents(string stage)
+    {
+        var agents=FindObjectsByType<FoeAgent>(FindObjectsSortMode.None);
+        foreach(var agent in agents)
+            Require(agent.BoundForPlay,stage+" / incomplete binding "+agent.name+" / "+agent.transform.root.name+" / "+agent.transform.position+" / "+agent.BindingState);
+        Debug.Log(Log+stage+" / "+agents.Length+" bindings OK");
     }
 
     void Freeze()
@@ -64,13 +86,13 @@ public sealed class FoeChecks : MonoBehaviour
 
     void Restore()
     {
+        if(current==this)current=null;
         if(!running)return;
         running=false;
         Time.timeScale=scale;
         if(view)view.player=pilot;
         foreach(var b in frozen)if(b)b.enabled=true;
         Random.state=random;
-        current=null;
     }
 
     void OnDisable()=>Restore();
@@ -162,7 +184,7 @@ public sealed class FoeChecks : MonoBehaviour
 
     void CheckAllPoses()
     {
-        Mesh excavator=null,overseer=null;
+        Mesh excavator=null,overseer=null,curator=null;
         void Pose(int i,int map)
         {
             var obj=new GameObject($"Specimen {i} / {map}");
@@ -177,7 +199,21 @@ public sealed class FoeChecks : MonoBehaviour
                 overseer=mesh;
             }
             else if(map==12)
+            {
                 Require(overseer && mesh!=excavator && mesh!=overseer && mesh.name=="Frontier / Curator","Curator chassis");
+                curator=mesh;
+            }
+            else if(map==13)
+            {
+                Require(curator && mesh!=excavator && mesh!=overseer && mesh!=curator &&
+                    mesh.name=="Frontier / Smelter" && mesh.vertexCount<6000,"Smelter chassis");
+                rig.Tick(0,0,-1,0,0);
+                var ladle=rig.transform.Find("Carapace 20/Body/Ladle");
+                Require(ladle,"Smelter ladle");
+                var ready=ladle.rotation;
+                rig.Tick(0,0,1,0,0);
+                Require(Quaternion.Angle(ready,ladle.rotation)>40,"Smelter pouring motion");
+            }
             else if(i==20)excavator=mesh;
             rig.Tick(2,-.8f,.3f,0,0);
             rig.Tick(0,0,0,1,0);
@@ -187,7 +223,8 @@ public sealed class FoeChecks : MonoBehaviour
         for(int i=0;i<FoeCatalog.Units.Length;i++)Pose(i,1);
         Pose(C.FoeEncounters.Boss(11),11);
         Pose(C.FoeEncounters.Boss(12),12);
-        Debug.Log(Log+$"{FoeCatalog.Units.Length+2} poses on raised ground OK");
+        Pose(C.FoeEncounters.Boss(13),13);
+        Debug.Log(Log+$"{FoeCatalog.Units.Length+3} poses on raised ground OK");
     }
 
     IEnumerator Run()
@@ -195,6 +232,7 @@ public sealed class FoeChecks : MonoBehaviour
         try
         {
             FoeCatalog.Verify();
+            VerifyAgents("before");
             Freeze();
             Debug.Log(Log+"start");
             var actors=new[]{Place(4,3,true,450),Place(C.FoeEncounters.Boss(1),1,true,550),Place(25,1,false,650)};
@@ -257,6 +295,11 @@ public sealed class FoeChecks : MonoBehaviour
                 yield return null;
             }
             foreach(var s in actors)Require(!s.body && s.deaths==1,"corpse timer / duplicate kill");
+            // Resume the menu on a fresh frame, outside the test simulation.
+            Time.timeScale=scale;
+            yield return null;
+            Restore();
+            VerifyAgents("restored");
             Debug.Log(Log+$"OK / 4, {C.FoeEncounters.Boss(1)}, 25 / HP + armor, combat, dodge, return, 10 s");
         }
         finally

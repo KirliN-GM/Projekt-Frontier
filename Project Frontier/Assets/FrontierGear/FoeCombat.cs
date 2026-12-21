@@ -46,7 +46,8 @@ public sealed partial class FoeAgent
     int FireMask => walls | floorMask;
     bool Blocked(Vector3 from,Vector3 to)=>Physics.Linecast(from,to,FireMask,QueryTriggerInteraction.Ignore);
     static bool Ranged(Move move)=>move.kind is Style.Shot or Style.Blast;
-    bool SplitDeck => Campaign && Map==12 && Abs(transform.position.y-Ground(Target.position)-1)>2.2f;
+    bool HasDecks => Campaign && Frontier.Campaign.GantryGuard.HasDecks(Map);
+    bool SplitDeck => HasDecks && Abs(transform.position.y-Ground(Target.position)-1)>2.2f;
 
     public void CancelAttack()
     {
@@ -60,7 +61,7 @@ public sealed partial class FoeAgent
     void Fight()
     {
         if(current!=null){Resolve();return;}
-        if(Campaign && Map==12 && floorMask==0)floorMask=LayerMask.GetMask("Ground");
+        if(HasDecks && floorMask==0)floorMask=LayerMask.GetMask("Ground");
         bool rangedOnly=motor.OnGantry || SplitDeck;
         int choice=cursor;
         if(rangedOnly && !Ranged(kit[choice]))
@@ -174,6 +175,17 @@ public sealed partial class FoeAgent
                 }
                 Add(point+front*1.38f);
                 break;
+            // Molten metal follows the inlet and forks into two casting channels.
+            // Both lateral exits stay clear as the pilot steps out of the junction.
+            case Pattern.Pour:
+                Add(point);
+                for(int i=1;i<=2;i++)
+                {
+                    Add(point-front*i);
+                    Add(point+(front+left)*(.7f*i));
+                    Add(point+(front-left)*(.7f*i));
+                }
+                break;
             case Pattern.Grid:
                 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)Add(point+(front*i+left*j)*1.12f);
                 break;
@@ -242,7 +254,7 @@ public sealed partial class FoeAgent
         else
         {
             Tell(1);
-            if(HitsArea(Target.position))Hurt(force);
+            if(HitsArea(Target.position,out var impactOrigin))Hurt(force,impactOrigin);
             if(current.kind==Style.Bomb){Suicide();return;}
             beat++;
         }
@@ -257,13 +269,14 @@ public sealed partial class FoeAgent
         current=null;
     }
 
-    bool HitsArea(Vector3 hero)
+    bool HitsArea(Vector3 hero,out Vector3 impactOrigin)
     {
+        impactOrigin=origin;
         if(hero.y-Ground(hero)>1.75f || Blocked(origin,hero) || (!Ranged(current) && SplitDeck))return false;
         if(current.kind==Style.Blast)
         {
             for(int i=0;i<zoneCount;i++)
-                if(Flat(hero-zones[i]).sqrMagnitude<=ZoneRadius*ZoneRadius)return true;
+                if(Flat(hero-zones[i]).sqrMagnitude<=ZoneRadius*ZoneRadius){impactOrigin=zones[i];return true;}
             return false;
         }
         Vector3 diff=Flat(hero-origin);
@@ -284,7 +297,7 @@ public sealed partial class FoeAgent
         float span=Max(Radius+.48f,current.width);
         bool hit=!SplitDeck && (dir-axis*separation).sqrMagnitude<=span*span && Vector3.Dot(dir,axis)>=-.1f &&
             Target.position.y-Ground(Target.position)<(Boss?2.55f:1.92f) && !Blocked(start,Target.position);
-        if(hit)Hurt(force);
+        if(hit)Hurt(force,start);
         if(hit || travel>=reach-.025f || along<step*.32f || Time.time>fireAt+1.5f)Finish();
     }
 
@@ -320,7 +333,7 @@ public sealed partial class FoeAgent
             signals.Bolt(p-s.direction*.22f,end,s.radius,s.tint);
             s.position=end;
             s.left-=step;
-            if(hit)Hurt(s.damage);
+            if(hit)Hurt(s.damage,p-s.direction);
             if(hit || wall || s.left<=.001f)s=shots[--volleyCount];
         }
     }

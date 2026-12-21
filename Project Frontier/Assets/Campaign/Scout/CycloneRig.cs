@@ -159,20 +159,9 @@ internal sealed partial class ScoutGear
                 if(i>0) b.Quad(p,q,r,s,Oxide); else b.Quad(s,r,q,p,Oxide);
             }
         }
-        if(!laserHousing)
-        {
-            // Right-hand feed keeps the belt clear of the support glove and sights.
-            b.Plate(.222f,Axis-.084f,.064f,.148f,.181f,.226f,.017f,Graphite);
-            b.Plate(.222f,Axis+.007f,.064f,.153f,.024f,.236f,.007f,Alloy);
-            b.Plate(.296f,Axis-.045f,.06f,.012f,.106f,.05f,.004f,Oxide);
-            for(int j=0;j<6;j++)
-            {
-                float x=.177f+j*.02f, y=Axis+.036f+.016f*Mathf.Sin(j*.63f);
-                Arc(b,x,y,-.021f,.081f,.001f,.0095f,Gold,0,360,8,true);
-                Arc(b,x,y,.048f,.061f,.009f,.011f,Gunmetal,0,360,8);
-                Arc(b,x,y,.081f,.103f,.001f,.006f,Oxide,0,360,8,true);
-            }
-        }
+        // The left cassette clears the forward yoke and slides out sideways.
+        b.Plate(-.172f,Axis-.025f,.019f,.035f,.152f,.203f,.012f,Recess);
+        b.Plate(-.185f,Axis+.044f,.019f,.034f,.015f,.205f,.006f,Alloy);
         // Rear status window and light strips visible from overhead.
         Arc(b,0,Axis,-.219f,-.17f,.001f,.103f,Recess);
         Arc(b,0,Axis,-.23f,-.215f,.084f,.102f,CeramicEdge);

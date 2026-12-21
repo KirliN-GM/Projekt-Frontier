@@ -173,7 +173,7 @@ public partial class EnemyAttack : MonoBehaviour
         if(!UseTelegraph && !CloseFighter)
         {
             nextAttackTime=Time.time+attackCooldown;
-            player.TakeDamage(damage);
+            player.TakeDamageFrom(damage,transform.position);
             return;
         }
         if (!group || group.transform != player.transform) player.TryGetComponent(out group);
@@ -230,7 +230,7 @@ public partial class EnemyAttack : MonoBehaviour
             bool inside=mark && mark.Contains(player.transform.position);
             if(IsBoss && !inside) EvadedMark();
             if(mark)mark.Clear(true);
-            if(inside)player.TakeDamage(hitPoints);
+            if(inside)player.TakeDamageFrom(hitPoints,Aim);
         }
     }
 
@@ -249,7 +249,7 @@ public partial class EnemyAttack : MonoBehaviour
             ArenaObstacleMotion.BlocksSight(here,there)) return;
         if (player.TryGetComponent(out PlayerMovement scout) && scout.IsDodging) return;
         float hp = player.CurrentHealth;
-        player.TakeDamage(hitPoints);
+        player.TakeDamageFrom(hitPoints,here);
         if (player.CurrentHealth<hp) HangarSignals.Emit(HangarSignals.Cue.ClawHit);
     }
 
@@ -422,7 +422,7 @@ public partial class EnemyAttack : MonoBehaviour
             && !ArenaObstacleMotion.BlocksSight(hit,p))
         {
             struck=true;
-            player.TakeDamage(hitPoints);
+            player.TakeDamageFrom(hitPoints,from);
         }
         if(t>=1 || struck)
         {

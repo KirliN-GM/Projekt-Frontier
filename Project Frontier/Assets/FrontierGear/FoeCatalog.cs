@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 public static class FoeCatalog
 {
     public enum Style { Cut, Nova, Shot, Blast, Dash, Bomb }
-    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown }
+    public enum Pattern { Disc, Pool, Pair, Seam, Echo, Scatter, Wall, Triangle, Cross, Flower, Grid, Anvil, Lockdown, Pour }
     public sealed class Move
     {
         public readonly Style kind;
@@ -188,6 +188,11 @@ public static class FoeCatalog
             Blast("Kordon kwarantanny","Quarantine cordon",35,1.87f,Pattern.Lockdown,1.49f,24),
             Nova("Cykl sterylizacji","Sterilization cycle",8.84f,2.91f,3,1.37f,12),
             Cut("Zatrzaśnięcie śluzy","Bulkhead crush",5.86f,83,2,.87f,16)),
+        new(20, "Wytapiacz",
+            Blast("Rozlew żeliwa","Iron pour",34,2.06f,Pattern.Pour,1.52f,25),
+            Shot("Grad żużla","Slag barrage",31,20,7,.98f,11,7.5f,.088f),
+            Nova("Upust ciśnienia","Pressure release",8.4f,3.15f,2,1.34f,17),
+            Cut("Uderzenie kadzi","Ladle strike",6.12f,68,1,.95f,27)),
     };
 
     public static readonly Move[] Press={
@@ -236,6 +241,9 @@ public static class FoeCatalog
         }
         if(Bosses.Length!=Frontier.Campaign.MissionTravel.MapCount)
             throw new System.Exception("Missing boss encounter");
+        var smelter=Durability(Bosses[12].id,13);
+        if(smelter.hp!=79600 || smelter.plating!=34710 || Bosses[12].kit[0].pattern!=Pattern.Pour)
+            throw new System.Exception("Smelter defense or pour");
         var curator=Durability(Bosses[11].id,12);
         if(curator.hp!=74800 || curator.plating!=31270)
             throw new System.Exception("Curator defense");

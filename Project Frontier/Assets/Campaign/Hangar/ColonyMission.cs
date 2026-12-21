@@ -84,7 +84,7 @@ public sealed class ColonyMission : MonoBehaviour
 #if UNITY_EDITOR
         FoeEncounters.CheckDeployment(player.transform,map,originalPosts);
         if(map==11)works.CheckRusthaven();
-        if(map==12)works.CheckHelios();
+        if(GantryGuard.HasDecks(map))works.CheckGantries(map);
 #endif
         nextAlert=Time.time+.75f;
         Show(6);
@@ -157,7 +157,7 @@ public sealed class ColonyMission : MonoBehaviour
             var pad=pads[i];
             var unit=FoeEncounters.Planet(map,sector,i,pads.Count);
             Vector3 at=pad.pos;
-            if(map==12 && sector!=8 && i<2)
+            if(i<2 && GantryGuard.HasBridge(map,sector))
                 at=ColonyPath.Point(z+(i==0?20.5f:29.5f),i==0?-1.42f:1.42f)+Vector3.up*GantryGuard.Rise;
             Place(sector,pad.type,at,unit.id,unit.group,pad.duty);
             Reinforce(pad.pos,unit.id,unit.group,i);
@@ -182,7 +182,7 @@ public sealed class ColonyMission : MonoBehaviour
     EnemyHealth Place(int sector,int kind,Vector3 position,int id,int group,WatchDuty duty=WatchDuty.Alert)
     {
         bool large=kind>=3;
-        bool upper=map==12 && position.y>4;
+        bool upper=GantryGuard.HasDecks(map) && position.y>4;
         if(!large)id=(population??=new FoeEncounters.Population(map)).Post(id,upper);
         if(!upper)position.y=1+CommandBridge.Surface(position);
         var go=Instantiate(owner.enemyPrefab,position,Quaternion.LookRotation(Vector3.back));

@@ -10,7 +10,7 @@ using UnityEngine.UI;
 // worlds, never when crossing a sector, so the two sets of assets don't pile up.
 public sealed partial class MissionTravel : MonoBehaviour
 {
-    public const int MapCount = 12;
+    public const int MapCount = 13;
     public static int Map {get; private set;} = 1;
     public static bool Planet => Map > 1;
     public static string Name(int map) => map switch {
@@ -18,6 +18,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         6 => "Borealis", 7 => "Vulcan", 8 => "Helix", 9 => "Lumen", 10 => "Nexus",
         11 => T("Rdzawy Azyl","Rusthaven"),
         12 => "Bastion Helios",
+        13 => T("Odlewnia Ferrum","Ferrum Foundry"),
         _ => "Frontier" };
     public static string Description(int map) => map switch {
         2 => T("Pustynna kolonia","Desert colony"),
@@ -31,6 +32,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         10 => T("Rdzeń obcych","Alien core"),
         11 => T("Osada złomiarzy","Salvage settlement"),
         12 => T("Dwupoziomowa stacja badawcza","Two-level research facility"),
+        13 => T("Podziemna fabryka dronów","Underground drone factory"),
         _ => T("Statek zwiadowczy","Scout ship") };
     public static Color32 Accent(int map) => map switch {
         2 => new Color32(255,185,111,255), 3 => new Color32(102,235,255,255),
@@ -40,6 +42,7 @@ public sealed partial class MissionTravel : MonoBehaviour
         10 => new Color32(255,116,146,255),
         11 => new Color32(250,173,105,255),
         12 => new Color32(129,212,255,255),
+        13 => new Color32(255,195,55,255),
         _ => new Color32(150,207,255,255) };
     public static bool Busy {get; private set;}
     public static bool KeepProtection {get; private set;}
@@ -147,7 +150,7 @@ public sealed partial class MissionTravel : MonoBehaviour
                 frame.Apply(false);
             }
             finally { RenderTexture.active=old; }
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,(Map==12?"Helios-":"Rusthaven-")+name+".png"),frame.EncodeToPNG());
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,(Map==13?"Ferrum-":Map==12?"Helios-":"Rusthaven-")+name+".png"),frame.EncodeToPNG());
         }
         try
         {
@@ -155,7 +158,13 @@ public sealed partial class MissionTravel : MonoBehaviour
             lens.orthographic=true;
             lens.aspect=width/(float)height;
             lens.targetTexture=target;
-            if(Map==12)
+            if(Map==13)
+            {
+                yield return Shoot("01-Sluza",23,-14,69,16.9f);
+                yield return Shoot("02-Zwrotnica",223,-18,56,15.8f);
+                yield return Shoot("03-Piece",425,26,43,12.7f);
+            }
+            else if(Map==12)
             {
                 yield return Shoot("01-Laboratorium",125,-9,73,16.9f);
                 yield return Shoot("02-Pomost",224,-36,39,10.7f);

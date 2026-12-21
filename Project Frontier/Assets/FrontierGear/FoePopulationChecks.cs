@@ -17,6 +17,7 @@ internal static partial class FoeEncounters
     internal static void CheckDeployment(Transform pilot,int map,int original)
     {
         int robots=0,creatures=0,bosses=0,upper=0;
+        var bridges=new Dictionary<int,int>();
         var places=new HashSet<Vector3>();
         var squads=new Dictionary<int,(int total,int leaders)>();
         foreach(var motor in EnemyMovement.Units)
@@ -27,9 +28,13 @@ internal static partial class FoeEncounters
                 $"map {map} / invalid post {motor.name}");
             var p=a.transform.position;
             Check(places.Add(p),$"map {map} / duplicate position {p}");
-            if(map==12 && a.TryGetComponent<GantryGuard>(out _))
+            if(a.TryGetComponent<GantryGuard>(out _))
             {
                 upper++;
+                int sector=1+Mathf.FloorToInt((p.z-DuneWorld.Origin)/50);
+                Check(GantryGuard.HasBridge(map,sector),$"map {map} / invalid gantry in sector {sector}");
+                bridges.TryGetValue(sector,out int guards);
+                bridges[sector]=guards+1;
                 Check(p.y>4 && System.Array.Exists(FoeCatalog.Units[a.Id].kit,
                     m=>m.kind==FoeCatalog.Style.Shot || m.kind==FoeCatalog.Style.Blast),"upper sentry without ranged attack");
             }
@@ -51,6 +56,11 @@ internal static partial class FoeEncounters
         string log=$"map {map} / {original} -> {robots+creatures} / robots {robots}, fauna {creatures}, bosses {bosses}, upper {upper}";
         Check(bosses==1 && robots==target && creatures==total-target,log);
         if(map==12)Check(upper==20,log);
+        if(map==13)Check(upper==6 && CampaignRules.Indoor(map),log);
+        if(GantryGuard.HasDecks(map))
+            for(int sector=1;sector<ColonyPath.SectorCount(map);sector++)
+                if(GantryGuard.HasBridge(map,sector))
+                    Check(bridges.TryGetValue(sector,out int count) && count==2,log+" / sector "+sector);
         MissionBalance.CheckDeployment(map,pilot);
         LastCheckedMap=map;
         Debug.Log("Frontier / Population / OK / "+log);
@@ -79,7 +89,7 @@ internal static partial class FoeEncounters
             for(int i=0;i<160;i++)
             {
                 int preferred=Machines[i%Machines.Length];
-                int id=population.Post(preferred,map==12 && i%5==1);
+                int id=population.Post(preferred,GantryGuard.HasDecks(map) && i%5==1);
                 Check(FoeCatalog.Units[id].rank==FoeCatalog.Units[preferred].rank,"changed squad rank");
                 if(id>=19)robots++;
                 if(Arena(map,i)>=19)reserve++;
@@ -114,6 +124,8 @@ internal static partial class FoeEncounters
             }
             else for(int sector=1;sector<ColonyPath.SectorCount(map);sector++)
             {
+                if(map==13)
+                    Check(GantryGuard.HasBridge(map,sector)==(sector is 3 or 6 or 9),"Ferrum bridge "+sector);
                 if(map==3 && sector==5){Pair(PressId,0,0);original++;continue;}
                 int max=(sector==1?4:sector==2?5:6)+(ColonyPath.Fork(map,sector)?1:0);
                 original+=max;

@@ -5,7 +5,7 @@ using UnityEngine;
 internal sealed partial class ScoutGear
 {
     // All four shoulder weapons share the same wrist and support sockets.
-    // Keep barrel, optic and feed in one mesh so a new class adds no draw calls.
+    // The removable magazine is mounted separately in ScoutFeed.
     static float Muzzle(FrontierRole role)=>role switch
     {
         FrontierRole.Scout=>.76f,
@@ -212,14 +212,14 @@ internal sealed partial class ScoutGear
                 R(.041f,.111f,.325f,.011f,.02f,.006f));
         }
 
+        // Socket remains visible while the magazine is out.
+        b.Plate(0,.045f,.084f,.073f,.035f,.09f,.008f,Gunmetal);
+        b.Plate(0,.027f,.084f,.059f,.005f,.078f,.002f,Recess);
         if(HeavyPilot.Role!=FrontierRole.Medic)
         {
             Barrel(b,HeavyPilot.Role);
             return;
         }
-        // Medic SMG keeps a compact muzzle with a short, teal-marked magazine.
-        b.Plate(0,.011f,.069f,.049f,.103f,.057f,.007f,Graphite);
-        b.Plate(0,-.041f,.069f,.053f,.013f,.06f,.005f,Charge);
         // Four broken arcs frame the crystal without covering the open top.
         // All of the facets and insets stay in the same opaque draw call.
         for (int sector=0;sector<4;sector++)

@@ -12,7 +12,7 @@ public sealed partial class FoeMotor
     float searchAt, deadline, checkSight;
     static readonly Collider[] nearbyCover = new Collider[32];
 
-    public bool OnGantry => unit.Campaign && unit.Map == 12 && actor.TryGetComponent(out Campaign.GantryGuard _);
+    public bool OnGantry => unit.Campaign && Campaign.GantryGuard.HasDecks(unit.Map) && actor.TryGetComponent(out Campaign.GantryGuard _);
     public bool UnderCover => cover is Phase.Withdraw or Phase.Wait or Phase.Peek;
 
     void ReleaseCover()

@@ -126,7 +126,7 @@ public sealed class ColonyHazards : MonoBehaviour
             if(over && !pad.spent && d.y<1.73f)
             {
                 pad.spent=true;
-                if(!player.IsInvulnerable)player.TakeDamage(penalty);
+                if(!player.IsInvulnerable)player.TakeDamageFrom(penalty,pad.center);
             }
             return;
         }

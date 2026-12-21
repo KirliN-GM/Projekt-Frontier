@@ -180,6 +180,20 @@ internal static class MissionVariants
                 new(K.Cell,"Zabierz ogniwo pompy","Take the pump cell"),new(K.Generator,"Zasil pompę tlenu","Power the oxygen pump",3),
                 "W izolatce kończy się tlen. Znajdź zapasowe ogniwo i podłącz je do pompy. Daj mi znać, kiedy ruszy.",
                 "Isolation is running out of oxygen. Get a spare cell and wire it into the pump. Let me know when it starts.")
+        },
+        {
+            new("Ocal partię stopu","Salvage the alloy batch",
+                new(K.Ingot,"Zabierz sztabkę wzorcową","Take the reference ingot"),new(K.Scanner,"Porównaj skład stopu","Check the alloy mix",-3),
+                "Wytapiacz odlewa drony z naszych zapasów. Weź sztabkę z rozdzielni i porównaj ją ze stopem na taśmie. Przynieś mi wzorzec.",
+                "The Smelter is casting drones from our stock. Take the reference ingot from the switchyard, compare it with the alloy on the belt and bring it back."),
+            new("Przejmij transport złomu","Divert the scrap shipment",
+                new(K.Archive,"Zabierz list przewozowy","Take the waybill"),new(K.Console,"Przestaw zwrotnicę","Reroute the freight",3),
+                "SI kieruje złom prosto do hali dronów. Z listu przewozowego odczytasz numer wagonu. Przestaw zwrotnicę i daj mi znać.",
+                "The AI is routing scrap straight to the drone hall. Get the wagon number from the waybill, switch the track and report back."),
+            new("Uratuj zapas form","Save the casting moulds",
+                new(K.Cell,"Zabierz ogniwo suwnicy","Take the crane cell"),new(K.Generator,"Osłaniaj napęd suwnicy","Guard the crane motor",seconds:10),
+                "Formy do rur chłodzących jadą do przetopu. Przynieś ogniwo do napędu i osłaniaj suwnicę, aż zdejmę je z taśmy. Wróć po odbiór.",
+                "Our moulds for cooling pipes are about to be melted down. Bring a cell to the motor and cover the crane while I lift them off the belt. Meet me back here.")
         }
     };
 

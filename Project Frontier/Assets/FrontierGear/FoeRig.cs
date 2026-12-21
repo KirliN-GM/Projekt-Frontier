@@ -9,7 +9,7 @@ using static UnityEngine.Mathf;
 [DisallowMultipleComponent]
 public sealed partial class FoeRig : MonoBehaviour
 {
-    enum Motion { Body, Head, Jaw, Tail, Wing, Thigh, Shin, Arm, Claw, Gun, Tendril, Wheel, Fin, Drill }
+    enum Motion { Body, Head, Jaw, Tail, Wing, Thigh, Shin, Arm, Claw, Gun, Tendril, Wheel, Fin, Drill, Ladle }
     [System.Serializable]
     struct Hinge
     {
@@ -64,7 +64,7 @@ public sealed partial class FoeRig : MonoBehaviour
             surface=new Material(shader){name="Frontier / bestiary"};
         }
         species=id;
-        chassis=id==20 && (map==11 || map==12) ? map : 0;
+        chassis=id==20 && map is 11 or 12 or 13 ? map : 0;
         size=Max(.05f,scale);
         if(!catalogue.TryGetValue(ModelKey,out Shape model))
         {
@@ -138,6 +138,8 @@ public sealed partial class FoeRig : MonoBehaviour
         r.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
     }
 
+    float CampaignDeckContact() => Frontier.Campaign.MissionTravel.Map==13 ? .106f/size : .015f;
+
     void Footprint()
     {
         if(!shade)
@@ -153,7 +155,7 @@ public sealed partial class FoeRig : MonoBehaviour
         var obj=new GameObject("Ground contact",typeof(MeshFilter),typeof(MeshRenderer));
         obj.layer=gameObject.layer;
         obj.transform.SetParent(rig,false);
-        obj.transform.localPosition=Vector3.up*.015f;
+        obj.transform.localPosition=Vector3.up*CampaignDeckContact();
         var ext=skin.sharedMesh.bounds.extents;
         obj.transform.localScale=new Vector3(Max(.65f,ext.x*1.17f),1,Max(.7f,ext.z*1.25f));
         obj.GetComponent<MeshFilter>().sharedMesh=patch;
@@ -269,6 +271,8 @@ public sealed partial class FoeRig : MonoBehaviour
                 case Motion.Claw:
                     y=side*(13+5*breathe+18*warn-26*snap);
                     x=3*breathe-16*warn+24*snap+dead*12; break;
+                case Motion.Ladle:
+                    x=-pitch-13*warn+48*snap+23*dead; break;
                 case Motion.Gun:
                     x=-pitch*.6f+warn*4-snap*9+dead*24;
                     if(species==24 || species==25)y=-29f*SmoothStep(0,1,1.42f*Max(warn,snap));
@@ -344,9 +348,12 @@ public sealed partial class FoeRig : MonoBehaviour
             if(id<9)Chitin(id);
             else if(id<19)Beasts(id);
             else if(chassis==12)Curator();
+            else if(chassis==13)Smelter();
             else Robots(id);
             if(chassis==11)Overseer();
-            var mesh=new Mesh{name=chassis==11?"Frontier / Overseer":chassis==12?"Frontier / Curator":"Frontier / specimen "+id};
+            var mesh=new Mesh{name="Frontier / "+(chassis switch {
+                11=>"Overseer",12=>"Curator",13=>"Smelter",_=>"specimen "+id
+            })};
             mesh.SetVertices(pos);
             mesh.SetNormals(norms);
             mesh.SetUVs(0,pos);
