@@ -12,5 +12,11 @@ $logs = Join-Path $root 'Saved'
 if (!(Test-Path -LiteralPath $tool) -or !(Test-Path -LiteralPath $dotnet)) {
     throw 'Set -UnrealRoot to your UE_5.9 installation directory.'
 }
-& $dotnet $tool FrontierEditor Win64 Development "-Project=$project" "-Log=$logs\FrontierBuild.log" -NoHotReloadFromIDE -MaxParallelActions=4 -NoUBA
+& $dotnet $tool FrontierEditor Win64 Development "-Project=$project" "-Log=$logs\FrontierBuild.log" -NoHotReloadFromIDE -MaxParallelActions=4 -NoUBA "-UBARootDir=$logs\ToolHome\UBA"
 if ($LASTEXITCODE -ne 0) { throw "UnrealBuildTool exited with $LASTEXITCODE. See $logs\FrontierBuild.log" }
+
+# This secondary query belongs to the same build. Keep the compiler's Trace.uba intact.
+& $dotnet $tool -Mode=QueryTargets -Session=FrontierTargets "-Project=$project" "-Output=$root\Intermediate\TargetInfo.json" -IncludeAllTargets -DontIncludeParentAssembly -DontIncludeProgramTargets "-Log=$logs\FrontierTargets.log"
+if ($LASTEXITCODE -ne 0) { throw "QueryTargets failed. See $logs\FrontierTargets.log" }
+$targets = (Get-Content -LiteralPath "$root\Intermediate\TargetInfo.json" -Raw | ConvertFrom-Json).Targets
+if ($targets.Name -notcontains 'Frontier' -or $targets.Name -notcontains 'FrontierEditor') { throw 'Missing game or editor target' }

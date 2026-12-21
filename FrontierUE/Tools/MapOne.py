@@ -170,6 +170,7 @@ def generate(data,groups):
         light=sun.get_component_by_class(u.DirectionalLightComponent)
         light.set_mobility(u.ComponentMobility.MOVABLE)
         light.set_intensity(power)
+        light.set_editor_property('forward_shading_priority', 1 if name == 'Frontier_Cold' else 0)
         light.set_light_color(u.LinearColor(*tint,1.))
         light.set_editor_property('cast_shadows',shadows)
     check(EDIT.save_map(world,LEVEL),'Save level')
@@ -189,6 +190,9 @@ def main():
     check(file.is_file(),'Missing map')
     world=EDIT.load_map(str(file))
     check(world and world.get_path_name()==LEVEL+'.MapOne','Map load')
+    priorities = {a.get_actor_label(): a.get_component_by_class(u.DirectionalLightComponent).get_editor_property('forward_shading_priority')
+                  for a in u.GameplayStatics.get_all_actors_of_class(world, u.DirectionalLight)}
+    check(priorities == {'Frontier_Cold': 1, 'Frontier_Fill': 0}, 'Directional light priorities')
     starts=u.GameplayStatics.get_all_actors_of_class(world,u.PlayerStart)
     check(len(starts)==1 and xyz(starts[0].get_actor_location())==(1100,0,100),'PlayerStart')
     count=solid=0

@@ -134,6 +134,7 @@ def main():
         light = actor.get_component_by_class(u.DirectionalLightComponent)
         power = {'Arsenal_Key':1.68,'Arsenal_Fill':.88}[actor.get_actor_label()]
         light.set_intensity(power)
+        light.set_editor_property('forward_shading_priority', 1 if actor.get_actor_label() == 'Arsenal_Key' else 0)
     check(u.EditorLoadingAndSavingUtils.save_map(world,'/Game/Maps/RedArsenal'),'Save map')
     u.log(f'FRONTIER_LIGHT materials={count} lights={len(lights)}')
 

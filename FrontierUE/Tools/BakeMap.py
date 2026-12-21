@@ -142,6 +142,7 @@ def main():
         light = sun.get_component_by_class(ue.DirectionalLightComponent)
         light.set_mobility(ue.ComponentMobility.MOVABLE)
         light.set_intensity(power)
+        light.set_editor_property('forward_shading_priority', 1 if name == 'Arsenal_Key' else 0)
         light.set_light_color(ue.LinearColor(*(channel(n) for n in tint),1.0))
         light.set_editor_property('cast_shadows', shadows)
     if not EDIT.save_map(world,LEVEL):

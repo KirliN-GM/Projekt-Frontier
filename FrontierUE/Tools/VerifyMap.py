@@ -91,6 +91,10 @@ def collision(component):
 
 
 def verify(world, data):
+    priorities = {a.get_actor_label(): a.get_component_by_class(unreal.DirectionalLightComponent).get_editor_property('forward_shading_priority')
+                  for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.DirectionalLight)}
+    if priorities != {'Arsenal_Key': 1, 'Arsenal_Fill': 0}:
+        raise RuntimeError(f"Unexpected directional light priorities: {priorities}")
     if data["map"] != 16 or not data["boxes"]:
         raise RuntimeError("Arsenal.json must contain a non-empty map 16")
     index = defaultdict(list)
