@@ -204,14 +204,14 @@ bool UFrontierCareer::ValidStash() const
             Item.RequiredLevel > 100 || Item.RequiredLevel != Requirement(Item)) return false;
         Ids.Add(Item.InstanceId);
         const int32 Slot = SlotOf(Item);
-        const int32 Worn = Item.RoleMask | Item.SideMask;
-        if (Slot < 0 || (Worn & ~31) || (Item.RoleMask & Item.SideMask) ||
+        const int32 WornMask = Item.RoleMask | Item.SideMask;
+        if (Slot < 0 || (WornMask & ~31) || (Item.RoleMask & Item.SideMask) ||
             (Masks[Slot] & Item.RoleMask) || (Item.SideMask && Slot != 0) ||
             (Secondaries & Item.SideMask)) return false;
         Masks[Slot] |= Item.RoleMask;
         Secondaries |= Item.SideMask;
         for (int32 Role=0; Role<ClassCount; ++Role)
-            if ((Worn & (1<<Role)) && !Eligible(Item,Role,Tracks[Role].Level)) return false;
+            if ((WornMask & (1<<Role)) && !Eligible(Item,Role,Tracks[Role].Level)) return false;
     }
     return true;
 }
@@ -367,7 +367,50 @@ bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest)
     return true;
 }
 
+TArray<int32> UFrontierCareer::SortedItems(int32 Role, int32 Filter, int32 Sort, bool bFit, bool bEnglish) const
+{
+    using namespace FrontierStash;
+    TArray<int32> Result;
+    if (!Tracks.IsValidIndex(Role)) return Result;
+    TArray<FString> Names;
+    if (Sort==2) Names.SetNum(Items.Num());
+    for (int32 I=Items.Num()-1; I>=0; --I)
+    {
+        const FFrontierItem& Pick=Items[I];
+        const int32 Slot=SlotOf(Pick);
+        if ((bFit && !Eligible(Pick,Role,Tracks[Role].Level)) || (Filter==1 && Slot!=0)
+            || (Filter==2 && Pick.ArmorType<0) || (Filter==3 && (Slot<=0 || Slot>=ArmorBase))
+            || (Filter==4 && !Pick.IsEquipped(Role)) || (Filter==5 && !Pick.bFavorite)) continue;
+        Result.Add(I);
+        if (Sort==2) Names[I]=Pick.Label(bEnglish);
+    }
+    if (Sort>0) Result.StableSort([&](int32 A,int32 B)
+    {
+        const FFrontierItem& L=Items[A];
+        const FFrontierItem& R=Items[B];
+        if (Sort==2) return Names[A].Compare(Names[B],ESearchCase::IgnoreCase)<0;
+        if (Sort==3) return L.RequiredLevel<R.RequiredLevel;
+        if (L.Grade!=R.Grade) return L.Grade>R.Grade;
+        if (L.Stars!=R.Stars) return L.Stars>R.Stars;
+        return L.Rank>R.Rank;
+    });
+    return Result;
+}
+
 void UFrontierCareer::ApplyLoadout(int32 Role, FFrontierClass& Pilot) const
+{
+    CalculateLoadout(Role,Pilot,INDEX_NONE);
+}
+
+bool UFrontierCareer::PreviewLoadout(int32 Role,int32 Item,FFrontierClass& Base) const
+{
+    if (Base.Id!=Role || !Tracks.IsValidIndex(Role) || !Items.IsValidIndex(Item)
+        || !FrontierStash::Eligible(Items[Item],Role,Tracks[Role].Level)) return false;
+    CalculateLoadout(Role,Base,Item);
+    return true;
+}
+
+void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 Preview) const
 {
     using namespace FrontierStash;
     if (!Tracks.IsValidIndex(Role) || Role != Pilot.Id) return;
@@ -400,9 +443,26 @@ void UFrontierCareer::ApplyLoadout(int32 Role, FFrontierClass& Pilot) const
     int32 Sets[6] = {};
     float Incoming = 1.f, Health = 1.f, Interval = 1.f;
     float Modules[ArmorBase] = {};
-    for (const auto& Item : Items)
+    if (IndexedRevision!=Revision)
     {
-        if (!Item.IsEquipped(Role)) continue;
+        for (auto& List:Worn) List.Reset();
+        for (int32 Id=0;Id<Items.Num();++Id)
+            for (int32 ClassId=0;ClassId<ClassCount;++ClassId)
+                if (Items[Id].IsEquipped(ClassId)) Worn[ClassId].Add(Id);
+        IndexedRevision=Revision;
+    }
+    const int32 SlotPreview=Items.IsValidIndex(Preview)?SlotOf(Items[Preview]):INDEX_NONE;
+    TArray<int32,TInlineAllocator<24>> Selected;
+    for (int32 Index:Worn[Role])
+        if (SlotPreview==INDEX_NONE || SlotOf(Items[Index])!=SlotPreview) Selected.Add(Index);
+    if (SlotPreview!=INDEX_NONE && !Items[Preview].IsEquipped(Role))
+    {
+        const int32 Next=Selected.IndexOfByPredicate([Preview](int32 Id){return Id>Preview;});
+        Selected.Insert(Preview,Next==INDEX_NONE?Selected.Num():Next);
+    }
+    for (int32 Index:Selected)
+    {
+        const auto& Item=Items[Index];
         const int32 Stars = FMath::Max(0,Item.Stars-1);
         if (Item.ArmorType >= 0)
         {
@@ -516,11 +576,20 @@ bool FFrontierStashTest::RunTest(const FString&)
     auto* Fresh = UFrontierCareer::ReadSlot(Base);
     FFrontierClass Titan;
     Titan.Id=4; Titan.Weapon=TEXT("Cyclone"); Titan.Hit=100; Titan.Armor=30; Titan.HP=100;
+    FFrontierClass Before=Titan, Preview=Titan;
+    const auto Armor=Fresh->SortedItems(4,2,1,true,false);
+    TestTrue(TEXT("Filter preserves source index"),Armor.Num()==1 && Armor[0]==4);
+    TestEqual(TEXT("Weapon copies stay distinct"),Fresh->SortedItems(4,1,2,false,true).Num(),3);
+    TestFalse(TEXT("Locked comparison rejected"),Fresh->PreviewLoadout(4,2,Preview));
+    TestTrue(TEXT("Read-only preview"),Fresh->PreviewLoadout(4,4,Preview) && Fresh->Items[4].IsEquipped(4));
     Fresh->ApplyLoadout(4,Titan);
     const auto* Gun = Catalog().Find(TEXT("Cyclone"));
     TestTrue(TEXT("Weapon, module and armor modify runtime stats"), Gun && Titan.Capacity > Gun->Capacity &&
         FMath::IsNearlyEqual(Titan.Hit,108.f,.001f) && Titan.Armor > 30.f);
     TestTrue(TEXT("Unequip armor"), Fresh->ToggleItem(4,4) && !Fresh->Items[4].IsEquipped(4));
+    Fresh->ApplyLoadout(4,Before);
+    TestTrue(TEXT("Preview matches actual swap"),FMath::IsNearlyEqual(Before.Armor,Preview.Armor)
+        && FMath::IsNearlyEqual(Before.Hit,Preview.Hit) && Before.Armor<Titan.Armor);
     TestTrue(TEXT("Chestless boss still delivers salvage and forges fifth fragment"),
         Fresh->RecordEvacuation(4,false) && Fresh->GetFragments()==0 && Fresh->Materials.Num()==6 &&
         Fresh->Materials[5] >= 1 && Fresh->Items.Num()==5 && Fresh->GetCredits()==30);

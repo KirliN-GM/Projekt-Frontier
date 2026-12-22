@@ -65,7 +65,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         }
         Tile(Thumb,120,600,Movement?0:172,160,1);
         Caption(Center+FVector2D(0,164*S),
-            Movement?(EN?TEXT("MOVE"):TEXT("RUCH")):(EN?TEXT("TURN / FIRE"):TEXT("OBRÓT / OGIEŃ")),
+            Movement?(EN?TEXT("MOVE"):TEXT("RUCH")):(Pilot.Preferences->ViewMode==0?(EN?TEXT("TURN / FIRE"):TEXT("OBRÓT / OGIEŃ")):(EN?TEXT("AIM / FIRE"):TEXT("CEL / OGIEŃ"))),
             Active?(Movement?Aqua:Amber):White,1.34f,true);
     }
     auto Action=[&](Key K,FVector2D Center,float X,float Y,float Size,float Side,

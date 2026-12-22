@@ -23,6 +23,7 @@ void AFrontierPilot::SetupDeck()
 {
     if (bCheckRun) return;
     if (GEngine && !GIsEditor && !FApp::IsBenchmarking()) GEngine->SetMaxFPS(Preferences->FrameRate);
+    ApplyGraphics();
     Deck.Role = RoleIndex;
     Deck.Destination = Preferences->Map;
     if (GetWorld()->URL.HasOption(TEXT("Launch")))
@@ -42,6 +43,16 @@ void AFrontierPilot::SaveChoices()
     Preferences->bSwap = bSwap;
     Deck.bSaveError = !Preferences->Write();
     if (Deck.bSaveError) UE_LOG(LogTemp,Warning,TEXT("FRONTIER_MENU preferences unavailable, leaving existing save intact"));
+}
+
+void AFrontierPilot::RebuildInventory()
+{
+    Deck.ItemOrder=Career->SortedItems(Deck.Role,Deck.Filter,Deck.Sort,Deck.bFit,Preferences->bEnglish);
+    if (!Deck.ItemOrder.Contains(Deck.Item))
+        Deck.Item=Deck.ItemOrder.IsEmpty()?INDEX_NONE:Deck.ItemOrder[0];
+    Deck.bEquipError=false;
+    Deck.Focus=INDEX_NONE;
+    Deck.Targets.Reset();
 }
 
 void AFrontierPilot::OpenPause(bool bOptions)
@@ -100,7 +111,20 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
             Action != A::Classes && Action != A::Weapons && Action != A::Apply && Action != A::Start)
             Deck.Role = Pref.Role;
     }
-    if (Action != A::Mute) PlayCue(TEXT("Uplink"));
+    if (Action!=A::Mute && Action!=A::Music && Action!=A::Effects) PlayCue(TEXT("Uplink"));
+    if (Deck.Drag!=A::None && (Action==A::Effects || Action==A::Music))
+    {
+        if (Action==A::Effects) { Pref.bMuted=false; Pref.EffectsLevel=FMath::Clamp(Choice,0,100); }
+        else Pref.MusicLevel=FMath::Clamp(Choice,0,100);
+        return; // A slider drag saves on release and never logs every pointer sample.
+    }
+    if (Action==A::Profile) Deck.bFromAccount=Deck.Page==P::Account;
+    if (Action==A::Home && Deck.Page==P::Profile && Deck.bFromAccount)
+    {
+        Deck.bFromAccount=false;
+        Deck.Go(P::Account);
+        return;
+    }
     switch (Action)
     {
     case A::Home:
@@ -112,13 +136,25 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     case A::Maps: Deck.Go(P::Maps); break;
     case A::Weapons: Deck.Go(P::Weapons); break;
     case A::Camera: CycleCamera(); break;
+    case A::Range:
+        if (!Deck.bPaused && Deck.Page==P::Home) Range.Start(*this);
+        break;
+    case A::Filter: case A::Sort: case A::Fit:
+        if (Deck.Page!=P::Stash) break;
+        if (Action==A::Filter) Deck.Filter=(Deck.Filter+1)%6;
+        if (Action==A::Sort) Deck.Sort=(Deck.Sort+1)%4;
+        if (Action==A::Fit) Deck.bFit=!Deck.bFit;
+        Deck.Item=INDEX_NONE;
+        RebuildInventory();
+        break;
     case A::Stash:
-        Deck.Item=FMath::Max(0,Career->GetItems().Num()-1);
+        Deck.Item=INDEX_NONE;
+        RebuildInventory();
         Deck.bEquipError=false;
         Deck.Go(P::Stash);
         break;
     case A::PickItem:
-        if (Deck.Page==P::Stash && Career->GetItems().IsValidIndex(Choice))
+        if (Deck.Page==P::Stash && Deck.ItemOrder.Contains(Choice))
         {
             Deck.Item=Choice;
             Deck.bEquipError=false;
@@ -128,7 +164,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (!Deck.bPaused && Deck.Page==P::Stash && Career->CanEquip(Deck.Role,Deck.Item))
         {
             Deck.bEquipError=!Career->ToggleItem(Deck.Role,Deck.Item);
-            if (!Deck.bEquipError) RefreshLoadouts();
+            if (!Deck.bEquipError) { RefreshLoadouts(); RebuildInventory(); }
         }
         break;
     case A::Import:
@@ -158,11 +194,66 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
                 Pref.ViewMode=FMath::Clamp(Snapshot.View,0,2);
                 Pref.bEnglish=Snapshot.bEnglish;
                 Pref.bMuted=Snapshot.bEffectsMuted;
+                Pref.EffectsLevel=Snapshot.Volume;
+                Pref.MusicLevel=Snapshot.bMusicMuted?0:Snapshot.Volume;
+                Pref.bMeter=Snapshot.bMeter;
+                if (Snapshot.Quality>=0) Pref.Quality=Snapshot.Quality;
+                if (Pref.Nick.IsEmpty()) Pref.SetFirstNick(Snapshot.Nick);
+                Pref.InboxRead|=Snapshot.InboxRead;
+                Pref.InboxDeleted|=Snapshot.InboxDeleted;
+                Pref.NoticesRead|=Snapshot.NoticesRead;
+                ApplyGraphics();
                 RefreshLoadouts();
                 SaveChoices();
             }
         }
         break;
+    case A::Quality:
+        if (Choice<0 || Choice>3) break;
+        Pref.Quality=Choice; ApplyGraphics(); SaveChoices(); break;
+    case A::Meter: Pref.bMeter=!Pref.bMeter; SaveChoices(); break;
+    case A::Music: case A::Effects:
+    {
+        const bool Fx=Action==A::Effects;
+        int32& Value=Fx?Pref.EffectsLevel:Pref.MusicLevel;
+        Value=FMath::Clamp(Choice>=0?Choice:Value+(Choice==-1?-5:5),0,100);
+        if (Fx) Pref.bMuted=false;
+        SaveChoices();
+        if (Fx) PlayCue(TEXT("Uplink"));
+        break;
+    }
+    case A::Account:
+        if (Choice==6) { Deck.Go(P::Exit); break; }
+        Deck.AccountSection=FMath::Clamp(Choice,0,5);
+        Deck.AccountDetail=INDEX_NONE; Deck.bDelete=false; Deck.Feedback=0; Deck.UpdatePage=0;
+        Deck.Go(P::Account); break;
+    case A::Nick: EditAccount(true); break;
+    case A::Links: Deck.AccountDetail=Deck.AccountDetail<0?0:INDEX_NONE; break;
+    case A::Read:
+        if (Deck.Page==P::Account && Choice>=0 && Choice<=(Deck.AccountSection==1?1:2))
+        {
+            if (Deck.AccountSection==1) Pref.InboxRead|=1<<Choice;
+            else if (Deck.AccountSection==2) Pref.NoticesRead|=1<<Choice;
+            else break;
+            Deck.AccountDetail=Choice;
+            SaveChoices();
+        }
+        break;
+    case A::Remove: Deck.bDelete=!Deck.bDelete; break;
+    case A::ConfirmRemove:
+        if (Deck.bDelete && Deck.AccountSection==1 && Deck.AccountDetail>=0 && Deck.AccountDetail<2)
+        {
+            const int32 Previous=Pref.InboxDeleted;
+            Pref.InboxDeleted|=1<<Deck.AccountDetail;
+            SaveChoices();
+            if (Deck.bSaveError) Pref.InboxDeleted=Previous;
+            Deck.AccountDetail=INDEX_NONE; Deck.bDelete=false;
+        }
+        break;
+    case A::AccountPage: Deck.UpdatePage=FMath::Clamp(Choice,0,1); break;
+    case A::Topic: Deck.Topic=FMath::Clamp(Choice,0,2); Deck.Feedback=0; break;
+    case A::Describe: EditAccount(false); break;
+    case A::Submit: Deck.Feedback=Deck.Topic<0?1:Deck.Report.Len()<10?2:3; break;
     case A::Options: Deck.Go(P::Options); break;
     case A::Profile: Deck.Go(P::Profile); break;
     case A::Controls: Deck.Go(P::Controls); break;
@@ -235,6 +326,11 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     using P = FDeckPage;
     if (bCheckRun) return false;
     if (Deck.bTravel) return true;
+    if (TextOverlay.IsValid())
+    {
+        if (PC.WasInputKeyJustPressed(EKeys::Escape) || PC.WasInputKeyJustPressed(EKeys::Android_Back)) CloseAccountEditor();
+        return true;
+    }
     int32 W=0, H=0;
     PC.GetViewportSize(W,H);
     float X=0,Y=0;
@@ -272,10 +368,29 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         const FrontierDeck::FTarget Target = Deck.Targets[I];
         DeckAction(Target.Action,Target.Index);
     };
+    auto DragAt=[&](FVector2D Pos)
+    {
+        DeckAction(Deck.Drag,FMath::Clamp(FMath::RoundToInt(100.*(Pos.X-Deck.BarStart)/Deck.BarWidth),0,100));
+    };
+    if (Deck.Drag!=A::None)
+    {
+        const bool HeldPointer=Deck.bDragTouch?bTouch:(PC.IsInputKeyDown(EKeys::LeftMouseButton)&&PC.GetMousePosition(X,Y));
+        if (HeldPointer && !bToggle) DragAt(Layout.ToDeck({X,Y}));
+        else
+        {
+            const bool Fx=Deck.Drag==A::Effects;
+            Deck.Drag=A::None;
+            SaveChoices();
+            if (Fx) PlayCue(TEXT("Uplink"));
+        }
+        return true;
+    }
     if (bToggle || PC.WasInputKeyJustPressed(EKeys::BackSpace))
     {
         if (Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::P)) DeckAction(A::Resume);
-        else if (Deck.Page==P::Controls) DeckAction(A::Options);
+        else if (Deck.Page==P::Account && Deck.bDelete) Deck.bDelete=false;
+        else if (Deck.Page==P::Account && Deck.AccountDetail>=0) DeckAction(A::Account,Deck.AccountSection);
+        else if (Deck.Page==P::Controls || Deck.Page==P::Account) DeckAction(A::Options);
         else DeckAction(Deck.Page!=P::Home ? A::Home : (Deck.bPaused ? A::Resume : A::Quit));
         return true;
     }
@@ -287,8 +402,25 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         if (bTap || PC.WasInputKeyJustPressed(EKeys::LeftMouseButton))
         {
             Deck.bKeyboard=false;
-            Invoke(Deck.Hit(Point));
+            const int32 T=Deck.Hit(Point);
+            if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Index==-3 &&
+                (Deck.Targets[T].Action==A::Music || Deck.Targets[T].Action==A::Effects))
+            {
+                Deck.bDragTouch=bTap;
+                Deck.Drag=Deck.Targets[T].Action;
+                DragAt(Point);
+            }
+            else Invoke(T);
             return true;
+        }
+    }
+    if (Deck.bKeyboard && Deck.Targets.IsValidIndex(Deck.Focus))
+    {
+        const auto Selected=Deck.Targets[Deck.Focus];
+        if (Selected.Action==A::Effects || Selected.Action==A::Music)
+        {
+            if (PC.WasInputKeyJustPressed(EKeys::Left)) {DeckAction(Selected.Action,-1); return true;}
+            if (PC.WasInputKeyJustPressed(EKeys::Right)) {DeckAction(Selected.Action,-2); return true;}
         }
     }
     const bool bForward = PC.WasInputKeyJustPressed(EKeys::Tab) || PC.WasInputKeyJustPressed(EKeys::Down) || PC.WasInputKeyJustPressed(EKeys::Right);
@@ -314,6 +446,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::C)) DeckAction(A::Classes);
         if (PC.WasInputKeyJustPressed(EKeys::O)) DeckAction(A::Options);
         if (PC.WasInputKeyJustPressed(EKeys::I)) DeckAction(A::Stash);
+        if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::T)) DeckAction(A::Range);
     }
     if (Deck.Page==P::Classes)
     {

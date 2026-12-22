@@ -43,7 +43,7 @@ try {
     }
     $shots = @(Get-ChildItem -LiteralPath "$root\Saved\Screenshots\WindowsEditor" -Filter 'ScreenShot*.png' -File |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 } | Sort-Object Name)
-    if ($shots.Count -ne 16) { throw "Expected 16 screenshots, got $($shots.Count). See $log" }
+    if ($shots.Count -ne 18) { throw "Expected 18 screenshots, got $($shots.Count). See $log" }
     Write-Output "PASS Frontier menu $Width x $Height"
     $shots | ForEach-Object { Write-Output $_.FullName }
 } finally {

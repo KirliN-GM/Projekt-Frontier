@@ -1,0 +1,471 @@
+#include "FrontierPatrol.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "FrontierGame.h"
+#include "FrontierRigMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+namespace FrontierWatch
+{
+    // FoeCatalog 19..25. The reactor ramps have an explicit height profile.
+    // The low hangar platform is outside the three sentries' home positions.
+    struct FKit
+    {
+        int32 Rank,Weight;
+        float Radius,Height,Reach,Power,Speed,Delay;
+        uint32 Color;
+    };
+    constexpr FKit Types[]={
+        {2,2,76,231,1900,13,256,2.95f,0xCC6534}, // Bastion
+        {3,3,155,367,2600,10,344,1.95f,0xD6A442}, // Regent
+        {1,1,56,198,1500,4,325,2.1f,0x27B991}, // Rotor
+        {2,2,76,239,2200,22,256,3.8f,0xB975F6}, // Prism
+        {0,0,45,158,870,4,376,2.f,0xE69628}, // Walking mine
+        {1,1,56,196,1580,5,325,2.1f,0xB33746}, // Executioner
+        {0,0,45,161,1150,5,376,2.45f,0x5987B1} // Sentry
+    };
+    const FKit& Kit(int32 Id) { return Types[Id-19]; }
+    FVector Post(const FrontierRangeRules::FPost& Point)
+    {
+        return FVector(Point.North,Point.East,FrontierRangeRules::DeckHeight(Point.Sector,Point.East));
+    }
+    constexpr uint32 Hull=0x202B3F,Edge=0xABC3CF,Dark=0x0F1622,Steel=0x546476;
+
+    // One static mesh per model, shared by all copies. A separate turret moves
+    // independently to track the player. All dimensions below are centimetres.
+    UStaticMesh* Body(UMaterialInterface* Material,int32 Id)
+    {
+        FrontierRigMesh::FBuilder B;
+        const uint32 C=Kit(Id).Color;
+        B.Box(FVector(0,0,86),FVector(72,73,55),Hull);
+        B.Box(FVector(3,0,103),FVector(65,84,21),C);
+        B.Box(FVector(32,0,89),FVector(19,54,30),Steel,FRotator(-15,0,0));
+        B.Box(FVector(43,0,92),FVector(5,42,12),Dark);
+        for (int32 I=-1;I<=1;++I) B.Box(FVector(46,I*11,93),FVector(2,7,5),0x6BDAFF);
+        B.Tube(FVector(0,0,110),FVector(0,0,126),24,19,Dark,12);
+        B.Tube(FVector(0,0,62),FVector(0,0,46),29,22,Steel,12);
+        B.Tube(FVector(0,0,46),FVector(0,0,41),22,17,0x83FBFF,12);
+        for (int32 S : {-1,1})
+        {
+            B.Box(FVector(-17,S*38,86),FVector(46,15,37),C);
+            for (int32 I=0;I<4;++I)
+                B.Box(FVector(-32+I*9,S*46,86),FVector(4,4,25),Dark,FRotator(-16,0,0));
+            B.Box(FVector(-39,24*S,95),FVector(6,15,10),0xE32B30);
+            if (Id==21 || Id==25)
+            {
+                const double Reach=Id==21 ? 72:51;
+                B.Tube(FVector(0,28*S,83),FVector(0,Reach*S,83),11,9,Steel);
+                B.Tube(FVector(0,Reach*S,71),FVector(0,Reach*S,94),21,24,Dark,16);
+                B.Tube(FVector(0,Reach*S,94),FVector(0,Reach*S,98),23,22,Edge,16);
+                B.Tube(FVector(0,Reach*S,98),FVector(0,Reach*S,100),17,17,C,16);
+                B.Tube(FVector(0,Reach*S,100),FVector(0,Reach*S,105),6,4,Steel);
+            }
+            else if (Id==23)
+            {
+                for (int32 Leg : {-1,1})
+                {
+                    const FVector Root(Leg*25,S*27,81),Knee(Leg*44,S*50,65);
+                    B.Tube(Root,Knee,8,7,C);
+                    B.Tube(Knee,FVector(Leg*47,S*56,12),7,3,Steel);
+                    B.Box(Knee,FVector(14),Edge);
+                }
+            }
+            else
+            {
+                B.Box(FVector(0,S*46,107),FVector(50,22,64),C,FRotator(0,0,S*12));
+                B.Box(FVector(26,S*47,106),FVector(5,13,36),Edge);
+                B.Tube(FVector(0,S*28,68),FVector(0,S*41,32),15,11,Steel);
+                B.Tube(FVector(-22,S*41,32),FVector(28,S*41,32),15,15,Dark);
+                B.Tube(FVector(-17,S*41,32),FVector(20,S*41,32),16,16,C);
+                if (Id==20) for (int32 I=0;I<3;++I)
+                    B.Box(FVector(-9+I*8,S*47,148+4*I),FVector(5,9,49),0xFFCE55,FRotator(16,0,0));
+                if (Id==22) B.Box(FVector(0,S*57,121),FVector(24,7,59),0xD798FA,FRotator(0,0,S*26));
+                if (Id==19) B.Box(FVector(35,S*49,94),FVector(13,40,82),Steel);
+            }
+        }
+        return B.Bake(Material);
+    }
+    UStaticMesh* Turret(UMaterialInterface* Material)
+    {
+        FrontierRigMesh::FBuilder B;
+        B.Box(FVector(0,0,5),FVector(52,59,28),Steel);
+        B.Box(FVector(4,0,15),FVector(46,52,13),Edge);
+        B.Box(FVector(25,0,3),FVector(7,51,13),Dark);
+        for (int32 S : {-1,1})
+        {
+            B.Box(FVector(4,31*S,4),FVector(33,11,22),Hull);
+            B.Tube(FVector(20,33*S,3),FVector(48,33*S,3),6,5,Dark);
+            B.Tube(FVector(46,33*S,3),FVector(51,33*S,3),7,7,Edge);
+            B.Tube(FVector(51,33*S,3),FVector(52,33*S,3),4,4,0xEB5520);
+        }
+        return B.Bake(Material);
+    }
+    // A modest cone of approach is checked before each displacement. Never run
+    // through a hull, step into a neighbouring sector or through another robot.
+    bool Inside(int32 Sector,const FVector& Point)
+    {
+        constexpr double Start[]={-3400,3150,7350,11950,16950};
+        constexpr double End[]={3400,6450,11050,16050,22850};
+        constexpr double Half[]={2210,980,1080,1280,1900};
+        const double Depth=Sector ? Point.Y:Point.X;
+        const double Side=Sector ? Point.X-800:Point.Y;
+        return Depth>Start[Sector] && Depth<End[Sector] && FMath::Abs(Side)<Half[Sector];
+    }
+    bool Sees(AFrontierPilot& Pilot,const FVector& From,const FVector& To)
+    {
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(ShipPatrolSight),false,&Pilot);
+        return !Pilot.GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility,Query);
+    }
+}
+
+void FFrontierPatrol::Start(AFrontierPilot& Pilot)
+{
+    using namespace FrontierWatch;
+    if (!Guards.IsEmpty()) return;
+    auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+    auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
+    UStaticMesh* Hulls[7]={};
+    for (int32 I=0;I<7;++I) Hulls[I]=Body(Armor,19+I);
+    UStaticMesh* Cannon=Turret(Armor);
+    auto Part=[&](UStaticMesh* Mesh,FLinearColor Glow)
+    {
+        auto* Piece=NewObject<UStaticMeshComponent>(&Pilot,NAME_None,RF_Transient);
+        Piece->SetMobility(EComponentMobility::Movable);
+        Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Piece->SetGenerateOverlapEvents(false);
+        Piece->SetCanEverAffectNavigation(false);
+        Piece->SetCastShadow(false);
+        Piece->SetStaticMesh(Mesh ? Mesh:Pilot.Cube.Get());
+        Piece->SetVisibility(false);
+        if (!Mesh)
+        {
+            auto* Tint=UMaterialInstanceDynamic::Create(Signal ? Signal:Pilot.Surface.Get(),Piece);
+            Tint->SetVectorParameterValue(TEXT("Color"),Glow);
+            Piece->SetMaterial(0,Tint);
+        }
+        Piece->RegisterComponent();
+        return Piece;
+    };
+    for (const auto& Entry:FrontierRangeRules::Posts)
+    {
+        FGuard& G=Guards.AddDefaulted_GetRef();
+        G.Post=Entry;
+        G.Location=G.Goal=Post(Entry);
+        const auto& K=Kit(Entry.Id);
+        const auto& Map=Pilot.Campaign.Maps[0];
+        G.HP=K.Rank==3 ? FrontierRangeRules::FShield{Map.HP,Map.Armor}:FrontierRangeRules::Guard(K.Rank,K.Weight);
+        G.Yaw=Entry.Sector ? -90.f:180.f;
+        G.Body=Part(Hulls[Entry.Id-19],FLinearColor(.07f,.13f,.19f));
+        G.Gun=Part(Cannon,FLinearColor(.24f,.28f,.3f));
+        G.Sight=Part(nullptr,FLinearColor(1.7f,.08f,.025f));
+        G.Alert=Part(nullptr,FLinearColor(1.3f,.19f,.02f));
+        G.Track=Part(nullptr,FLinearColor(1.85f,.48f,.05f));
+        G.Cooldown=.85f+.35f*(Guards.Num()%4);
+        G.Rest=.16f*(Guards.Num()%6);
+    }
+    Truce=1.65f;
+    Current=0;
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_PATROL posts=%d sectors=5"),Guards.Num());
+}
+
+void FFrontierPatrol::Retry(AFrontierPilot& P)
+{
+    const int32 Sector=FMath::Clamp(P.SectorIndex(),0,4);
+    // Keep defeats and damage, especially against the Regent. Resume at the
+    // current section's entry rather than invoking the Arsenal duel reset.
+    constexpr double Entry[]={0,3300,7500,12100,17100};
+    const FVector Origin=Sector==0 ? P.Campaign.Spawn:FVector(800,Entry[Sector],0);
+    P.Pads.Clear();
+    P.PilotMotion.Stop();
+    P.PowerCooldown=P.Hurt=P.Hold=P.CueDelay=0;
+    P.Choose(P.RoleIndex);
+    P.GetCharacterMovement()->StopMovementImmediately();
+    P.GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    P.SetActorLocationAndRotation(Origin+FVector(0,0,100),FRotator(0,Sector ? 90:0,0),false,nullptr,ETeleportType::TeleportPhysics);
+    Truce=2.5f;
+    for (auto& G:Guards)
+    {
+        G.Memory=G.Tell=G.Burst=G.Red=0;
+        G.Location=G.Goal=FrontierWatch::Post(G.Post);
+        G.Cooldown=1.f;
+    }
+}
+
+void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float Power)
+{
+    // The pilot's TraceAim has already clipped the endpoint to the nearest
+    // obstruction. Clamp again by the projection to reject an offset muzzle hit.
+    const FVector Direction=P.FiringDirection();
+    double Limit=FVector::DotProduct(End-Origin,Direction);
+    if (Limit<=0 || !FVector::PointsAreNear(End,Origin+Direction*Limit,.5)) return;
+    FGuard* Victim=nullptr;
+    for (auto& G:Guards)
+    {
+        if (!G.Alive() || G.Post.Sector!=P.SectorIndex()) continue;
+        const auto& K=FrontierWatch::Kit(G.Post.Id);
+        const double T=FrontierRangeRules::Intersect(Origin,Direction,Limit,G.Location,K.Radius,K.Height,
+            [](double X){ return FMath::Sqrt(X); });
+        if (T>=0 && T<Limit)
+        {
+            Limit=T;
+            Victim=&G;
+        }
+    }
+    if (!Victim) return;
+    End=Origin+Direction*Limit;
+    Victim->HP.Hit(Power);
+    Victim->Red=.12f;
+    Victim->Memory=5;
+    if (Victim->Post.Team>0)
+        for (auto& G:Guards) if (G.Post.Team==Victim->Post.Team) G.Memory=4.f;
+    if (!Victim->Alive())
+    {
+        P.PlayCue(TEXT("Hit"));
+        if (!Guards.ContainsByPredicate([&](const FGuard& G){ return G.Post.Sector==Victim->Post.Sector && G.Alive(); }))
+            P.PlayCue(Victim->Post.Sector==4 ? TEXT("Cleared"):TEXT("Gate"));
+    }
+}
+
+FVector FFrontierPatrol::Target(int32 Sector,const FVector& Feet,const FVector& Exit) const
+{
+    double Nearest=1.e30;
+    FVector Point=Exit;
+    for (const auto& G:Guards)
+    {
+        if (!G.Alive() || G.Post.Sector!=Sector) continue;
+        const double D=FVector::DistSquared2D(Feet,G.Location);
+        if (D<Nearest) { Point=G.Location; Nearest=D; }
+    }
+    return Point;
+}
+
+FString FFrontierPatrol::Order(int32 Sector,bool English) const
+{
+    int32 Total=0,Down=0;
+    for (const auto& G:Guards)
+        if (G.Post.Sector==Sector) { ++Total; if (!G.Alive()) ++Down; }
+    if (Sector==4)
+    {
+        if (Down<Total)
+        {
+            const auto& Boss=Guards.Last();
+            return FString::Printf(TEXT("Regent    /    %s %d   HP %d"),English ? TEXT("ARM"):TEXT("PANC."),
+                FMath::CeilToInt(Boss.HP.Armor),FMath::CeilToInt(Boss.HP.Life));
+        }
+        int32 Remaining=0;
+        for (const auto& G:Guards) if (G.Alive()) ++Remaining;
+        if (Remaining) return FString::Printf(TEXT("%s %d"),English ? TEXT("Patrols left on board"):TEXT("Patrole na statku"),Remaining);
+        return English ? TEXT("Ship secured   /   25 of 25"):TEXT("Statek zabezpieczony   /   25 z 25");
+    }
+    if (Down==Total) return English ? TEXT("Move to the next section"):TEXT("Przejdź do następnej sekcji");
+    return FString::Printf(TEXT("%s    %d / %d"),English ? TEXT("Clear patrols"):TEXT("Zlikwiduj patrol"),Down,Total);
+}
+
+void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
+{
+    const float Dt=FMath::Clamp(Seconds,0.f,.1f);
+    Time+=Dt;
+    Truce=FMath::Max(0.f,Truce-Dt);
+    const int32 Sector=P.SectorIndex();
+    if (Current!=Sector)
+    {
+        Current=Sector;
+        Truce=.65f;
+        for (auto& G:Guards) G.Tell=G.Burst=0;
+    }
+    for (int32 I=0;I<Guards.Num();++I)
+    {
+        auto& G=Guards[I];
+        if (G.Post.Sector==Current && G.Alive() && P.Life>0) Update(P,G,I,Dt);
+        Draw(G,I);
+    }
+}
+
+void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
+{
+    using namespace FrontierWatch;
+    const auto& K=Kit(G.Post.Id);
+    const bool Regent=K.Rank==3, Hidden=P.RoleIndex==0 && P.PowerLeft>0;
+    const FVector Mount=G.Location+FVector(0,0,K.Height*.80);
+    const FVector Player=P.GetActorLocation();
+    const double Distance=FVector::Dist2D(Player,G.Location);
+    const bool Visible=!Hidden && Distance<(Regent ? 4100.:1900.) && Sees(P,Mount,Player);
+    const bool Active=Visible && Truce<=0;
+    G.Cooldown-=Dt;
+    G.Burst-=Dt;
+    G.Red-=Dt;
+    G.Rest-=Dt;
+    G.Memory=Active ? 3.2f:FMath::Max(0.f,G.Memory-Dt);
+    if (G.Tell>0)
+    {
+        G.Tell-=Dt;
+        if (Hidden || Truce>0) { G.Tell=0; G.Cooldown=.95f; return; }
+        if (G.Tell>0) return;
+        // The beam stays fixed to the advertised line, so strafing, dodging
+        // or reaching cover during the warning avoids the incoming hit.
+        const FVector Ray=(G.Aim-Mount).GetSafeNormal();
+        const double Along=FVector::DotProduct(Player-Mount,Ray);
+        const double Radius=Regent && G.Shot%3==0 ? 145.:70.;
+        G.Burst=.11f;
+        G.Cooldown=K.Delay*(Regent && G.HP.Life<P.Campaign.Maps[0].HP*.5f ? .72f:1.f);
+        if (Along>0 && Along<=K.Reach+60 && FVector::DistSquared(Mount+Ray*Along,Player)<Radius*Radius
+            && Sees(P,Mount,Player) && !P.PilotMotion.Dodging())
+        {
+            const float Resist=P.PowerLeft<=0 ? 1.f:P.RoleIndex==4 ? .4f:P.RoleIndex==3 ? .5f:P.RoleIndex==1 ? .75f:1.f;
+            const float Raw=Regent && G.Shot%3==0 ? 18.f:K.Power;
+            P.Life-=Raw*Resist*(1.f-P.Campaign.Classes[P.RoleIndex].Armor*.01f);
+            if (P.Hurt<=0) P.PlayCue(TEXT("Hurt"));
+            P.Hurt=.28f;
+            if (P.Life<=0)
+            {
+                ++P.Deaths;
+                P.Pads.Clear();
+                P.ClearPower();
+                P.PilotMotion.Stop();
+                P.GetCharacterMovement()->DisableMovement();
+            }
+        }
+        return;
+    }
+    const FVector Home=Post(G.Post);
+    FVector Goal=G.Goal;
+    if (Active && Distance<=K.Reach && G.Cooldown<=0)
+    {
+        int32 Busy=0;
+        for (const auto& Watch:Guards) if (Watch.Alive() && Watch.Tell>0) ++Busy;
+        if (Busy<(Current<2 ? 1:2))
+        {
+            G.Tell=Regent ? ((G.Shot+1)%3==0 ? 1.37f:.84f):.68f+.11f*(Index%3);
+            G.Aim=Player;
+            G.Yaw=(Player-G.Location).Rotation().Yaw;
+            ++G.Shot;
+            return;
+        }
+    }
+    const bool Pursuing=G.Memory>0 && !Hidden && Truce<=0;
+    if (Pursuing)
+    {
+        const auto Toward=(Player-G.Location).GetSafeNormal2D();
+        const FVector Side(-Toward.Y,Toward.X,0);
+        const double Range=Regent ? 700.:G.Post.Id==23 ? 275.:K.Reach*.59;
+        if (!Visible || Distance>Range+135.) Goal=Player;
+        else if (Distance<Range-145.) Goal=G.Location-Toward*145.;
+        else Goal=G.Location+Side*((int32(Time*.5)+Index)%2 ? 180.:-180.);
+    }
+    else if (G.Rest>0) return;
+    else if (FVector::DistSquared2D(Goal,G.Location)<30.*30.)
+    {
+        G.bReturning=!G.bReturning;
+        const double Angle=(Index*137+G.State*73)%360;
+        G.Goal=G.bReturning ? Home+FRotator(0,Angle,0).Vector()*(215.+65.*(Index%3)):Home;
+        ++G.State;
+        G.Rest=.36f+.2f*(Index%4);
+        return;
+    }
+    const FVector Walk=(Goal-G.Location).GetSafeNormal2D();
+    const double Step=FMath::Min(double(Dt*K.Speed)*(Pursuing ? .80:.42),FVector::Dist2D(Goal,G.Location));
+    const double Turn=((Index+G.State)%2 ? 1.:-1.);
+    bool Moved=false;
+    for (double Angle : {0.,55.*Turn,-55.*Turn,91.*Turn,-91.*Turn})
+    {
+        const FVector Delta=FRotator(0,Angle,0).RotateVector(Walk)*Step;
+        FVector To=G.Location+Delta;
+        if (!Inside(Current,To)) continue;
+        To.Z=FrontierRangeRules::DeckHeight(Current,To.Y);
+        const double Near=K.Radius+54.;
+        if (FVector::DistSquared2D(To,Player)<Near*Near && FVector::Dist2D(To,Player)<Distance) continue;
+        bool Overlaps=false;
+        for (const auto& Other:Guards)
+        {
+            if (&Other==&G || Other.Post.Sector!=Current || !Other.Alive()) continue;
+            const double Gap=K.Radius+Kit(Other.Post.Id).Radius+9.;
+            if (FVector::DistSquared2D(To,Other.Location)<Gap*Gap &&
+                FVector::DistSquared2D(To,Other.Location)<FVector::DistSquared2D(G.Location,Other.Location))
+            {
+                Overlaps=true;
+                break;
+            }
+        }
+        if (Overlaps) continue;
+        const float R=K.Radius*.86f;
+        const FVector Offset(0,0,R+6.);
+        const auto Shape=FCollisionShape::MakeSphere(R);
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(ShipPatrolStep),false,&P);
+        if (P.GetWorld()->SweepTestByChannel(G.Location+Offset,To+Offset,FQuat::Identity,ECC_Visibility,Shape,Query)) continue;
+        G.Location=To;
+        Moved=true;
+        break;
+    }
+    if (!Moved && !Pursuing) { G.Goal=G.Location; G.Rest=.26f; }
+    const double Heading=(Visible ? Player-G.Location:Walk).Rotation().Yaw;
+    G.Yaw=FMath::FixedTurn(G.Yaw,float(Heading),Dt*190.f);
+}
+
+void FFrontierPatrol::Draw(FGuard& G,int32 Index) const
+{
+    const bool Show=G.Alive() && G.Post.Sector==Current;
+    if (!Show && !G.Body->IsVisible()) return;
+    G.Body->SetVisibility(Show);
+    G.Gun->SetVisibility(Show);
+    G.Sight->SetVisibility(Show);
+    const bool Tracking=Show && (G.Tell>0 || G.Burst>0);
+    G.Alert->SetVisibility(Tracking);
+    G.Track->SetVisibility(Tracking);
+    if (!Show) return;
+    const auto& K=FrontierWatch::Kit(G.Post.Id);
+    const double Scale=K.Height/155.;
+    const double Bob=FMath::Sin(Index+Time*3.f)*4.5;
+    const FVector Base=G.Location+FVector(0,0,Bob+3.);
+    const FVector Mount=Base+FVector(0,0,124.*Scale);
+    const FRotator Bearing(0,G.Yaw,0);
+    const auto Face=Tracking ? (G.Aim-Mount).Rotation():Bearing;
+    const FVector GunAt=Mount-Face.Vector()*(G.Burst>0 ? 6.*Scale:0.);
+    G.Body->SetWorldTransform(FTransform(FRotator(G.Red>0 ? 7:0,G.Yaw,0),Base,FVector(Scale)));
+    G.Gun->SetWorldTransform(FTransform(Face,GunAt,FVector(Scale)));
+    G.Sight->SetWorldTransform(FTransform(Face,GunAt+Face.RotateVector(FVector(30,0,4)*Scale),
+        FVector(.045,G.Red>0 ? .51:.26,G.Red>0 ? .15:.055)*Scale));
+    if (!Tracking) return;
+    const bool Blast=G.Post.Id==20 && G.Shot%3==0;
+    const double Width=Blast ? 2.9:1.4;
+    G.Alert->SetWorldTransform(FTransform(FRotator(0,45,0),FVector(G.Aim.X,G.Aim.Y,8),
+        FVector(Width,.065,.065)));
+    const auto From=GunAt+Face.Vector()*47.*Scale;
+    const double Beam=G.Burst>0 ? .072:.023;
+    G.Track->SetWorldTransform(FTransform((G.Aim-From).Rotation(),(G.Aim+From)*.5,
+        FVector(FVector::Dist(From,G.Aim)*.01,Beam,Beam)));
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierPatrolTest,"Frontier.Data.Patrol",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+bool FFrontierPatrolTest::RunTest(const FString&)
+{
+    using namespace FrontierRangeRules;
+    using namespace FrontierWatch;
+    int32 Count[5]={};
+    for (const auto& Entry:Posts)
+    {
+        TestTrue(TEXT("Post inside its section"),Inside(Entry.Sector,Post(Entry)));
+        ++Count[Entry.Sector];
+        const auto& K=Kit(Entry.Id);
+        if (Entry.Sector<4) TestTrue(TEXT("Regular guard"),K.Rank<3 && Guard(K.Rank,K.Weight).Life>0);
+        else TestTrue(TEXT("Regent"),Entry.Id==20);
+    }
+    TestTrue(TEXT("Unity watch stations"),Count[0]==3 && Count[1]==5 && Count[2]==7 && Count[3]==9 && Count[4]==1);
+    auto Fire=[](FVector From,FVector To,double Limit)
+    {
+        return Intersect(From,(To-From).GetSafeNormal(),Limit,FVector::ZeroVector,45,158,[](double X){return FMath::Sqrt(X);});
+    };
+    const FVector Source(-500,0,125);
+    TestTrue(TEXT("Wall blocks shot"),Fire(Source,FVector(0,0,125),280)<0);
+    TestTrue(TEXT("Level shot"),Fire(Source,FVector(0,0,125),600)>0);
+    TestTrue(TEXT("Shot above guard"),Fire(Source,FVector(0,0,260),700)<0);
+    TestTrue(TEXT("Down from catwalk"),Fire(FVector(-340,0,370),FVector(0,0,100),650)>0);
+    return true;
+}
+#endif

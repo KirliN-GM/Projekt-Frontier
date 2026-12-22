@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierFlight.h"
 #include "FrontierMenuSave.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -32,6 +33,9 @@ void AFrontierPilot::Tick(float Seconds)
         return;
     }
 #endif
+    MixMusic();
+    SmoothedFPS=FMath::FInterpTo(SmoothedFPS,1.f/Seconds,Seconds,4.f);
+    if (Range.Active()) { Range.Tick(*this,*PC,Seconds); return; }
     if (HandleDeck(*PC)) return;
     if (Life <= 0 || bCleared)
     {
@@ -162,11 +166,27 @@ void AFrontierPilot::Tick(float Seconds)
         if (Frame.bJump) Jump();
         else StopJumping();
     }
+    // Stick ownership swaps with the horizontal look axis. Top-down always stays horizontal.
+    const float Vertical=Controls.bLookHeld ? -float(Pads.Stick[bSwap?0:1].Y) : 0.f;
+    float KeyPitch=float(PC->IsInputKeyDown(EKeys::Up))-float(PC->IsInputKeyDown(EKeys::Down));
+    if (Preferences->ViewMode!=0 && PC->IsInputKeyDown(EKeys::RightMouseButton))
+    {
+        float MouseX=0,MouseY=0;
+        PC->GetInputMouseDelta(MouseX,MouseY);
+        if (!PilotMotion.Dodging())
+        {
+            AddActorWorldRotation(FRotator(0,.19f*MouseX,0));
+            AimPitch+=MouseY*.16f;
+        }
+    }
+    AimPitch=FrontierFlight::Pitch(AimPitch,Vertical,KeyPitch,PC->WasInputKeyJustPressed(EKeys::Home),
+                                   Preferences->ViewMode!=0,Seconds);
     FollowFloor(Seconds,Width,Height);
     UpdatePower(Seconds,bPower);
     if (!bShip) Advance(Seconds);
     Shoot(Seconds,bFire);
     if (!bShip) UpdateDuel(Seconds);
+    else Patrol.Tick(*this,Seconds);
     UpdatePose(Seconds,Frame);
 #if WITH_DEV_AUTOMATION_TESTS
     if (bCheckRun) InspectFrame();
@@ -176,6 +196,7 @@ void AFrontierPilot::Tick(float Seconds)
 void AFrontierPilot::CycleCamera()
 {
     Preferences->ViewMode=(Preferences->ViewMode+1)%3;
+    if (!Preferences->ViewMode) AimPitch=0;
     SaveChoices();
 }
 
@@ -197,7 +218,8 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
     else
     {
         const FVector Eye(0,0,71);
-        const FVector Offset(-305,88,53);
+        const FRotator Elevation(AimPitch,0,0);
+        const FVector Offset=Elevation.RotateVector(FVector(-305,88,53));
         if (Mode==1)
         {
             // Pull in instantly at a wall. Hysteresis prevents rapid first/third person flicker.
@@ -214,7 +236,7 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
         }
         const bool Eyes=Mode==2 || bCloseCamera;
         const FVector Local=Eyes ? Eye : Eye+Offset*ShoulderArm;
-        const FRotator Look=(FVector(1000,0,25)-Local).Rotation();
+        const FRotator Look=(FVector(0,0,25)+Elevation.Vector()*1300.-Local).Rotation();
         View->SetRelativeLocationAndRotation(Local,Look);
         const float HalfAngle=FMath::DegreesToRadians(Eyes?33.f:30.f);
         View->SetFieldOfView(2.f*FMath::RadiansToDegrees(FMath::Atan(Aspect*FMath::Tan(HalfAngle))));
@@ -222,113 +244,12 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
     }
     bEyes=Mode==2 || (Mode==1 && bCloseCamera);
     // Keep cloak visibility independent. A freshly spawned class can change the set of parts.
-    for (auto& Pair:Joints)
-    {
-        const bool Gun=Pair.Key==TEXT("weapon") || Pair.Key==TEXT("rotor");
-        const bool Visible=!bEyes || (Gun && !PilotMotion.Dodging());
-        if (Pair.Value->IsVisible()!=Visible) Pair.Value->SetVisibility(Visible);
-    }
+    SuitRig.SetView(*this);
 }
 
 FVector AFrontierPilot::MuzzleLocation() const
 {
-    return Suit->GetComponentTransform().TransformPosition(Campaign.Classes[RoleIndex].Muzzle);
-}
-
-FVector AFrontierPilot::VisualMuzzle() const
-{
-    static const FName Weapon(TEXT("weapon"));
-    if (const auto* Gun = Joints.Find(Weapon))
-        return (*Gun)->GetComponentTransform().TransformPosition(Campaign.Classes[RoleIndex].Muzzle-JointRest.FindRef(Weapon));
-    return MuzzleLocation();
-}
-
-void AFrontierPilot::UpdatePose(float Seconds, const FFrontierMotion::FStep& Step)
-{
-    const bool Rolling = PilotMotion.Dodging();
-    const bool Heavy = RoleIndex == 4;
-    const auto* Move = GetCharacterMovement();
-    const FVector VelocityLocal = GetActorQuat().UnrotateVector(GetVelocity());
-    const float TurnRate = FMath::Clamp(Step.TurnDegrees/(Seconds*FFrontierMotion::TurnRate),-1.f,1.f);
-    Gait.Advance(Seconds,float(VelocityLocal.X),float(VelocityLocal.Y),float(VelocityLocal.Size2D()),
-        Move->MaxWalkSpeed,TurnRate,Move->IsMovingOnGround(),Rolling,Heavy,Reload);
-
-    // Spin over the actual dodge direction, easing the start and the return to standing.
-    const float RollT = PilotMotion.Progress();
-    const float Tuck = FFrontierGait::Smooth(5.f*FMath::Min(RollT,1.f-RollT));
-    FQuat Fold = FRotator(0,0,Life <= 0 ? 88.f : 0.f).Quaternion();
-    if (Rolling)
-    {
-        const FVector Along = GetActorQuat().UnrotateVector(FVector(Step.X,Step.Y,0));
-        Fold = FQuat(FVector(-Along.Y,Along.X,0).GetSafeNormal(),2.f*PI*FFrontierGait::Smooth(RollT));
-    }
-    Suit->SetRelativeLocationAndRotation(Fold.RotateVector(FVector(0,0,-98)),Fold);
-
-    BreathPhase = FMath::Fmod(BreathPhase+Seconds*1.95f,2.f*PI);
-    BarrelAngle = FMath::Fmod(BarrelAngle+Seconds*1280.f*Gait.Spin,360.f);
-    const float Ground = (1.f-Gait.Air)*(1.f-Tuck);
-    const float Walk = FFrontierGait::Smooth(Gait.Speed/.53f)*Ground;
-    const float Swing = FMath::Sin(Gait.Phase*2.f*PI);
-    const float Pivot = Gait.Turn*(1.f-Gait.Speed)*Ground;
-    const float Drive = Gait.Speed*Ground;
-    const float Breath = FMath::Sin(BreathPhase)*(1.f-Gait.Speed)*Ground;
-    const float Kick = Gait.Recoil*(Heavy ? .48f : 1.f);
-    const float Side = Gait.Side*Walk;
-    const float Forward = Gait.Forward*Walk;
-    const FVector Shift(-1.6f*Gait.Landing,-1.7f*Swing*Walk,
-        .55f*Breath-(.7f+2.6f*Swing*Swing)*Drive-5.f*Gait.Landing);
-    auto SetJoint = [this](FName Name, const FVector& Position, const FQuat& Rotation)
-    {
-        if (auto* Joint = Joints.Find(Name)) (*Joint)->SetRelativeLocationAndRotation(Position,Rotation);
-    };
-
-    // Each proxy leg is one rigid mesh. Place its lowest boot corner on the floor
-    // during contact, then lift along the authored return curve without scaling it.
-    for (int32 Index = 0; Index < 2; ++Index)
-    {
-        const auto Foot = Gait.Foot(Index != 0);
-        const float Sign = Index ? 1.f : -1.f;
-        const FName Name(Index ? TEXT("legR") : TEXT("legL"));
-        const FVector Rest = JointRest.FindRef(Name);
-        const float Pitch = Foot.Depth*(Forward < 0.f ? .34f : .43f)*Forward
-            + Sign*(5.f*Swing*Pivot-15.f*Gait.Lead*Gait.Air)+23.f*Tuck;
-        const float Roll = -.13f*Foot.Depth*Side-Sign*(5.f*FMath::Abs(Side)+2.f*Gait.Air);
-        const FQuat Rotation = FRotator(Pitch,0,Roll).Quaternion();
-        const FVector Up = Rotation.UnrotateVector(FVector::UpVector);
-        const double Sole = Rest.Z*(1.-Up.Z)+6.6*Up.X+Sign*(Heavy ? 3.2 : 2.43)*Up.Y
-            -(Heavy ? 18.15 : RoleIndex == 0 ? 17.52 : 17.02)*FMath::Abs(Up.X)
-            -(Heavy ? 11.6 : 9.55)*FMath::Abs(Up.Y);
-        const float Lift = .19f*Foot.Lift*Walk + 2.7f*FMath::Max(0.f,Sign*Swing)*FMath::Abs(Pivot);
-        const double Height = FMath::Lerp(double(Shift.Z),Lift-Sole,double(Ground));
-        SetJoint(Name,Rest+FVector(0,Shift.Y,Height),Rotation);
-    }
-
-    const FVector Hip = JointRest.FindRef(TEXT("body"));
-    const FQuat Torso = FRotator(-7.f*Forward-4.f*Gait.Air-10.f*Gait.Landing-20.f*Tuck+Kick,
-        -3.4f*Swing*Forward+3.f*Gait.Turn,4.f*Side+3.f*Gait.Turn+1.6f*Swing*Drive).Quaternion();
-    auto Upper = [&](FVector Rest) { return Hip+Shift+Torso.RotateVector(Rest-Hip); };
-    SetJoint(TEXT("body"),Hip+Shift,Torso);
-    SetJoint(TEXT("head"),Upper(JointRest.FindRef(TEXT("head"))),
-        FRotator(.9f*Breath-2.f*Kick-8.f*Tuck,5.f*Gait.Turn,2.f*Side).Quaternion());
-
-    // Both hands, the gun and the rotor share a shoulder pivot. Additional axial
-    // rotation on the Cyclone spins only its barrels, even during a reload.
-    const FVector Shoulder = .5*(JointRest.FindRef(TEXT("armL"))+JointRest.FindRef(TEXT("armR")));
-    const FVector Brace = Upper(Shoulder)+FVector(-2.2f*Kick,0,0);
-    const FQuat Aim = FRotator(3.2f*Kick-21.f*Gait.Load-10.f*Tuck-4.f*Gait.Air
-        +.6f*Breath-1.6f*Drive*Swing,Gait.Turn,1.8f*Side).Quaternion();
-    static const FName Rotor(TEXT("rotor"));
-    static const FName Assembly[] = { TEXT("armL"),TEXT("armR"),TEXT("weapon"),Rotor };
-    for (FName Name : Assembly)
-    {
-        if (Name == Rotor && !Heavy) continue;
-        // In first person set the gun below eye level on the right, with the rotor
-        // following its pivot. The original gun mesh otherwise intersects the camera.
-        const FVector GunRest=JointRest.FindRef(TEXT("weapon"));
-        const FVector Rest=JointRest.FindRef(Name);
-        const FVector Position = bEyes && (Name==TEXT("weapon") || Name==Rotor)
-            ? FVector(40-2.2f*Kick,Heavy?34:24,Heavy?146:144)+.5*Shift+Aim.RotateVector(Rest-GunRest)
-            : Brace+Aim.RotateVector(Rest-Shoulder);
-        SetJoint(Name,Position,Name == Rotor ? Aim*FRotator(0,0,BarrelAngle).Quaternion() : Aim);
-    }
+    const FVector Pivot(0,0,123);
+    const FVector Local=Pivot+FRotator(AimPitch,0,0).RotateVector(Campaign.Classes[RoleIndex].Muzzle-Pivot);
+    return GetActorTransform().TransformPosition(Local-FVector(0,0,98));
 }

@@ -1,0 +1,702 @@
+#include "FrontierRange.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "Styling/CoreStyle.h"
+#include "Engine/StaticMesh.h"
+#include "FrontierCareer.h"
+#include "FrontierGame.h"
+#include "FrontierMenuSave.h"
+#include "FrontierRigMesh.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Materials/MaterialInterface.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Kismet/GameplayStatics.h"
+#endif
+
+namespace FrontierBay
+{
+    // Match RangeBay.cs: three lane colours, sixteen ribs and three high guide tracks.
+    const FVector Origin(145000,85000,9000);
+    constexpr uint32 Void=0x0A121D,Wall=0x2B4257,Steel=0x566A78,Silver=0x93ABBB,Paint=0xF2A736;
+    constexpr uint32 Ice=0x4BDAF0,White=0xD5E8F1, Amber=0xFAA533,Coral=0xFE603C;
+    constexpr uint32 Tones[]={Amber,Ice,Coral,White};
+    constexpr double Radius=89.;
+    using FBuild=FrontierRigMesh::FBuilder;
+
+    UStaticMesh* Shell(UMaterialInterface* Material)
+    {
+        FBuild B(FVector::ZeroVector,100.);
+        auto Box=[&](double X,double Y,double Z,double W,double H,double D,uint32 Color)
+        {
+            B.Box(FVector(Z,X,Y),FVector(D,W,H),Color);
+        };
+        Box(0,-.4,11,40,.8,44,Void);
+        Box(0,13,11,40,.35,44,Wall);
+        Box(0,6.35,-10.5,40,13,.4,Steel);
+        Box(0,6.35,32,40,13,.4,Void);
+        for (int32 S : {-1,1})
+        {
+            Box(S*19.7,6.35,11,.4,13,44,Wall);
+            Box(S*19.4,5.5,11,.2,5,44,0x0D323B);
+            for (int32 I=0;I<8;++I)
+            {
+                const double Z=-9+I*5.7;
+                Box(S*18.9,6.3,Z,.9,13,1.2,Steel);
+                Box(S*18.33,5.8,Z,.32,9,.53,Void);
+                Box(S*18.14,6.5,Z,.06,4.7,.17,Ice);
+                Box(S*13,12.3,Z,12,.49,1.3,Void);
+                Box(S*12,12,Z,9,.14,.38,White);
+            }
+        }
+        for (int32 I=0;I<3;++I)
+        {
+            const double X=(I-1)*10;
+            const uint32 Tone=Tones[I];
+            Box(X,6.2,31.7,9.7,12,.52,Wall);
+            Box(X,6,31.24,8.6,10,.5,Void);
+            for (int32 J=0;J<13;++J) Box(X,1.38+J*.77,30.9,8.33,.655,.31,J ? Wall:Paint);
+            for (int32 J=0;J<9;++J) Box(X-4+J,6.03,30.69,.038,10,.09,Steel);
+            Box(X,10.43,30.57,6,.1,.12,Tone);
+            Box(X,1,30.57,6,.13,.1,Tone);
+            for (int32 S : {-1,1})
+            {
+                const double Edge=X+S*4.68;
+                Box(Edge,6,30.63,.33,10,.7,Steel);
+                Box(Edge,6,30.22,.13,7,.21,Tone);
+                Box(Edge,12.4,12,.4,.55,39,Steel);
+                Box(Edge,12.03,12,.1,.13,39,Ice);
+                Box(Edge,.066,11,.142,.025,40,Paint);
+            }
+            for (int32 J=0;J<10;++J)
+            {
+                const double Z=-7.6+J*4.;
+                Box(X,.007,Z,9.86,.08,3.91,J%2 ? Steel:Wall);
+                Box(X,.061,Z,.13,.02,1.2,Tone);
+                Box(X,.061,Z+.75,1.3,.02,.08,Silver);
+            }
+            const double Z=I==0 ? 10:I==1 ? 18:14;
+            Box(0,11.8,Z,38,.68,.7,Void);
+            Box(0,11.43,Z,38,.13,.54,Silver);
+            Box(0,11.7,Z-.37,37,.12,.1,Ice);
+        }
+        Box(0,1.38,4.6,38,.18,.12,Paint);
+        Box(0,1.14,4.6,38,.14,.11,Void);
+        for (int32 I=-5;I<=5;++I) Box(I*3.6,.68,4.6,.18,1.34,.33,Steel);
+        return B.Bake(Material);
+    }
+    UStaticMesh* Plate(UMaterialInterface* Material,uint32 Tint)
+    {
+        FBuild B(FVector::ZeroVector,100.);
+        const uint32 Paints[]={Void,Silver,Void,Tint,Wall,Tint,Void,White,Tint};
+        const double Radii[]={.91,.866,.78,.75,.68,.54,.48,.27,.20};
+        for (int32 I=0;I<9;++I)
+        {
+            const double X=.13-I*.033;
+            B.Tube(FVector(X,0,0),FVector(X-.041,0,0),Radii[I],Radii[I],Paints[I],32);
+        }
+        for (int32 I=0;I<4;++I)
+        {
+            const double Angle=.5*PI*I;
+            B.Box(FVector(-.09,FMath::Cos(Angle)*.805,FMath::Sin(Angle)*.805),FVector(.084,.12,.12),Tint);
+        }
+        return B.Bake(Material);
+    }
+
+    FVector Position(int32 Lane,float T)
+    {
+        switch (Lane)
+        {
+        case 0: return FVector(1000,-540+210*FMath::Sin(1.14f*T),304+24*FMath::Sin(1.3f*T));
+        case 1: return FVector(1800,310*FMath::Sin(.82f*T),450+68*FMath::Sin(1.41f*T));
+        default:return FVector(1400,700+287*FMath::Sin(1.31f*T),750+100*FMath::Sin(.92f*T));
+        }
+    }
+
+    // The animation and traces share the same centres. No mission actor is queried.
+    double Hit(const FVector& Start,const FVector& Dir,double Range,const FVector& Centre,double R)
+    {
+        const FVector Delta=Centre-Start;
+        const double Along=FVector::DotProduct(Delta,Dir);
+        const double Gap=R*R-(Delta-Dir*Along).SizeSquared();
+        if (Gap<0.) return -1.;
+        const double Offset=FMath::Sqrt(Gap);
+        return Along+Offset<0. || Along-Offset>Range ? -1.:FMath::Max(0.,Along-Offset);
+    }
+
+    enum EKey : int32 { None,Return,Reset,WeaponDown,WeaponUp,ProfileDown,ProfileUp,
+        Mode,Play,Motion,Centre,Left,Right,Fire,Count };
+    struct FLayout
+    {
+        float Scale,Width,Height;
+        FBox2D Keys[Count];
+        explicit FLayout(float W,float H)
+            : Scale(FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f))),Width(W/Scale),Height(H/Scale)
+        {
+            auto Box=[&](int32 I,double X,double Y,double Wide,double Tall)
+            {
+                Keys[I]=FBox2D(FVector2D(X,Y),FVector2D(X+Wide,Y+Tall));
+            };
+            Box(Return,16,14,145,66); Box(Reset,Width-161,14,145,66);
+            Box(WeaponDown,16,96,60,62); Box(WeaponUp,326,96,60,62);
+            Box(ProfileDown,Width-386,96,60,62); Box(ProfileUp,Width-76,96,60,62);
+            const double Middle=Width*.5;
+            Box(Mode,Middle-340,Height-94,165,68); Box(Play,Middle-168,Height-94,165,68);
+            Box(Motion,Middle+4,Height-94,165,68); Box(Centre,Middle+176,Height-94,165,68);
+            Box(Left,24,Height-216,180,180); Box(Right,Width-204,Height-216,180,180);
+            Box(Fire,Middle-68,Height-201,136,68);
+        }
+        int32 Find(FVector2D Cursor) const
+        {
+            for (int32 I=1;I<Count;++I) if(Keys[I].IsInsideOrOn(Cursor)) return I;
+            return None;
+        }
+    };
+}
+
+bool FFrontierRange::Build(AFrontierPilot& Pilot)
+{
+    using namespace FrontierBay;
+    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+    if (!Material) return false;
+    auto Spawn=[&](UStaticMesh* Mesh)
+    {
+        auto* Part=NewObject<UStaticMeshComponent>(&Pilot,NAME_None,RF_Transient);
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetCastShadow(false);
+        Part->SetStaticMesh(Mesh);
+        Part->SetWorldLocation(Origin);
+        Part->RegisterComponent();
+        Room.Add(Part);
+        return Part;
+    };
+    UStaticMesh* Walls=Shell(Material);
+    if (!Walls) return false;
+    Spawn(Walls);
+    FBuild Rail(FVector::ZeroVector,100.);
+    Rail.Box(FVector(.13,0,-.5),FVector(.12,.106,1),Steel);
+    Rail.Box(FVector(.055,0,-.5),FVector(.035,.036,1),Ice);
+    UStaticMesh* Guide=Rail.Bake(Material);
+    UStaticMesh* Bright=Plate(Material,White);
+    if (!Guide || !Bright) return false;
+    for (int32 I=0;I<3;++I)
+    {
+        UStaticMesh* Face=Plate(Material,Tones[I]);
+        if (!Face) return false;
+        Discs[I].Normal=Spawn(Face);
+        Discs[I].Flash=Spawn(Bright);
+        Discs[I].Guide=Spawn(Guide);
+    }
+    // Point lights are transient, exclusive to this room and removed on return.
+    for (int32 S : {-1,1})
+    {
+        auto* Light=NewObject<UPointLightComponent>(&Pilot,NAME_None,RF_Transient);
+        Light->SetMobility(EComponentMobility::Movable);
+        Light->SetCastShadows(false);
+        Light->SetWorldLocation(Origin+FVector(900,S*650,860));
+        Light->SetLightColor(S<0 ? FLinearColor(1.f,.84f,.72f):FLinearColor(.68f,.9f,1.f));
+        Light->SetAttenuationRadius(2300.f);
+        Light->SetIntensity(5500.f);
+        Light->RegisterComponent();
+        Room.Add(Light);
+    }
+    FBuild Beam(FVector::ZeroVector,1.);
+    Beam.Box(FVector::ZeroVector,FVector(1,4,4),Ice);
+    Beam.Box(FVector(.31,0,0),FVector(.26,5,5),White);
+    UStaticMesh* Tracer=Beam.Bake(Material);
+    if (!Tracer) return false;
+    int32 Capacity=1;
+    if (Role!=4)
+        for (const auto& W : Choices)
+            Capacity=FMath::Max(Capacity,FMath::Clamp(FMath::CeilToInt(W.Reach/(2000.f*W.Interval))+2,8,128));
+    for (int32 I=0;I<Capacity;++I)
+    {
+        auto* Component=Spawn(Tracer);
+        Component->SetVisibility(false);
+        Pulses.AddDefaulted_GetRef().Visual=Component;
+    }
+    return true;
+}
+
+void FFrontierRange::Start(AFrontierPilot& Pilot)
+{
+    if (bOpen || !Pilot.Deck.bOpen || !Pilot.Career || !Pilot.View) return;
+    Role=Pilot.Deck.Role;
+    Map=FMath::Clamp(Pilot.Deck.Destination,1,Pilot.Campaign.Maps.Num());
+    if (!Pilot.Campaign.Classes.IsValidIndex(Role)) return;
+    auto Add=[&](const FFrontierClass& Kit,int32 Stars)
+    {
+        FString Name=Kit.Weapon;
+        if (Stars>0) Name+=FString::Printf(TEXT(" +%d"),Stars);
+        Choices.Add(FSpecimen{Name,Kit.Hit,1.f/FMath::Max(.01f,Kit.Rate),100.f*Kit.Range});
+    };
+    Add(Pilot.Campaign.Classes[Role],0);
+    const auto& Items=Pilot.Career->GetItems();
+    for (int32 I=0;I<Items.Num();++I)
+    {
+        const auto& Item=Items[I];
+        if (Item.ArmorType>=0 || Item.IsEquipped(Role) || !Pilot.Career->CanEquip(Role,I)) continue;
+        auto Kit=Pilot.BaseClasses[Role];
+        if (Pilot.Career->PreviewLoadout(Role,I,Kit) && Kit.Weapon==Item.Id) Add(Kit,Item.Stars);
+    }
+    Previous=Pilot.View->GetRelativeTransform();
+    PreviousFov=Pilot.View->FieldOfView;
+    Weapon=Profile=0;
+    bMoving=true;
+    bAssist=false;
+    bOpen=true;
+#if WITH_DEV_AUTOMATION_TESTS
+    if (Pilot.bMenuProbe)
+    {
+        CareerBefore.Reset();
+        UGameplayStatics::SaveGameToMemory(Pilot.Career.Get(),CareerBefore);
+        PilotBefore=Pilot.GetActorLocation();
+        LifeBefore=Pilot.Life;
+        AmmoBefore=Pilot.Ammo;
+    }
+#endif
+    if (!Build(Pilot))
+    {
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_RANGE failed to create training bay"));
+        Close(Pilot);
+        return;
+    }
+    Reset(Pilot);
+    Place(Pilot,16.f/9.f);
+#if WITH_DEV_AUTOMATION_TESTS
+    if (Pilot.bMenuProbe)
+    {
+        // Use the real transient mesh, damage and pulse paths. Leave a paused
+        // sample on screen until the menu probe takes its screenshot.
+        bMoving=false;
+        Profile=1;
+        Reset(Pilot);
+        if (Choices[Weapon].Reach<1750.f)
+        {
+            Eye=FrontierBay::Origin+FVector(290,-540,450);
+            Pitch=(FrontierBay::Origin+FrontierBay::Position(0,0)-Eye).Rotation().Pitch;
+        }
+        for (int32 I=0;I<90;++I)
+        {
+            Time+=1.f/60.f;
+            Place(Pilot,16.f/9.f);
+            Step(Pilot,1.f/60.f,true);
+        }
+    }
+#endif
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_RANGE open role=%d weapons=%d map=%d"),Role,Choices.Num(),Map);
+}
+
+void FFrontierRange::Close(AFrontierPilot& Pilot)
+{
+    for (auto& Ref:Room) if (auto* C=Ref.Get()) C->DestroyComponent();
+    Room.Reset();
+    Pulses.Reset();
+    Choices.Reset();
+    Pilot.View->SetRelativeTransform(Previous);
+    Pilot.View->SetFieldOfView(PreviousFov);
+    Pilot.Deck.bSuppressFire=true;
+    Pilot.Pads.Clear();
+    bOpen=bRunning=false;
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_RANGE closed shots=%d hits=%d useful=%.1f"),Score.Shots,Score.Hits,Score.Useful);
+}
+
+void FFrontierRange::Centre()
+{
+    Yaw=Pitch=0;
+    Eye=FrontierBay::Origin+FVector(0,0,450);
+}
+
+void FFrontierRange::Reset(AFrontierPilot& Pilot)
+{
+    Score={};
+    const auto& Zone=Pilot.Campaign.Maps[Map-1];
+    using namespace FrontierRangeRules;
+    Full=Profile==3 ? FShield{Zone.HP,Zone.Armor} : Profile>0 ? Guard(Profile,Profile,Map):FShield{};
+    for (auto& D:Discs) { D.Shield=Full; D.Until=0; }
+    for (auto& Pulse:Pulses) { Pulse.Left=0; Pulse.Visual->SetVisibility(false); }
+    for (auto& Captured:Contact) Captured=0;
+    Hat[0]=Hat[1]=FVector2D::ZeroVector;
+    Locked=INDEX_NONE;
+    Nearest=1;
+    bRunning=false;
+    Time=Cooldown=Feedback=LastDamage=SoundAt=HitAt=0;
+    Centre();
+}
+
+void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect)
+{
+    using namespace FrontierBay;
+    const FRotator Rotation(Pitch,Yaw,0);
+    Pilot.View->SetWorldLocationAndRotation(Eye,Rotation);
+    Pilot.View->SetFieldOfView(FMath::RadiansToDegrees(2.f*FMath::Atan(Aspect*FMath::Tan(FMath::DegreesToRadians(28.5f)))));
+    const auto Dir=Rotation.Vector();
+    Locked=INDEX_NONE;
+    double Best=.990268; // 8 degrees. Auto assist never acquires targets behind the camera.
+    for (int32 I=0;I<3;++I)
+    {
+        auto& D=Discs[I];
+        D.Point=Origin+Position(I,bMoving ? Time:0.f);
+        const FVector Delta=D.Point-Eye;
+        const auto Pose=Delta.Rotation();
+        D.Normal->SetWorldLocationAndRotation(D.Point,Pose);
+        D.Flash->SetWorldLocationAndRotation(D.Point,Pose);
+        D.Normal->SetVisibility(Time>=D.Until);
+        D.Flash->SetVisibility(Time<D.Until);
+        D.Guide->SetWorldLocation(FVector(D.Point.X,D.Point.Y,Origin.Z+1150));
+        D.Guide->SetWorldScale3D(FVector(1,1,(Origin.Z+1150-D.Point.Z)/100.));
+        const double Dot=FVector::DotProduct(Dir,Delta.GetSafeNormal());
+        if (Dot>Best && Delta.Size()-Radius<=Choices[Weapon].Reach)
+        {
+            Best=Dot;
+            Locked=I;
+            if (Time>=Feedback) Nearest=I;
+        }
+    }
+}
+
+void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
+{
+    using namespace FrontierBay;
+    const auto& Spec=Choices[Weapon];
+    const bool Laser=Role==4;
+    const float Speed=Role==0 ? 4000.f:2000.f;
+    auto Sweep=[&](FPulse& P,float Length)
+    {
+        int32 HitIndex=INDEX_NONE;
+        double Distance=Length;
+        for (int32 I=0;I<3;++I)
+        {
+            const double D=Hit(P.At,P.Direction,Distance,Discs[I].Point,Radius+(Laser ? 0.:7.5));
+            if (D>=0) { HitIndex=I; Distance=D; }
+        }
+        const FVector From=P.At;
+        P.At+=P.Direction*Distance;
+        if (HitIndex>=0)
+        {
+            auto& D=Discs[HitIndex];
+            const int32 Old=Score.Destroyed;
+            LastDamage=Score.Record(Spec.Power,D.Shield,Full);
+            D.Until=Time+(Score.Destroyed>Old ? .22f:.066f);
+            Feedback=Time+.2f;
+            Impact=P.At;
+            Nearest=HitIndex;
+            P.Left=0;
+            if (bRunning && Time>=HitAt) { Pilot.PlayCue(TEXT("Hit")); HitAt=Time+.125f; }
+        }
+        const double Long=Laser ? Distance:48.;
+        P.Visual->SetWorldLocationAndRotation(Laser ? (P.At+From)*.5:P.At-P.Direction*24.,P.Direction.Rotation());
+        P.Visual->SetWorldScale3D(FVector(Long,1,1));
+        P.Visual->SetVisibility(Laser || P.Left>0);
+    };
+    for (auto& P:Pulses)
+    {
+        if (P.Left<=0) continue;
+        const float Duration=FMath::Min(Dt,P.Left);
+        P.Left-=Duration;
+        if (!Laser) Sweep(P,Speed*Duration);
+        else if (P.Left<=0) P.Visual->SetVisibility(false);
+    }
+    Cooldown=FMath::Max(0.f,Cooldown);
+    if (!Trigger && (!bAssist || Locked<0)) { Cooldown-=Dt; return; }
+    if (Cooldown>0.f) Cooldown-=Dt;
+    for (int32 N=0;Cooldown<=.00001f && N<12;++N)
+    {
+        auto& P=Pulses[Score.Shots%Pulses.Num()];
+        Cooldown+=Spec.Interval;
+        Score.Fire(Time);
+        P.At=Eye;
+        P.Direction=bAssist && Locked>=0 ? (Discs[Locked].Point-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
+        P.Left=Spec.Reach/Speed;
+        if (Laser)
+        {
+            Sweep(P,Spec.Reach);
+            P.Left=.044f;
+        }
+        if (bRunning && Time>=SoundAt) { Pilot.PlayCue(TEXT("Pulse")); SoundAt=Time+.082f; }
+    }
+}
+
+void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seconds)
+{
+    using namespace FrontierBay;
+    int32 W=0,H=0;
+    PC.GetViewportSize(W,H);
+    if (W<=0 || H<=0) { bRunning=false; return; }
+    const FLayout Layout(W,H);
+    auto Press=[&](FKey Key) { return PC.WasInputKeyJustPressed(Key); };
+    auto Hold=[&](FKey Key) { return PC.IsInputKeyDown(Key) || Press(Key); };
+    int32 Action=None;
+    if (Press(EKeys::Escape) || Press(EKeys::Android_Back) || Press(EKeys::BackSpace)) Action=Return;
+    else if (Press(EKeys::Enter) || Press(EKeys::P)) Action=Play;
+    else if (Press(EKeys::R)) Action=FrontierBay::Reset;
+    else if (Press(EKeys::Tab)) Action=WeaponUp;
+    else if (Press(EKeys::Home)) Action=FrontierBay::Centre;
+    else if (Press(EKeys::T)) Action=ProfileUp;
+    else if (Press(EKeys::G)) Action=Mode;
+    else if (Press(EKeys::M)) Action=Motion;
+    bool Trigger=Hold(EKeys::SpaceBar), Touch=false, Stick=false;
+    Hat[0]=Hat[1]=FVector2D::ZeroVector;
+    const int32 Index=Pilot.bSwap ? 0:1;
+    for (int32 I=0;I<=10;++I)
+    {
+        const bool Mouse=I==10;
+        bool Down=false,New=false;
+        float X=0,Y=0;
+        if (!Mouse)
+        {
+            PC.GetInputTouchState(static_cast<ETouchIndex::Type>(I),X,Y,Down);
+            New=Press(EKeys::TouchKeys[I]);
+            Touch|=Down || New;
+        }
+        else if (!Touch && PC.GetMousePosition(X,Y))
+        {
+            Down=PC.IsInputKeyDown(EKeys::LeftMouseButton);
+            New=Press(EKeys::LeftMouseButton);
+        }
+        auto& Key=Contact[I];
+        if (!Down && !New) { Key=None; continue; }
+        const FVector2D Point=FVector2D(X,Y)/Layout.Scale;
+        if (New)
+        {
+            Key=Layout.Find(Point);
+            if (Key==None && Mouse) Key=Fire;
+            if (Action==None && Key>None && Key<Left) Action=Key;
+        }
+        if (Key==Fire) Trigger=true;
+        if (Key==Left || Key==Right)
+        {
+            const FVector2D Amount=(Point-Layout.Keys[Key].GetCenter())/75.;
+            Hat[Key-Left]=Amount/FMath::Max(1.,Amount.Size());
+            Stick=true;
+        }
+    }
+    if (Action==Return) { Close(Pilot); return; }
+    if (Action==FrontierBay::Centre) Centre();
+    else if (Action==Play)
+    {
+        bRunning=!bRunning;
+        for (auto& Key:Contact) Key=None;
+        Trigger=false;
+    }
+    else if (Action!=None)
+    {
+        if (Action==Mode) bAssist=!bAssist;
+        if (Action==Motion) bMoving=!bMoving;
+        if (Action==WeaponDown || Action==WeaponUp)
+            Weapon=(Weapon+Choices.Num()+(Action==WeaponDown ? -1:1))%Choices.Num();
+        if (Action==ProfileDown || Action==ProfileUp) Profile=(Profile+(Action==ProfileDown ? 3:1))%4;
+        Reset(Pilot);
+        Place(Pilot,float(W)/H);
+        return;
+    }
+    auto Axis=[&](FKey A,FKey B){ return float(Hold(A))-float(Hold(B)); };
+    FVector2D Walk=Hat[1-Index];
+    if (Walk.IsNearlyZero()) Walk=FVector2D(Axis(EKeys::D,EKeys::A),Axis(EKeys::S,EKeys::W));
+    const double Turn=Hat[Index].X+Axis(EKeys::E,EKeys::Q)+Axis(EKeys::Right,EKeys::Left);
+    const double Tilt=-Hat[Index].Y+Axis(EKeys::Up,EKeys::Down);
+    if (Action==None && Time==0 && (Stick || !Walk.IsNearlyZero() || Trigger || Turn!=0 || Tilt!=0)) bRunning=true;
+    const float Dt=bRunning ? FMath::Min(Seconds,.1f):0.f;
+    Time+=Dt;
+    Yaw=FMath::Clamp(Yaw+float(Turn)*62.f*Dt,-79.f,79.f);
+    Pitch=FMath::Clamp(Pitch+float(Tilt)*38.f*Dt,-32.f,40.f);
+    Eye+=FRotator(0,Yaw,0).RotateVector(FVector(-Walk.Y,Walk.X,0))*(450.*Dt/FMath::Max(1.,Walk.Size()));
+    Eye.X=FMath::Clamp(Eye.X,Origin.X-300.,Origin.X+300.);
+    Eye.Y=FMath::Clamp(Eye.Y,Origin.Y-570.,Origin.Y+570.);
+    Place(Pilot,float(W)/H);
+    if (bRunning) Step(Pilot,Dt,Trigger);
+}
+
+void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canvas) const
+{
+    using namespace FrontierBay;
+    const bool EN=Pilot.Preferences->bEnglish;
+    struct FBenchText : FCanvasTextItem
+    {
+        using FCanvasTextItem::FCanvasTextItem;
+        using FCanvasTextItem::GetTextSize;
+    };
+    const FLayout L(Canvas.SizeX,Canvas.SizeY);
+    const float W=L.Width,H=L.Height,S=L.Scale;
+    const auto& Spec=Choices[Weapon];
+    const FLinearColor Ink(.008f,.022f,.045f,.94f),Blue(.026f,.078f,.115f,.97f),Aqua(.08f,.96f,.83f);
+    const FLinearColor Paper(.94f,.98f,1.f),Pale(.59f,.79f,.89f),Gold(1.f,.63f,.14f);
+    auto Text=[&](const FString& Str,double X,double Y,double Width,int32 Height,FLinearColor Color)
+    {
+        auto Font=FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(6,FMath::RoundToInt(S*Height)));
+        FBenchText Item(FVector2D::ZeroVector,FText::FromString(Str),Font,Color);
+        if (!Item.Font) return;
+        const FVector2D Size=Item.GetTextSize(1.f);
+        const double Fit=FMath::Min(1.,Width*S/FMath::Max(1.,Size.X));
+        Item.Scale={Fit,Fit};
+        Item.Position={FMath::RoundToDouble(X*S-Size.X*Fit*.5),FMath::RoundToDouble(Y*S-Size.Y*Fit*.5)};
+        Canvas.DrawItem(Item);
+    };
+    auto Box=[&](float X,float Y,float Width,float Height,FLinearColor Color) { HUD.DrawRect(Color,X*S,Y*S,Width*S,Height*S); };
+    auto Button=[&](int32 Id,const FString& Title,bool Lit=false)
+    {
+        const auto& R=L.Keys[Id];
+        const auto D=R.GetSize(),C=R.GetCenter();
+        Box(R.Min.X,R.Min.Y,D.X,D.Y,Lit ? Aqua:Blue);
+        Box(R.Min.X,R.Max.Y-2,D.X,2,Lit ? Paper:Aqua);
+        Text(Title,C.X,C.Y,D.X-16,14,Lit ? Ink:Paper);
+    };
+    Box(0,0,W,88,Ink);
+    const auto& Zone=Pilot.Campaign.Maps[Map-1];
+    const float Mid=W*.5f;
+    const float Col=(W-360.f)/5.f;
+    auto Metric=[&](int32 Index,const TCHAR* Caption,FString Value,FLinearColor Color)
+    {
+        const double X=180+Col*Index;
+        if (Index) Box(X,21,1,49,Blue);
+        Text(Caption,X+Col*.5,27,Col-8,11,Pale);
+        Text(Value,X+Col*.5,57,Col-8,20,Color);
+    };
+    Button(Return,EN?TEXT("BACK"):TEXT("POWRÓT"));
+    Button(FrontierBay::Reset,EN?TEXT("RESET"):TEXT("WYZERUJ"));
+    Metric(0,EN?TEXT("SHOTS"):TEXT("STRZAŁY"),FString::FromInt(Score.Shots),Paper);
+    Metric(1,EN?TEXT("HITS"):TEXT("TRAFIENIA"),FString::FromInt(Score.Hits),Paper);
+    Metric(2,EN?TEXT("ACCURACY"):TEXT("CELNOŚĆ"),FString::Printf(TEXT("%.1f%%"),Score.Accuracy()),Aqua);
+    Metric(3,EN?TEXT("DAMAGE"):TEXT("OBRAŻENIA"),FString::Printf(TEXT("%.1f"),Score.Useful),Gold);
+    Metric(4,EN?TEXT("TEST DPS"):TEXT("DPS TESTU"),FString::Printf(TEXT("%.1f"),Score.Dps(Time,Spec.Interval)),Paper);
+    Box(16,96,370,62,Ink);
+    Box(W-386,96,370,62,Ink);
+    Box(394,96,W-788,62,Ink);
+    Button(WeaponDown,TEXT("<")); Button(WeaponUp,TEXT(">"));
+    Button(ProfileDown,TEXT("<")); Button(ProfileUp,TEXT(">"));
+    Text(Spec.Name,201,114,234,16,Paper);
+    Text(FString::Printf(TEXT("%d / %d    ·    %.1f m"),Weapon+1,Choices.Num(),Spec.Reach*.01f),201,141,230,12,Pale);
+    const TCHAR* Type=Profile==0 ? (EN?TEXT("PLATE"):TEXT("TARCZA")):
+        Profile==1 ? (EN?TEXT("ELITE"):TEXT("ELITA")):Profile==2 ? (EN?TEXT("EPIC"):TEXT("EPICKI")):TEXT("BOSS");
+    const auto& D=Discs[Nearest];
+    Text(Profile==3 ? FString::Printf(TEXT("%s   %s"),Type,*(EN ? Zone.BossEN:Zone.Boss)):
+        FString::Printf(TEXT("%s   /   %02d"),Type,Map),W-201,114,233,15,Paper);
+    const float Distance=FVector::Distance(D.Point,Eye)*.01f;
+    Text(Profile ? FString::Printf(TEXT("%.1f m  ·  HP %d  ·  %s %d"),Distance,FMath::CeilToInt(D.Shield.Life),
+            EN?TEXT("ARM"):TEXT("PANC."),FMath::CeilToInt(D.Shield.Armor)):
+        FString::Printf(TEXT("0%d    /    %.1f m"),Nearest+1,Distance),W-201,141,233,12,Pale);
+    Text(Feedback>Time ? FString::Printf(TEXT("+%.1f     /     %s %d"),LastDamage,EN?TEXT("Cleared"):TEXT("Zniszczono"),Score.Destroyed):
+        FString::Printf(TEXT("%s   /   %.1f"),EN?TEXT("BASE DPS"):TEXT("BAZOWY DPS"),Spec.Power/Spec.Interval),Mid,114,W-805,14,Gold);
+    Text(FString::Printf(TEXT("%s %.1f    /    %.1f %s    /    %.1f s"),EN?TEXT("Hit"):TEXT("Trafienie"),
+        Spec.Power,1.f/Spec.Interval,EN?TEXT("shots/s"):TEXT("strz./s"),Time),Mid,141,W-805,11,Aqua);
+    auto Cross=[&](FVector2D C,FLinearColor Color,float Angle)
+    {
+        for (int32 I=0;I<4;++I)
+        {
+            const double R=Angle+.5*PI*I;
+            const FVector2D Dir=FVector2D(FMath::Cos(R),FMath::Sin(R))*S;
+            const FVector2D A=C+Dir*5,B=C+Dir*16;
+            HUD.DrawLine(A.X,A.Y,B.X,B.Y,Ink,5*S);
+            HUD.DrawLine(A.X,A.Y,B.X,B.Y,Color,2*S);
+        }
+    };
+    Cross(FVector2D(Mid,H*.5)*S,Paper,0);
+    if (Locked>=0 && bAssist)
+    {
+        const auto P=HUD.Project(Discs[Locked].Point);
+        if (P.Z>0) Cross(FVector2D(P.X,P.Y),Aqua,0);
+    }
+    if (Time<Feedback)
+    {
+        const auto P=HUD.Project(Impact);
+        if (P.Z>0) Cross(FVector2D(P.X,P.Y),Gold,PI*.25f);
+    }
+    Button(Mode,bAssist ? TEXT("AUTO"):(EN?TEXT("MANUAL"):TEXT("RĘCZNE")));
+    Button(Play,bRunning ? (EN?TEXT("PAUSE"):TEXT("PAUZA")):Time>0 ? (EN?TEXT("RESUME"):TEXT("WZNÓW")):TEXT("START"),true);
+    Button(Motion,bMoving ? (EN?TEXT("MOVING"):TEXT("RUCHOME")):(EN?TEXT("FIXED"):TEXT("STAŁE")));
+    Button(FrontierBay::Centre,EN?TEXT("CENTER"):TEXT("WYCENTRUJ"));
+    Button(Fire,EN?TEXT("FIRE"):TEXT("OGIEŃ"));
+    Box(Mid-333,H-251,666,38,Ink);
+    Text(!bRunning ? (EN?TEXT("FIRING RANGE   /   No rewards or equipment changes"):TEXT("STRZELNICA   /   Bez nagród i zmiany wyposażenia")) :
+        bAssist ? (EN?TEXT("Aim near a plate to auto-fire"):TEXT("Skieruj celownik na tarczę, aby strzelać automatycznie")) :
+#if PLATFORM_ANDROID || PLATFORM_IOS
+        (EN?TEXT("Use the aiming stick and hold FIRE"):TEXT("Celuj drążkiem i przytrzymaj OGIEŃ")),
+#else
+        (EN?TEXT("WASD   Move    ·    Q/E + Up/Down   Aim    ·    Space   Fire"):TEXT("WASD   Ruch    ·    Q/E + góra/dół   Cel    ·    Spacja   Ogień")),
+#endif
+        Mid,H-232,646,12,Paper);
+    for (int32 I=0;I<2;++I)
+    {
+        const auto C=L.Keys[Left+I].GetCenter();
+        auto Ring=[&](FVector2D O,double RadiusPx,float Thick,FLinearColor Color)
+        {
+            FVector2D Last=O+FVector2D(RadiusPx,0);
+            for (int32 J=1;J<=36;++J)
+            {
+                const double R=J*PI/18.;
+                const auto Next=O+FVector2D(FMath::Cos(R),FMath::Sin(R))*RadiusPx;
+                HUD.DrawLine(Last.X*S,Last.Y*S,Next.X*S,Next.Y*S,Color,Thick*S);
+                Last=Next;
+            }
+        };
+        Ring(C,84,7,Blue);
+        Ring(C,88,2,Aqua);
+        const auto K=C+Hat[I]*57;
+        Ring(K,15,29,Ink);
+        Ring(K,29,3,Paper);
+        const bool Move=(I==0)!=Pilot.bSwap;
+        Text(Move ? (EN?TEXT("MOVE"):TEXT("RUCH")):(EN?TEXT("AIM"):TEXT("CEL")),K.X,K.Y,50,10,Aqua);
+    }
+}
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
+{
+    if (!bOpen || !Pilot.bMenuProbe) return false;
+    bool OK=Time>0 && Score.Shots>0 && Score.Hits>0 && Score.Hits<=Score.Shots &&
+        Score.Useful>0 && !bRunning && !Room.IsEmpty();
+    Reset(Pilot);
+    OK &= Score.Shots==0 && Score.Hits==0 && Score.Useful==0 && Time==0 && !bRunning;
+    Close(Pilot);
+    TArray<uint8> After;
+    OK &= UGameplayStatics::SaveGameToMemory(Pilot.Career.Get(),After) &&
+        !CareerBefore.IsEmpty() && CareerBefore==After;
+    CareerBefore.Empty();
+    return OK && !Active() && Room.IsEmpty() && Pilot.Deck.bOpen &&
+        Pilot.GetActorLocation().Equals(PilotBefore,.01) && Pilot.Ammo==AmmoBefore &&
+        Pilot.Life==LifeBefore && Pilot.View->GetRelativeTransform().Equals(Previous,.01) &&
+        Pilot.View->FieldOfView==PreviousFov;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierRangeTest,"Frontier.Data.Range",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+bool FFrontierRangeTest::RunTest(const FString&)
+{
+    using namespace FrontierBay;
+    using namespace FrontierRangeRules;
+    const FVector Eye(0,0,450);
+    for (int32 I=0;I<3;++I)
+    {
+        const auto Point=Position(I,0);
+        const auto D=(Point-Eye).GetSafeNormal();
+        TestTrue(TEXT("All three heights in range"),Hit(Eye,D,2000,Point,Radius)>0);
+        TestTrue(TEXT("No target behind the shooter"),Hit(Eye,-D,2000,Point,Radius)<0);
+        TestTrue(TEXT("Short shot misses"),Hit(Eye,D,600,Point,Radius)<0);
+        TestTrue(TEXT("Patrol track moves"),!Point.Equals(Position(I,1.),.01));
+    }
+    for (int32 Width : {1280,1600})
+    {
+        const FLayout Layout(Width,720);
+        for (int32 I=1;I<Count;++I)
+            TestEqual(TEXT("Key center dispatches uniquely"),Layout.Find(Layout.Keys[I].GetCenter()),I);
+    }
+    FScore Score;
+    FShield Full{40,20}, PlateHP=Full;
+    Score.Fire(10);
+    Score.Record(45,PlateHP,Full);
+    Score.Fire(10.5);
+    Score.Record(99,PlateHP,Full);
+    TestEqual(TEXT("Armor then HP, cap overkill"),Score.Useful,60.f);
+    TestEqual(TEXT("No inflated initial DPS"),Score.Dps(10.5,.5f),60.f);
+    TestTrue(TEXT("Plate regenerates"),PlateHP.Armor==20 && PlateHP.Life==40 && Score.Destroyed==1);
+    return true;
+}
+#endif

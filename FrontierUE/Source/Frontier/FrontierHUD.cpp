@@ -56,6 +56,7 @@ void AFrontierHUD::DrawHUD()
         Label(P->LoadError,20,20,Danger);
         return;
     }
+    if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }
     if (P->Deck.bOpen) { DrawDeck(*P); return; }
     const auto& Data = P->Campaign;
     const auto& Duel = P->Duel;
@@ -64,10 +65,10 @@ void AFrontierHUD::DrawHUD()
     const int32 Sector = P->SectorIndex();
     const bool bJobs = Data.Jobs.IsValidIndex(P->JobIndex);
     const FVector ShipTarget(800, Sector==0 ? 2400 : Sector==1 ? 6600 : Sector==2 ? 11200 : Sector==3 ? 16200 : 19900,0);
-    const FVector Target = P->bShip ? ShipTarget : bJobs ? Data.Jobs[P->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
+    const FVector Target = P->bShip ? P->Patrol.Target(Sector,P->Feet(),ShipTarget) : bJobs ? Data.Jobs[P->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
         (P->bCheckpoint ? P->BossPosition() : Data.Gate + FVector(350,0,0));
     const float Distance = FVector::Dist(Target,P->Feet())*.01;
-    FString Order = P->bShip ? (Sector==4 ? TEXT("Mostek • rekonesans") : TEXT("Przejdź do następnej sekcji")) : bJobs ? Data.Jobs[P->JobIndex].Label : Duel.HP <= 0 ? TEXT("Dotrzyj do ewakuacji") :
+    FString Order = P->bShip ? P->Patrol.Order(Sector,P->Preferences->bEnglish) : bJobs ? Data.Jobs[P->JobIndex].Label : Duel.HP <= 0 ? TEXT("Dotrzyj do ewakuacji") :
         (P->bCheckpoint ? FString::Printf(TEXT("Komendant    /    faza %d"), Duel.Phase) : TEXT("Przejdź przez bramę"));
     if (bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->JobIndex].Hold-P->Hold);
     if (P->Hurt > 0) DrawRect(FLinearColor(1,0,0,.42f*P->Hurt),0,0,W,H);
@@ -189,6 +190,8 @@ void AFrontierHUD::DrawHUD()
     const FString Status=Clock>0?FString::Printf(TEXT("%s  %.1f s"),*Ability,Clock):Ability;
     Text(Status,29,135,182,10,P->PowerLeft>0?Gold:Ice);
     Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),P->Deaths),216,135,98,10,Ice,1);
+    if (P->Preferences->bMeter)
+        Text(FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS),Total-140,103,116,12,Signal,1);
     if (P->bCareerWriteError || P->bPractice)
         Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,157*Scale,Danger);
     if (P->Life <= 0 || P->bCleared)

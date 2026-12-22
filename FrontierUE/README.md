@@ -4,6 +4,8 @@
 
 **Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym samym katalogu. Widok edytora pokazuje poziom `RedArsenal`. Dopiero **Play** wyświetla menu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego.
 
+**Etap 4** • [Ustawienia, konto, animacje, wyposażenie, strzelnica i patrole](Docs/Etap-04.md)
+
 ## Menu główne
 
 Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą zaznaczenie, **Enter** zatwierdza. W zakładkach **Backspace** lub **Esc** wraca do ekranu głównego. Na ekranie głównym te klawisze otwierają pytanie o wyjście z gry, a w pauzie wznawiają misję. W edytorze do pauzy używaj **P**, ponieważ **Esc** może zakończyć sesję Play.
@@ -14,11 +16,13 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Mapy (**M** na ekranie głównym) | Przejrzyj 16 opisów wypraw, liczbę sektorów, bossów i zadania. Kliknij **Wybierz mapę**, a potem **Graj**. Uruchomisz dwa prototypy, **01 Frontier** i **16 Czerwony Arsenał**. Mapy 2–15 mają tylko podgląd. |
 | Profil lub portret w prawym górnym rogu | Wybierz jeden z 24 portretów i sprawdź postępy aktualnej klasy oraz wspólne kredyty. |
 | Uzbrojenie lub Ekwipunek | Porównaj parametry pięciu klas z wyposażeniem. |
-| Magazyn (I) | Przeglądaj wspólny sprzęt, wybierz przedmiot i załóż go lub zdejmij przed startem misji. |
-| Ustawienia (**O** na ekranie głównym) | Wybierz język menu PL lub EN, włącz lub wycisz efekty dźwiękowe, ustaw kamerę, zamień strony joysticków i ustaw limit 30 lub 60 FPS. Limit dotyczy gry uruchomionej poza edytorem i trybem pomiarowym. Komunikaty podczas misji są po polsku. |
+| Magazyn (I) | Filtruj, sortuj i porównaj zmiany siedmiu parametrów przed zmianą sprzętu. |
+| Strzelnica (T) | Sprawdź obrażenia, DPS i celność na trzech tarczach. |
+| Ustawienia → Konto i pomoc | Wybierz portret, ustaw nick, sprawdź wiadomości, alerty, historię zmian i lokalny formularz pomocy. |
+| Ustawienia (**O** na ekranie głównym) | Wybierz język menu PL lub EN, wybierz jakość grafiki, ustaw głośność muzyki i efektów osobno, ustaw kamerę, zamień strony joysticków i ustaw limit 30 lub 60 FPS. Limit dotyczy gry uruchomionej poza edytorem i trybem pomiarowym. Komunikaty podczas misji są po polsku. |
 | Ustawienia → Sterowanie | Sprawdź skróty klawiaturowe i sposób wywołania pauzy na ekranie dotykowym. |
 
-Kłódki oznaczają niedostępne jeszcze zakładki **Baza**, **Skrzynka**, **Gildia**, **Sklep**, **Wydarzenia** i **Bestiariusz**. Wartości XP i kredytów w opisach map pochodzą z kampanii Unity. Podgląd zadań pobocznych pokazuje planowane nagrody z Unity.
+Kłódki oznaczają niedostępne jeszcze zakładki **Baza**, **Gildia**, **Sklep** i **Bestiariusz**. Wartości XP i kredytów w opisach map pochodzą z kampanii Unity. Podgląd zadań pobocznych pokazuje planowane nagrody z Unity.
 
 **Zapis lokalny** obejmuje portret, zatwierdzoną klasę, wybraną mapę i ustawienia. Gra używa pliku `Saved/SaveGames/FrontierMenu.sav`. Sprzęt należy do zapisu kariery. Nie zapisujemy położenia w trwającej misji. Zmiana klasy lub przejście skrótem **M** w trakcie misji nie zmienia domyślnego wyboru w menu.
 
@@ -26,9 +30,9 @@ Kłódki oznaczają niedostępne jeszcze zakładki **Baza**, **Skrzynka**, **Gil
 
 ## Kamera i wskaźniki
 
-**WIDOK** lub **V** przełącza kolejno widok z góry, zza ramienia i z oczu postaci. Kierunek widoku podąża za obrotem gracza. Gra zapamiętuje kamerę w ustawieniach. Przy ścianach kamera zza ramienia zbliża się automatycznie. Czerwony krzyżyk oznacza przeszkodę tuż przed postacią lub punkt celowania poza kadrem.
+**WIDOK** lub **V** przełącza kolejno widok z góry, zza ramienia i z oczu postaci. Kierunek widoku podąża za obrotem gracza. Gra zapamiętuje kamerę w ustawieniach. W bliskich ujęciach celuj w pionie drążkiem, strzałkami góra i dół lub przytrzymując PPM i poruszając myszą. Home zeruje pochylenie. Przy ścianach kamera zza ramienia zbliża się automatycznie. Czerwony krzyżyk oznacza przeszkodę tuż przed postacią lub punkt celowania poza kadrem.
 
-Po lewej widać poziom, HP i EXP aktywnej klasy, amunicję, moc i liczbę zgonów. EXP pokazuje postęp w bieżącym poziomie. Na mapie 16 doświadczenie za misję jest doliczane przy ewakuacji. Na statku trwa rekonesans bez nagród.
+Po lewej widać poziom, HP i EXP aktywnej klasy, amunicję, moc i liczbę zgonów. EXP pokazuje postęp w bieżącym poziomie. Na mapie 16 doświadczenie za misję jest doliczane przy ewakuacji. Na statku działają patrole bez nagród.
 
 ## Joysticki w trakcie misji
 
@@ -67,14 +71,14 @@ Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zad
 ## Co można sprawdzić
 
 - **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Ewakuacja po zwycięstwie losuje skrzynkę z szansą 80%. Gra otwiera skrzynię automatycznie. Zawiera ona kredyty i może dać pancerz, broń, moduł lub walutę premium. Sprzęt trafia do wspólnego magazynu.
-- **Statek Frontier** ma pięć sekcji i otwarte śluzy. W hangarze wykorzystano 17 siatek z Unity. Po przejściu na statek podążaj w prawo w kierunku mostka. Na tym etapie jest to zwiedzanie i próba sterowania. Maszyny są nieruchome, część detali jest uproszczona. Brakuje patroli, misji, blokad śluz i Regenta.
-- **Klasy** korzystają z uproszczonych ruchomych modeli. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
+- **Statek Frontier** ma pięć sekcji i otwarte śluzy. W hangarze wykorzystano 17 siatek z Unity. Po przejściu na statek podążaj w prawo w kierunku mostka. W pięciu sekcjach patroluje 25 robotów, w tym Regent na mostku. Zadania, blokady śluz i nagrody czekają na przeniesienie.
+- **Klasy** korzystają z czterech szkieletów Unity, ruchomych segmentów Tytana, wyposażonych modeli broni i widocznych pancerzy. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
 
-![Sterowanie na mapie 16](Docs/Etap3-HUD.png)
+![Sterowanie na mapie 16 w etapie 3](Docs/Etap3-HUD.png)
 ![Hangar statku Frontier](Docs/Frontier-Hangar.png)
 ![Pojedynek z Komendantem](Docs/Komendant.png)
 
-Do przeniesienia pozostały między innymi geometria map 2–15, pełne AI, docelowe animacje, pełny wpływ rozwoju na walkę, odwzorowanie modeli wymienianej broni, pozostałe zakładki menu, baza i sieć. Arena używa statystyk klasy po uwzględnieniu obsługiwanych talentów i sprzętu. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
+Do przeniesienia pozostały między innymi geometria map 2–15, pełne AI, docelowe animacje, pełny wpływ rozwoju na walkę, pozostałe zakładki menu, baza i sieć. Arena używa statystyk klasy po uwzględnieniu obsługiwanych talentów i sprzętu. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
 
 ## Katalog projektu
 
@@ -107,7 +111,7 @@ Po kompilacji uruchom `./Tools/CheckMenu.ps1`. Test korzysta z osobnego zapisu `
 - `node Tools/Arsenal.cjs` tworzy Arsenal.json z opisem poziomu i sprawdza drogi przejścia. Po zmianie geometrii trzeba ponownie zbudować mapę.
 - `node Tools/MediaInventory.cjs` buduje Media.json z identyfikatorami, ścieżkami i sumami kontrolnymi. Dodanie `--check` do każdego z tych trzech poleceń sprawdza zgodność bez zapisu.
 - `node Tools/Pilots.cjs` zapisuje 494 elementy pięciu zestawów startowych, punkty obrotu oraz wyloty luf w Pilots.json. `Tools/BakePilots.py` generuje z nich 36 siatek i Blueprinty. Przy przebudowie użyj osobnego projektu roboczego z włączonym GeometryScripting, Campaign.json i Pilots.json w Content/FrontierData oraz pustymi katalogami Pilots i Playtest w Content/Frontier. Gotowy podgląd nie wymaga tego dodatku.
-- `node Tools/Meshes.cjs` i `node Tools/Meshes.cjs --rigged` tworzą pliki wymiany GLB w Saved/Meshes. Po imporcie tekstur wykonaj w UE kolejno `Tools/ImportMeshes.py` i `Tools/ImportRigged.py`. W Originals są cztery oryginalne postacie i pięć broni. W Skinned są cztery postacie z 19 kośćmi każda i zestawami fizyki. UE przy imporcie usunął ze statycznego modelu Recon 1270 trójkątów o zerowej powierzchni. Modele szkieletowe czekają na podłączenie animacji.
+- `node Tools/Meshes.cjs` i `node Tools/Meshes.cjs --rigged` tworzą pliki wymiany GLB w Saved/Meshes. Po imporcie tekstur wykonaj w UE kolejno `Tools/ImportMeshes.py` i `Tools/ImportRigged.py`. W Originals są cztery oryginalne postacie i pięć broni. W Skinned są cztery postacie z 19 kośćmi każda i zestawami fizyki. UE przy imporcie usunął ze statycznego modelu Recon 1270 trójkątów o zerowej powierzchni. W etapie 4 cztery szkielety korzystają z animacji proceduralnej. Sprawdź katalog broni przez `node Tools/FrontierRig.cjs --check`.
 - Przy zmianie oświetlenia uruchom `node Tools/ArsenalLight.cjs`. W czystym projekcie tymczasowym w `Saved/LightStage1` umieść Arsenal.json w Content/FrontierData oraz DuneMetalWear i DuneSandField w Content/Frontier/Textures. Uruchom tam `BakeMap.py`, potem `LightMap.py`, następnie `VerifyMap.py`. Przenieś zweryfikowane Surfaces i RedArsenal.umap do projektu. Zwykła przebudowa mapy używa istniejących materiałów.
 - Po kompilacji modułu import można powtórzyć poleceniami poniżej z poziomu FrontierUE. Przy zmianie katalogu instalacji popraw pierwszą linię. Przebudowa nadpisuje wygenerowaną mapę, także ręczne zmiany w jej obrębie. Przed przebudową zatwierdź własne zmiany w Git.
 

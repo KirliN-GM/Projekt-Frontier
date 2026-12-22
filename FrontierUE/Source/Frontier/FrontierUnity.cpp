@@ -51,6 +51,35 @@ namespace
         return !Obj.HasField(Name) || (Obj.HasTypedField(Name, EJson::Boolean) && Obj.TryGetBoolField(Name, Out));
     }
 
+    bool Preferences(const FJsonObject& Prefs, FSnapshot& Target)
+    {
+        int32 Encoded = -1, Music = 0, Voices = 0, Meter = 0;
+        if (!Optional(Prefs, TEXT("Quality"), Encoded, 3, -1) ||
+            !Optional(Prefs, TEXT("Volume"), Target.Volume, 100) ||
+            !Optional(Prefs, TEXT("MusicMuted"), Music, 1) ||
+            !Optional(Prefs, TEXT("VoicesMuted"), Voices, 1) ||
+            !Optional(Prefs, TEXT("meter"), Meter, 1) ||
+            !Optional(Prefs, TEXT("inboxRead"), Target.InboxRead, 3) ||
+            !Optional(Prefs, TEXT("inboxDeleted"), Target.InboxDeleted, 3) ||
+            !Optional(Prefs, TEXT("noticesRead"), Target.NoticesRead, 7)) return false;
+        // Unity inserted Medium later, preserving the old numeric IDs for High and Ultra.
+        constexpr int32 Decoded[] = {0, 2, 3, 1};
+        if (Encoded >= 0) Target.Quality = Decoded[Encoded];
+        Target.bMusicMuted = Music != 0;
+        Target.bVoicesMuted = Voices != 0;
+        Target.bMeter = Meter != 0;
+        if (Prefs.HasField(TEXT("nick")))
+        {
+            if (!Prefs.HasTypedField(TEXT("nick"), EJson::String) ||
+                !Prefs.TryGetStringField(TEXT("nick"), Target.Nick)) return false;
+            Target.Nick.TrimStartAndEndInline();
+            if (Target.Nick.Len() < 3 || Target.Nick.Len() > 20) return false;
+            for (const TCHAR Ch : Target.Nick)
+                if (Ch < 32 || (Ch >= 127 && Ch <= 159) || Ch == 0x2028 || Ch == 0x2029) return false;
+        }
+        return true;
+    }
+
     // Same rank budget and prerequisites as Campaign/Hangar/PilotTalents.cs.
     bool ValidTalents(int32 Level, int32 Bits)
     {
@@ -196,7 +225,7 @@ bool Read(const FString& Json, FSnapshot& Out)
     const FJsonObject* Stock = Career ? Child(*Career, TEXT("stock")) : nullptr;
     FSnapshot Next;
     if (!Career || !Gear || !Prefs || !Stock || !Tracks(*Root, *Career, Next) ||
-        !Stash(*Stock, *Gear, Next) ||
+        !Stash(*Stock, *Gear, Next) || !Preferences(*Prefs, Next) ||
         !Optional(*Prefs, TEXT("edenModule"), Next.EdenModule, 2) ||
         !Optional(*Prefs, TEXT("view"), Next.View, 2) ||
         !Optional(*Prefs, TEXT("avatar"), Next.Avatar, 23) ||
@@ -235,12 +264,32 @@ bool FFrontierUnityTest::RunTest(const FString&)
     TestTrue(TEXT("one equipped, one armor, one pending"), Saved.Items.Num() == 3 &&
         Saved.Items[0].MainMask == 16 && Saved.Items[0].Rank == 3 && Saved.Items[0].bFavorite &&
         Saved.Items[1].ArmorType == 3 && Saved.Items[1].Weight == 2 && Saved.Items[2].bPending);
+    TestTrue(TEXT("Legacy documents retain default options"), Saved.Quality == -1 && Saved.Volume == 100 &&
+        !Saved.bMusicMuted && Saved.Nick.IsEmpty() && Saved.InboxRead == 0);
+    constexpr int32 Decoded[] = {0, 2, 3, 1};
+    for (int32 Id = 0; Id < 4; ++Id)
+    {
+        const FString Extra = FString::Printf(TEXT(R"json("view":2,"nick":"Pilot","inboxRead":2,"inboxDeleted":1,
+            "noticesRead":5,"Volume":70,"MusicMuted":1,"VoicesMuted":1,"meter":1,"Quality":%d)json"), Id);
+        FrontierUnity::FSnapshot Imported;
+        TestTrue(TEXT("Audio, graphics and account options"), FrontierUnity::Read(
+            Fixture.Replace(TEXT("\"view\":2"), *Extra), Imported) && Imported.Quality == Decoded[Id] &&
+            Imported.Volume == 70 && Imported.bMusicMuted && Imported.bVoicesMuted && Imported.bMeter &&
+            Imported.Nick == TEXT("Pilot") && Imported.InboxRead == 2 && Imported.InboxDeleted == 1 &&
+            Imported.NoticesRead == 5);
+    }
     auto Reject = [&](const TCHAR* From, const TCHAR* To)
     {
         TestFalse(From, FrontierUnity::Read(Fixture.Replace(From, To), Saved));
     };
     Reject(TEXT("\"version\":1"), TEXT("\"version\":2"));
     Reject(TEXT("\"view\":2"), TEXT("\"view\":3"));
+    Reject(TEXT("\"view\":2"), TEXT("\"Quality\":4"));
+    Reject(TEXT("\"view\":2"), TEXT("\"Volume\":101"));
+    Reject(TEXT("\"view\":2"), TEXT("\"nick\":\"ab\""));
+    Reject(TEXT("\"view\":2"), TEXT("\"nick\":\"Joe\\nPilot\""));
+    Reject(TEXT("\"view\":2"), TEXT("\"inboxDeleted\":4"));
+    Reject(TEXT("\"view\":2"), TEXT("\"noticesRead\":8"));
     Reject(TEXT("\"credits\":47"), TEXT("\"credits\":2147483648"));
     Reject(TEXT("\"level\":2"), TEXT("\"level\":1.5"));
     Reject(TEXT("\"experience\":3"), TEXT("\"experience\":108"));

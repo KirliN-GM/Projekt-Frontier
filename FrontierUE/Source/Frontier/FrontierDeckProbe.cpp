@@ -55,6 +55,9 @@ void AFrontierPilot::InspectDeck()
     if (!Check(Preferences && bReady && !bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
     switch (MenuFrame)
     {
+    case 9: Click(A::Range); break;
+    case 19: Shot(P::Home,TEXT("range")); break;
+    case 22: Check(Range.VerifyBench(*this),TEXT("firing range")); break;
     case 25: Shot(P::Home, TEXT("home")); break;
     case 27: Click(A::Quit); break;
     case 29:
@@ -105,6 +108,13 @@ void AFrontierPilot::InspectDeck()
     case 163:
         if (Check(Preferences->Map == 16 && Deck.Page == P::Home, TEXT("apply map"))) Click(A::Options);
         break;
+    case 164: Click(A::Quality,1); break;
+    case 165: Click(A::Music,-2); break;
+    case 166: Click(A::Effects,-1); break;
+    case 167:
+        Check(Preferences->Quality==1 && Preferences->MusicLevel==40 && Preferences->EffectsLevel==95,
+            TEXT("independent volumes and quality"));
+        Click(A::Quality,2); break;
     case 169: Shot(P::Options, TEXT("options")); break;
     case 170: Click(A::Language); break;
     case 171: Click(A::Mute); break;
@@ -116,6 +126,7 @@ void AFrontierPilot::InspectDeck()
         break;
     case 175: Click(A::Controls); break;
     case 181: Shot(P::Controls, TEXT("controls")); break;
+    case 184: Click(A::Options); break;
     case 187: Click(A::Home); break;
     case 188: Click(A::Stash); break;
     case 189: Shot(P::Stash,TEXT("stash")); break;
@@ -134,6 +145,19 @@ void AFrontierPilot::InspectDeck()
         Deck.Destination = 16;
         SetDeckOpen(true);
         break;
+    case 221: Click(A::Options); break;
+    case 222: Click(A::Account,0); break;
+    case 223: Click(A::Account,1); break;
+    case 224: Click(A::Read,1); break;
+    case 225: Click(A::Remove); break;
+    case 226:
+        if (Check(Deck.bDelete && Preferences->Unread()==1,TEXT("mail status"))) Click(A::Remove);
+        break;
+    case 227: Click(A::Account,3); break;
+    case 228: Click(A::AccountPage,1); break;
+    case 229: if (Check(Deck.UpdatePage==1,TEXT("older updates"))) Shot(P::Account,TEXT("updates")); break;
+    case 230: Click(A::Options); break;
+    case 231: Click(A::Home); break;
     case 232:
         if (Check(!GetCharacterMovement()->IsComponentTickEnabled(), TEXT("movement on pause")))
             Shot(P::Home, TEXT("pause"));

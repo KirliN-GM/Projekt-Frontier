@@ -1,6 +1,6 @@
 // Optional editor tool for the original Project Frontier Unity project.
 // Install as Assets/Editor/FrontierUnityExport.cs. Never runs at startup or in a game build.
-#if UNITY_EDITOR || FRONTIER_EXPORT_TEST
+#if UNITY_EDITOR || FRONTIER_EXPORT_TEST || FRONTIER_LOCAL_CHECK
 using System;
 using System.IO;
 using System.Text;
@@ -33,7 +33,10 @@ namespace Frontier.Migration
             if (string.IsNullOrEmpty(destination)) return;
             try
             {
-                string text = Snapshot(PlayerPrefs.GetString, PlayerPrefs.GetInt);
+                bool includeNick = PlayerPrefs.HasKey("Frontier_LocalNick") &&
+                    EditorUtility.DisplayDialog("Frontier", "Czy dołączyć nick do prywatnego pliku eksportu?",
+                        "Dołącz nick", "Pomiń nick");
+                string text = Snapshot(PlayerPrefs.GetString, PlayerPrefs.GetInt, includeNick);
                 WriteNew(destination, text);
                 EditorUtility.DisplayDialog("Frontier", "Zapisano plik profilu bez zmian w Unity.\n" + destination, "OK");
             }
@@ -76,7 +79,7 @@ namespace Frontier.Migration
 
         // Do not call GearBag.Load, PlayerProgression.Awake, or any of the legacy migration code.
         // They may award starter weapons, change preferences or bank an unfinished mission.
-        internal static string Snapshot(Func<string, string> read, Func<string, int, int> number)
+        internal static string Snapshot(Func<string, string> read, Func<string, int, int> number, bool includeNick = false)
         {
             JObject career = ObjectFrom(read(CareerKey));
             JObject gear = ObjectFrom(read(GearKey));
@@ -122,6 +125,29 @@ namespace Frontier.Migration
             {
                 int stored = number("Frontier_Options_" + option, int.MinValue);
                 if (stored != int.MinValue) prefs[option] = stored;
+            }
+            // Store only read/deleted markers for the five built-in previews.
+            // No private messages, support reports or linked account identifiers.
+            int Markers(string prefix, params string[] labels)
+            {
+                int mask = 0;
+                for (int i = 0; i < labels.Length; ++i)
+                    if (number(prefix + labels[i], 0) != 0) mask |= 1 << i;
+                return mask;
+            }
+            prefs["inboxRead"] = Markers("Frontier_InboxRead_", "prototype-welcome", "prototype-tip");
+            prefs["inboxDeleted"] = Markers("Frontier_InboxDeleted_", "prototype-welcome", "prototype-tip");
+            prefs["noticesRead"] = Markers("Frontier_NoticeRead_", "preview-event", "preview-promotion", "preview-update");
+            if (includeNick)
+            {
+                string nick = (read("Frontier_LocalNick") ?? "").Trim();
+                if (nick.Length != 0)
+                {
+                    if (nick.Length < 3 || nick.Length > 20 || Array.Exists(nick.ToCharArray(),
+                        c => char.IsControl(c) || c == '\u2028' || c == '\u2029'))
+                        throw new InvalidDataException("Niepoprawny nick. Ponów eksport bez nicku.");
+                    prefs["nick"] = nick;
+                }
             }
             var variants = new JArray();
             for (int map = 1; map <= 16; ++map) variants.Add(number("Frontier_SideOrders_v1_" + map, -1));

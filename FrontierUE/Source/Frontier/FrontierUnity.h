@@ -28,6 +28,11 @@ namespace FrontierUnity
         TArray<int32> Materials;
         int32 Credits = 0, Premium = 0, Role = 0, EdenModule = 0, Fragments = 0;
         int32 View = 0, Avatar = 0, LastLanding = 1;
+        // Quality is the menu index, not Unity's historical encoded value. -1 keeps the UE default.
+        int32 Quality = -1, Volume = 100;
+        int32 InboxRead = 0, InboxDeleted = 0, NoticesRead = 0;
+        FString Nick;
+        bool bMusicMuted = false, bVoicesMuted = false, bMeter = false;
         bool bSwap = false, bEnglish = false, bEffectsMuted = false;
     };
 

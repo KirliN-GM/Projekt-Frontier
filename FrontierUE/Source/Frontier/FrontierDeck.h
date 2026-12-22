@@ -3,9 +3,10 @@
 
 namespace FrontierDeck
 {
-    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import };
+    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import, Account };
     enum class EAction : uint8 { None, Home, Classes, Maps, Weapons, Options, Profile, Controls,
-        Start, Resume, Leave, Confirm, Quit, Role, Face, Browse, Map, Apply, Language, Swap, Mute, Rate, Camera, Stash, PickItem, Equip, Import, ImportConfirm };
+        Start, Resume, Leave, Confirm, Quit, Role, Face, Browse, Map, Apply, Language, Swap, Mute, Rate, Camera, Stash, PickItem, Equip, Import, ImportConfirm, Range, Quality, Meter, Effects, Music,
+        Filter, Sort, Fit, Account, Nick, Links, Read, Remove, ConfirmRemove, AccountPage, Topic, Describe, Submit };
 
     struct FTarget
     {
@@ -34,6 +35,16 @@ namespace FrontierDeck
         int32 Focus = INDEX_NONE;
         int32 Item = 0;
         int32 ImportResult = 0;
+        int32 Filter = 0, Sort = 0;
+        bool bFit = false;
+        TArray<int32> ItemOrder;
+        int32 AccountSection = 0, AccountDetail = INDEX_NONE, UpdatePage = 0;
+        int32 Topic = INDEX_NONE, Feedback = 0;
+        bool bDelete = false, bFromAccount = false;
+        FString Report;
+        EAction Drag = EAction::None;
+        bool bDragTouch = false;
+        static constexpr float BarStart=814.f, BarWidth=392.f;
         bool bEquipError = false;
         FVector2D Pointer = FVector2D(-1,-1);
         bool bOpen = false;

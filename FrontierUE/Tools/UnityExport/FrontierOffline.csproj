@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net$(NETCoreSdkVersion.Split('.')[0]).0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Frontier.Migration.FrontierOffline</StartupObject>
+    <DefineConstants>FRONTIER_LOCAL_CHECK;FRONTIER_EXPORT_TEST</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <UseAppHost>false</UseAppHost>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(MSBuildToolsPath)/Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Compile Include="FrontierOffline.cs" />
+    <Compile Include="FrontierUnityExport.cs" />
+    <Compile Include="FrontierUnityExportTests.cs" />
+  </ItemGroup>
+</Project>

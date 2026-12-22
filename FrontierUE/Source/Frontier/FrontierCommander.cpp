@@ -4,8 +4,7 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "MeshDescription.h"
-#include "StaticMeshAttributes.h"
+#include "FrontierRigMesh.h"
 
 namespace FrontierChassis
 {
@@ -23,91 +22,9 @@ namespace FrontierChassis
     };
     constexpr int32 Parents[Count] = { Body,Body,Body,Gun,Body,Body,LeftHip,Body,RightHip };
 
-    // Batch the solid shapes by joint. Only rigid transforms change after construction.
-    struct FBuilder
+    struct FBuilder : FrontierRigMesh::FBuilder
     {
-        FMeshDescription Mesh;
-        FStaticMeshAttributes Attr;
-        FPolygonGroupID Group;
-        FVector Pivot;
-
-        explicit FBuilder(int32 Index) : Attr(Mesh), Pivot(Pivots[Index])
-        {
-            Attr.Register();
-            Attr.GetVertexInstanceUVs().SetNumChannels(1);
-            Group = Mesh.CreatePolygonGroup();
-            Attr.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Armor");
-        }
-
-        FVertexInstanceID V(const FVector& At, const FVector& Normal, uint32 Paint)
-        {
-            const FVertexID Point = Mesh.CreateVertex();
-            Attr.GetVertexPositions()[Point] = FVector3f((At-Pivot)*Scale);
-            const FVertexInstanceID Id = Mesh.CreateVertexInstance(Point);
-            FVector Tangent, Bitangent;
-            Normal.FindBestAxisVectors(Tangent,Bitangent);
-            Attr.GetVertexInstanceNormals()[Id] = FVector3f(Normal);
-            Attr.GetVertexInstanceTangents()[Id] = FVector3f(Tangent);
-            Attr.GetVertexInstanceBinormalSigns()[Id] = 1.f;
-            Attr.GetVertexInstanceUVs()[Id] = FVector2f(float(At.X),float(At.Y));
-            const FLinearColor C = FLinearColor::FromSRGBColor(FColor(uint8(Paint>>16),uint8(Paint>>8),uint8(Paint),255));
-            Attr.GetVertexInstanceColors()[Id] = FVector4f(C.R,C.G,C.B,1.f);
-            return Id;
-        }
-
-        void Face(FVertexInstanceID A, FVertexInstanceID B, FVertexInstanceID C)
-        {
-            // UE triangles wind clockwise when viewed from the outside.
-            const FVertexInstanceID IDs[] = { A,C,B };
-            Mesh.CreateTriangle(Group,IDs);
-        }
-
-        void Box(FVector Center, FVector Size, uint32 Paint, FRotator Rotation = FRotator::ZeroRotator)
-        {
-            const FQuat Q = Rotation.Quaternion();
-            const FVector X = Q.GetAxisX()*(Size.X*.5);
-            const FVector Y = Q.GetAxisY()*(Size.Y*.5);
-            const FVector Z = Q.GetAxisZ()*(Size.Z*.5);
-            auto Panel = [&](FVector Axis, FVector U, FVector W)
-            {
-                const FVector O = Center+Axis, N = Axis.GetSafeNormal();
-                const auto A = V(O-U-W,N,Paint), B = V(O+U-W,N,Paint);
-                const auto C = V(O+U+W,N,Paint), D = V(O-U+W,N,Paint);
-                Face(A,B,C);
-                Face(A,C,D);
-            };
-            Panel(X,Y,Z); Panel(-X,Z,Y);
-            Panel(Y,Z,X); Panel(-Y,X,Z);
-            Panel(Z,X,Y); Panel(-Z,Y,X);
-        }
-
-        void Tube(FVector A, FVector B, double R0, double R1, uint32 Paint, int32 Sides=8)
-        {
-            const double Length = FVector::Dist(A,B);
-            const FVector Axis = (B-A)/Length;
-            const FVector U = FVector::CrossProduct(Axis,FMath::Abs(Axis.Z)>.93 ? FVector::RightVector : FVector::UpVector).GetSafeNormal();
-            const FVector W = FVector::CrossProduct(Axis,U);
-            const auto Bottom = V(A,-Axis,Paint), Top = V(B,Axis,Paint);
-            FVertexInstanceID Ring[8][4];
-            check(Sides>=3 && Sides<=8);
-            for (int32 I=0; I<Sides; ++I)
-            {
-                const double Angle = I*2.0*PI/Sides;
-                const FVector R = U*FMath::Cos(Angle)+W*FMath::Sin(Angle);
-                const FVector N = (R*Length+Axis*(R0-R1)).GetSafeNormal();
-                Ring[I][0] = V(A+R*R0,N,Paint);
-                Ring[I][1] = V(B+R*R1,N,Paint);
-                Ring[I][2] = V(A+R*R0,-Axis,Paint);
-                Ring[I][3] = V(B+R*R1,Axis,Paint);
-            }
-            for (int32 I=0; I<Sides; ++I)
-            {
-                const auto& L = Ring[I];
-                const auto& R = Ring[(I+1)%Sides];
-                Face(L[0],R[0],R[1]); Face(L[0],R[1],L[1]);
-                Face(Bottom,R[2],L[2]); Face(Top,L[3],R[3]);
-            }
-        }
+        explicit FBuilder(int32 Index) : FrontierRigMesh::FBuilder(Pivots[Index], FrontierChassis::Scale) {}
 
         void Plate(FVector C, FVector Size, uint32 Base, uint32 Cap)
         {
@@ -226,17 +143,8 @@ void FFrontierCommander::Build(AActor& Owner,UStaticMesh* Cube,UMaterialInterfac
         FBuilder Builder(I);
         Sculpt(Builder,I);
         Triangles += Builder.Mesh.Triangles().Num();
-        auto* Shape = NewObject<UStaticMesh>(GetTransientPackage(),NAME_None,RF_Transient);
-        Shape->GetStaticMaterials().Add(FStaticMaterial(Armor,TEXT("Armor")));
-        UStaticMesh::FBuildMeshDescriptionsParams Params;
-        Params.bFastBuild = true;
-        Params.bCommitMeshDescription = false;
-        Params.bMarkPackageDirty = false;
-        if (!Shape->BuildFromMeshDescriptions({&Builder.Mesh},Params))
-        {
-            Armor = nullptr;
-            break;
-        }
+        auto* Shape = Builder.Bake(Armor);
+        if (!Shape) { Armor = nullptr; break; }
         Shapes[I] = Shape;
     }
     const int32 NumParts = Armor ? Count : 1;

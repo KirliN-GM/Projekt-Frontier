@@ -11,6 +11,9 @@
 #include "FrontierCommander.h"
 #include "FrontierDeck.h"
 #include "FrontierTouch.h"
+#include "FrontierRig.h"
+#include "FrontierPatrol.h"
+#include "FrontierRange.h"
 #include "FrontierGame.generated.h"
 
 class AFrontierPilot;
@@ -60,6 +63,27 @@ protected:
 
 private:
     friend class AFrontierHUD;
+    friend struct FFrontierRig;
+    friend struct FFrontierPatrol;
+    friend struct FFrontierRange;
+    FFrontierRig SuitRig;
+    FFrontierPatrol Patrol;
+    FFrontierRange Range;
+    float AimPitch = 0.f;
+    float SmoothedFPS = 0.f;
+    FVector FiringDirection() const;
+    void ApplyGraphics();
+    void MixMusic();
+    void EditAccount(bool bName);
+    void CloseAccountEditor();
+    void RebuildInventory();
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    TSharedPtr<class SWidget> TextOverlay;
+    UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
+    UPROPERTY() TObjectPtr<class USoundWaveProcedural> MusicLoop;
+    int32 MusicCursor = 0;
+    bool bGraphicsApplied = false;
+    TFunction<void()> RestoreGraphics;
     UPROPERTY() TObjectPtr<UFrontierMenuSave> Preferences;
     UPROPERTY() TObjectPtr<UFrontierCareer> Career;
     bool bCareerWriteError = false, bPractice = false;

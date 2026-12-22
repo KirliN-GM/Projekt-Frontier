@@ -66,6 +66,8 @@ public:
     const TArray<FFrontierItem>& GetItems() const { return Items; }
     bool CanEquip(int32 Role, int32 Index) const;
     bool ToggleItem(int32 Role, int32 Index);
+    bool PreviewLoadout(int32 Role, int32 Item, FFrontierClass& Base) const;
+    TArray<int32> SortedItems(int32 Role, int32 Filter, int32 Sort, bool bFit, bool bEnglish) const;
     // Call once on a fresh copy of the class definition.
     void ApplyLoadout(int32 Role, FFrontierClass& Pilot) const;
     bool CanImportUnity() const { return Revision == 0 && !bReadOnly; }
@@ -81,6 +83,7 @@ public:
 private:
     friend class FFrontierCareerTest;
     friend class FFrontierStashTest;
+    friend class FFrontierImportCheck;
     static constexpr int32 CurrentVersion = 2;
     static constexpr int32 ClassCount = 5;
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
@@ -100,6 +103,11 @@ private:
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
     bool Record(int32 ClassId, EEvent Event, bool bChest = false, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16);
+    // Only reindex worn slots after a transaction. The training range can compare
+    // thousands of copies, but at most one item per slot affects the result.
+    mutable int64 IndexedRevision = -1;
+    mutable TArray<int32> Worn[5];
+    void CalculateLoadout(int32 Role,FFrontierClass& Pilot,int32 Preview) const;
     bool PrepareStash();
     bool ValidStash() const;
     bool AwardLoot(int32 Level, int32 MapId, bool bChest);

@@ -21,9 +21,21 @@ namespace
     }
 }
 
+bool UFrontierMenuSave::SetFirstNick(const FString& Value)
+{
+    const FString Trimmed=Value.TrimStartAndEnd();
+    if (!Nick.IsEmpty() || Trimmed.Len()<3 || Trimmed.Len()>20) return false;
+    for (TCHAR C : Trimmed) if (C<32 || C==127) return false;
+    Nick=Trimmed;
+    return true;
+}
+
 bool UFrontierMenuSave::HasValidSettings() const
 {
-    return Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
+    return Quality>=0 && Quality<=3 && MusicLevel>=0 && MusicLevel<=100 && EffectsLevel>=0 && EffectsLevel<=100
+        && InboxRead>=0 && InboxRead<=3 && InboxDeleted>=0 && InboxDeleted<=3 && NoticesRead>=0 && NoticesRead<=7
+        && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
+        && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
         && (Map == 1 || Map == 16) && (FrameRate == 30 || FrameRate == 60);
 }
 
@@ -54,7 +66,7 @@ bool UFrontierMenuSave::WriteSlot(const FString& Slot)
     if (UGameplayStatics::DoesSaveGameExist(Slot, 0))
     {
         const auto* Saved = Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
-        if (!Saved || !Saved->HasValidSettings()) return false;
+        if (!Saved || !Saved->HasValidSettings() || (!Saved->Nick.IsEmpty() && Saved->Nick!=Nick)) return false;
     }
     return UGameplayStatics::SaveGameToSlot(this, Slot, 0);
 }
@@ -75,6 +87,11 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 16 && Defaults->FrameRate == 60
         && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted);
+    TestFalse(TEXT("Reject short name"),Defaults->SetFirstNick(TEXT("  X ")));
+    TestTrue(TEXT("Trim nick"),Defaults->SetFirstNick(TEXT("  Vega  ")));
+    TestFalse(TEXT("No second change"),Defaults->SetFirstNick(TEXT("Nova")));
+    Defaults->MusicLevel=0; Defaults->EffectsLevel=72; Defaults->Quality=3;
+    Defaults->InboxRead=1; Defaults->NoticesRead=4;
     Defaults->Portrait = 18;
     Defaults->Role = 0;
     Defaults->Map = 1;
@@ -86,6 +103,13 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     TestTrue(TEXT("Reload preferences"), Saved->Portrait == 18 && Saved->Role == 0 && Saved->Map == 1 && Saved->FrameRate == 30
         && Saved->ViewMode == 2 && Saved->bSwap && Saved->bEnglish && Saved->bMuted);
 
+    TestTrue(TEXT("Independent channels, account and quality"),Saved->MusicLevel==0 && Saved->EffectsLevel==72
+        && Saved->Quality==3 && Saved->Nick==TEXT("Vega") && Saved->Unread()==1 && Saved->NoticesRead==4);
+    Saved->InboxDeleted=2;
+    TestEqual(TEXT("Deleted mail is not unread"),Saved->Unread(),0);
+    Saved->EffectsLevel=101;
+    TestFalse(TEXT("Reject invalid gain"),Saved->WriteSlot(Slot));
+    Saved->EffectsLevel=72;
     Saved->ViewMode = 3;
     TestFalse(TEXT("Reject unknown camera"), Saved->WriteSlot(Slot));
     Saved->ViewMode = 0;

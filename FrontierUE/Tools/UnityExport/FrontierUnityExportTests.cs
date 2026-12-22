@@ -25,7 +25,7 @@ namespace Frontier.Migration
             throw new Exception(name);
         }
 
-        static void Main()
+        internal static void Main()
         {
             const string weapon = @"{""id"":""Cyclone"",""grade"":0,""stars"":0,""mainMask"":528,
                 ""sideMask"":0,""moduleMask"":0,""work"":{""rank"":3,""fitting"":2,""livery"":5}}";
@@ -66,6 +66,25 @@ namespace Frontier.Migration
                    (int)result["preferences"]["edenModule"] == 1, "preferences");
             Expect((int)result["bestiary"][25] == 9 && (int)result["sideOrders"][15] == 7, "decisions");
             Expect(Snapshot(Read, Number) == json, "repeat snapshot");
+            Expect(result["preferences"]["nick"] == null, "skip nickname by default");
+            values["Frontier_Options_Quality"] = 3;
+            values["Frontier_Options_MusicMuted"] = 1;
+            values["Frontier_Options_Volume"] = 70;
+            values["Frontier_InboxRead_prototype-tip"] = 1;
+            values["Frontier_InboxDeleted_prototype-welcome"] = 1;
+            values["Frontier_NoticeRead_preview-event"] = 1;
+            values["Frontier_NoticeRead_preview-update"] = 1;
+            string WithNick(string value) => Snapshot(key => key == "Frontier_LocalNick" ? value : Read(key), Number, true);
+            JToken prefs = JObject.Parse(WithNick("  Pilot  "))["preferences"];
+            Expect((string)prefs["nick"] == "Pilot", "opt-in nickname");
+            Expect((int)prefs["Quality"] == 3 && (int)prefs["MusicMuted"] == 1 && (int)prefs["Volume"] == 70,
+                "Unity encoded quality, mute and volume");
+            Expect((int)prefs["inboxRead"] == 2 && (int)prefs["inboxDeleted"] == 1 &&
+                (int)prefs["noticesRead"] == 5, "local inbox and notice flags");
+            Expect(JObject.Parse(WithNick(""))["preferences"]["nick"] == null, "no nickname stored");
+            Invalid(() => WithNick("ab"), "nickname too short");
+            Invalid(() => WithNick("Ab\nc"), "multiline nickname");
+            Invalid(() => WithNick(new string('a', 21)), "nickname too long");
             void BadProfile(string input) => Snapshot(key => key == CareerKey ? input : Read(key), Number);
             Invalid(() => BadProfile(""), "missing save");
             Invalid(() => BadProfile(raw.Substring(0, raw.Length - 1)), "torn save");

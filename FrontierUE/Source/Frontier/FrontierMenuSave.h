@@ -21,6 +21,21 @@ public:
     // Absent in older menu saves, default to the original overhead camera.
     UPROPERTY(SaveGame) int32 ViewMode = 0;
 
+    // Additive fields: v1 slots without these fields retain class defaults.
+    UPROPERTY(SaveGame) int32 Quality = 2;
+    UPROPERTY(SaveGame) int32 EffectsLevel = 100;
+    UPROPERTY(SaveGame) int32 MusicLevel = 35;
+    UPROPERTY(SaveGame) bool bMeter = false;
+    UPROPERTY(SaveGame) FString Nick;
+    UPROPERTY(SaveGame) int32 InboxRead = 0;
+    UPROPERTY(SaveGame) int32 InboxDeleted = 0;
+    UPROPERTY(SaveGame) int32 NoticesRead = 0;
+    int32 Unread() const
+    {
+        const int32 Seen=InboxRead|InboxDeleted;
+        return int32(!(Seen&1))+int32(!(Seen&2));
+    }
+    bool SetFirstNick(const FString& Value);
     static UFrontierMenuSave* Read();
     bool Write();
 

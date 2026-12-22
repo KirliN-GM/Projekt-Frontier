@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierFlight.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
 #include "Misc/CommandLine.h"
@@ -126,6 +127,7 @@ void AFrontierPilot::BeginPlay()
         Campaign.Jobs.Empty();
         bReady = true;
         Choose(RoleIndex);
+        Patrol.Start(*this);
         SetupDeck();
         return;
     }
@@ -148,9 +150,9 @@ void AFrontierPilot::BeginPlay()
 
 void AFrontierPilot::PlayCue(FName Cue)
 {
-    if (Preferences && Preferences->bMuted) return;
+    if (!Preferences || Preferences->bMuted || Preferences->EffectsLevel<=0) return;
     if (const auto* Sound = Audio.Find(Cue))
-        UGameplayStatics::PlaySound2D(this, Sound->Get(), .55f);
+        UGameplayStatics::PlaySound2D(this, Sound->Get(), .0055f*Preferences->EffectsLevel);
 }
 
 FVector AFrontierPilot::Feet() const
@@ -209,6 +211,7 @@ void AFrontierPilot::Choose(int32 Index)
     Suit->SetRelativeLocationAndRotation(FVector(0,0,-HalfHeight),FRotator::ZeroRotator);
     for (const auto& Entry : Joints)
         Entry.Value->SetRelativeLocationAndRotation(JointRest.FindRef(Entry.Key),FRotator::ZeroRotator);
+    SuitRig.Build(*this);
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_PILOT map=%d class=%d weapon=%s parts=%d"),bShip?1:16,RoleIndex,*Pilot.Weapon,Joints.Num());
 }
 
@@ -219,6 +222,8 @@ bool AFrontierPilot::CanRecordCareer() const
 
 void AFrontierPilot::Retry()
 {
+    AimPitch=0;
+    if (bShip) { Patrol.Retry(*this); return; }
     Pads.Clear();
     const auto& Arena = Campaign.Maps[ArsenalIndex];
     Duel.Reset(Arena.HP,Arena.Armor);
@@ -269,10 +274,15 @@ void AFrontierPilot::Advance(float Seconds)
     Duel.bActive = bCheckpoint && Duel.HP > 0;
 }
 
+FVector AFrontierPilot::FiringDirection() const
+{
+    return FRotator(AimPitch,GetActorRotation().Yaw,0).Vector();
+}
+
 FVector AFrontierPilot::TraceAim() const
 {
     const FVector Origin=GetActorLocation()+FVector(0,0,25);
-    const FVector End=Origin+GetActorForwardVector()*(100.f*Campaign.Classes[RoleIndex].Range);
+    const FVector End=Origin+FiringDirection()*(100.f*Campaign.Classes[RoleIndex].Range);
     FHitResult Result;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierFire),false,this);
     if (GetWorld()->LineTraceSingleByChannel(Result,Origin,MuzzleLocation(),ECC_Visibility,Params)
@@ -306,14 +316,16 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
         if (Ammo <= 0) Reload = FMath::Max(.01f,Kit.Reload);
         // Keep the aim aligned to the centre line and check the short path to the muzzle.
         const FVector Origin = GetActorLocation() + FVector(0,0,25);
-        const FVector A = MuzzleLocation();
-        const FVector Ray = GetActorForwardVector();
+        const FVector Ray = FiringDirection();
         ShotEnd = Preferences->ViewMode==0 ? TraceAim() : AimEnd;
-        const double Along = FVector::DotProduct(BossPosition()-Origin,Ray);
-        if (Duel.bActive && Along > 0 && Along <= FVector::Dist(Origin,ShotEnd)
-            && FVector::Dist2D(Origin + Ray*Along,BossPosition()) < 130 && A.Z <= 380)
+        // Intersect the actual vertical span, including oblique shots from the catwalk.
+        const FVector Relative=Origin-BossPosition();
+        const double HitAt=FrontierFlight::BossHit(Relative.X,Relative.Y,Relative.Z,Ray.X,Ray.Y,Ray.Z,
+            FVector::DotProduct(ShotEnd-Origin,Ray));
+        if (bShip) Patrol.Fire(*this,Origin,ShotEnd,Kit.Hit);
+        else if (Duel.bActive && HitAt>=0.)
         {
-            ShotEnd = Origin + Ray*Along;
+            ShotEnd=Origin+Ray*HitAt;
             const bool WasAlive=Duel.HP>0;
             Duel.Hit(Kit.Hit);
             if (WasAlive && Duel.HP<=0 && CanRecordCareer())
