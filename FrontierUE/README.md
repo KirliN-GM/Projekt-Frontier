@@ -13,15 +13,22 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Klasy (**C** na ekranie głównym) | Wskaż jedną z pięciu klas myszą, dotykiem lub klawiszami **1–5**. Kliknij **Wybierz klasę**. |
 | Mapy (**M** na ekranie głównym) | Przejrzyj 16 opisów wypraw, liczbę sektorów, bossów i zadania. Kliknij **Wybierz mapę**, a potem **Graj**. Uruchomisz dwa prototypy, **01 Frontier** i **16 Czerwony Arsenał**. Mapy 2–15 mają tylko podgląd. |
 | Profil lub portret w prawym górnym rogu | Wybierz jeden z 24 portretów i sprawdź postępy aktualnej klasy oraz wspólne kredyty. |
-| Uzbrojenie lub Ekwipunek | Porównaj parametry broni startowych pięciu klas. Wymiana przedmiotów jest jeszcze niedostępna. |
-| Ustawienia (**O** na ekranie głównym) | Wybierz język menu PL lub EN, włącz lub wycisz efekty dźwiękowe, zamień strony joysticków i ustaw limit 30 lub 60 FPS. Limit dotyczy gry uruchomionej poza edytorem i trybem pomiarowym. Komunikaty podczas misji są po polsku. |
+| Uzbrojenie lub Ekwipunek | Porównaj parametry pięciu klas z wyposażeniem. |
+| Magazyn (I) | Przeglądaj wspólny sprzęt, wybierz przedmiot i załóż go lub zdejmij przed startem misji. |
+| Ustawienia (**O** na ekranie głównym) | Wybierz język menu PL lub EN, włącz lub wycisz efekty dźwiękowe, ustaw kamerę, zamień strony joysticków i ustaw limit 30 lub 60 FPS. Limit dotyczy gry uruchomionej poza edytorem i trybem pomiarowym. Komunikaty podczas misji są po polsku. |
 | Ustawienia → Sterowanie | Sprawdź skróty klawiaturowe i sposób wywołania pauzy na ekranie dotykowym. |
 
-Kłódki oznaczają niedostępne jeszcze zakładki **Magazyn**, **Baza**, **Skrzynka**, **Gildia**, **Sklep**, **Wydarzenia** i **Bestiariusz**. Wartości XP i kredytów w opisach map pochodzą z kampanii Unity. Podgląd zadań pobocznych pokazuje planowane nagrody z Unity.
+Kłódki oznaczają niedostępne jeszcze zakładki **Baza**, **Skrzynka**, **Gildia**, **Sklep**, **Wydarzenia** i **Bestiariusz**. Wartości XP i kredytów w opisach map pochodzą z kampanii Unity. Podgląd zadań pobocznych pokazuje planowane nagrody z Unity.
 
-**Zapis lokalny** obejmuje portret, zatwierdzoną klasę, wybraną mapę i ustawienia. Gra używa pliku `Saved/SaveGames/FrontierMenu.sav`. Punktu wznowienia w trakcie misji oraz konkretnych przedmiotów jeszcze nie zapisujemy. Zmiana klasy lub przejście skrótem **M** w trakcie misji nie zmienia domyślnego wyboru w menu.
+**Zapis lokalny** obejmuje portret, zatwierdzoną klasę, wybraną mapę i ustawienia. Gra używa pliku `Saved/SaveGames/FrontierMenu.sav`. Sprzęt należy do zapisu kariery. Nie zapisujemy położenia w trwającej misji. Zmiana klasy lub przejście skrótem **M** w trakcie misji nie zmienia domyślnego wyboru w menu.
 
-**Pauza w misji.** Naciśnij **P** lub **Esc** albo użyj przycisku **MENU** na górze ekranu. Możesz wznowić rozgrywkę lub potwierdzić opuszczenie wyprawy. Aby zmienić klasę lub cel w menu, najpierw opuść bieżącą misję. Jej niezapisany postęp przepadnie.
+**Pauza w misji.** Naciśnij **P** lub **Esc** albo użyj przycisku **PAUZA** w prawym górnym rogu ekranu. Koło zębate **OPCJE** lub klawisz **O** otwiera ustawienia i wstrzymuje rozgrywkę. Wybierz **WZNÓW**, aby wrócić bezpośrednio do gry. Możesz wznowić rozgrywkę lub potwierdzić opuszczenie wyprawy. Aby zmienić klasę lub cel w menu, najpierw opuść bieżącą misję. Jej niezapisany postęp przepadnie.
+
+## Kamera i wskaźniki
+
+**WIDOK** lub **V** przełącza kolejno widok z góry, zza ramienia i z oczu postaci. Kierunek widoku podąża za obrotem gracza. Gra zapamiętuje kamerę w ustawieniach. Przy ścianach kamera zza ramienia zbliża się automatycznie. Czerwony krzyżyk oznacza przeszkodę tuż przed postacią lub punkt celowania poza kadrem.
+
+Po lewej widać poziom, HP i EXP aktywnej klasy, amunicję, moc i liczbę zgonów. EXP pokazuje postęp w bieżącym poziomie. Na mapie 16 doświadczenie za misję jest doliczane przy ewakuacji. Na statku trwa rekonesans bez nagród.
 
 ## Joysticki w trakcie misji
 
@@ -32,7 +39,9 @@ Kłódki oznaczają niedostępne jeszcze zakładki **Magazyn**, **Baza**, **Skrz
 
 ## Postępy w Unreal Engine
 
-Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuacje i zdobyte skrzynie osobno dla każdej z pięciu klas. Wspólne są kredyty. Pliki `Saved/SaveGames/FrontierCareer_A.sav` i `FrontierCareer_B.sav` zapisują naprzemiennie dwie ostatnie wersje kariery. UE wybiera najnowszy poprawny zapis. Gra nie importuje jeszcze profili PlayerPrefs z Unity.
+Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuacje i zdobyte skrzynie osobno dla każdej z pięciu klas. Wspólne są kredyty. Pliki `Saved/SaveGames/FrontierCareer_A.sav` i `FrontierCareer_B.sav` zapisują naprzemiennie dwie ostatnie wersje kariery. UE wybiera najnowszy poprawny zapis. Zapis kariery w wersji 2 zawiera również wspólny magazyn, wyposażenie klas i materiały. Odczyt zapisu w wersji 1 dodaje zestaw startowy bez utraty dotychczasowych wyników.
+
+**Opcjonalny import z Unity** jest dostępny na ekranie **Profil** przed pierwszym zapisem kariery. Jeśli chcesz zachować starą postać z Unity, wykonaj import przed rozpoczęciem misji i zmianą ekwipunku. Szczegóły opisuje [instrukcja eksportera](Tools/UnityExport/README.md). Samo uruchomienie gry nie odczytuje PlayerPrefs.
 
 Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zadanie, 607 PD za bossa i 475 kredytów. Testowy skrót **B** nie przyznaje nagród ani statystyk za walkę na skróty. Licznik celów zlicza wykonane czynności, również przy ponownych przejściach. Przerwanie wyprawy usuwa bieżący stan mapy i pozostawia zapisane statystyki. Mapa 1 służy do rekonesansu.
 
@@ -45,7 +54,9 @@ Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zad
 | Strzał do przodu | Spacja lub lewy przycisk myszy, po opróżnieniu magazynka broń przeładowuje się automatycznie |
 | Skok i unik | F i lewy Shift |
 | Umiejętność klasy | C |
-| Pauza lub wznowienie z głównego ekranu pauzy | P lub Esc |
+| Zmiana widoku | V |
+| Pauza lub wznowienie | P albo Esc na głównym ekranie pauzy |
+| Ustawienia w misji | O |
 | Zamiana stron sterowania dotykowego | Tab |
 | Aktywacja celu | Podejdź do znacznika na właściwym piętrze. Przy celu czasowym pozostań w zasięgu. |
 | Ponowienie po śmierci albo po ewakuacji | R |
@@ -55,15 +66,15 @@ Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zad
 
 ## Co można sprawdzić
 
-- **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Ewakuacja po zwycięstwie losuje skrzynkę z szansą 80%. Profil zlicza zdobyte skrzynie. Ich zawartość czeka na przeniesienie ekwipunku.
+- **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Ewakuacja po zwycięstwie losuje skrzynkę z szansą 80%. Gra otwiera skrzynię automatycznie. Zawiera ona kredyty i może dać pancerz, broń, moduł lub walutę premium. Sprzęt trafia do wspólnego magazynu.
 - **Statek Frontier** ma pięć sekcji i otwarte śluzy. W hangarze wykorzystano 17 siatek z Unity. Po przejściu na statek podążaj w prawo w kierunku mostka. Na tym etapie jest to zwiedzanie i próba sterowania. Maszyny są nieruchome, część detali jest uproszczona. Brakuje patroli, misji, blokad śluz i Regenta.
 - **Klasy** korzystają z uproszczonych ruchomych modeli. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
 
-![Joysticki na mapie 16](Docs/Joysticki-Arsenal.png)
+![Sterowanie na mapie 16](Docs/Etap3-HUD.png)
 ![Hangar statku Frontier](Docs/Frontier-Hangar.png)
 ![Pojedynek z Komendantem](Docs/Komendant.png)
 
-Do przeniesienia pozostały między innymi geometria map 2–15, pełne AI, docelowe animacje, wpływ poziomów na walkę, wyposażenie, import karier z Unity, pozostałe zakładki menu, baza i sieć. Arena bossa używa podstawowych statystyk klas. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
+Do przeniesienia pozostały między innymi geometria map 2–15, pełne AI, docelowe animacje, pełny wpływ rozwoju na walkę, odwzorowanie modeli wymienianej broni, pozostałe zakładki menu, baza i sieć. Arena używa statystyk klasy po uwzględnieniu obsługiwanych talentów i sprzętu. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
 
 ## Katalog projektu
 
@@ -81,7 +92,7 @@ Po kompilacji uruchom `./Tools/CheckMenu.ps1`. Test korzysta z osobnego zapisu `
 
 
 1. Po pobraniu źródeł z Git lub zmianie kodu C++ zamknij grę i edytor projektu. W katalogu FrontierUE uruchom w PowerShell `./Tools/Build.ps1`. Konfiguracja robocza Win64 Development Editor korzysta z UE 5.9, Visual Studio Community, MSVC 14.52 i Windows SDK 10.0.28000.0. Katalog domyślny silnika to `%USERPROFILE%\Epic Games\UE_5.9`. W razie innej lokalizacji dodaj do skryptu parametr `-UnrealRoot` ze ścieżką instalacji. Dziennik znajduje się w `Saved/FrontierBuild.log`.
-2. Uruchom `./Tools/CheckNative.ps1` po kompilacji. Skrypt testuje moduł gry bez grafiki w procesach UnrealEditor-Cmd. Obejmuje zapis ustawień w osobnym slocie, wczytanie danych, model Komendanta, strzelanie, obrażenia, przeładowanie, aktywację umiejętności i przejście na statek przy trzymaniu M. Przełącznik `-FrontierVerify` omija menu na potrzeby tych prób. Dzienniki trafiają do `Saved/QA-*.log`.
+2. Uruchom `./Tools/CheckNative.ps1` po kompilacji. Skrypt testuje moduł gry bez grafiki w procesach UnrealEditor-Cmd. Obejmuje zapis ustawień w osobnym slocie, wczytanie danych, model Komendanta, strzelanie, obrażenia, przeładowanie, aktywację umiejętności i przejście na statek przy trzymaniu M. Opcja `-DataOnly` ogranicza test do grupy `Frontier.Data` obejmującej też import i magazyn. Przełącznik `-FrontierVerify` omija menu na potrzeby tych prób. Dzienniki trafiają do `Saved/QA-*.log`.
 3. Uruchom `./Tools/MapOneStage.ps1`, aby odczytać geometrię statku w oddzielnym procesie UE. Parametr `-Rebuild` odtwarza dane źródłowe i przebudowuje poziom w Saved/StageOne. Po sprawdzeniu należy przenieść razem MapOne.umap oraz katalog Frontier/MapOne.
 4. Sprawdź menu w oknie gry. Wybierz portret, zmień klasę, uruchom mapę 1 i włącz pauzę. Wznów grę, wróć do menu i uruchom mapę 16. Po ponownym otwarciu gry porównaj zapamiętane wybory i ustawienia.
 

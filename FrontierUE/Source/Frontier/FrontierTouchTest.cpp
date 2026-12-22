@@ -20,12 +20,12 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         FState State;
         FSample Sample{};
         FFrontierMotion::FInput Input;
-        bool Fire=false, Ability=false, Swap=false, Menu=false;
+        bool Fire=false, Ability=false, Swap=false, Menu=false, Camera=false, Settings=false;
         auto Read = [&](bool Swapped=false)
         {
             Input = FFrontierMotion::FInput{};
-            Fire = Ability = Swap = Menu = false;
-            State.Read(Layout,Sample,Swapped,Input,Fire,Ability,Swap,Menu);
+            Fire = Ability = Swap = Menu = Camera = Settings = false;
+            State.Read(Layout,Sample,Swapped,Input,Fire,Ability,Swap,Menu,Camera,Settings);
             for (auto& Contact : Sample.Contacts) Contact.New = false;
         };
         auto Press = [&](int32 Id, FVector2D Point)
@@ -36,6 +36,18 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         {
             TestTrue(FString::Printf(TEXT("%dx%d %s"),Size.X,Size.Y,Reason),Ok);
         };
+        Press(FSample::Mouse,Layout.Settings);
+        Press(3,Layout.Camera);
+        Read();
+        Check(Settings && Camera && !Menu && !Swap && !Fire,TEXT("toolbar captures without firing"));
+        Read();
+        Check(!Settings && !Camera && !Fire,TEXT("hold does not cycle camera"));
+        Check(Layout.Menu.X<Layout.Settings.X && Layout.Menu.X>Size.X*.8f &&
+            Layout.Hit(Layout.Menu+FVector2D(47,45)*Layout.Scale)==EControl::Menu &&
+            Layout.Hit(Layout.Camera-FVector2D(48,47)*Layout.Scale)==EControl::Camera,
+            TEXT("separate toolbar buttons stay inside their visible corners"));
+        State.Clear();
+        Sample=FSample{};
         Press(7,Left+Up*.75);
         Press(1,Right-East*.5);
         Read();

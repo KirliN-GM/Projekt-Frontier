@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierGlyphs.h"
 #include "FrontierMenuSave.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -83,11 +84,18 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     const auto& Kit=Pilot.Campaign.Classes[Pilot.RoleIndex];
     Action(Key::Power,Layout.Power,310,0,280,183,EN?TEXT("SKILL"):TEXT("MOC"),
            Pilot.PowerLeft>0?Pilot.PowerLeft:Pilot.PowerCooldown,Pilot.PowerLeft>0?Kit.Duration:Kit.Cooldown);
-    for (int32 I=0;I<2;++I)
+    using Icon=FrontierDeck::EIcon;
+    const auto Toolbar=[&](Key K,FVector2D Center,Icon Mark,const TCHAR* Title)
     {
-        const FVector2D Center=I==0?Layout.Menu:Layout.Swap;
-        DrawRect(FLinearColor(.025f,.115f,.15f,.89f),Center.X-64*S,Center.Y-42*S,128*S,84*S);
-        DrawRect(Aqua,Center.X-64*S,Center.Y+39*S,128*S,3*S);
-        Caption(Center,I==0?TEXT("MENU"):(EN?TEXT("SWAP"):TEXT("ZAMIEŃ")),White,1.44f,false);
-    }
+        const bool Active=Pads.Held(K);
+        const FLinearColor Ink=Active?White:Aqua;
+        DrawRect(Active?FLinearColor(.025f,.24f,.27f,.96f):Back,Center.X-50*S,Center.Y-50*S,100*S,100*S);
+        DrawRect(Ink,Center.X-50*S,Center.Y+47*S,100*S,3*S);
+        FrontierDeck::Glyph(*this,Mark,Center.X,Center.Y-14*S,42*S,Ink);
+        Caption(Center+FVector2D(0,23*S),Title,White,1.30f,false);
+    };
+    Toolbar(Key::Swap,Layout.Swap,Icon::Swap,EN?TEXT("SWAP"):TEXT("ZAMIEŃ"));
+    Toolbar(Key::Camera,Layout.Camera,Icon::Camera,EN?TEXT("VIEW"):TEXT("WIDOK"));
+    Toolbar(Key::Menu,Layout.Menu,Icon::Pause,EN?TEXT("PAUSE"):TEXT("PAUZA"));
+    Toolbar(Key::Settings,Layout.Settings,Icon::Settings,EN?TEXT("SETTINGS"):TEXT("OPCJE"));
 }

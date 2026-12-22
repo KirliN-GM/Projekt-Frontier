@@ -3,13 +3,14 @@
 #include "UnrealClient.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "FrontierMenuSave.h"
+#include "Camera/CameraComponent.h"
 
 // Inject samples before the same capture and motion logic that receives live fingers.
 void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, FrontierTouch::FSample& Sample)
 {
     using Key=FrontierTouch::EControl;
     Sample=FrontierTouch::FSample{};
-    if (StickFrame<0 || StickFrame>=243) return;
+    if (StickFrame<0 || StickFrame>=287) return;
     ++StickFrame;
     auto Expect=[&](bool Ok,const TCHAR* Point)
     {
@@ -25,6 +26,12 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     };
     auto Shot=[](){ FScreenshotRequest::RequestScreenshot(false); };
     if (StickFrame==23) Shot();
+    // Check clear views at spawn before approaching cover in the second pass.
+    if (StickFrame>=24 && StickFrame<=26)
+    {
+        Touch(1,Layout.Camera,true);
+        if (StickFrame!=26) Shot();
+    }
     if (StickFrame>=29 && StickFrame<60)
         Touch(0,Layout.Hat[0]+FVector2D(0,-Layout.Radius*.83),StickFrame==29);
     if (StickFrame>=43 && StickFrame<64)
@@ -56,6 +63,29 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     if (StickFrame==234)
     {
         Expect(PowerLeft>0 && !bSwap && !Preferences->bSwap,TEXT("ability and restore"));
+    }
+    if (StickFrame==236 || StickFrame==245 || StickFrame==254)
+        Touch(1,Layout.Camera,true);
+    if (StickFrame==242 || StickFrame==251 || StickFrame==260)
+    {
+        const int32 Mode=StickFrame==242?1:StickFrame==251?2:0;
+        Expect(Preferences->ViewMode==Mode && UFrontierMenuSave::Read()->ViewMode==Mode,
+            TEXT("camera saved"));
+        const FVector Loc=View->GetRelativeLocation();
+        const bool Correct=Mode==0?Loc.Z>950 && !bEyes:Mode==1?Loc.X<0 && !bEyes:Loc.X==0 && bEyes;
+        Expect(Correct,TEXT("camera transform and visibility"));
+        if (Mode!=0) Shot();
+    }
+    if (StickFrame==264 || StickFrame==274)
+    {
+        Touch(0,Layout.Hat[0],true);
+        Touch(1,StickFrame==264?Layout.Settings:Layout.Menu,true);
+        Shot();
+    }
+    if (StickFrame==284)
+    {
+        Expect(!Deck.bOpen && !Deck.bPaused && GetCharacterMovement()->IsComponentTickEnabled() &&
+            !bEyes && !Deck.bSaveError,TEXT("camera and pause restored"));
         if (StickFrame>0) UE_LOG(LogTemp,Display,TEXT("FRONTIER_STICKS PASS map=%d"),bShip?1:16);
     }
 }

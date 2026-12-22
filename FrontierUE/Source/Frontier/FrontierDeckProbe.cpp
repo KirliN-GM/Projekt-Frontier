@@ -117,6 +117,10 @@ void AFrontierPilot::InspectDeck()
     case 175: Click(A::Controls); break;
     case 181: Shot(P::Controls, TEXT("controls")); break;
     case 187: Click(A::Home); break;
+    case 188: Click(A::Stash); break;
+    case 189: Shot(P::Stash,TEXT("stash")); break;
+    case 190: Click(A::PickItem,3); break;
+    case 191: Click(A::Home); break;
     case 193:
         if (Check(Deck.Destination == 16, TEXT("wrong departure"))) Click(A::Start);
         break;

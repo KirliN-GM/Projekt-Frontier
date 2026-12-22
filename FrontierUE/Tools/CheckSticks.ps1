@@ -44,7 +44,7 @@ try {
     }
     $shots = @(Get-ChildItem -LiteralPath "$root\Saved\Screenshots\WindowsEditor" -Filter 'ScreenShot*.png' -File |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 } | Sort-Object Name)
-    if ($shots.Count -ne 3) { throw "Expected 3 screenshots, got $($shots.Count). See $log" }
+    if ($shots.Count -ne 9) { throw "Expected 9 screenshots, got $($shots.Count). See $log" }
     Write-Output "PASS Frontier sticks $Map $Width x $Height"
     $shots | ForEach-Object { Write-Output $_.FullName }
 } finally {

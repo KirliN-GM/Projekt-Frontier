@@ -11,6 +11,7 @@
 
 namespace
 {
+    constexpr int32 MaxCareerBytes = 32 * 1024 * 1024;
     FString CareerSlotBase()
     {
 #if !UE_BUILD_SHIPPING
@@ -24,7 +25,8 @@ namespace
     bool StoreCareerCopy(UFrontierCareer* Career, const FString& Slot)
     {
         TArray<uint8> Bytes;
-        if (!UGameplayStatics::SaveGameToMemory(Career, Bytes) || Bytes.IsEmpty()) return false;
+        if (!UGameplayStatics::SaveGameToMemory(Career, Bytes) || Bytes.IsEmpty()
+            || Bytes.Num() > MaxCareerBytes - int32(sizeof(uint32))) return false;
         const uint32 Checksum = FCrc::MemCrc32(Bytes.GetData(), Bytes.Num());
         Bytes.Append(reinterpret_cast<const uint8*>(&Checksum), sizeof(Checksum));
         if (!UGameplayStatics::SaveDataToSlot(Bytes, Slot, 0)) return false;
@@ -35,7 +37,7 @@ namespace
     UFrontierCareer* LoadCareerCopy(const FString& Slot)
     {
         TArray<uint8> Bytes;
-        if (!UGameplayStatics::LoadDataFromSlot(Bytes, Slot, 0) || Bytes.Num() < 12 || Bytes.Num() > 1048576)
+        if (!UGameplayStatics::LoadDataFromSlot(Bytes, Slot, 0) || Bytes.Num() < 12 || Bytes.Num() > MaxCareerBytes)
             return nullptr;
         const int32 Size = Bytes.Num() - int32(sizeof(uint32));
         uint32 Stored = 0;
@@ -63,7 +65,7 @@ bool UFrontierCareer::Valid() const
             T.Experience < 0 || (T.Level == T.MaxLevel ? T.Experience != 0 : T.Experience >= T.Threshold()))
             return false;
     }
-    return true;
+    return ValidStash();
 }
 
 UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
@@ -75,17 +77,18 @@ UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
         const FString Name = Base + Suffix;
         if (!UGameplayStatics::DoesSaveGameExist(Name, 0)) continue;
         auto* Copy = LoadCareerCopy(Name);
-        if (Copy && Copy->Version != CurrentVersion) Newer = true;
-        else if (!Copy || !Copy->Valid()) Damaged = true;
+        if (Copy && Copy->Version > CurrentVersion) Newer = true;
+        else if (!Copy || !Copy->PrepareStash() || !Copy->Valid()) Damaged = true;
         else if (!Best || Copy->Revision > Best->Revision) Best = Copy;
     }
     const bool Recovered = Best && Damaged;
-    const bool ReadOnly = Newer || (!Best && Damaged);
+    bool ReadOnly = Newer || (!Best && Damaged);
     if (!Best)
     {
         Best = NewObject<UFrontierCareer>();
         Best->Tracks.SetNum(ClassCount);
         for (int32 I = 0; I < ClassCount; ++I) Best->Tracks[I].ClassId = I;
+        if (!Best->PrepareStash()) ReadOnly = true;
     }
     Best->SlotBase = Base;
     Best->bReadOnly = ReadOnly;
@@ -125,12 +128,15 @@ bool UFrontierCareer::Store()
     return true;
 }
 
-bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP, int32 CreditsEarned)
+bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId)
 {
     if (bReadOnly || !Tracks.IsValidIndex(ClassId) || XP < 0 || CreditsEarned < 0
         || CreditsEarned > MAX_int32 - Credits) return false;
     auto& T = Tracks[ClassId];
     const FFrontierCareerStats Before = T;
+    const int32 OldCount = Items.Num(), OldCredits = Credits, OldPremium = Premium;
+    const int32 OldFragments = Fragments;
+    const TArray<int32> OldMaterials = Materials;
     int32* Count = nullptr;
     switch (Event)
     {
@@ -150,8 +156,12 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP,
         ++T.Level;
     }
     T.Experience = T.Level == T.MaxLevel ? 0 : int32(Total);
-    if (Store()) return true;
-    Credits -= CreditsEarned;
+    if ((Event != EEvent::Evacuation || AwardLoot(T.Level,MapId,bChest)) && Store()) return true;
+    Items.SetNum(OldCount);
+    Credits = OldCredits;
+    Premium = OldPremium;
+    Fragments = OldFragments;
+    Materials = OldMaterials;
     T = Before;
     return false;
 }
@@ -171,9 +181,10 @@ bool UFrontierCareer::RecordBoss(int32 RoleIndex)
     return Record(RoleIndex, EEvent::Boss);
 }
 
-bool UFrontierCareer::RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP, int32 CreditsEarned)
+bool UFrontierCareer::RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId)
 {
-    return Record(RoleIndex, EEvent::Evacuation, bChest, XP, CreditsEarned);
+    if (MapId < 1 || MapId > 16) return false;
+    return Record(RoleIndex, EEvent::Evacuation, bChest, XP, CreditsEarned, MapId);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -193,6 +204,20 @@ bool FFrontierCareerTest::RunTest(const FString&)
     auto* Pilot = UFrontierCareer::ReadSlot(Base);
     auto* Stale = UFrontierCareer::ReadSlot(Base);
     TestTrue(TEXT("New career"), !Pilot->IsReadOnly() && Pilot->ForRole(0).Threshold() == 100);
+    auto* Legacy = UFrontierCareer::ReadSlot(Base);
+    Legacy->Revision = 1;
+    Legacy->Version = 1;
+    Legacy->Items.Reset();
+    Legacy->Materials.Reset();
+    Legacy->Tracks[3].Experience = 57;
+    TestTrue(TEXT("Write isolated legacy fixture"), StoreCareerCopy(Legacy,Primary));
+    const auto* Migrated = UFrontierCareer::ReadSlot(Base);
+    TestTrue(TEXT("Upgrade v1 without duplicating starter gear"), !Migrated->IsReadOnly() &&
+        Migrated->ForRole(3).Experience == 57 && Migrated->GetItems().Num() == 5 &&
+        UFrontierCareer::ReadSlot(Base)->GetItems().Num() == 5);
+    const auto* Original = LoadCareerCopy(Primary);
+    TestTrue(TEXT("No migration writes on read"), Original && Original->Version == 1);
+    TestTrue(TEXT("Remove isolated v1 fixture"), UGameplayStatics::DeleteGameInSlot(Primary,0));
     TestFalse(TEXT("Unknown class"), Pilot->RecordDeath(5));
     TestFalse(TEXT("Invalid payout"), Pilot->RecordEvacuation(4, true, -1, 0));
     TestTrue(TEXT("Death"), Pilot->RecordDeath(4));
@@ -200,11 +225,13 @@ bool FFrontierCareerTest::RunTest(const FString&)
     TestTrue(TEXT("Objective"), Pilot->RecordObjective(4));
     TestTrue(TEXT("Boss"), Pilot->RecordBoss(4));
     TestTrue(TEXT("Victory"), Pilot->RecordEvacuation(4, true, 211, 475));
+    const int32 Payout = Pilot->GetCredits();
+    TestTrue(TEXT("Chest credits"), Payout >= 575 && Payout <= 1475);
     auto* Reloaded = UFrontierCareer::ReadSlot(Base);
     const auto& Titan = Reloaded->ForRole(4);
     TestTrue(TEXT("Class progress"), Titan.Deaths == 1 && Titan.Objectives == 1 && Titan.Bosses == 1 &&
         Titan.Evacuations == 1 && Titan.Chests == 1 && Titan.Level == 3 && Titan.Experience == 3);
-    TestTrue(TEXT("Shared credits, distinct class"), Reloaded->GetCredits() == 475 &&
+    TestTrue(TEXT("Shared credits, distinct class"), Reloaded->GetCredits() == Payout &&
         Reloaded->ForRole(0).Level == 1 && Reloaded->ForRole(0).Deaths == 0);
     TestTrue(TEXT("Level cap"), Reloaded->RecordEvacuation(0, false, MAX_int32) &&
         Reloaded->ForRole(0).Level == 100 && Reloaded->ForRole(0).Experience == 0);
@@ -212,7 +239,7 @@ bool FFrontierCareerTest::RunTest(const FString&)
     const TArray<uint8> Torn = {1, 2, 3};
     TestTrue(TEXT("Truncated latest generation"), UGameplayStatics::SaveDataToSlot(Torn, Primary, 0));
     auto* Recovered = UFrontierCareer::ReadSlot(Base);
-    TestTrue(TEXT("Last valid generation"), Recovered->UsedBackup() && Recovered->GetCredits() == 475 &&
+    TestTrue(TEXT("Last valid generation"), Recovered->UsedBackup() && Recovered->GetCredits() == Payout &&
         Recovered->ForRole(0).Level == 1 && Recovered->ForRole(4).Evacuations == 1);
     TestTrue(TEXT("Repair on next action"), Recovered->RecordDeath(2) &&
         UFrontierCareer::ReadSlot(Base)->ForRole(2).Deaths == 1);

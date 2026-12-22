@@ -1,0 +1,37 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+namespace FrontierUnity
+{
+    constexpr int32 MaxBytes = 2 * 1024 * 1024;
+    constexpr int32 MaxItems = 16384;
+
+    struct FTrack
+    {
+        int32 Level = 1, Experience = 0, Talents = 0;
+    };
+
+    struct FItem
+    {
+        FString Id;
+        int32 ArmorType = -1, Weight = 0, Grade = 0, Stars = 0;
+        int32 MainMask = 0, SideMask = 0, ModuleMask = 0;
+        int32 Rank = 0, Fitting = 0, Livery = 0;
+        bool bFavorite = false, bPending = false;
+    };
+
+    struct FSnapshot
+    {
+        TArray<FTrack> Classes;
+        TArray<FItem> Items;
+        TArray<int32> Materials;
+        int32 Credits = 0, Premium = 0, Role = 0, EdenModule = 0, Fragments = 0;
+        int32 View = 0, Avatar = 0, LastLanding = 1;
+        bool bSwap = false, bEnglish = false, bEffectsMuted = false;
+    };
+
+    // Parse in memory. The caller owns the snapshot and decides whether to persist it.
+    // On failure Out stays untouched. Items preserve order, including identical copies.
+    bool Read(const FString& Json, FSnapshot& Out);
+}

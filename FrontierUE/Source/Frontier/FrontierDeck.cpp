@@ -1,5 +1,10 @@
 #include "FrontierDeck.h"
 #include "FrontierGame.h"
+#include "FrontierCareer.h"
+#include "FrontierUnity.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
 #include "FrontierMenuSave.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -37,6 +42,15 @@ void AFrontierPilot::SaveChoices()
     Preferences->bSwap = bSwap;
     Deck.bSaveError = !Preferences->Write();
     if (Deck.bSaveError) UE_LOG(LogTemp,Warning,TEXT("FRONTIER_MENU preferences unavailable, leaving existing save intact"));
+}
+
+void AFrontierPilot::OpenPause(bool bOptions)
+{
+    Deck.bPaused=true;
+    Deck.Role=RoleIndex;
+    Deck.Destination=bShip?1:16;
+    SetDeckOpen(true);
+    if (bOptions) Deck.Go(FDeckPage::Options);
 }
 
 void AFrontierPilot::SetDeckOpen(bool bOpen)
@@ -97,6 +111,58 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     case A::Classes: Deck.Go(P::Classes); break;
     case A::Maps: Deck.Go(P::Maps); break;
     case A::Weapons: Deck.Go(P::Weapons); break;
+    case A::Camera: CycleCamera(); break;
+    case A::Stash:
+        Deck.Item=FMath::Max(0,Career->GetItems().Num()-1);
+        Deck.bEquipError=false;
+        Deck.Go(P::Stash);
+        break;
+    case A::PickItem:
+        if (Deck.Page==P::Stash && Career->GetItems().IsValidIndex(Choice))
+        {
+            Deck.Item=Choice;
+            Deck.bEquipError=false;
+        }
+        break;
+    case A::Equip:
+        if (!Deck.bPaused && Deck.Page==P::Stash && Career->CanEquip(Deck.Role,Deck.Item))
+        {
+            Deck.bEquipError=!Career->ToggleItem(Deck.Role,Deck.Item);
+            if (!Deck.bEquipError) RefreshLoadouts();
+        }
+        break;
+    case A::Import:
+        if (Deck.Page==P::Profile && !Deck.bPaused && Career->CanImportUnity())
+        {
+            Deck.ImportResult=0;
+            Deck.Go(P::Import);
+        }
+        break;
+    case A::ImportConfirm:
+        if (Deck.Page==P::Import && !Deck.bPaused && Career->CanImportUnity())
+        {
+            const FString Path=FPaths::ProjectSavedDir()/TEXT("Import/FrontierUnity.json");
+            const int64 Size=IFileManager::Get().FileSize(*Path);
+            FString Body;
+            FrontierUnity::FSnapshot Snapshot;
+            if (Size<0) Deck.ImportResult=-1;
+            else if (!Size || Size>FrontierUnity::MaxBytes || !FFileHelper::LoadFileToString(Body,*Path) ||
+                !Career->ImportUnity(Body,&Snapshot)) Deck.ImportResult=-2;
+            else
+            {
+                Deck.ImportResult=1;
+                Pref.Role=Deck.Role=FMath::Clamp(Snapshot.Role,0,4);
+                Pref.Portrait=FMath::Clamp(Snapshot.Avatar,0,23);
+                if (Deck.Playable(Snapshot.LastLanding)) Pref.Map=Deck.Destination=Snapshot.LastLanding;
+                bSwap=Snapshot.bSwap;
+                Pref.ViewMode=FMath::Clamp(Snapshot.View,0,2);
+                Pref.bEnglish=Snapshot.bEnglish;
+                Pref.bMuted=Snapshot.bEffectsMuted;
+                RefreshLoadouts();
+                SaveChoices();
+            }
+        }
+        break;
     case A::Options: Deck.Go(P::Options); break;
     case A::Profile: Deck.Go(P::Profile); break;
     case A::Controls: Deck.Go(P::Controls); break;
@@ -138,7 +204,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         SaveChoices();
         if (bShip == (Deck.Destination == 1))
         {
-            if (RoleIndex != Deck.Role) Choose(Deck.Role);
+            Choose(Deck.Role); // Refresh health and magazine after loadout changes too.
             SetDeckOpen(false);
             PlayCue(TEXT("Arrival"));
         }
@@ -179,12 +245,10 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         || PC.WasInputKeyJustPressed(EKeys::Android_Back);
     if (!Deck.bOpen)
     {
-        if (bToggle)
+        const bool Options=PC.WasInputKeyJustPressed(EKeys::O);
+        if (bToggle || Options)
         {
-            Deck.bPaused = true;
-            Deck.Role = RoleIndex;
-            Deck.Destination = bShip ? 1 : 16;
-            SetDeckOpen(true);
+            OpenPause(Options);
             return true;
         }
         if (Deck.bSuppressFire)
@@ -194,7 +258,12 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         return false;
     }
     // A controller spawned after the avatar may have reset the input mode.
-    if (!PC.bShowMouseCursor) SetDeckOpen(true);
+    if (!PC.bShowMouseCursor)
+    {
+        const auto Page=Deck.Page;
+        SetDeckOpen(true);
+        Deck.Go(Page);
+    }
     if (W<=0 || H<=0) return true;
     const FrontierDeck::FLayout Layout(W,H);
     auto Invoke = [&](int32 I)
@@ -205,7 +274,9 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     };
     if (bToggle || PC.WasInputKeyJustPressed(EKeys::BackSpace))
     {
-        DeckAction(Deck.Page!=P::Home ? A::Home : (Deck.bPaused ? A::Resume : A::Quit));
+        if (Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::P)) DeckAction(A::Resume);
+        else if (Deck.Page==P::Controls) DeckAction(A::Options);
+        else DeckAction(Deck.Page!=P::Home ? A::Home : (Deck.bPaused ? A::Resume : A::Quit));
         return true;
     }
     if (bTap || PC.GetMousePosition(X,Y))
@@ -242,6 +313,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::M)) DeckAction(A::Maps);
         if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::C)) DeckAction(A::Classes);
         if (PC.WasInputKeyJustPressed(EKeys::O)) DeckAction(A::Options);
+        if (PC.WasInputKeyJustPressed(EKeys::I)) DeckAction(A::Stash);
     }
     if (Deck.Page==P::Classes)
     {

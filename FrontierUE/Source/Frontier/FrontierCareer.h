@@ -4,6 +4,34 @@
 #include "GameFramework/SaveGame.h"
 #include "FrontierCareer.generated.h"
 
+struct FFrontierClass;
+namespace FrontierUnity { struct FSnapshot; }
+
+// Several classes can wear the same owned copy. Id names the model, InstanceId the copy.
+USTRUCT()
+struct FRONTIER_API FFrontierItem
+{
+    GENERATED_BODY()
+
+    UPROPERTY(SaveGame) FString InstanceId;
+    UPROPERTY(SaveGame) FString Id;
+    UPROPERTY(SaveGame) int32 Grade = 0;
+    UPROPERTY(SaveGame) int32 Stars = 0;
+    UPROPERTY(SaveGame) int32 RoleMask = 0;
+    UPROPERTY(SaveGame) int32 SideMask = 0;
+    UPROPERTY(SaveGame) int32 ArmorType = INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Weight = 0;
+    UPROPERTY(SaveGame) bool bFavorite = false;
+    UPROPERTY(SaveGame) int32 Rank = 0;
+    UPROPERTY(SaveGame) int32 Fitting = 0;
+    UPROPERTY(SaveGame) int32 Livery = 0;
+    // Rebuilt from the shipped catalog when a save is loaded.
+    int32 RequiredLevel = 1;
+    bool IsEquipped(int32 Role) const { return Role >= 0 && Role < 5 && (RoleMask & (1 << Role)) != 0; }
+    FString Label(bool bEnglish) const;
+    FString Type(bool bEnglish) const;
+};
+
 // IDs follow Unity's FrontierRole, independent of the order of the class buttons.
 USTRUCT()
 struct FRONTIER_API FFrontierCareerStats
@@ -18,6 +46,7 @@ struct FRONTIER_API FFrontierCareerStats
     UPROPERTY(SaveGame) int32 Chests = 0;
     UPROPERTY(SaveGame) int32 Level = 1;
     UPROPERTY(SaveGame) int32 Experience = 0;
+    UPROPERTY(SaveGame) int32 Talents = 0;
 
     static constexpr int32 MaxLevel = 100;
     int32 Threshold() const;
@@ -31,29 +60,49 @@ public:
     static UFrontierCareer* Read();
     const FFrontierCareerStats& ForRole(int32 RoleIndex) const;
     int32 GetCredits() const { return Credits; }
+    int32 GetPremium() const { return Premium; }
+    const TArray<int32>& GetMaterials() const { return Materials; }
+    int32 GetFragments() const { return Fragments; }
+    const TArray<FFrontierItem>& GetItems() const { return Items; }
+    bool CanEquip(int32 Role, int32 Index) const;
+    bool ToggleItem(int32 Role, int32 Index);
+    // Call once on a fresh copy of the class definition.
+    void ApplyLoadout(int32 Role, FFrontierClass& Pilot) const;
+    bool CanImportUnity() const { return Revision == 0 && !bReadOnly; }
+    bool ImportUnity(const FString& Body, FrontierUnity::FSnapshot* Out = nullptr);
     bool IsReadOnly() const { return bReadOnly; }
     bool UsedBackup() const { return bRecovered; }
 
     bool RecordDeath(int32 RoleIndex);
     bool RecordObjective(int32 RoleIndex);
     bool RecordBoss(int32 RoleIndex);
-    bool RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP = 0, int32 CreditsEarned = 0);
+    bool RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16);
 
 private:
     friend class FFrontierCareerTest;
-    static constexpr int32 CurrentVersion = 1;
+    friend class FFrontierStashTest;
+    static constexpr int32 CurrentVersion = 2;
     static constexpr int32 ClassCount = 5;
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
     UPROPERTY(SaveGame) int64 Revision = 0;
     UPROPERTY(SaveGame) TArray<FFrontierCareerStats> Tracks;
     UPROPERTY(SaveGame) int32 Credits = 0;
+    UPROPERTY(SaveGame) int32 Premium = 0;
+    UPROPERTY(SaveGame) int32 Fragments = 0;
+    UPROPERTY(SaveGame) TArray<int32> Materials;
+    UPROPERTY(SaveGame) TArray<FFrontierItem> Items;
+    // Preserve unimplemented Unity fields, including parked equipment presets, for migration.
+    UPROPERTY(SaveGame) FString UnitySnapshot;
     FString SlotBase;
     bool bReadOnly = false;
     bool bRecovered = false;
 
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
-    bool Record(int32 ClassId, EEvent Event, bool bChest = false, int32 XP = 0, int32 CreditsEarned = 0);
+    bool Record(int32 ClassId, EEvent Event, bool bChest = false, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16);
+    bool PrepareStash();
+    bool ValidStash() const;
+    bool AwardLoot(int32 Level, int32 MapId, bool bChest);
     static UFrontierCareer* ReadSlot(const FString& Base);
     bool Store();
 };

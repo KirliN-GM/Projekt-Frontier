@@ -23,7 +23,7 @@ namespace
 
 bool UFrontierMenuSave::HasValidSettings() const
 {
-    return Version == CurrentVersion && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
+    return Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
         && (Map == 1 || Map == 16) && (FrameRate == 30 || FrameRate == 60);
 }
 
@@ -74,17 +74,21 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     }
     auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 16 && Defaults->FrameRate == 60
-        && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted);
+        && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted);
     Defaults->Portrait = 18;
     Defaults->Role = 0;
     Defaults->Map = 1;
     Defaults->FrameRate = 30;
+    Defaults->ViewMode = 2;
     Defaults->bSwap = Defaults->bEnglish = Defaults->bMuted = true;
     TestTrue(TEXT("Store preferences"), Defaults->WriteSlot(Slot));
     auto* Saved = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("Reload preferences"), Saved->Portrait == 18 && Saved->Role == 0 && Saved->Map == 1 && Saved->FrameRate == 30
-        && Saved->bSwap && Saved->bEnglish && Saved->bMuted);
+        && Saved->ViewMode == 2 && Saved->bSwap && Saved->bEnglish && Saved->bMuted);
 
+    Saved->ViewMode = 3;
+    TestFalse(TEXT("Reject unknown camera"), Saved->WriteSlot(Slot));
+    Saved->ViewMode = 0;
     Saved->Role = 5;
     TestFalse(TEXT("Reject unknown pilot"), Saved->WriteSlot(Slot));
     Saved->Role = 3;

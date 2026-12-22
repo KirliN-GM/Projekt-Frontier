@@ -6,12 +6,12 @@
 // Lengths from HangarHudSkin in Unity (reference resolution 1920 x 1080).
 namespace FrontierTouch
 {
-    enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Swap, Menu, Fire };
+    enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Swap, Camera, Menu, Settings, Fire };
     struct FLayout
     {
         float Scale;
         float Radius;
-        FVector2D Hat[2], Jump, Dodge, Power, Menu, Swap;
+        FVector2D Hat[2], Jump, Dodge, Power, Menu, Swap, Camera, Settings;
         explicit FLayout(float W, float H)
         {
             Scale=FMath::Max(.01f,FMath::Min(W/1920.f,H/1080.f));
@@ -28,8 +28,11 @@ namespace FrontierTouch
             Jump={Right-310*Scale,Floor-171*Scale};
             Dodge={Right-257*Scale,Floor-434*Scale};
             Power={Right+10*Scale,Floor-487*Scale};
-            Menu={W*.5f-72*Scale,63*Scale};
-            Swap={W*.5f+74*Scale,63*Scale};
+            // Right-aligned hit regions are also the centres used by the renderer.
+            Settings={W-80*Scale,76*Scale};
+            Menu={W-192*Scale,76*Scale};
+            Camera={W-304*Scale,76*Scale};
+            Swap={W-416*Scale,76*Scale};
         }
         EControl Hit(FVector2D Pos) const
         {
@@ -39,7 +42,9 @@ namespace FrontierTouch
             if (Near(Jump,83*Scale)) return EControl::Jump;
             if (Near(Dodge,83*Scale)) return EControl::Dodge;
             if (Near(Power,91*Scale)) return EControl::Power;
-            auto InKey=[&](FVector2D C) {return FMath::Abs(Pos.X-C.X)<=64*Scale && FMath::Abs(Pos.Y-C.Y)<=45*Scale;};
+            auto InKey=[&](FVector2D C) {return FMath::Abs(Pos.X-C.X)<=50*Scale && FMath::Abs(Pos.Y-C.Y)<=50*Scale;};
+            if (InKey(Settings)) return EControl::Settings;
+            if (InKey(Camera)) return EControl::Camera;
             if (InKey(Menu)) return EControl::Menu;
             if (InKey(Swap)) return EControl::Swap;
             return EControl::None;
@@ -68,7 +73,7 @@ namespace FrontierTouch
         }
         void Clear() { *this=FState{}; }
         void Read(const FLayout& Layout, const FSample& Frame, bool Swapped,
-                  FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Swap, bool& Menu)
+                  FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Swap, bool& Menu, bool& Camera, bool& Settings)
         {
             // Release before acquisition so a second contact can take over on the same frame.
             for (int32 I=0;I<=FSample::Mouse;++I)
@@ -89,6 +94,8 @@ namespace FrontierTouch
                     Ability |= Owner==EControl::Power;
                     Swap |= Owner==EControl::Swap;
                     Menu |= Owner==EControl::Menu;
+                    Camera |= Owner==EControl::Camera;
+                    Settings |= Owner==EControl::Settings;
                 }
                 Fire |= Owner==EControl::Fire;
                 if (Owner!=EControl::Left && Owner!=EControl::Right) continue;

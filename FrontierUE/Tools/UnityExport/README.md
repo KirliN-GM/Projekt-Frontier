@@ -1,0 +1,26 @@
+# Jednorazowy import profilu z Unity
+
+Import jest opcjonalny. Użyj go w menu głównym **przed pierwszym zapisem kariery w UE**. Jeśli masz już kariery w obu silnikach, zachowaj oba zapisy. W tej wersji gra nie łączy kont ani nie zastępuje postępów w UE.
+
+## Jak przenieść zapis z edytora Unity
+
+1. Zakończ rozgrywkę w Unity i wyłącz Play. Zrób kopię projektu przed dodaniem narzędzia. Do pierwszej próby użyj kopii projektu z tymi samymi ustawieniami Company Name i Product Name.
+2. Skopiuj sam plik `FrontierUnityExport.cs` z tego katalogu do `Assets/Editor` w kopii projektu Unity. Utwórz folder `Editor`, jeśli go brakuje. Projekt korzysta z pakietu Unity Newtonsoft JSON.
+3. Po kompilacji wybierz **Tools → Frontier → Eksport profilu do Unreal**. Zapisz plik w prywatnym katalogu jako `FrontierUnity.json`. Jeśli taki plik istnieje, wybierz nowy folder.
+4. W głównym katalogu FrontierUE utwórz folder `Saved/Import`. Umieść tam kopię pliku `FrontierUnity.json`. Nie zastępuj innego eksportu bez sprawdzenia, do kogo należy.
+5. Uruchom grę w UE. Wybierz **Profil → Import z Unity → Importuj**. Po imporcie sprawdź poziom i doświadczenie wybranej klasy, wyposażenie oraz ilość kredytów. Uruchom grę ponownie i porównaj stan.
+6. Zostaw oryginalny eksport poza projektem jako kopię prywatną. Nie umieszczaj profilu w repozytorium.
+
+Narzędzie czyta wyłącznie zapis edytora Unity w bieżącym koncie systemowym. Postęp z gry zainstalowanej na Androidzie lub osobnego programu Windows wymaga eksportu w tej aplikacji. Kopia projektu sama nie tworzy osobnego zestawu PlayerPrefs. Polecenie eksportu nie uruchamia gry, nie zapisuje kluczy PlayerPrefs i odmawia nadpisania pliku. Zapis o wcześniejszym formacie nie jest samoczynnie aktualizowany przez eksporter.
+
+## Co obejmuje wersja 1
+
+- Eksport przenosi oryginalne obiekty `Frontier_ClassCareers_v2` i `Frontier_gear_v1`, pięć drzewek talentów, ustawienia sterowania i dźwięku, portret, ostatnie lądowanie, decyzję Eden, stan 16 wariantów misji i 26 wpisów bestiariusza. Brak wpisu oznacza wartość początkową. Edytor Unity może nie zapisać decyzji Eden i ostatniego lądowania.
+- UE wczytuje pięć ścieżek poziomu i PD, zapisane talenty, obie waluty, sumy sześciu rodzajów materiałów, fragmenty antymaterii, broń, moduły i pancerze. Wczytuje także aktywną klasę, portret, kamerę, strony joysticków, język, wyciszenie efektów oraz ostatnią mapę, jeśli jest grywalna.
+- Każdy egzemplarz zachowuje własną pozycję w imporcie. Dwie identyczne bronie pozostają dwiema sztukami. Pozycje z kolejki dostaw trafiają do wspólnego magazynu UE. Pancerze są liczone według listy egzemplarzy, bez ponownego dodawania sum zbiorczych.
+- Pełny dokument zostaje zachowany w pliku kariery UE. Dotyczy to również danych czekających na osobne mechaniki, między innymi nieaktywnych zestawów, badań, decyzji i bestiariusza. Import nie odtwarza trwającej misji. Narzędzie nie odczytuje nazwy gracza, kluczy gildii ani prywatnych wiadomości.
+- Gra obsługuje dokument UTF-8 o formacie `Frontier.Unity`, wersji 1 i wielkości do 2 MiB. Limit importu wynosi 16 384 egzemplarze, a każda waluta może mieć do 2 147 483 647 jednostek. Niepoprawny dokument, nieznany model i niezgodne dane powodują odrzucenie importu. W takim przypadku zachowaj plik do diagnostyki.
+
+## Kontrola na danych fikcyjnych
+
+Plik `FrontierUnityExportTests.cs` testuje funkcje eksportu poza Unity. Należy go skompilować razem z `FrontierUnityExport.cs` i odwołaniem do biblioteki Newtonsoft.Json, definiując tylko symbol `FRONTIER_EXPORT_TEST`. Test tworzy plik o losowej nazwie przy programie testowym i usuwa wyłącznie ten plik po sprawdzeniu. Test po stronie UE ma nazwę `Frontier.Data.UnitySnapshot`.

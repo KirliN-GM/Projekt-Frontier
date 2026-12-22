@@ -3,9 +3,9 @@
 
 namespace FrontierDeck
 {
-    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit };
+    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import };
     enum class EAction : uint8 { None, Home, Classes, Maps, Weapons, Options, Profile, Controls,
-        Start, Resume, Leave, Confirm, Quit, Role, Face, Browse, Map, Apply, Language, Swap, Mute, Rate };
+        Start, Resume, Leave, Confirm, Quit, Role, Face, Browse, Map, Apply, Language, Swap, Mute, Rate, Camera, Stash, PickItem, Equip, Import, ImportConfirm };
 
     struct FTarget
     {
@@ -32,6 +32,9 @@ namespace FrontierDeck
         int32 Role = 4;
         int32 Destination = 16;
         int32 Focus = INDEX_NONE;
+        int32 Item = 0;
+        int32 ImportResult = 0;
+        bool bEquipError = false;
         FVector2D Pointer = FVector2D(-1,-1);
         bool bOpen = false;
         bool bPaused = false;

@@ -131,6 +131,19 @@ void Glyph(AHUD& HUD, EIcon Icon, float X, float Y, float Size, FLinearColor Col
         Ink.Path({{8,8},{8,5},{14,5},{14,8}});
         Ink.Line(13,13,15,18,1.5f);
         break;
+    case EIcon::Pause:
+        Ink.Block(5,3,5,18);
+        Ink.Block(14,3,5,18);
+        break;
+    case EIcon::Camera:
+        Ink.Path({{2,7},{7,7},{9,4},{15,4},{17,7},{22,7},{22,20},{2,20},{2,7}});
+        Ink.Arc(12,13,4,4);
+        Ink.Block(18,9,2,2);
+        break;
+    case EIcon::Swap:
+        Ink.Path({{3,8},{20,8},{15,3}});
+        Ink.Path({{21,16},{4,16},{9,21}});
+        break;
     case EIcon::Settings:
         Ink.Arc(12,12,7.3f,7.3f);
         Ink.Arc(12,12,3,3);

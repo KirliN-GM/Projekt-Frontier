@@ -107,6 +107,8 @@ void AFrontierPilot::BeginPlay()
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
     Career = UFrontierCareer::Read();
+    BaseClasses = Campaign.Classes;
+    RefreshLoadouts();
     RoleIndex = Preferences->Role;
     bSwap = Preferences->bSwap;
     bWaitForMapRelease = GetWorld()->URL.HasOption(TEXT("WaitForRelease"));
@@ -161,6 +163,13 @@ FVector AFrontierPilot::BossPosition() const
     return FVector(Duel.Z*100, Duel.X*100, 0);
 }
 
+void AFrontierPilot::RefreshLoadouts()
+{
+    Campaign.Classes=BaseClasses;
+    for (int32 Id=0;Id<Campaign.Classes.Num();++Id)
+        Career->ApplyLoadout(Id,Campaign.Classes[Id]);
+}
+
 void AFrontierPilot::Choose(int32 Index)
 {
     ClearPower();
@@ -188,11 +197,18 @@ void AFrontierPilot::Choose(int32 Index)
     {
         if (Piece->ComponentTags.Num()) Joints.Add(Piece->ComponentTags[0],Piece);
     }
-    if (PreviousModel != ModelActor)
+    // On respawn the actor can be reused. Never bind to a mid-stride or death pose.
+    if (PreviousModel != ModelActor || JointRest.IsEmpty())
     {
-        if (const auto* Rotor = Joints.Find(TEXT("rotor"))) RotorRest = (*Rotor)->GetRelativeLocation();
+        JointRest.Reset();
+        for (const auto& Entry : Joints)
+            JointRest.Add(Entry.Key,Entry.Value->GetRelativeLocation());
     }
-    Stride = BarrelAngle = Kick = 0;
+    Gait = FFrontierGait{};
+    BarrelAngle = BreathPhase = 0;
+    Suit->SetRelativeLocationAndRotation(FVector(0,0,-HalfHeight),FRotator::ZeroRotator);
+    for (const auto& Entry : Joints)
+        Entry.Value->SetRelativeLocationAndRotation(JointRest.FindRef(Entry.Key),FRotator::ZeroRotator);
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_PILOT map=%d class=%d weapon=%s parts=%d"),bShip?1:16,RoleIndex,*Pilot.Weapon,Joints.Num());
 }
 
@@ -253,6 +269,18 @@ void AFrontierPilot::Advance(float Seconds)
     Duel.bActive = bCheckpoint && Duel.HP > 0;
 }
 
+FVector AFrontierPilot::TraceAim() const
+{
+    const FVector Origin=GetActorLocation()+FVector(0,0,25);
+    const FVector End=Origin+GetActorForwardVector()*(100.f*Campaign.Classes[RoleIndex].Range);
+    FHitResult Result;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierFire),false,this);
+    if (GetWorld()->LineTraceSingleByChannel(Result,Origin,MuzzleLocation(),ECC_Visibility,Params)
+        || GetWorld()->LineTraceSingleByChannel(Result,Origin,End,ECC_Visibility,Params))
+        return Result.ImpactPoint;
+    return End;
+}
+
 void AFrontierPilot::Shoot(float Seconds, bool bFire)
 {
     const FFrontierClass& Kit = Campaign.Classes[RoleIndex];
@@ -280,12 +308,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
         const FVector Origin = GetActorLocation() + FVector(0,0,25);
         const FVector A = MuzzleLocation();
         const FVector Ray = GetActorForwardVector();
-        ShotEnd = Origin + Ray * (100.f * Kit.Range);
-        FHitResult Result;
-        FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierFire),false,this);
-        if (GetWorld()->LineTraceSingleByChannel(Result,Origin,A,ECC_Visibility,Params)
-            || GetWorld()->LineTraceSingleByChannel(Result,Origin,ShotEnd,ECC_Visibility,Params))
-            ShotEnd = Result.ImpactPoint;
+        ShotEnd = Preferences->ViewMode==0 ? TraceAim() : AimEnd;
         const double Along = FVector::DotProduct(BossPosition()-Origin,Ray);
         if (Duel.bActive && Along > 0 && Along <= FVector::Dist(Origin,ShotEnd)
             && FVector::Dist2D(Origin + Ray*Along,BossPosition()) < 130 && A.Z <= 380)
@@ -296,7 +319,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
             if (WasAlive && Duel.HP<=0 && CanRecordCareer())
                 bCareerWriteError |= !Career->RecordBoss(RoleIndex);
         }
-        Kick = 1.f;
+        Gait.Fired = true;
         Flash = .052f;
         if (CueDelay <= 0) { PlayCue(TEXT("Pulse")); CueDelay = .085f; }
     }

@@ -23,6 +23,8 @@ try {
         if ($LASTEXITCODE) { throw "Duel tests failed on $std" }
         & $compiler.FullName /nologo /W4 /WX /permissive- "/std:$std" /c 'Tools\Motion.test.cpp' '/FoSaved\Motion.test.obj'
         if ($LASTEXITCODE) { throw "Motion tests failed on $std" }
+        & $compiler.FullName /nologo /W4 /WX /permissive- "/std:$std" /c 'Tools\Gait.test.cpp' '/FoSaved\Gait.test.obj'
+        if ($LASTEXITCODE) { throw "Gait tests failed on $std" }
     }
     $media = Get-Content 'Content\FrontierData\Media.json' -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($entry in $media.assets) {

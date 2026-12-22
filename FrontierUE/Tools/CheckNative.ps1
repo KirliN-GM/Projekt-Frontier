@@ -1,6 +1,6 @@
 # Native C++ integration tests, run after Build.ps1. No Unity or content-only fallback.
 [CmdletBinding()]
-param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9")
+param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9", [switch] $DataOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'Frontier.uproject'
@@ -36,7 +36,9 @@ try {
     Invoke-FrontierCase Data $map 'Automation RunTests Frontier.Data;Quit' @(
         'Result=\{Success\} Name=\{MenuSave\}', 'Result=\{Success\} Name=\{Career\}',
         'Result=\{Success\} Name=\{TwinSticks\}',
+        'Result=\{Success\} Name=\{UnitySnapshot\}', 'Result=\{Success\} Name=\{Stash\}',
         'Result=\{Success\} Name=\{CampaignAndArsenal\}', 'Result=\{Success\} Name=\{CommandantGeometry\}')
+    if ($DataOnly) { return }
     Invoke-FrontierCase Arena $map 'Input.+key B,Input.+key W,Input.+key SpaceBar,Input.+key C' @(
         'FRONTIER_COMMANDER parts=9 triangles=2260','FRONTIER_POWER class=4','ammo=0 reload=[1-4]',
         'FRONTIER_FRAME n=210 .*ammo=[1-9]\d reload=0.00','boss=1110\d\d\.\d+ active=1 life=1[0-5]\d')

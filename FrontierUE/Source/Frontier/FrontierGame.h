@@ -7,6 +7,7 @@
 #include "FrontierData.h"
 #include "FrontierDuel.h"
 #include "FrontierMotion.h"
+#include "FrontierGait.h"
 #include "FrontierCommander.h"
 #include "FrontierDeck.h"
 #include "FrontierTouch.h"
@@ -17,6 +18,7 @@ class UFrontierMenuSave;
 class UFrontierCareer;
 class UTexture2D;
 class UCameraComponent;
+class UInstancedStaticMeshComponent;
 class UChildActorComponent;
 class USoundBase;
 class UStaticMesh;
@@ -64,6 +66,17 @@ private:
     bool CanRecordCareer() const;
     FrontierTouch::FState Pads;
     FrontierDeck::FDeck Deck;
+    TArray<FFrontierClass> BaseClasses;
+    void RefreshLoadouts();
+    void OpenPause(bool bOptions = false);
+    void CycleCamera();
+    void UpdateCeiling(bool Enabled);
+    UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Ceiling;
+    float ShoulderArm = 1.f;
+    bool bCloseCamera = false;
+    bool bEyes = false;
+    FVector AimEnd = FVector::ZeroVector;
+    FVector TraceAim() const;
     void SetupDeck();
 #if WITH_DEV_AUTOMATION_TESTS
     int32 MenuFrame = 0;
@@ -92,7 +105,8 @@ private:
     void Retry();
     void Shoot(float Seconds, bool bFire);
     void Advance(float Seconds);
-    void UpdatePose(float Seconds);
+    void UpdatePose(float Seconds, const FFrontierMotion::FStep& Step);
+    FVector VisualMuzzle() const;
     void FollowFloor(float Seconds, int32 Width, int32 Height);
     FVector MuzzleLocation() const;
     void UpdateDuel(float Seconds);
@@ -107,7 +121,7 @@ private:
     UPROPERTY() TObjectPtr<UChildActorComponent> Suit;
     UPROPERTY() TObjectPtr<UCameraComponent> View;
     UPROPERTY() TMap<FName,TObjectPtr<UStaticMeshComponent>> Joints;
-    FVector RotorRest = FVector::ZeroVector;
+    TMap<FName,FVector> JointRest;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Gate;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Objective;
     FFrontierCommander Commander;
@@ -122,7 +136,8 @@ private:
     int32 Deaths = 0;
     int32 Ammo = 0;
     FFrontierMotion PilotMotion;
-    float Stride = 0, BarrelAngle = 0, Kick = 0;
+    FFrontierGait Gait;
+    float BarrelAngle = 0, BreathPhase = 0;
     FVector ShotEnd = FVector::ZeroVector;
     float Life = 0, GunDelay = 0, Reload = 0, Flash = 0;
     float Hurt = 0, Hold = 0, CueDelay = 0;
