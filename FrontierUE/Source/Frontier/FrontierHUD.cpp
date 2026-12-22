@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierRewards.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
 #include "CanvasItem.h"
@@ -218,34 +219,19 @@ void AFrontierHUD::DrawHUD()
     if (P->bCareerWriteError || P->bPractice)
         Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,
             (P->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
-    if (P->Life <= 0 || P->bCleared)
+#include "FrontierChest.inl"
+    if (P->Life<=0)
     {
         const float Left=Total*.5f-318, Top=H/Scale*.5f-145;
         Block(Left,Top,636,290,Panel);
-        Block(Left,Top,636,4,P->bCleared?Signal:Danger);
-        const FString Result=P->bCleared?(EN?TEXT("EXTRACTED"):TEXT("EWAKUACJA UDANA")):(EN?TEXT("PILOT DOWN"):TEXT("POLEGŁEŚ"));
-        Text(Result,Left+20,Top+46,596,23,P->bCleared?Signal:Danger,.5f);
-        if (P->bCleared && P->OutcomeFirst>=0)
-        {
-            Text(FString::Printf(TEXT("+%d XP      +%d %s      +%d %s      +%d premium"),
-                P->SumXP,P->SumCredits,EN?TEXT("credits"):TEXT("kred."),P->SumMats,EN?TEXT("salvage"):TEXT("mat."),P->SumPremium),
-                Left+24,Top+91,588,15,Paper,.5f);
-            Text(P->bChest?(EN?TEXT("CHEST"):TEXT("SKRZYNKA")):(EN?TEXT("No chest"):TEXT("Bez skrzynki")),
-                Left+24,Top+130,588,13,Gold,.5f);
-            FString Items;
-            const auto& Loot=P->Career->GetItems();
-            for (int32 I=P->OutcomeFirst;I<Loot.Num();++I)
-                Items+=(Items.IsEmpty()?FString():FString(TEXT("   /   ")))+Loot[I].Label(EN)+TEXT(" · ")+Loot[I].Rarity(EN);
-            Text(Items,Left+24,Top+170,588,15,Paper,.5f);
-        }
-        else if (!P->bCleared)
-            Text(EN?TEXT("Return to the checkpoint"):TEXT("Powrót do punktu kontrolnego"),Left+25,Top+130,586,17,Ice,.5f);
-        else Text(P->bPractice?TEXT("Trening / Practice"):TEXT("Błąd zapisu / Save error"),Left+25,Top+128,586,16,Danger,.5f);
+        Block(Left,Top,636,4,Danger);
+        Text(EN?TEXT("PILOT DOWN"):TEXT("POLEGŁEŚ"),Left+20,Top+46,596,23,Danger,.5f);
+        Text(EN?TEXT("Return to the checkpoint"):TEXT("Powrót do punktu kontrolnego"),Left+25,Top+130,586,17,Ice,.5f);
         Block(Left+68,Top+211,500,56,Gold);
-        Text(P->bCleared?(EN?TEXT("R   /   Tap to return to menu"):TEXT("R   /   Dotknij, aby wrócić do menu")):
-            (EN?TEXT("R   /   Tap to retry"):TEXT("R   /   Dotknij, aby ponowić")),Left+78,Top+239,480,15,FLinearColor::Black,.5f);
+        Text(EN?TEXT("R   /   Tap to retry"):TEXT("R   /   Dotknij, aby ponowić"),Left+78,Top+239,480,15,FLinearColor::Black,.5f);
         return;
     }
+    P->WorldFx.Draw(*P,*this);
     DrawControls(*P);
 #if !PLATFORM_ANDROID && !PLATFORM_IOS
     DrawRect(Panel,0,H-46*Scale,W,46*Scale);

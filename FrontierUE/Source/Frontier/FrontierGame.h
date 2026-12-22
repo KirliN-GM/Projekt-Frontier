@@ -16,6 +16,7 @@
 #include "FrontierField.h"
 #include "FrontierRange.h"
 #include "FrontierLoadoutRules.h"
+#include "FrontierWorld.h"
 #include "FrontierGame.generated.h"
 
 class AFrontierPilot;
@@ -47,6 +48,9 @@ public:
 private:
     friend struct FFrontierPatrol;
     friend struct FFrontierField;
+    friend struct FFrontierWorld;
+    UPROPERTY() TObjectPtr<UTexture2D> GuideAtlas;
+    void LoadGuide();
     void DrawDeck(AFrontierPilot& Pilot);
     void DrawControls(AFrontierPilot& Pilot);
     UPROPERTY() TMap<FName,TObjectPtr<UTexture2D>> DeckArt;
@@ -71,7 +75,12 @@ private:
     friend struct FFrontierPatrol;
     friend struct FFrontierRange;
     friend struct FFrontierField;
+    friend struct FFrontierWorld;
     FFrontierField Field;
+    FFrontierWorld WorldFx;
+    void Spot(int32 Id);
+    float LogTimer=0, OutcomeAge=0;
+    int32 OutcomePage=0;
     int32 MapId = 16;
     int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
     int32 OutcomeFirst = INDEX_NONE;

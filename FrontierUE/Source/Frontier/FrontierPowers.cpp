@@ -149,7 +149,7 @@ void AFrontierPilot::AdvanceRush(float Seconds)
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierRush),false,this);
     const FCollisionResponseParams Response(Capsule->GetCollisionResponseToChannels());
     const FVector Lift(0,0,Move->MaxStepHeight+5.);
-    const float Power=FrontierTitanRush::Damage(Career->ForRole(RoleIndex).Talents);
+    const float Power=90.f*FrontierBase::Rush(Career->ForRole(RoleIndex).Talents,Career->GetColony());
     auto Strike=[&](const FVector& From,const FVector& To,bool bCrash)
     {
         if (bShip) Patrol.Rush(*this,From,To,bCrash,Power);
@@ -238,7 +238,7 @@ void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& 
             !P.RushContact(Leader,Start,End,P.BossPosition(),130.f,3,bWave)) return;
         P.Duel.Hit(DamageValue);
         if (P.Duel.HP<=0 && P.CanRecordCareer())
-            P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex);
+            P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex,P.MapId);
         if (Agents.IsValidIndex(Leader))
         {
             Agents[Leader].Action=false;

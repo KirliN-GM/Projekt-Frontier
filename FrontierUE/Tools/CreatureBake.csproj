@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A local geometry compiler. No Unity, engine installation or package feeds. -->
+  <PropertyGroup>
+    <TargetFramework>net$(NETCoreSdkVersion.Split('.')[0]).0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>CS0649;CS0169</NoWarn>
+    <UseAppHost>false</UseAppHost>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="CreatureBake.cs" />
+    <Compile Include="../Saved/CreatureParts/*.cs" />
+  </ItemGroup>
+</Project>

@@ -3,6 +3,7 @@
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
 #include "FrontierTraining.h"
+#include "FrontierEncounterRules.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -229,8 +230,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         for(int i=0;i<9;i++)
         {
             const float Y0=125+i*61;
-            const bool Enabled=i<3 || i==4 || i==7;
-            const bool Hot=Button(i==0?A::Profile:i==1?A::Stash:i==2?A::Stash:i==4||i==7?A::Account:A::None,TEXT(""),35,Y0,292,55,false,false,i==4?1:i==7?2:0);
+            const bool Enabled=i<3 || (i==3 && !D.bPaused) || i==4 || i==7 || i==8;
+            const bool Hot=Button(i==0?A::Profile:i==1?A::Stash:i==2?A::Storage:i==3 && !D.bPaused?A::Base:i==8?A::Guide:i==4||i==7?A::Account:A::None,TEXT(""),35,Y0,292,55,false,false,i==4?1:i==7?2:0);
             Icon(Marks[i],67,Y0+27.5f,24,Enabled?Aqua:Faded);
             Text(Labels[i],98,Y0+27.5f,175,16,Enabled?White:Ice,0,Enabled);
             Icon(Enabled?I::Arrow:I::Lock,299,Y0+27.5f,Enabled?18:16,Hot?Aqua:Faded);
@@ -471,6 +472,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Button(A::Stash,L(TEXT("EKWIPUNEK"),TEXT("INVENTORY")),865,614,525,60,true);
         return;
     }
+#include "FrontierStorageView.inl"
+#include "FrontierBaseView.inl"
+#include "FrontierWorkshopView.inl"
+#include "FrontierGuideView.inl"
     if (D.Page==P::Stash)
     {
         const auto& Items=D.bCollection?UFrontierCareer::Library(D.CatalogGrade):Career.GetItems();
@@ -524,7 +529,9 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Studio(600,186,276);
         Text(RoleName,601,582,274,16,White,.5f);
         Text(FString::Printf(TEXT("%s %d    /    %d KR"),EN?TEXT("LEVEL"):TEXT("POZIOM"),Stats.Level,Career.GetCredits()),600,610,275,13,Ice,.5f);
-        Button(A::Profile,L(TEXT("PROFIL PILOTA"),TEXT("PILOT PROFILE")),600,633,275,45);
+        Button(A::Profile,L(TEXT("PROFIL"),TEXT("PROFILE")),600,633,108,45);
+        const bool AtBase=!D.bPaused && !D.bCollection && Items.IsValidIndex(D.Item);
+        Button(AtBase?A::Bench:A::None,L(TEXT("WARSZTAT"),TEXT("WORKSHOP")),715,633,160,45,false,AtBase);
         if (!Items.IsValidIndex(D.Item)) return;
         const auto& Pick=Items[D.Item];
         const bool Wrong=!Pick.FitsClass(D.Role);

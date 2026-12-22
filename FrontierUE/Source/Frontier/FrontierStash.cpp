@@ -1,4 +1,5 @@
 #include "FrontierCareer.h"
+#include "FrontierCargo.h"
 #include "FrontierTraining.h"
 #include "FrontierLoadoutRules.h"
 #include "FrontierEncounterRules.h"
@@ -232,6 +233,16 @@ bool UFrontierCareer::PrepareStash()
 {
     using namespace FrontierStash;
     if (Catalog().IsEmpty() || Version < 1 || Version > CurrentVersion) return false;
+    if (SiteLevels.IsEmpty() && Studies.IsEmpty() && !UnitySnapshot.IsEmpty())
+    {
+        if (!RestoreBase(UnitySnapshot)) return false;
+        FrontierUnity::FSnapshot Legacy;
+        if (Encounters.IsEmpty() && FrontierUnity::Read(UnitySnapshot,Legacy) && Legacy.Encounters.Num()==26)
+        {
+            Encounters=MoveTemp(Legacy.Encounters);
+            Encounters.AddZeroed(16);
+        }
+    }
     // Version 1 had no inventory. Upgrading in memory keeps the old on-disk generation intact.
     if (Version == 1 || Revision == 0)
     {
@@ -246,6 +257,11 @@ bool UFrontierCareer::PrepareStash()
         }
         Version = CurrentVersion;
     }
+    if (Shelves.IsEmpty() && Materials.Num()==6)
+    {
+        Shelves.Init(0,6);
+        FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),[](int32){});
+    }
     for (auto& Item : Items) Item.RequiredLevel = Requirement(Item);
     return true;
 }
@@ -255,7 +271,8 @@ bool UFrontierCareer::ValidStash() const
     using namespace FrontierStash;
     if (Premium < 0 || Fragments < 0 || Fragments >= 5 || Materials.Num() != 6 ||
         UnitySnapshot.Len() > FrontierUnity::MaxBytes || Items.Num() > 32768) return false;
-    for (int32 Amount : Materials) if (Amount < 0) return false;
+    if (Shelves.Num()!=6) return false;
+    for (int32 I=0;I<6;++I) if (Shelves[I]<0 || Materials[I]<Shelves[I]) return false;
     for (const auto& T : Tracks) if (!ValidTalents(T.Level,T.Talents)) return false;
     TSet<FString> Ids;
     int32 Masks[ArmorBase+6] = {};
@@ -270,7 +287,7 @@ bool UFrontierCareer::ValidStash() const
         Ids.Add(Item.InstanceId);
         const int32 Slot = SlotOf(Item);
         const int32 WornMask = Item.RoleMask | Item.SideMask;
-        if (Slot < 0 || (WornMask & ~31) || (Item.RoleMask & Item.SideMask) ||
+        if ((Item.bPending && WornMask) || Slot < 0 || (WornMask & ~31) || (Item.RoleMask & Item.SideMask) ||
             (Masks[Slot] & Item.RoleMask) || (Item.SideMask && Slot != 0) ||
             (Secondaries & Item.SideMask)) return false;
         Masks[Slot] |= Item.RoleMask;
@@ -284,7 +301,7 @@ bool UFrontierCareer::ValidStash() const
 bool UFrontierCareer::CanEquip(int32 Role, int32 Index) const
 {
     return !bReadOnly && Tracks.IsValidIndex(Role) && Items.IsValidIndex(Index) &&
-        !(Items[Index].IsEquipped(Role) && Items[Index].Slot()==0) &&
+        !Items[Index].bPending && !(Items[Index].IsEquipped(Role) && Items[Index].Slot()==0) &&
         FrontierStash::Eligible(Items[Index],Role,Tracks[Role].Level);
 }
 
@@ -346,6 +363,12 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     Draft->Fragments = Parsed.Fragments;
     Draft->Materials = Parsed.Materials;
     Draft->UnitySnapshot = Body;
+    if (Parsed.Encounters.Num()==26)
+    {
+        Draft->Encounters=Parsed.Encounters;
+        Draft->Encounters.AddZeroed(16);
+    }
+    if (!Draft->RestoreBase(Body)) return false;
     for (int32 I=0; I<ClassCount; ++I)
     {
         auto& T = Draft->Tracks[I];
@@ -373,6 +396,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
         Dst.RoleMask = Src.MainMask | Src.ModuleMask;
         Dst.SideMask = Src.SideMask;
         Dst.bFavorite = Src.bFavorite;
+        Dst.bPending = Src.bPending;
         Dst.Rank = Src.Rank;
         Dst.Fitting = Src.Fitting;
         Dst.Livery = Src.Livery;
@@ -388,14 +412,20 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     Premium = Draft->Premium;
     Fragments = Draft->Fragments;
     Materials = MoveTemp(Draft->Materials);
+    Shelves=MoveTemp(Draft->Shelves);
+    bArmorNext=Draft->bArmorNext;
     Items = MoveTemp(Draft->Items);
     Tracks = MoveTemp(Draft->Tracks);
+    Encounters=MoveTemp(Draft->Encounters);
+    SiteLevels=MoveTemp(Draft->SiteLevels);
+    Studies=MoveTemp(Draft->Studies);
+    RaidWins=Draft->RaidWins;
     UnitySnapshot = MoveTemp(Draft->UnitySnapshot);
     if (Out) *Out = MoveTemp(Parsed);
     return true;
 }
 
-bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated)
+bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated,int32 Supplies)
 {
     using namespace FrontierStash;
     // The boss drops one salvage unit even without a chest, and one fragment per victory.
@@ -409,6 +439,8 @@ bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest, const TAr
         ++Materials[Material];
         return true;
     };
+    if (Supplies<0 || Supplies>46) return false;
+    for (int32 N=0;N<Supplies;++N) if (!Salvage()) return false;
     if (!Salvage()) return false;
     if (Defeated)
     {
@@ -440,6 +472,7 @@ bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest, const TAr
     const auto Add = [&](const FString& Id, int32 ArmorType = -1, int32 Weight = 0)
     {
         auto& Item = Items.AddDefaulted_GetRef();
+        Item.bPending=true;
         Item.InstanceId = FGuid::NewGuid().ToString(EGuidFormats::Digits);
         Item.Id = Id;
         Item.ArmorType = ArmorType;
@@ -481,7 +514,7 @@ TArray<int32> UFrontierCareer::SortedItems(int32 Role, int32 Filter, int32 Sort,
     {
         const FFrontierItem& Pick=Source[I];
         const int32 Mount=SlotOf(Pick);
-        if ((bFit && !Pick.FitsClass(Role)) || (Filter==1 && Mount!=0)
+        if (Pick.bPending || (bFit && !Pick.FitsClass(Role)) || (Filter==1 && Mount!=0)
             || (Filter==2 && Pick.ArmorType<0) || (Filter==3 && (Mount<=0 || Mount>10))
             || (Filter==4 && !Pick.IsEquipped(Role) && !Pick.IsSecondary(Role)) || (Filter==5 && !Pick.bFavorite)
             || (Filter==6 && (Mount<11 || Mount>=ArmorBase))
@@ -521,26 +554,7 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
     if (!Tracks.IsValidIndex(Role) || Role != Pilot.Id) return;
     const FDefinition* Base = Catalog().Find(Starters[Role]);
     if (!Base) return;
-    const auto Rank = [&](int32 N) { return (Tracks[Role].Talents >> (N*2)) & 3; };
-    // Two-bit talent ranks in the same slot order as Unity's PilotTalents.
-    switch (Role)
-    {
-    case 0:
-        Pilot.Speed += .15f*Rank(0); Pilot.Armor += Rank(1); Pilot.Duration += Rank(2);
-        Pilot.Hit *= 1.f+.04f*Rank(3); Pilot.Rate *= 1.f+.02f*Rank(4); Pilot.Cooldown -= Rank(5); break;
-    case 1:
-        Pilot.Rate *= 1.f+.04f*Rank(0); Pilot.Hit *= 1.f+.03f*Rank(1); Pilot.Duration += Rank(2);
-        Pilot.HP += 5*Rank(3); Pilot.Armor += 2*Rank(4); Pilot.Cooldown -= Rank(5); break;
-    case 2:
-        Pilot.HP += 6*Rank(0); Pilot.Cooldown -= 2*Rank(1); Pilot.Duration += Rank(2);
-        Pilot.Speed += .15f*Rank(3); Pilot.Armor += Rank(4); Pilot.Rate *= 1.f+.03f*Rank(5); break;
-    case 3:
-        Pilot.Armor += 2*Rank(0); Pilot.HP += 4*Rank(1); Pilot.Cooldown -= 2*Rank(2);
-        Pilot.Hit *= 1.f+.03f*Rank(3); Pilot.Rate *= 1.f+.03f*Rank(4); Pilot.Duration += Rank(5); break;
-    case 4:
-        Pilot.Armor += 2*Rank(0); Pilot.Speed += .15f*Rank(1);
-        Pilot.HP += 8*Rank(3); Pilot.Rate *= 1.f+.03f*Rank(4); Pilot.Hit *= 1.f+.04f*Rank(5); break;
-    }
+    FrontierBase::Apply(Pilot,Role,Tracks[Role].Talents,GetColony());
     // Normalize against the class's baked starting DPS; magazine/reload changes
     // are already simulated by UE, and must not also be baked into the cadence.
     const auto Cadence = [](const FDefinition& D) { return FMath::Clamp(FMath::Sqrt(D.Rate/6.f),.55f,1.35f); };

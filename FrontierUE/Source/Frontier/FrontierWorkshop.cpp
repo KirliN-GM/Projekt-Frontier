@@ -1,0 +1,78 @@
+#include "FrontierCareer.h"
+
+FrontierForge::FQuote UFrontierCareer::Quote(int32 Role,int32 Index,int32 Op,int32 Target) const
+{
+    if (bReadOnly || !Tracks.IsValidIndex(Role) || !Items.IsValidIndex(Index) || !Materials.IsValidIndex(Items[Index].Grade)) return {};
+    const auto& Pick=Items[Index];
+    const auto State=GetColony();
+    const bool Starter=Pick.ArmorType<0 && (Pick.Id==TEXT("Horizon") || Pick.Id==TEXT("Vektor") ||
+        Pick.Id==TEXT("Mica") || Pick.Id==TEXT("Atlas") || Pick.Id==TEXT("Cyclone"));
+    return FrontierForge::Evaluate(Items,Items.Num(),Index,Op,Target,State.Levels[2],State.Total(),
+        Materials[Pick.Grade],Tracks[Role].Level,Starter);
+}
+
+bool UFrontierCareer::Work(int32 Role,int32 Index,int32 Op,int32 Target,const FString& Serial,int64 Expected)
+{
+    if (Expected!=Revision || !Items.IsValidIndex(Index) || Items[Index].InstanceId!=Serial) return false;
+    const auto Order=Quote(Role,Index,Op,Target);
+    if (!Order.Available()) return false;
+    const auto Before=Items;
+    const auto Stock=Materials;
+    if (Order.Cost && !FrontierBase::Spend(Materials,Order.Cost)) { Materials=Stock; return false; }
+    switch (Op)
+    {
+    case FrontierForge::Improve: Items[Index].Rank=Order.Desired; break;
+    case FrontierForge::Fit: Items[Index].Fitting=Order.Desired; break;
+    case FrontierForge::Paint: Items[Index].Livery=Order.Desired; break;
+    case FrontierForge::Fuse:
+        Items[Index].Stars=Order.Desired;
+        Items.RemoveAt(Order.Donor);
+        break;
+    case FrontierForge::Recycle:
+        Materials[Items[Index].Grade]+=Order.Units;
+        Items.RemoveAt(Index);
+        break;
+    }
+    IndexedRevision=-1;
+    if (Store()) return true;
+    Items=Before;
+    Materials=Stock;
+    return false;
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Kismet/GameplayStatics.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierForgeTest, "Frontier.Data.Workshop",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierForgeTest::RunTest(const FString&)
+{
+    const FString Root=FString(TEXT("ForgeQA_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const FString A=Root+TEXT("_A"),B=Root+TEXT("_B");
+    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0)) return false;
+    auto* C=UFrontierCareer::ReadSlot(Root);
+    if (!TestTrue(TEXT("Isolated workshop"),C && C->Items.Num()==5 && !C->IsReadOnly())) return false;
+    C->SiteLevels={1,0,1,0,0,0};
+    C->Studies.Init(0,5);
+    C->Materials[0]=10;
+    const auto Serial=C->Items[0].InstanceId;
+    TestTrue(TEXT("Upgrade"),C->Work(0,0,FrontierForge::Improve,0,Serial,0));
+    TestFalse(TEXT("Stale receipt"),C->Work(0,0,FrontierForge::Paint,1,Serial,0));
+    TestTrue(TEXT("Cannot scrap another class's gun"),!C->Quote(1,0,FrontierForge::Recycle,0).Available());
+    C->Observe(2); C->Observe(2); C->Observe(2,true);
+    TestTrue(TEXT("Flush once"),C->FlushLog() && C->Revision==2 && C->FlushLog() && C->Revision==2);
+    TestTrue(TEXT("Boss record"),C->RecordBoss(1,16) && C->Sighting(41)==2 && C->Sighting(20)==2);
+    const auto* Reloaded=UFrontierCareer::ReadSlot(Root);
+    TestTrue(TEXT("Reload"),Reloaded->Sighting(2)==2 && Reloaded->Sighting(41)==2 && Reloaded->Items.Num()==5 &&
+        Reloaded->Items[0].Rank==1 && Reloaded->Materials[0]==7);
+    TestFalse(TEXT("Invalid secret reward"),C->RecordEvacuation(0,false,20,20,16,nullptr,47));
+    TestEqual(TEXT("Invalid payout rolls back"),C->ForRole(0).Evacuations,0);
+    TestTrue(TEXT("Evacuation"),C->RecordEvacuation(0,false,20,20,16,nullptr,46) && C->GetColony().Total()==54);
+    for (const auto& Slot:{A,B}) if (UGameplayStatics::DoesSaveGameExist(Slot,0)) UGameplayStatics::DeleteGameInSlot(Slot,0);
+    return true;
+}
+#endif

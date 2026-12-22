@@ -36,7 +36,8 @@ try {
     Invoke-FrontierCase Data $map 'Automation RunTests Frontier.Data;Quit' @(
         'Result=\{Success\} Name=\{PilotRig\}', 'Result=\{Success\} Name=\{Patrol\}', 'Result=\{Success\} Name=\{Range\}',
         'Result=\{Success\} Name=\{MenuSave\}', 'Result=\{Success\} Name=\{Career\}',
-        'Result=\{Success\} Name=\{TwinSticks\}',
+        'Result=\{Success\} Name=\{TwinSticks\}', 'Result=\{Success\} Name=\{Settlement\}',
+        'Result=\{Success\} Name=\{Workshop\}',
         'Result=\{Success\} Name=\{UnitySnapshot\}', 'Result=\{Success\} Name=\{Stash\}',
         'Result=\{Success\} Name=\{CampaignAndArsenal\}', 'Result=\{Success\} Name=\{CommandantGeometry\}')
     if ($DataOnly) { return }

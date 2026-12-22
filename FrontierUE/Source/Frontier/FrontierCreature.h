@@ -1,0 +1,20 @@
+#pragma once
+#include "CoreMinimal.h"
+
+class AActor;
+class UProceduralMeshComponent;
+
+// One render component per visible actor. Skeletons and immutable bind data are shared.
+// Index 0..25 is FoeCatalog, 26..41 is the boss of map Index-25 (same as the atlas).
+struct FFrontierCreature
+{
+    bool Draw(AActor& Owner,int32 Index,const FVector& Feet,float Yaw,float Time,
+              float Height,float Windup,float Strike,float Hit);
+    void Hide(float Time,bool Dead);
+
+private:
+    TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+    FVector LastFeet=FVector::ZeroVector;
+    int32 Model=INDEX_NONE;
+    float Last=-1,Death=-1,Step=0,Walk=0;
+};

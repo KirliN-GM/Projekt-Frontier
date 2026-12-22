@@ -6,6 +6,7 @@ namespace FrontierUnity
 {
     constexpr int32 MaxBytes = 2 * 1024 * 1024;
     constexpr int32 MaxItems = 16384;
+    constexpr int32 SpeciesCount = 26;
 
     struct FTrack
     {
@@ -26,6 +27,8 @@ namespace FrontierUnity
         TArray<FTrack> Classes;
         TArray<FItem> Items;
         TArray<int32> Materials;
+        // Missing in legacy documents. Otherwise one entry per Unity species: 0 unknown, kills + 1 seen.
+        TArray<int32> Encounters;
         int32 Credits = 0, Premium = 0, Role = 0, EdenModule = 0, Fragments = 0;
         int32 View = 0, Avatar = 0, LastLanding = 1;
         // Quality is the menu index, not Unity's historical encoded value. -1 keeps the UE default.

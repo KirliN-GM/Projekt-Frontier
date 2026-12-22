@@ -46,7 +46,10 @@ namespace Frontier.Migration
             {
                 ["Frontier_Options_English"] = 1, ["Frontier_HangarView_v1"] = 2,
                 ["Frontier_Eden_Module"] = 1, ["Frontier_TalentTree_v1_0"] = 1,
-                ["Frontier_SideOrders_v1_16"] = 7, ["Frontier_Bestiary_v1_25"] = 9
+                ["Frontier_SideOrders_v1_16"] = 7, ["Frontier_Bestiary_v1_25"] = 9,
+                ["Frontier_Bestiary_v1_0"] = int.MinValue, ["Frontier_Bestiary_v1_1"] = 1,
+                ["Frontier_Bestiary_v1_2"] = 2, ["Frontier_Bestiary_v1_3"] = int.MaxValue,
+                ["Frontier_Bestiary_v1_26"] = 999
             };
             string Read(string key)
             {
@@ -65,6 +68,10 @@ namespace Frontier.Migration
             Expect((bool)result["preferences"]["english"] && (int)result["preferences"]["view"] == 2 &&
                    (int)result["preferences"]["edenModule"] == 1, "preferences");
             Expect((int)result["bestiary"][25] == 9 && (int)result["sideOrders"][15] == 7, "decisions");
+            var counters = (JArray)result["bestiary"];
+            Expect(counters.Count == 26 && (int)counters[0] == 0 && (int)counters[4] == 0, "unknown species");
+            Expect((int)counters[1] == 1 && (int)counters[2] == 2 && (int)counters[3] == int.MaxValue,
+                "discovered, defeated, and saturated species counters");
             Expect(Snapshot(Read, Number) == json, "repeat snapshot");
             Expect(result["preferences"]["nick"] == null, "skip nickname by default");
             values["Frontier_Options_Quality"] = 3;

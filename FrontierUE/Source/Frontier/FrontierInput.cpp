@@ -1,4 +1,6 @@
 #include "FrontierGame.h"
+#include "FrontierCareer.h"
+#include "FrontierRewards.h"
 #include "FrontierFlight.h"
 #include "FrontierColony.h"
 #include "FrontierMenuSave.h"
@@ -44,12 +46,13 @@ void AFrontierPilot::Tick(float Seconds)
     if (HandleDeck(*PC)) return;
     if (Life <= 0 || bCleared)
     {
+        if (bCleared) OutcomeAge+=Seconds;
         int32 W=0,H=0;
         PC->GetViewportSize(W,H);
         const float Scale=FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
         auto OnResult=[&](float X,float Y)
         {
-            return FMath::Abs(X-W*.5f)<=250*Scale && FMath::Abs(Y-H*.5f-94*Scale)<=28*Scale;
+            return FMath::Abs(X-W*.5f)<=250*Scale && FMath::Abs(Y-H*.5f-FrontierRewards::Center(bCleared)*Scale)<=28*Scale;
         };
         bool Submit=PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Enter);
         float X=0,Y=0;
@@ -63,6 +66,11 @@ void AFrontierPilot::Tick(float Seconds)
             Submit|=OnResult(X,Y);
         if (Submit)
         {
+            if (bCleared && FrontierRewards::Skip(bChest,OutcomeAge))
+            {
+                OutcomeAge=FrontierRewards::RevealTime;
+                return;
+            }
             if (bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
             else { Deck.bSuppressFire=true; Retry(); }
         }
@@ -175,6 +183,14 @@ void AFrontierPilot::Tick(float Seconds)
     if (Frame.TurnDegrees != 0)
         AddActorWorldRotation(FRotator(0,Frame.TurnDegrees,0));
     const FVector Direction(Frame.X,Frame.Y,0);
+    WorldFx.Tick(*this,Seconds);
+    if (Life<=0) return;
+    LogTimer+=Seconds;
+    if (LogTimer>=12.f)
+    {
+        if (CanRecordCareer()) bCareerWriteError|=!Career->FlushLog();
+        LogTimer=0;
+    }
     UpdatePower(Seconds,bPower,Direction,Controls.bGrounded && !Frame.bJumpStep && !Frame.bRollStep);
     const bool bRushStep=IsRushing();
     if (bRushStep)

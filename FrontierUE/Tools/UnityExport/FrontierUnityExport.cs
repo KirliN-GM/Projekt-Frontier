@@ -152,7 +152,9 @@ namespace Frontier.Migration
             var variants = new JArray();
             for (int map = 1; map <= 16; ++map) variants.Add(number("Frontier_SideOrders_v1_" + map, -1));
             var bestiary = new JArray();
-            for (int unit = 0; unit < 26; ++unit) bestiary.Add(number("Frontier_Bestiary_v1_" + unit, 0));
+            // Match FrontierGear/BestiaryLog.Read. Do not subtract the discovery flag from the counter.
+            for (int unit = 0; unit < 26; ++unit)
+                bestiary.Add(Math.Max(0, number("Frontier_Bestiary_v1_" + unit, 0)));
 
             // Keep individual copies, role/preset masks, overflow receipts and workshop fields as stored.
             // JSON objects are copied without serializing through a reduced DTO.

@@ -1,0 +1,149 @@
+#pragma once
+
+// CampaignConditions, IndustrialPower, SecretRoom and ColonyHazards translated
+// to a per-sortie clock. Seconds, centimetres, UE +X forward. No global RNG.
+#include <cstdint>
+
+namespace FrontierWeather
+{
+    enum class EClimate { Filters, Snow, Rain, Spores, Sand };
+    constexpr EClimate Climate(int Map)
+    {
+        switch(Map)
+        {
+        case 1: case 3: case 7: case 8: case 10: case 12: case 13: case 16: return EClimate::Filters;
+        case 6: case 15: return EClimate::Snow;
+        case 4: case 14: return EClimate::Rain;
+        case 9: return EClimate::Spores;
+        default: return EClimate::Sand;
+        }
+    }
+
+    inline float Sat(float T) { return T<0 ? 0 : T>1 ? 1 : T; }
+    inline float Ease(float T) { T=Sat(T); return T*T*(3-2*T); }
+    inline float Fade(float A,float B) { return Ease(A<B?A:B); }
+
+    enum class EEvent { Medic, Bounty, Protector, Nothing };
+    struct FClock
+    {
+        EClimate Sky=EClimate::Sand;
+        EEvent Deck[3]={EEvent::Medic,EEvent::Bounty,EEvent::Protector};
+        std::uint32_t Seed=1;
+        int Index=0, Kills=0, Cycle=0;
+        float Time=0, Start=0, Duration=0, Next=0, Failure=0, Deadline=0;
+        float Heal=0, Shield=0, Fog=0, Dip=0;
+        double Motor=0;
+        bool Won=false, Lost=false;
+
+        int Roll(int N)
+        {
+            Seed=Seed*1664525u+1013904223u;
+            return int((Seed>>8)%N);
+        }
+
+        void Init(int Map,std::uint32_t Key)
+        {
+            *this=FClock{};
+            Sky=Climate(Map); Seed=Key;
+            for(int I=2; I>0; --I)
+            {
+                const int J=Roll(I+1);
+                const auto Tmp=Deck[I]; Deck[I]=Deck[J]; Deck[J]=Tmp;
+            }
+            Duration=float(17+Roll(12));
+            Start=float(13+Roll(12));
+            Next=Start+Duration*.55f;
+            Failure=float(9+Map%3);
+        }
+
+        float Tick(float Dt,int Defeated)
+        {
+            if(Dt<=0) return 0;
+            Time+=Dt;
+            const float Age=Time-Start;
+            Fog=Fade(Age*.25f,(Duration-Age)*.25f);
+            if(Age>Duration)
+            {
+                Start=Time+34+Roll(32);
+                Duration=float(17+Roll(12));
+            }
+            if(Sky==EClimate::Filters)
+            {
+                const float Trip=Time-Failure;
+                Dip=Fade(Trip/.96f,(8.5f-Trip)/1.8f);
+                if(Trip>8.5f) Failure=Time+52+7*((++Cycle)%4);
+            }
+            Motor+=Dt*(1-Ease(Dip));
+            const float Repaired=Dt<Heal ? Dt : Heal;
+            Heal-=Repaired;
+            Shield=Dt<Shield ? Shield-Dt : 0;
+            if(Deadline>0 && (Defeated>=Kills+3 || Time>=Deadline))
+            {
+                Won=Defeated>=Kills+3;
+                Lost=!Won;
+                Deadline=0;
+            }
+            if(Index<3 && Time>=Next && Deadline<=0)
+            {
+                Next=Time+36+Roll(23);
+                switch(Deck[Index++])
+                {
+                case EEvent::Medic: Heal=10; break;
+                case EEvent::Bounty: Kills=Defeated; Deadline=Time+30; break;
+                case EEvent::Protector: Shield=8; break;
+                default: break;
+                }
+            }
+            return Repaired*4;
+        }
+    };
+
+    struct FVault
+    {
+        float Scan=0, Door=0, Loot=0;
+        bool Claimed=false;
+        bool Tick(float Dt,double X,double Y,double Z)
+        {
+            if(Scan<1)
+                Scan=X>=-443 && X<=-227 && Y>=-169 && Y<=169 && Z>-80 && Z<80 ? Sat(Scan+Dt) : 0;
+            else if(Door<1)
+                Door=Sat(Door+Dt*1.35f);
+            else if(!Claimed && X>=-98 && X<=74 && Y>=-124 && Y<=124 && Z>=-82 && Z<=82)
+                return Claimed=true;
+            else if(Claimed)
+                Loot=Sat(Loot+Dt*.62f);
+            return false;
+        }
+        int Award(int Map) const { return Claimed?8+2*Map:0; }
+    };
+
+    struct FPad
+    {
+        enum class EPhase { Idle, Charge, Surge, Cooldown };
+        EPhase Phase=EPhase::Idle;
+        float T=0;
+        bool Spent=false;
+        bool Tick(float Dt,double X,double Y,double Z)
+        {
+            if(Dt<=0) return false;
+            if(X<-128 || X>128 || Y<-471 || Y>471) Spent=false;
+            if(Phase==EPhase::Idle)
+            {
+                if(Spent || X<-830 || X>830 || Y<-606 || Y>606 || Z<-125 || Z>225) return false;
+                Phase=EPhase::Charge; Spent=false;
+            }
+            T+=(Dt>.075f?.075f:Dt);
+            if(Phase==EPhase::Charge && T>=1.25f) { Phase=EPhase::Surge; T=0; }
+            if(Phase==EPhase::Surge && T>=.83f) { Phase=EPhase::Cooldown; T=0; }
+            if(Phase==EPhase::Cooldown && T>=2.96f) { Phase=EPhase::Idle; T=0; }
+            if(Phase!=EPhase::Surge || Spent || X<-103 || X>103 || Y<-446 || Y>446 || Z>=73 || Z<-100) return false;
+            Spent=true;
+            return true;
+        }
+    };
+
+    enum class EProp { Fuel, Plasma, Crate, Barricade, Module };
+    struct FSpec { int Length, Width, Height, Health, Radius; };
+    static constexpr FSpec Specs[]={{125,125,225,50,385},{125,125,225,50,460},
+        {165,165,150,65,0},{75,320,135,115,0},{165,165,245,135,0}};
+}

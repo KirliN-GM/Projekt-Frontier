@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "FrontierCreature.h"
 #include "FrontierRangeRules.h"
 #include "FrontierShipRules.h"
 #include "FrontierShipRegent.h"
@@ -30,8 +31,11 @@ struct FFrontierPatrol
     void DrawWarnings(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
 
 private:
+    friend class AFrontierPilot;
+    friend struct FFrontierWorld;
     struct FGuard
     {
+        FFrontierCreature Figure;
         FrontierRangeRules::FPost Post{};
         FrontierRangeRules::FShield HP;
         FVector Location=FVector::ZeroVector, Goal=FVector::ZeroVector, Aim=FVector::ZeroVector;

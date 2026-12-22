@@ -58,6 +58,7 @@ void AFrontierPilot::RebuildInventory()
 
 void AFrontierPilot::OpenPause(bool bOptions)
 {
+    if (CanRecordCareer()) bCareerWriteError|=!Career->FlushLog();
     Deck.bPaused=true;
     Deck.Role=RoleIndex;
     Deck.Destination=MapId;
@@ -112,6 +113,12 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
             Action != A::Classes && Action != A::Weapons && Action != A::Apply && Action != A::Start)
             Deck.Role = Pref.Role;
     }
+    if (Action==A::Home && Deck.Page==P::Bench)
+    {
+        if (Deck.BenchRevision>=0) { Deck.BenchRevision=-1; Deck.Go(P::Bench); }
+        else { Deck.Go(P::Stash); RebuildInventory(); }
+        return;
+    }
     if (Action==A::Home && Deck.Page==P::Profile && Deck.bPortraits)
     {
         Deck.bPortraits=false;
@@ -146,6 +153,49 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     }
     switch (Action)
     {
+    case A::Inbound: case A::Outbound:
+        if (Deck.Page==P::Storage)
+        {
+            if (Action==A::Inbound && Deck.Shipments.IsValidIndex(Choice)) Deck.Inbound=Choice;
+            if (Action==A::Outbound && Deck.SpareSlots.IsValidIndex(Choice)) Deck.Outbound=Choice;
+            Deck.StorageStatus=0;
+            Deck.Go(P::Storage);
+        }
+        break;
+    case A::Exchange:
+        if (Deck.Page!=P::Storage || Deck.bPaused || !Deck.Shipments.IsValidIndex(Deck.Inbound) ||
+            !Deck.SpareSlots.IsValidIndex(Deck.Outbound)) break;
+        Deck.StorageStatus=Career->ExchangeCargo(Deck.Shipments[Deck.Inbound],Deck.SpareSlots[Deck.Outbound],Deck.StorageRevision)?1:-1;
+        [[fallthrough]];
+    case A::Storage:
+        if (Action!=A::Exchange) Deck.StorageStatus=0;
+        Deck.StorageRevision=Career->CurrentRevision();
+        Deck.Inbound=Deck.Outbound=0;
+        Deck.Shipments.Reset();
+        Deck.SpareSlots.Reset();
+        for (int32 N=0;N<6;++N) if (Career->OnShelf(N)>0) Deck.SpareSlots.Add(-1-N);
+        for (int32 N=0;N<Career->GetItems().Num();++N)
+        {
+            const auto& Cargo=Career->GetItems()[N];
+            if (Cargo.bPending) Deck.Shipments.Add(N);
+            else if (!Cargo.RoleMask && !Cargo.SideMask && !Cargo.bFavorite) Deck.SpareSlots.Add(N);
+        }
+        Deck.Go(P::Storage);
+        break;
+#include "FrontierBaseActions.inl"
+#include "FrontierWorkshopActions.inl"
+    case A::Guide:
+        Deck.GuideMap=Deck.Destination;
+        Deck.Go(P::Guide);
+        break;
+    case A::Entry:
+        Deck.Entry=FMath::Clamp(Choice,0,41);
+        Deck.Go(P::Guide);
+        break;
+    case A::GuideMap:
+        Deck.GuideMap=FMath::Clamp(Choice,1,16);
+        Deck.Go(P::Guide);
+        break;
     case A::Home:
         Deck.Role = Deck.bPaused ? RoleIndex : Pref.Role;
         Deck.Destination = Deck.bPaused ? (MapId) : Pref.Map;
@@ -435,6 +485,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         }
         return false;
     }
+    if (Deck.Page==P::Base && Deck.BaseTab==2 && !Deck.bPaused) Deck.Raid.Advance(GetWorld()->GetDeltaSeconds());
     // A controller spawned after the avatar may have reset the input mode.
     if (!PC.bShowMouseCursor)
     {

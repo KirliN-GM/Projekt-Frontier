@@ -4,8 +4,14 @@
 #include "FrontierMenuSave.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
+void AFrontierPilot::Spot(int32 Id)
+{
+    if (CanRecordCareer()) Career->Observe(Id);
+}
+
 void AFrontierPilot::NoteKill(int32 Species)
 {
+    if (CanRecordCareer() && Species>=0 && Species<26) Career->Observe(Species,true);
     if (Species>=0 && Species<26 && FrontierEncounters::Species[Species].Rank<3) Defeated.Add(Species);
 }
 
@@ -34,7 +40,7 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
         const int32 Credits=Career->GetCredits(),Premium=Career->GetPremium();
         const int32 Count=Career->GetItems().Num();
         const TArray<int32> Materials=Career->GetMaterials();
-        if (Career->RecordEvacuation(RoleIndex,bChest,XP,Map.MainCredits+(bSide?Map.SideCredits:0),MapId,&Defeated))
+        if (Career->RecordEvacuation(RoleIndex,bChest,XP,Map.MainCredits+(bSide?Map.SideCredits:0),MapId,&Defeated,WorldFx.Supplies()))
         {
             SumXP=XP;
             SumCredits=Career->GetCredits()-Credits;

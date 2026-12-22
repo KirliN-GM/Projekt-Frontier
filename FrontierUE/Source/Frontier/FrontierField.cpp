@@ -197,7 +197,7 @@ void FFrontierField::Retry(AFrontierPilot& P)
         A.Step=A.Repeat=0;
         A.Phase=1;
         A.Action=A.Visible=false;
-        A.Wind=A.Flash=A.Notice=0;
+        A.Wind=A.Flash=A.Notice=A.Kick=0;
         A.Pattern.Reset();
     }
     Refresh=0;
@@ -245,7 +245,7 @@ void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
 
 void FFrontierField::Damage(AFrontierPilot& P,float Amount)
 {
-    if (P.Life<=0 || P.PilotMotion.Dodging() || P.IsRushing() || Amount<=0) return;
+    if (P.Life<=0 || P.WorldFx.Shielded() || P.PilotMotion.Dodging() || P.IsRushing() || Amount<=0) return;
     const float Defence=P.PowerLeft<=0?1.f:P.RoleIndex==4?.4f:P.RoleIndex==3?.5f:P.RoleIndex==1?.75f:1.f;
     P.Life-=Amount*(1.f-.01f*P.Campaign.Classes[P.RoleIndex].Armor)*Defence;
     P.Hurt=.26f;
@@ -263,6 +263,7 @@ void FFrontierField::Damage(AFrontierPilot& P,float Amount)
 
 void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
 {
+    A.Kick=.265f;
     using namespace FrontierEncounters;
     const auto& M=A.Move;
     const FVector Player=P.Feet(), Axis=(A.Lock-A.Start).GetSafeNormal2D();
@@ -331,6 +332,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
     const FVector Player=P.Feet(),Delta=Player-A.Feet;
     const double Range=Delta.Size2D();
     A.Flash-=Dt;
+    A.Kick=FMath::Max(0.f,A.Kick-Dt);
     A.Notice-=Dt;
     if (A.Action)
     {
@@ -341,6 +343,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
     const bool Hidden=P.PowerLeft>0 && P.RoleIndex==0;
     const bool Seen=!Hidden && (A.Boss || Range<(A.Notice>0?2600:1550)) &&
         !FrontierArena::Blocked(P,A.Feet+FVector(0,0,120),Player+FVector(0,0,120));
+    if (Seen && !A.Boss) P.Spot(A.Id);
     if (A.Boss)
     {
         const int32 Current=PhaseFor((P.Duel.HP+P.Duel.Armor)/FMath::Max(1.f,P.Duel.MaxHP+P.Duel.MaxArmor));
@@ -521,12 +524,21 @@ void FFrontierField::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
 
 void FFrontierField::Render(AFrontierPilot& P)
 {
-    // One spatial batch per material. Vary local silhouettes without a ticking actor per limb.
+    // The convoy and emergency silhouettes share material batches.
     TArray<FTransform> Instances[10];
-    for (const auto& A:Agents)
+    for (auto& A:Agents)
     {
-        if (!A.Visible || A.HP<=0) continue;
+        if (!A.Visible || A.HP<=0)
+        {
+            A.Figure.Hide(Timer,A.HP<=0);
+            continue;
+        }
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
+        const float Height=A.Boss?355.f:A.Id==12?82.f:A.Id==23?115.f:134.f+Rank*30.f;
+        const float Warn=A.Action?1.f-A.Wind/FMath::Max(.36f,A.Move.Delay):0.f;
+        if(A.Figure.Draw(P,A.Boss?25+P.MapId:A.Id,A.Feet,A.Heading,Timer,Height,
+                         Warn,A.Kick/.265f,A.Flash/.1f))continue;
+        // A missing cooked asset must not leave the player fighting invisible enemies.
         const float Size=A.Boss?1.98f:.87f+.09f*Rank;
         const float Swing=FMath::Sin(Timer*7+A.Id);
         const float Sway=FMath::Sin(Timer*3+A.Id);

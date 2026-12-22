@@ -1,4 +1,5 @@
 #include "FrontierColony.h"
+#include "FrontierWorld.h"
 #include "FrontierData.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -162,6 +163,7 @@ struct FCut
 struct FView
 {
     TArray<FCut> Parts;
+    double Motor=0;
 };
 // Play-in-editor may run several worlds at once. Do not retain components from
 // the previous mission or move another world's tram when switching cameras.
@@ -399,11 +401,16 @@ bool FFrontierColony::Build(UWorld& World,int32 MapId,FFrontierData& Data,FStrin
     return true;
 }
 
+void FrontierWeather::SetMotor(UWorld& World,double Clock)
+{
+    if(auto* State=FrontierColony::Views.Find(TWeakObjectPtr<UWorld>(&World)))State->Motor=Clock;
+}
+
 void FFrontierColony::Cutaway(UWorld& World,const FVector& Feet,bool bTopDown)
 {
     auto* State=FrontierColony::Views.Find(TWeakObjectPtr<UWorld>(&World));
     if(!State)return;
-    const double Clock=World.GetTimeSeconds();
+    const double Clock=State->Motor;
     for(const auto& Item:State->Parts)
     {
         auto* Part=Item.Component.Get();

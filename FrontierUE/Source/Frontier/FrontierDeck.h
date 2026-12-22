@@ -1,12 +1,15 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "FrontierBaseRules.h"
 
 namespace FrontierDeck
 {
-    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import, Account };
+    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import, Account, Base, Bench, Guide, Storage };
     enum class EAction : uint8 { None, Home, Classes, Maps, Weapons, Options, Profile, Controls,
         Start, Resume, Leave, Confirm, Quit, Role, Face, Browse, Map, Apply, Language, Swap, Mute, Rate, Camera, Stash, PickItem, Equip, Import, ImportConfirm, Range, Quality, Meter, Effects, Music,
-        Filter, Sort, Fit, Account, Nick, Links, Read, Remove, ConfirmRemove, AccountPage, Topic, Describe, Submit, AimMode, Rotate, Portraits, Rarity, Collection, Secondary, Favorite, GradeDown, GradeUp, Details, Talent, Slot };
+        Filter, Sort, Fit, Account, Nick, Links, Read, Remove, ConfirmRemove, AccountPage, Topic, Describe, Submit, AimMode, Rotate, Portraits, Rarity, Collection, Secondary, Favorite, GradeDown, GradeUp, Details, Talent, Slot,
+        Base, BaseTab, BaseSite, BaseRole, BaseSlot, Develop, Research, RaidStart, RaidLane, RaidBoost, RaidShield, RaidRepair, RaidClaim,
+        Bench, Recipe, Variant, ConfirmWork, CommitWork, Guide, Entry, GuideMap, Storage, Inbound, Outbound, Exchange };
 
     struct FTarget
     {
@@ -37,6 +40,15 @@ namespace FrontierDeck
         int32 ImportResult = 0;
         int32 Filter = 0, Sort = 0, Rarity = -1, SlotFilter = -1;
         bool bPortraits = false, bCollection = false, bFromProfile = false;
+        int32 BaseTab=0,BaseSite=0,BaseSlot=0,BaseRole=0,BaseStatus=0;
+        FrontierBase::FRaid Raid;
+        int32 Recipe=0, Variant=0, BenchStatus=0;
+        int64 BenchRevision=-1;
+        FString BenchSerial;
+        int32 Entry=0, GuideMap=1;
+        int32 Inbound=0,Outbound=0, StorageStatus=0;
+        int64 StorageRevision=-1;
+        TArray<int32> Shipments,SpareSlots;
         int32 ProfileTab = 0;
         float PreviewYaw = 0.f, DragX = 0.f;
         int32 CatalogGrade = 0;

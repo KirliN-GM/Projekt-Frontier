@@ -6,7 +6,7 @@ if not exist "%EDITOR%" (
     echo Nie znaleziono edytora "%EDITOR%".
     goto failed
 )
-for %%F in ("Frontier.uproject" "Binaries\Win64\UnrealEditor-Frontier.dll" "Content\Maps\RedArsenal.umap" "Content\Maps\MapOne.umap" "Content\FrontierData\Campaign.json" "Content\FrontierData\ColonyRoutes.bin" "Content\FrontierData\Colony02.bin" "Content\FrontierData\Colony03.bin" "Content\FrontierData\Colony04.bin" "Content\FrontierData\Colony05.bin" "Content\FrontierData\Colony06.bin" "Content\FrontierData\Colony07.bin" "Content\FrontierData\Colony08.bin" "Content\FrontierData\Colony09.bin" "Content\FrontierData\Colony10.bin" "Content\FrontierData\Colony11.bin" "Content\FrontierData\Colony12.bin" "Content\FrontierData\Colony13.bin" "Content\FrontierData\Colony14.bin" "Content\FrontierData\Colony15.bin") do (
+for %%F in ("Frontier.uproject" "Binaries\Win64\UnrealEditor-Frontier.dll" "Content\Maps\RedArsenal.umap" "Content\Maps\MapOne.umap" "Content\FrontierData\Campaign.json" "Content\FrontierData\Creatures.bin" "Content\FrontierData\CreatureCards.bin" "Content\FrontierData\ColonyRoutes.bin" "Content\FrontierData\Colony02.bin" "Content\FrontierData\Colony03.bin" "Content\FrontierData\Colony04.bin" "Content\FrontierData\Colony05.bin" "Content\FrontierData\Colony06.bin" "Content\FrontierData\Colony07.bin" "Content\FrontierData\Colony08.bin" "Content\FrontierData\Colony09.bin" "Content\FrontierData\Colony10.bin" "Content\FrontierData\Colony11.bin" "Content\FrontierData\Colony12.bin" "Content\FrontierData\Colony13.bin" "Content\FrontierData\Colony14.bin" "Content\FrontierData\Colony15.bin") do (
     if not exist "%~dp0%%~F" (
         echo Brak pliku %%~F. Sprawdz projekt i skompiluj FrontierEditor przez Tools\Build.ps1.
         goto failed

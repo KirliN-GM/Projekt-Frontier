@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "FrontierCreature.h"
 #include "FrontierEncounterRules.h"
 class AFrontierPilot;
 class AFrontierHUD;
@@ -23,11 +24,14 @@ struct FFrontierField
     int32 Weight=0,Progress=0;
     TArray<FVector> Optional;
 private:
+    friend class AFrontierPilot;
+    friend struct FFrontierWorld;
     struct FAgent
     {
         FVector Home=FVector::ZeroVector,Feet=FVector::ZeroVector,Lock=FVector::ZeroVector,Start=FVector::ZeroVector;
         int32 Id=0,Sector=0,Step=0,Phase=1,Repeat=0;
-        float HP=0,Delay=0,Wind=0,Heading=0,Flash=0,Notice=0;
+        FFrontierCreature Figure;
+        float HP=0,Delay=0,Wind=0,Heading=0,Flash=0,Notice=0,Kick=0;
         bool Boss=false,Action=false,Visible=false;
         FrontierEncounters::FAttack Move{};
         TArray<FVector,TInlineAllocator<10>> Pattern;

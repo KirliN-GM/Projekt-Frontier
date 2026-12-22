@@ -1,4 +1,6 @@
 #include "FrontierCareer.h"
+#include "FrontierCargo.h"
+#include "FrontierEncounterRules.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
@@ -65,7 +67,9 @@ bool UFrontierCareer::Valid() const
             T.Experience < 0 || (T.Level == T.MaxLevel ? T.Experience != 0 : T.Experience >= T.Threshold()))
             return false;
     }
-    return ValidStash();
+    if (!Encounters.IsEmpty() && Encounters.Num()!=42) return false;
+    for (int32 Value:Encounters) if (Value<0) return false;
+    return ValidStash() && ValidBase();
 }
 
 UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
@@ -117,18 +121,40 @@ bool UFrontierCareer::Store()
         bReadOnly = true;
         return false;
     }
+    if (Materials.Num()!=6 || (!Shelves.IsEmpty() && Shelves.Num()!=6)) return false;
+    const auto Before=Shelves;
+    const bool Next=bArmorNext;
+    if (Shelves.IsEmpty()) Shelves.Init(0,6);
+    TArray<int32> Released;
+    FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),
+        [&](int32 Pick){Released.Add(Pick);});
     ++Revision;
     // A and B alternate. The previous good generation is untouched even on a failed write.
     const FString Target = SlotBase + ((Revision % 2) ? TEXT("_A") : TEXT("_B"));
     if (!Valid() || !StoreCareerCopy(this, Target))
     {
         --Revision;
+        for (int32 Pick:Released) Items[Pick].bPending=true;
+        Shelves=Before;
+        bArmorNext=Next;
         return false;
     }
+    bLogDirty=false;
     return true;
 }
 
-bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated)
+void UFrontierCareer::Observe(int32 Id,bool bKill)
+{
+    if (bReadOnly || Id<0 || Id>=42) return;
+    if (Id>=26) Observe(FrontierEncounters::Finals[Id-26].Boss,bKill);
+    if (Encounters.IsEmpty()) Encounters.Init(0,42);
+    int32& Value=Encounters[Id];
+    if (Value==MAX_int32 || (Value && !bKill)) return;
+    Value=FMath::Max(1,Value)+(bKill?1:0);
+    bLogDirty=true;
+}
+
+bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
 {
     if (bReadOnly || !Tracks.IsValidIndex(ClassId) || XP < 0 || CreditsEarned < 0
         || CreditsEarned > MAX_int32 - Credits) return false;
@@ -156,7 +182,7 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP,
         ++T.Level;
     }
     T.Experience = T.Level == T.MaxLevel ? 0 : int32(Total);
-    if ((Event != EEvent::Evacuation || AwardLoot(T.Level,MapId,bChest,Defeated)) && Store()) return true;
+    if ((Event != EEvent::Evacuation || AwardLoot(T.Level,MapId,bChest,Defeated,Supplies)) && Store()) return true;
     Items.SetNum(OldCount);
     Credits = OldCredits;
     Premium = OldPremium;
@@ -176,15 +202,23 @@ bool UFrontierCareer::RecordObjective(int32 RoleIndex)
     return Record(RoleIndex, EEvent::Objective);
 }
 
-bool UFrontierCareer::RecordBoss(int32 RoleIndex)
+bool UFrontierCareer::RecordBoss(int32 RoleIndex,int32 Mission)
 {
-    return Record(RoleIndex, EEvent::Boss);
+    if (!Mission) return Record(RoleIndex,EEvent::Boss);
+    if (Mission<1 || Mission>16) return false;
+    const auto Old=Encounters;
+    const bool Dirty=bLogDirty;
+    Observe(25+Mission,true);
+    if (Record(RoleIndex,EEvent::Boss)) return true;
+    Encounters=Old;
+    bLogDirty=Dirty;
+    return false;
 }
 
-bool UFrontierCareer::RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated)
+bool UFrontierCareer::RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
 {
     if (MapId < 1 || MapId > 16) return false;
-    return Record(RoleIndex, EEvent::Evacuation, bChest, XP, CreditsEarned, MapId, Defeated);
+    return Record(RoleIndex, EEvent::Evacuation, bChest, XP, CreditsEarned, MapId, Defeated,Supplies);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

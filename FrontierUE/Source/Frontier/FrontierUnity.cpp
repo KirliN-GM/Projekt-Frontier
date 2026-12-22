@@ -51,6 +51,22 @@ namespace
         return !Obj.HasField(Name) || (Obj.HasTypedField(Name, EJson::Boolean) && Obj.TryGetBoolField(Name, Out));
     }
 
+    bool Bestiary(const FJsonObject& Root, FSnapshot& Target)
+    {
+        if (!Root.HasField(TEXT("bestiary"))) return true;
+        const FRows* Counters = nullptr;
+        if (!Root.TryGetArrayField(TEXT("bestiary"), Counters) || !Counters || Counters->Num() != SpeciesCount) return false;
+        Target.Encounters.Reserve(SpeciesCount);
+        for (const auto& Entry : *Counters)
+        {
+            int32 Count = 0;
+            // Old v1 exports could contain a signed PlayerPrefs value before BestiaryLog.Read clamped it.
+            if (!Number(Entry, Count, MIN_int32, MAX_int32)) return false;
+            Target.Encounters.Add(FMath::Max(0, Count));
+        }
+        return true;
+    }
+
     bool Preferences(const FJsonObject& Prefs, FSnapshot& Target)
     {
         int32 Encoded = -1, Music = 0, Voices = 0, Meter = 0;
@@ -225,7 +241,7 @@ bool Read(const FString& Json, FSnapshot& Out)
     const FJsonObject* Stock = Career ? Child(*Career, TEXT("stock")) : nullptr;
     FSnapshot Next;
     if (!Career || !Gear || !Prefs || !Stock || !Tracks(*Root, *Career, Next) ||
-        !Stash(*Stock, *Gear, Next) || !Preferences(*Prefs, Next) ||
+        !Stash(*Stock, *Gear, Next) || !Preferences(*Prefs, Next) || !Bestiary(*Root, Next) ||
         !Optional(*Prefs, TEXT("edenModule"), Next.EdenModule, 2) ||
         !Optional(*Prefs, TEXT("view"), Next.View, 2) ||
         !Optional(*Prefs, TEXT("avatar"), Next.Avatar, 23) ||
@@ -266,6 +282,19 @@ bool FFrontierUnityTest::RunTest(const FString&)
         Saved.Items[1].ArmorType == 3 && Saved.Items[1].Weight == 2 && Saved.Items[2].bPending);
     TestTrue(TEXT("Legacy documents retain default options"), Saved.Quality == -1 && Saved.Volume == 100 &&
         !Saved.bMusicMuted && Saved.Nick.IsEmpty() && Saved.InboxRead == 0);
+    TestTrue(TEXT("Legacy documents omit species counters"), Saved.Encounters.IsEmpty());
+    const FString Populated = Fixture.Replace(TEXT("\"version\":1"),
+        TEXT(R"json("version":1,"bestiary":[-7,1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2147483647])json"));
+    FrontierUnity::FSnapshot Known;
+    TestTrue(TEXT("Unity discovery offset and signed legacy counters"), FrontierUnity::Read(Populated, Known) &&
+        Known.Encounters.Num() == 26 && Known.Encounters[0] == 0 && Known.Encounters[1] == 1 &&
+        Known.Encounters[2] == 2 && Known.Encounters[25] == MAX_int32);
+    for (const TCHAR* Invalid : {TEXT("2147483648"), TEXT("-2147483649"), TEXT("1.5"), TEXT("null"),
+                                 TEXT("\"9\""), TEXT("0,0")})
+        TestFalse(TEXT("Malformed species counter or length"), FrontierUnity::Read(
+            Populated.Replace(TEXT("2147483647"), Invalid), Known));
+    TestFalse(TEXT("Truncated bestiary"), FrontierUnity::Read(Populated.Replace(TEXT("-7,1,2,"), TEXT("1,2,")), Known));
+    TestTrue(TEXT("Failed import preserves species records"), Known.Encounters.Num() == 26 && Known.Encounters[25] == MAX_int32);
     constexpr int32 Decoded[] = {0, 2, 3, 1};
     for (int32 Id = 0; Id < 4; ++Id)
     {

@@ -55,9 +55,17 @@ void AFrontierPilot::InspectDeck()
     if (!Check(Preferences && bReady && !bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
     switch (MenuFrame)
     {
+    case 3: Click(A::Base); break;
+    case 4: Shot(P::Base,TEXT("base")); break;
+    case 5: Click(A::BaseTab,1); break;
+    case 6: Shot(P::Base,TEXT("research")); break;
+    case 7: Click(A::BaseTab,2); break;
+    case 8: Click(A::Home); break;
     case 9: Click(A::Range); break;
     case 19: Shot(P::Home,TEXT("range")); break;
     case 22: Check(Range.VerifyBench(*this),TEXT("firing range")); break;
+    case 23: Click(A::Storage); break;
+    case 24: Click(A::Home); break;
     case 25: Shot(P::Home, TEXT("home")); break;
     case 27: Click(A::Quit); break;
     case 29:
@@ -70,6 +78,11 @@ void AFrontierPilot::InspectDeck()
         if (Check(Preferences->Portrait == 8, TEXT("portrait"))) Shot(P::Profile, TEXT("profile"));
         break;
     case 49: Click(A::Home); break;
+    case 50: Click(A::Guide); break;
+    case 51: Shot(P::Guide,TEXT("species")); break;
+    case 52: Click(A::Entry,26); break;
+    case 53: Shot(P::Guide,TEXT("regent")); break;
+    case 54: Click(A::Home); break;
     case 55: Click(A::Classes); break;
     case 56: Click(A::Role, 0); break;
     case 57: Shot(P::Classes, TEXT("recon")); break;
@@ -87,6 +100,11 @@ void AFrontierPilot::InspectDeck()
         break;
     case 85: Shot(P::Weapons, TEXT("weapons")); break;
     case 91: Click(A::Home); break;
+    case 92: Click(A::Stash); break;
+    case 93: Click(A::Bench); break;
+    case 94: Shot(P::Bench,TEXT("workshop")); break;
+    case 95: Click(A::Home); break;
+    case 96: Click(A::Home); break;
     case 97: Click(A::Maps); break;
     case 103: Click(A::Browse, 13); break;
     case 109: Click(A::Map, 16); break;

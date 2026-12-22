@@ -126,7 +126,8 @@ void AFrontierPilot::BeginPlay()
     const FString Requested = FString(GetWorld()->URL.GetOption(TEXT("Pilot="),TEXT("")));
     if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,4);
     for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
-                              TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box")})
+                              TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
+                              TEXT("Warning"), TEXT("Wave"), TEXT("OrbBurst"), TEXT("Medic"), TEXT("Surge"), TEXT("Vent")})
     {
         FString Path = FString::Printf(TEXT("/Game/Frontier/Audio/%s.%s"),Name,Name);
         if (auto* Wave = LoadObject<USoundBase>(nullptr,*Path)) Audio.Add(FName(Name),Wave);
@@ -370,9 +371,11 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
             const bool WasAlive=Duel.HP>0;
             Duel.Hit(Kit.Hit);
             if (WasAlive && Duel.HP<=0 && CanRecordCareer())
-                bCareerWriteError |= !Career->RecordBoss(RoleIndex);
+                bCareerWriteError |= !Career->RecordBoss(RoleIndex,MapId);
         }
         Gait.Fired = true;
+        WorldFx.Impact(*this,ShotEnd,Kit.Hit);
+        if (Life<=0) return;
         Flash = .052f;
         if (CueDelay <= 0) { PlayCue(TEXT("Pulse")); CueDelay = .085f; }
     }
@@ -391,12 +394,13 @@ void AFrontierPilot::UpdateDuel(float Seconds)
         }
         return;
     }
+    if (Duel.bActive) Spot(25+MapId);
     if (!Duel.bActive || MapId!=16) return;
     const FVector Here = Feet();
     Duel.bCloaked = RoleIndex==0 && PowerLeft>0;
     Duel.Step(Seconds,Here.Y*.01f,Here.X*.01f);
     Commander.Update(BossPosition(),Here-BossPosition(),Duel,Seconds);
-    if (Duel.DamageDue > 0 && !PilotMotion.Dodging() && !IsRushing())
+    if (Duel.DamageDue > 0 && !WorldFx.Shielded() && !PilotMotion.Dodging() && !IsRushing())
     {
         const float Defence = PowerLeft<=0 ? 1.f : RoleIndex==4 ? .4f : RoleIndex==3 ? .5f : RoleIndex==1 ? .75f : 1.f;
         Life -= Duel.DamageDue*(1.f-Campaign.Classes[RoleIndex].Armor*.01f)*Defence;

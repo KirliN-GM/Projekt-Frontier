@@ -82,6 +82,12 @@ namespace Frontier.Migration
             var classes = (JArray)root["career"]["classes"];
             var talents = (JArray)root["talents"];
             var gear = (JObject)root["gear"];
+            if (root["bestiary"] != null)
+            {
+                var counters = root["bestiary"] as JArray;
+                Require(counters?.Count == 26);
+                foreach (var countToken in counters) Int(countToken, int.MaxValue, int.MinValue);
+            }
             var levels = new int[5];
             Require(classes.Count == 5 && talents.Count == 5);
             for (int i = 0; i < 5; ++i)
@@ -195,8 +201,21 @@ namespace Frontier.Migration
             string json = Snapshot(k => k == CareerKey ? career : gear, (k, fallback) => fallback);
             Require(Validate(json, catalog) == 3);
             Require(Validate(json.Replace("\"moduleMask\":16", "\"moduleMask\":32"), catalog) == 3);
+            var sample = JObject.Parse(json);
+            sample.Remove("bestiary");
+            Require(Validate(sample.ToString(Formatting.None), catalog) == 3);
+            string WithRecords(JToken records)
+            {
+                sample["bestiary"] = records;
+                return sample.ToString(Formatting.None);
+            }
+            string WithLast(JToken last) => WithRecords(new JArray(Enumerable.Repeat(0, 25), last));
+            Require(Validate(WithLast(int.MaxValue), catalog) == 3);
+            Require(Validate(WithLast(int.MinValue), catalog) == 3);
             int rejected = 0;
             foreach (string invalid in new[] {
+                WithRecords(new JArray()), WithRecords(new JArray(Enumerable.Repeat(0, 27))), WithRecords(JValue.CreateNull()),
+                WithLast(2147483648L), WithLast(-2147483649L), WithLast("9"), WithLast(1.5), WithLast(JValue.CreateNull()),
                 json.Replace("Cyclone", "Unknown"), json.Replace("\"weight\":2", "\"weight\":1"),
                 json.Replace("\"credits\":73", "\"credits\":-1"), json.Replace("\"experience\":41", "\"experience\":108"),
                 json.Replace("\"grade\":1", "\"grade\":5"), json.Replace("\"moduleMask\":16", "\"moduleMask\":1048576"),
@@ -205,8 +224,8 @@ namespace Frontier.Migration
                 try { Validate(invalid, catalog); }
                 catch (Exception e) when (e is InvalidDataException || e is KeyNotFoundException) { ++rejected; }
             }
-            Require(rejected == 8);
-            Console.WriteLine("OK. Syntetyczna kopia i 8 niepoprawnych wariantów. Bez odczytu PlayerPrefs.");
+            Require(rejected == 16);
+            Console.WriteLine("OK. Syntetyczna kopia i 16 niepoprawnych wariantów. Bez odczytu PlayerPrefs.");
         }
 
         static int Main(string[] args)

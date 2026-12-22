@@ -4,6 +4,8 @@
 
 **Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym samym katalogu. Widok edytora pokazuje poziom `RedArsenal`. Dopiero **Play** wyświetla menu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego.
 
+**Etap 6** • [Baza, warsztat, bestiariusz i wydarzenia](Docs/Etap-06.md) · [Karty 16 bossów](Docs/Bossowie.png)
+
 **Etap 5** • [Profil, ekwipunek, talenty i kampania 1–16](Docs/Etap-05.md) · [28 ujęć geometrii map 2–15 na CPU](Docs/ColonySurvey.png)
 
 **Etap 4** • [Ustawienia, konto, animacje, wyposażenie, strzelnica i patrole](Docs/Etap-04.md)
@@ -18,7 +20,10 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Mapy (**M** na ekranie głównym) | Przejrzyj 16 opisów wypraw, liczbę sektorów, bossów i zadania. Kliknij **Wybierz mapę**, a potem **Graj**. Dostępne są misje 1–16. Sceneria map 2–15 powstaje po wejściu do misji. |
 | Profil lub portret w prawym górnym rogu | Wybierz klasę i portret, obróć postać, obejrzyj sprzęt i parametry, wydaj punkty talentów. |
 | Uzbrojenie lub Ekwipunek | Porównuj modele, filtruj po klasie i rzadkości, zakładaj zdobyty sprzęt. Czerwone pozycje są niedostępne dla tej klasy. |
-| Magazyn (I) | Filtruj, sortuj i porównaj zmiany siedmiu parametrów przed zmianą sprzętu. |
+| Ekwipunek (**I**) → Warsztat | Ulepsz broń lub pancerz, zmień osprzęt i kolor, połącz duplikaty lub odzyskaj materiały. |
+| Magazyn | Sprawdź wolne miejsca, odbierz sprzęt z dostaw lub zamień go na nieużywaną rzecz albo stos materiałów. |
+| Baza | Rozwijaj sześć budynków, prowadź badania pięciu klas i odpieraj ataki na Ares. |
+| Bestiariusz | Porównaj statystyki gatunków na mapach, ataki bossów i liczniki spotkań. |
 | Strzelnica (T) | Sprawdź obrażenia, DPS i celność na trzech tarczach. |
 | Ustawienia → Konto i pomoc | Wybierz portret, ustaw nick, sprawdź wiadomości, alerty, historię zmian i lokalny formularz pomocy. |
 | Ustawienia (**O** na ekranie głównym) | Wybierz język menu PL lub EN, wybierz jakość grafiki, ustaw głośność muzyki i efektów osobno, ustaw kamerę, zamień strony joysticków i ustaw limit 30 lub 60 FPS. Limit dotyczy gry uruchomionej poza edytorem i trybem pomiarowym. Komunikaty podczas misji są po polsku. |
@@ -82,7 +87,7 @@ Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Szansa 
 ![Hangar statku Frontier](Docs/Frontier-Hangar.png)
 ![Pojedynek z Komendantem](Docs/Komendant.png)
 
-Do przeniesienia pozostały między innymi pełne AI, docelowe animacje, pełny wpływ rozwoju na walkę, pozostałe zakładki menu, baza i sieć. Arena używa statystyk klasy po uwzględnieniu obsługiwanych talentów i sprzętu. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
+Do dalszych prac należą m.in. porównanie zachowania AI i animacji w silniku, pozostałe zakładki menu oraz sieć. Walka korzysta ze statystyk po uwzględnieniu talentów, badań i sprzętu. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
 
 ## Katalog projektu
 

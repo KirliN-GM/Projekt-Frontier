@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "FrontierBaseRules.h"
+#include "FrontierForge.h"
 #include "FrontierCareer.generated.h"
 
 struct FFrontierClass;
@@ -22,6 +24,7 @@ struct FRONTIER_API FFrontierItem
     UPROPERTY(SaveGame) int32 ArmorType = INDEX_NONE;
     UPROPERTY(SaveGame) int32 Weight = 0;
     UPROPERTY(SaveGame) bool bFavorite = false;
+    UPROPERTY(SaveGame) bool bPending = false;
     UPROPERTY(SaveGame) int32 Rank = 0;
     UPROPERTY(SaveGame) int32 Fitting = 0;
     UPROPERTY(SaveGame) int32 Livery = 0;
@@ -68,6 +71,9 @@ public:
     int32 GetCredits() const { return Credits; }
     int32 GetPremium() const { return Premium; }
     const TArray<int32>& GetMaterials() const { return Materials; }
+    int32 StorageUsed() const;
+    int32 OnShelf(int32 Grade) const { return Shelves.IsValidIndex(Grade)?Shelves[Grade]:0; }
+    bool ExchangeCargo(int32 Incoming,int32 Outgoing,int64 Expected);
     int32 GetFragments() const { return Fragments; }
     const TArray<FFrontierItem>& GetItems() const { return Items; }
     static const TArray<FFrontierItem>& Library(int32 Grade);
@@ -88,13 +94,33 @@ public:
     bool IsReadOnly() const { return bReadOnly; }
     bool UsedBackup() const { return bRecovered; }
 
+    FrontierBase::FState GetColony() const;
+    bool DevelopBase(int32 Site,int32 Expected);
+    bool ResearchBase(int32 Role,int32 Slot,int32 Expected);
+    bool FinishRaid(const FrontierBase::FRaid& Raid);
+    bool ValidBase() const;
+    bool RestoreBase(const FString& Body);
+    int64 CurrentRevision() const { return Revision; }
+    FrontierForge::FQuote Quote(int32 Role,int32 Index,int32 Op,int32 Target) const;
+    bool Work(int32 Role,int32 Index,int32 Op,int32 Target,const FString& Serial,int64 Expected);
+    void Observe(int32 Id,bool bKill=false);
+    int32 Sighting(int32 Id) const { return Encounters.IsValidIndex(Id)?Encounters[Id]:0; }
+    bool FlushLog() { return !bLogDirty || Store(); }
+
     bool RecordDeath(int32 RoleIndex);
     bool RecordObjective(int32 RoleIndex);
-    bool RecordBoss(int32 RoleIndex);
+    bool RecordBoss(int32 RoleIndex,int32 Mission=0);
     bool RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16,
-        const TArray<int32>* Defeated = nullptr);
+        const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
 
 private:
+    friend class FFrontierForgeTest;
+    bool CommitBase(const FrontierBase::FState& State);
+    UPROPERTY(SaveGame) TArray<int32> SiteLevels;
+    UPROPERTY(SaveGame) TArray<int32> Studies;
+    UPROPERTY(SaveGame) int32 RaidWins = 0;
+    UPROPERTY(SaveGame) TArray<int32> Encounters;
+    bool bLogDirty = false;
     friend class FFrontierCareerTest;
     friend class FFrontierStashTest;
     friend class FFrontierImportCheck;
@@ -107,6 +133,8 @@ private:
     UPROPERTY(SaveGame) int32 Premium = 0;
     UPROPERTY(SaveGame) int32 Fragments = 0;
     UPROPERTY(SaveGame) TArray<int32> Materials;
+    UPROPERTY(SaveGame) TArray<int32> Shelves;
+    UPROPERTY(SaveGame) bool bArmorNext=false;
     UPROPERTY(SaveGame) TArray<FFrontierItem> Items;
     // Preserve unimplemented Unity fields, including parked equipment presets, for migration.
     UPROPERTY(SaveGame) FString UnitySnapshot;
@@ -116,7 +144,7 @@ private:
 
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
-    bool Record(int32 ClassId, EEvent Event, bool bChest = false, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16, const TArray<int32>* Defeated = nullptr);
+    bool Record(int32 ClassId, EEvent Event, bool bChest = false, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16, const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;
@@ -124,7 +152,7 @@ private:
     void CalculateLoadout(int32 Role,FFrontierClass& Pilot,int32 Preview, const FFrontierItem* InspectItem=nullptr) const;
     bool PrepareStash();
     bool ValidStash() const;
-    bool AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated);
+    bool AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated,int32 Supplies);
     static UFrontierCareer* ReadSlot(const FString& Base);
     bool Store();
 };

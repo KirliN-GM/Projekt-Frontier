@@ -259,7 +259,7 @@ void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
         if (Victim->Post.Sector==4)
         {
             Regent=FrontierShip::FRegent{};
-            if (P.CanRecordCareer()) P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex);
+            if (P.CanRecordCareer()) P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex,1);
             P.PlayCue(TEXT("Cleared"));
         }
         else P.NoteKill(Victim->Post.Id);
@@ -373,7 +373,11 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
         if (G.Post.Sector==Current && G.Alive() && P.Life>0)
         {
             if (G.Stun>0) { G.Stun-=Dt; G.Red-=Dt; }
-            else if (G.Post.Sector==4) AdvanceRegent(P,G,Dt);
+            else if (G.Post.Sector==4)
+            {
+                if (Mission.Sealed) P.Spot(26);
+                AdvanceRegent(P,G,Dt);
+            }
             else Update(P,G,I,Dt);
         }
         Draw(G,I);
@@ -384,7 +388,7 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
 
 void FFrontierPatrol::Damage(AFrontierPilot& P,float Power)
 {
-    if (P.Life<=0 || Truce>0 || P.IsRushing() || P.PilotMotion.Dodging() || (P.RoleIndex==0 && P.PowerLeft>0)) return;
+    if (P.Life<=0 || P.WorldFx.Shielded() || Truce>0 || P.IsRushing() || P.PilotMotion.Dodging() || (P.RoleIndex==0 && P.PowerLeft>0)) return;
     const float Resist=P.PowerLeft<=0 ? 1.f:P.RoleIndex==4 ? .4f:P.RoleIndex==3 ? .5f:P.RoleIndex==1 ? .75f:1.f;
     P.Life-=Power*Resist*(1.f-P.Campaign.Classes[P.RoleIndex].Armor*.01f);
     if (P.Hurt<=0) P.PlayCue(TEXT("Hurt"));
@@ -409,6 +413,7 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
     const FVector Player=P.GetActorLocation();
     const double Distance=FVector::Dist2D(Player,G.Location);
     const bool Visible=!Hidden && Distance<1900. && Sees(P,Mount,Player);
+    if (Visible) P.Spot(G.Post.Id);
     const bool Active=Visible && Truce<=0;
     G.Cooldown-=Dt;
     G.Burst-=Dt;
@@ -511,15 +516,21 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
 void FFrontierPatrol::Draw(FGuard& G,int32 Index) const
 {
     const bool Show=G.Alive() && G.Post.Sector==Current;
-    if (!Show && !G.Body->IsVisible()) return;
-    G.Body->SetVisibility(Show);
-    G.Gun->SetVisibility(Show);
-    G.Sight->SetVisibility(Show);
+    if(!Show)G.Figure.Hide(Time,!G.Alive() && G.Post.Sector==Current);
+    const auto& K=FrontierWatch::Kit(G.Post.Id);
+    const bool Crown=G.Post.Sector==4;
+    const float Warn=Crown?(Regent.Delay>0?1-Regent.Delay/FMath::Max(.01f,Regent.Period):0):
+        (G.Tell>0?1-G.Tell/(.68f+.11f*(Index%3)):0);
+    const float Snap=Crown?Regent.Recoil/.27f:G.Burst/.11f;
+    const bool Detail=Show && G.Figure.Draw(*G.Body->GetOwner(),Crown?26:G.Post.Id,
+        G.Location,G.Yaw,Time,K.Height,Warn,Snap,G.Red/.12f);
+    G.Body->SetVisibility(Show && !Detail);
+    G.Gun->SetVisibility(Show && !Detail);
+    G.Sight->SetVisibility(Show && !Detail);
     const bool Tracking=Show && (G.Tell>0 || G.Burst>0);
     G.Alert->SetVisibility(Tracking);
     G.Track->SetVisibility(Tracking);
-    if (!Show) return;
-    const auto& K=FrontierWatch::Kit(G.Post.Id);
+    if (!Show || (Detail && !Tracking)) return;
     const double Scale=K.Height/155.;
     const double Bob=FMath::Sin(Index+Time*3.f)*4.5;
     const FVector Base=G.Location+FVector(0,0,Bob+3.);
