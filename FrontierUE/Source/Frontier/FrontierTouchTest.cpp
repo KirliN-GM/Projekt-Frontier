@@ -13,7 +13,7 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
     const FIntPoint Sizes[] = {{960,540}, {1280,720}, {1600,720}, {1440,1080}, {2400,1080}};
     for (const FIntPoint Size : Sizes)
     {
-        const FLayout Layout(Size.X,Size.Y);
+        FLayout Layout(Size.X,Size.Y);
         const FVector2D Left = Layout.Hat[0], Right = Layout.Hat[1];
         const FVector2D Up(0,-Layout.Radius), East(Layout.Radius,0);
         const FVector2D Middle(Size.X*.5, Size.Y*.5);
@@ -125,6 +125,14 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         Read();
         const auto Released=Motion.Step(.02f,Input);
         Check(!Fire && Released.X==0 && Released.Y==0 && Released.TurnDegrees==0,TEXT("no drift after releasing both"));
+        const FVector2D OtherGun(258*Layout.Scale,263*Layout.Scale);
+        Check(Layout.Hit(OtherGun)==EControl::None,TEXT("no swap button with a single gun"));
+        Layout.WeaponKey=true;
+        Press(FSample::Mouse,OtherGun);
+        Read();
+        Check(State.WeaponPressed && !Fire,TEXT("switching must not fire"));
+        Read();
+        Check(!State.WeaponPressed && !Fire,TEXT("holding does not repeat switching"));
     }
     return true;
 }

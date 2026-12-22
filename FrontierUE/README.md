@@ -58,6 +58,7 @@ Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Szansa 
 | Ruch i obrót postaci z kamerą | WASD i Q/E |
 | Wybór przy starcie w promieniu 6 m | 1 Zwiadowca, 2 Szturmowiec, 3 Medyk, 4 Technik, 5 Tytan |
 | Strzał do przodu | Spacja lub lewy przycisk myszy, R przeładowuje częściowo zużyty magazynek, pusty przeładowuje się automatycznie |
+| Druga broń | W plecaku wybierz Broń II. W misji użyj X lub dotknij nazwy zapasowej broni poniżej amunicji. |
 | Skok i unik | F i lewy Shift |
 | Umiejętność klasy | C |
 | Zmiana widoku | V |

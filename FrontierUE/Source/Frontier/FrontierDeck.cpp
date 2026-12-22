@@ -175,6 +175,13 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
             Deck.Go(P::Profile);
         }
         break;
+    case A::Secondary:
+        if (!Deck.bPaused && !Deck.bCollection && Deck.Page==P::Stash)
+        {
+            Deck.bEquipError=!Career->ToggleSecondary(Deck.Role,Deck.Item);
+            if (!Deck.bEquipError) RebuildInventory();
+        }
+        break;
     case A::Favorite:
         if (!Deck.bPaused && !Deck.bCollection && Deck.Page==P::Stash)
         {
@@ -210,8 +217,8 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     case A::Slot: case A::Stash:
         Deck.bFromProfile=Deck.Page==P::Profile;
         Deck.bCollection=false;
-        Deck.SlotFilter=Action==A::Slot?Choice:INDEX_NONE;
-        Deck.Item=Action==A::Slot?Career->EquippedAt(Deck.Role,Choice):INDEX_NONE;
+        Deck.SlotFilter=Action==A::Slot?(Choice==22?0:Choice):INDEX_NONE;
+        Deck.Item=Action!=A::Slot?INDEX_NONE:Choice==22?Career->SecondaryAt(Deck.Role):Career->EquippedAt(Deck.Role,Choice);
         Deck.Rarity=INDEX_NONE;
         Deck.Filter=0;
         Deck.bFit=false;

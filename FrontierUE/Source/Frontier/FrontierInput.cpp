@@ -120,7 +120,8 @@ void AFrontierPilot::Tick(float Seconds)
     PC->GetViewportSize(Width, Height);
     if (Width>0 && Height>0)
     {
-        const FrontierTouch::FLayout Layout(Width,Height);
+        FrontierTouch::FLayout Layout(Width,Height);
+        Layout.WeaponKey=SecondaryIndex!=INDEX_NONE;
         FrontierTouch::FSample Sample;
         bool bTouchDown=false;
         for (int32 Finger=0;Finger<FrontierTouch::FSample::Fingers;++Finger)
@@ -163,6 +164,7 @@ void AFrontierPilot::Tick(float Seconds)
         Controls.bMoveHeld=Controls.bLookHeld=false;
         bFire=PC->IsInputKeyDown(EKeys::SpaceBar);
     }
+    if (!Controls.bDodge && !bPower && (Pads.WeaponPressed || PC->WasInputKeyJustPressed(EKeys::X))) SwitchWeapon();
     if (PC->WasInputKeyJustPressed(EKeys::R) && Reload<=0 && Ammo<Campaign.Classes[RoleIndex].Capacity)
         Reload=FMath::Max(.01f,Campaign.Classes[RoleIndex].Reload);
     Flash -= Seconds;

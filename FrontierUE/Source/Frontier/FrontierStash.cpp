@@ -288,6 +288,24 @@ bool UFrontierCareer::CanEquip(int32 Role, int32 Index) const
         FrontierStash::Eligible(Items[Index],Role,Tracks[Role].Level);
 }
 
+int32 UFrontierCareer::SecondaryAt(int32 Role) const
+{
+    return Tracks.IsValidIndex(Role)?Items.IndexOfByPredicate([Role](const FFrontierItem& I)
+        {return I.IsSecondary(Role);}):INDEX_NONE;
+}
+
+bool UFrontierCareer::ToggleSecondary(int32 Role,int32 Index)
+{
+    if (!CanEquip(Role,Index) || Items[Index].Slot()!=0 || EquippedAt(Role,0)==INDEX_NONE) return false;
+    const int32 Previous=SecondaryAt(Role), Bit=1<<Role;
+    if (Previous!=INDEX_NONE) Items[Previous].SideMask&=~Bit;
+    if (Previous!=Index) Items[Index].SideMask|=Bit;
+    if (Store()) return true;
+    Items[Index].SideMask&=~Bit;
+    if (Previous!=INDEX_NONE) Items[Previous].SideMask|=Bit;
+    return false;
+}
+
 bool UFrontierCareer::ToggleItem(int32 Role, int32 Index)
 {
     if (!CanEquip(Role,Index)) return false;
@@ -465,7 +483,7 @@ TArray<int32> UFrontierCareer::SortedItems(int32 Role, int32 Filter, int32 Sort,
         const int32 Mount=SlotOf(Pick);
         if ((bFit && !Pick.FitsClass(Role)) || (Filter==1 && Mount!=0)
             || (Filter==2 && Pick.ArmorType<0) || (Filter==3 && (Mount<=0 || Mount>10))
-            || (Filter==4 && !Pick.IsEquipped(Role)) || (Filter==5 && !Pick.bFavorite)
+            || (Filter==4 && !Pick.IsEquipped(Role) && !Pick.IsSecondary(Role)) || (Filter==5 && !Pick.bFavorite)
             || (Filter==6 && (Mount<11 || Mount>=ArmorBase))
             || (SlotFilter>=0 && SlotFilter!=Mount) || (Rarity>=0 && Pick.Grade!=Rarity)) continue;
         Result.Add(I);
@@ -677,6 +695,14 @@ bool FFrontierStashTest::RunTest(const FString&)
     Fresh->ApplyLoadout(4,Before);
     TestTrue(TEXT("Preview matches actual swap"),FMath::IsNearlyEqual(Before.Armor,Preview.Armor)
         && FMath::IsNearlyEqual(Before.Hit,Preview.Hit) && Before.Armor<Titan.Armor);
+    TestFalse(TEXT("Do not remove the primary"),Fresh->ToggleItem(4,1));
+    TestFalse(TEXT("Primary cannot occupy two slots"),Fresh->ToggleSecondary(4,1));
+    TestFalse(TEXT("Modules cannot be secondary"),Fresh->ToggleSecondary(4,3));
+    TestFalse(TEXT("Locked secondary"),Fresh->ToggleSecondary(4,2));
+    TestTrue(TEXT("Sidearm one copy, two roles"),Fresh->ToggleSecondary(4,0) && Fresh->SecondaryAt(4)==0 && Fresh->Items[0].IsEquipped(3));
+    TestTrue(TEXT("Filter counts secondary"),Fresh->SortedItems(4,4,0,false,false).Contains(0));
+    TestTrue(TEXT("Promote sidearm"),Fresh->ToggleItem(4,0) && Fresh->SecondaryAt(4)==1 && Fresh->EquippedAt(4,0)==0);
+    TestTrue(TEXT("Reverse swap"),Fresh->ToggleItem(4,1) && Fresh->ToggleSecondary(4,0) && Fresh->SecondaryAt(4)==INDEX_NONE);
     TestTrue(TEXT("Chestless boss still delivers salvage and forges fifth fragment"),
         Fresh->RecordEvacuation(4,false) && Fresh->GetFragments()==0 && Fresh->Materials.Num()==6 &&
         Fresh->Materials[5] >= 1 && Fresh->Items.Num()==5 && Fresh->GetCredits()==30);

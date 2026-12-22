@@ -184,9 +184,31 @@ void AFrontierPilot::RefreshLoadouts()
         Career->ApplyLoadout(Id,Campaign.Classes[Id]);
 }
 
+void AFrontierPilot::SwitchWeapon()
+{
+    if (SecondaryIndex==INDEX_NONE || !Magazines.Switch(Ammo,Life<=0 || bCleared || Deck.bOpen ||
+        PilotMotion.Dodging() || IsRushing() || GunDelay>0 || Reload>0)) return;
+    Swap(Holstered,Campaign.Classes[RoleIndex]);
+    GunDelay=.32f;
+    Flash=0;
+    SuitRig.ClosePreview();
+    SuitRig.Build(*this);
+    PlayCue(TEXT("Uplink"));
+}
+
 void AFrontierPilot::Choose(int32 Index)
 {
     ClearPower();
+    // In-mission weapon switches never alter the saved primary or recharge a magazine.
+    if (Magazines.Second) Swap(Holstered,Campaign.Classes[RoleIndex]);
+    Magazines={};
+    SecondaryIndex=Career->SecondaryAt(Index);
+    if (SecondaryIndex!=INDEX_NONE)
+    {
+        Holstered=BaseClasses[Index];
+        if (Career->PreviewLoadout(Index,SecondaryIndex,Holstered)) Magazines.Other=Holstered.Capacity;
+        else SecondaryIndex=INDEX_NONE;
+    }
     RoleIndex = Index;
     Reload = GunDelay = Flash = 0;
     const auto& Pilot = Campaign.Classes[Index];

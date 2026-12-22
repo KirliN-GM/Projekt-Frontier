@@ -6,7 +6,7 @@
 // Lengths from HangarHudSkin in Unity (reference resolution 1920 x 1080).
 namespace FrontierTouch
 {
-    enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Swap, Camera, Menu, Settings, Fire };
+    enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Swap, Camera, Menu, Settings, Fire, Weapon };
     struct FLayout
     {
         float Scale;
@@ -35,6 +35,7 @@ namespace FrontierTouch
             Camera={W-304*Scale,76*Scale};
             Swap={W-416*Scale,76*Scale};
         }
+        bool WeaponKey=false;
         EControl Hit(FVector2D Pos) const
         {
             auto Near=[&](FVector2D C,float R){ return (C-Pos).SizeSquared() <= FMath::Square(R); };
@@ -45,6 +46,8 @@ namespace FrontierTouch
             if (Near(Dodge,83*Scale)) return EControl::Dodge;
             if (Near(Power,91*Scale)) return EControl::Power;
             auto InKey=[&](FVector2D C) {return FMath::Abs(Pos.X-C.X)<=50*Scale && FMath::Abs(Pos.Y-C.Y)<=50*Scale;};
+            if (WeaponKey && FMath::Abs(Pos.X-258*Scale)<=234*Scale && FMath::Abs(Pos.Y-263*Scale)<=34*Scale)
+                return EControl::Weapon;
             if (InKey(Settings)) return EControl::Settings;
             if (InKey(Camera)) return EControl::Camera;
             if (InKey(Menu)) return EControl::Menu;
@@ -66,6 +69,7 @@ namespace FrontierTouch
 
     struct FState
     {
+        bool WeaponPressed=false;
         EControl Captured[FSample::Fingers+1] = {};
         FVector2D Stick[2] = {};
         bool Held(EControl Control) const
@@ -77,6 +81,7 @@ namespace FrontierTouch
         void Read(const FLayout& Layout, const FSample& Frame, bool Swapped,
                   FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Swap, bool& Menu, bool& Camera, bool& Settings, bool AutoFire=true)
         {
+            WeaponPressed=false;
             // Release before acquisition so a second contact can take over on the same frame.
             for (int32 I=0;I<=FSample::Mouse;++I)
                 if (!Frame.Contacts[I].Down || Frame.Contacts[I].New) Captured[I]=EControl::None;
@@ -95,6 +100,7 @@ namespace FrontierTouch
                     Motion.bDodge |= Owner==EControl::Dodge;
                     Ability |= Owner==EControl::Power;
                     Swap |= Owner==EControl::Swap;
+                    WeaponPressed |= Owner==EControl::Weapon;
                     Menu |= Owner==EControl::Menu;
                     Camera |= Owner==EControl::Camera;
                     Settings |= Owner==EControl::Settings;

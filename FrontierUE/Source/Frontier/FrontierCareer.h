@@ -28,6 +28,7 @@ struct FRONTIER_API FFrontierItem
     // Rebuilt from the shipped catalog when a save is loaded.
     int32 RequiredLevel = 1;
     bool IsEquipped(int32 Role) const { return Role >= 0 && Role < 5 && (RoleMask & (1 << Role)) != 0; }
+    bool IsSecondary(int32 Role) const { return Role>=0 && Role<5 && (SideMask & (1<<Role))!=0; }
     FString Label(bool bEnglish) const;
     FString Rarity(bool bEnglish) const;
     static FString GradeName(int32 GradeIndex,bool bEnglish);
@@ -74,6 +75,8 @@ public:
     bool Inspect(int32 Role,const FFrontierItem& Pick,FFrontierClass& Base) const;
     bool CanEquip(int32 Role, int32 Index) const;
     bool ToggleItem(int32 Role, int32 Index);
+    int32 SecondaryAt(int32 Role) const;
+    bool ToggleSecondary(int32 Role,int32 Index);
     bool Train(int32 Role,int32 Slot);
     bool Favorite(int32 Index);
     bool PreviewLoadout(int32 Role, int32 Item, FFrontierClass& Base) const;

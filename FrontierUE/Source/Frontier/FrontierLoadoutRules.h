@@ -1,6 +1,20 @@
 #pragma once
 namespace FrontierStash
 {
+struct FMagazines
+{
+    int Other=-1;
+    bool Second=false;
+    constexpr bool Switch(int& Ammo,bool Blocked)
+    {
+        if (Blocked || Other<0 || Ammo<=0) return false;
+        int Previous=Other;
+        Other=Ammo;
+        Ammo=Previous;
+        Second=!Second;
+        return true;
+    }
+};
 constexpr int Module = 9, Utility = 10, ArmorBase = 16;
 constexpr int Levels[] = {1,1,7,15,25,35};
 constexpr int ArmorWeights[] = {1,0,1,2,2};

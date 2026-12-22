@@ -15,6 +15,7 @@
 #include "FrontierPatrol.h"
 #include "FrontierField.h"
 #include "FrontierRange.h"
+#include "FrontierLoadoutRules.h"
 #include "FrontierGame.generated.h"
 
 class AFrontierPilot;
@@ -186,6 +187,10 @@ private:
     int32 JobIndex = 0;
     int32 Deaths = 0;
     int32 Ammo = 0;
+    int32 SecondaryIndex = INDEX_NONE;
+    FrontierStash::FMagazines Magazines;
+    FFrontierClass Holstered;
+    void SwitchWeapon();
     FFrontierMotion PilotMotion;
     FFrontierGait Gait;
     float BarrelAngle = 0, BreathPhase = 0;

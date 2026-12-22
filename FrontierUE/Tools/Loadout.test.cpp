@@ -29,6 +29,21 @@ int main()
         assert(!Fits(-1,Module) && !Fits(5,Module) && !Fits(Role,Utility));
     }
     assert(Decisions==7740);
+    for (int Primary=1;Primary<=150;++Primary)
+    for (int Side=1;Side<=150;++Side)
+    {
+        FMagazines Pair;
+        int Bullets=Primary;
+        assert(!Pair.Switch(Bullets,false) && Bullets==Primary);
+        Pair.Other=Side;
+        assert(!Pair.Switch(Bullets,true) && Bullets==Primary && Pair.Other==Side);
+        assert(Pair.Switch(Bullets,false) && Bullets==Side && Pair.Second);
+        if (Side>1) --Bullets;
+        assert(Pair.Switch(Bullets,false) && Bullets==Primary && !Pair.Second);
+        assert(Pair.Other==Side-int(Side>1));
+        Bullets=0;
+        assert(!Pair.Switch(Bullets,false));
+    }
     int Counts[6]={};
     for (int Map=1;Map<=16;++Map)
     for (int Lv=1;Lv<=100;++Lv)

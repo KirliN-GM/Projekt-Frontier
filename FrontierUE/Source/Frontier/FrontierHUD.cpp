@@ -208,8 +208,16 @@ void AFrontierHUD::DrawHUD()
     Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),P->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
         Text(FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS),Total-140,103,116,12,Signal,1);
+    if (P->SecondaryIndex!=INDEX_NONE && P->Life>0 && !P->bCleared)
+    {
+        Block(16,153,312,44,Panel);
+        Block(16,153,3,44,Gold);
+        Text(FString::Printf(TEXT("X   /   %s   %s"),P->Magazines.Second?TEXT("I"):TEXT("II"),*P->Holstered.Weapon),29,175,216,13,Gold);
+        Text(FString::Printf(TEXT("%d / %d"),P->Magazines.Other,P->Holstered.Capacity),245,175,69,11,Ice,1);
+    }
     if (P->bCareerWriteError || P->bPractice)
-        Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,157*Scale,Danger);
+        Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,
+            (P->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
     if (P->Life <= 0 || P->bCleared)
     {
         const float Left=Total*.5f-318, Top=H/Scale*.5f-145;

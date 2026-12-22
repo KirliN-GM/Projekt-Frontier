@@ -18,6 +18,8 @@ Otwórz **Frontier.cmd** w głównym folderze FrontierUE. W edytorze wybierz **P
 
 ### Sprzęt i zapis
 
+**Druga broń.** W plecaku wybierz inny zgodny egzemplarz i naciśnij **Broń II**. Możesz go zdjąć, awansować na główną lub zamienić miejscami z obecną bronią. W misji naciśnij **X** albo dotknij nazwy zapasowej broni poniżej amunicji. Każda broń ma własny magazynek. Zmiana w misji nie zapisuje nowej kolejności. Podczas przeładowania, strzału, uniku lub szarży dokończ bieżącą czynność przed zmianą.
+
 Mocna czerwień oznacza niezgodność z klasą. Przy zbyt niskim poziomie widoczny jest wymóg poziomu. W plecaku możesz oznaczać przedmioty jako ulubione. Opcja **Pasuje do klasy** ukrywa niedopasowane modele. Zmiany wyposażenia i talentów są dostępne poza misją. Zastąpienie lub zdjęcie sprzętu dotyczy wskazanej klasy. Aby wymienić główną broń, wskaż inną zgodną broń. Jedna kopia przedmiotu może służyć kilku zgodnym klasom.
 
 | Grupa | Liczba modeli | Zasady |
@@ -47,4 +49,4 @@ Testy poza silnikiem sprawdzają dane Unity, przejścia, geometrię, zasady walk
 
 ## Co pozostaje do sprawdzenia lub przeniesienia
 
-Nie wykonano testów w uruchomionym UE. Należy sprawdzić kadrowanie profilu, ruch postaci, kolizje podczas szarży, przejścia między misjami, zapis kariery i wydajność na urządzeniach. Układ profilu powstał bez dostępnej grafiki referencyjnej. Tytan wykorzystuje własny model podłączony do wspólnego szkieletu 19 kości. Część efektów materiałów z Unity zastępują kolory wierzchołków. Przeciwnicy mają uproszczone modele. Nie ma jeszcze pełnej obsługi drugiej broni, badań i rozbudowy bazy, wszystkich ekranów z Unity, końcowych animacji fabularnych, logowania online ani wydania na Androida.
+Nie wykonano testów w uruchomionym UE. Należy sprawdzić kadrowanie profilu, ruch postaci, kolizje podczas szarży, przejścia między misjami, zapis kariery i wydajność na urządzeniach. Układ profilu powstał bez dostępnej grafiki referencyjnej. Tytan wykorzystuje własny model podłączony do wspólnego szkieletu 19 kości. Część efektów materiałów z Unity zastępują kolory wierzchołków. Przeciwnicy mają uproszczone modele. Nie ma jeszcze badań i rozbudowy bazy, wszystkich ekranów z Unity, końcowych animacji fabularnych, logowania online ani wydania na Androida.

@@ -27,7 +27,7 @@ namespace FrontierTitanRush
 
 bool AFrontierPilot::CanChoose() const
 {
-    if (JobIndex!=0 || !Defeated.IsEmpty() || !Campaign.Classes.IsValidIndex(RoleIndex) ||
+    if (JobIndex!=0 || Magazines.Second || (Magazines.Other>=0 && Magazines.Other!=Holstered.Capacity) || !Defeated.IsEmpty() || !Campaign.Classes.IsValidIndex(RoleIndex) ||
         bCheckpoint || PowerCooldown>0 || PowerLeft>0 || Reload>0 || GunDelay>0) return false;
     const auto& Kit=Campaign.Classes[RoleIndex];
     return Ammo==Kit.Capacity && Life>=Kit.HP && FVector::Dist2D(Campaign.Spawn,Feet())<600;

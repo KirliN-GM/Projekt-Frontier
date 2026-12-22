@@ -39,12 +39,14 @@ struct FEquipment
 {
     FFinish Slots[6], Weapon;
     FString Signature;
-    FEquipment(const UFrontierCareer& Source, int32 Pilot, const FString& Id)
+    FEquipment(const UFrontierCareer& Source, int32 Pilot, const FString& Id,int32 Side=INDEX_NONE)
     {
-        Signature=FString::Printf(TEXT("%d/%s"),Pilot,*Id);
-        for (const auto& Item:Source.GetItems())
+        Signature=FString::Printf(TEXT("%d/%s/%d"),Pilot,*Id,Side);
+        const auto& Items=Source.GetItems();
+        for (int32 I=0;I<Items.Num();++I)
         {
-            if (!Item.IsEquipped(Pilot)) continue;
+            const auto& Item=Items[I];
+            if (Side!=INDEX_NONE && Item.ArmorType<0 ? I!=Side : !Item.IsEquipped(Pilot)) continue;
             const int32 Slot=Item.ArmorType;
             if (Slot>=6 || (Slot<0 && Item.Id!=Id)) continue;
             FFinish& F=Slot>=0 ? Slots[Slot] : Weapon;
@@ -496,7 +498,8 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
 {
     using namespace FrontierRig;
     const auto& Loadout=Pilot.Campaign.Classes[Role];
-    const FEquipment Kit(*Pilot.Career,Role,Loadout.Weapon);
+    const FEquipment Kit(*Pilot.Career,Role,Loadout.Weapon,
+        Pilot.Magazines.Second && Pilot.RoleIndex==Role?Pilot.SecondaryIndex:INDEX_NONE);
     const bool Reuse=&Owner==Model.Get() && ClassId==Role;
     if (Reuse && Appearance==Kit.Signature) return;
     for (auto& Layer:Layers) if (auto* C=Layer.Piece.Get()) C->DestroyComponent();

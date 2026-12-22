@@ -31,7 +31,9 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     const auto& Stats = Career.ForRole(D.Role);
     const bool EN = Pref.bEnglish;
     auto L=[EN](const TCHAR* PL,const TCHAR* English)->FString {return EN?English:PL;};
-    const auto& PilotClass=Data.Classes[D.Role];
+    // Inventory comparisons always use the saved primary, even when pausing with weapon II in hand.
+    const bool UsingSide=D.bPaused && D.Role==Pilot.RoleIndex && Pilot.Magazines.Second;
+    const auto& PilotClass=UsingSide && D.Page==P::Stash?Pilot.Holstered:Data.Classes[D.Role];
     const auto& Map=Data.Maps[D.Destination-1];
     const FString RoleName=(EN?PilotClass.NameEN:PilotClass.Name).ToUpper();
     const FString Planet=(EN?Map.NameEN:Map.Name).ToUpper();
@@ -378,17 +380,18 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Button(A::Details,L(TEXT("TALENTY"),TEXT("TALENTS")),1219,188,171,47,false,D.ProfileTab==2,2);
         if (D.ProfileTab==0)
         {
-            const int32 Slots[]={0,16,17,19,20,18,21};
-            const TCHAR* PL[]={TEXT("Broń główna"),TEXT("Głowa"),TEXT("Tułów"),TEXT("Dłonie"),TEXT("Nogi"),TEXT("Stopy"),TEXT("Plecy")};
-            const TCHAR* Keys[]={TEXT("Primary"),TEXT("Head"),TEXT("Torso"),TEXT("Hands"),TEXT("Legs"),TEXT("Feet"),TEXT("Back")};
-            for (int32 N=0;N<7;++N)
+            const int32 Slots[]={0,22,16,17,19,20,18,21};
+            const TCHAR* PL[]={TEXT("Broń główna"),TEXT("Broń II"),TEXT("Głowa"),TEXT("Tułów"),TEXT("Dłonie"),TEXT("Nogi"),TEXT("Stopy"),TEXT("Plecy")};
+            const TCHAR* Keys[]={TEXT("Primary"),TEXT("Secondary"),TEXT("Head"),TEXT("Torso"),TEXT("Hands"),TEXT("Legs"),TEXT("Feet"),TEXT("Back")};
+            for (int32 N=0;N<8;++N)
             {
-                const int32 Index=Career.EquippedAt(D.Role,Slots[N]);
+                const int32 Index=N==1?Career.SecondaryAt(D.Role):Career.EquippedAt(D.Role,Slots[N]);
                 const auto* Item=Index>=0?&Career.GetItems()[Index]:nullptr;
-                const float Pos=247+N*51;
-                const bool Hot=Button(A::Slot,TEXT(""),865,Pos,525,46,false,false,Slots[N]);
+                const float Pos=245+N*45;
+                const bool Held=D.bPaused && N==(UsingSide?1:0);
+                const bool Hot=Button(A::Slot,TEXT(""),865,Pos,525,41,false,Held,Slots[N]);
                 const auto Ink=Item?GradeColor(Item->Grade):Faded;
-                Box(865,Pos,4,46,Ink);
+                Box(865,Pos,4,41,Ink);
                 Text(EN?Keys[N]:PL[N],881,Pos+23,121,13,Hot?White:Ice,0,false);
                 Text(Item?Item->Label(EN):!N?PilotClass.Weapon:L(TEXT("Wolne"),TEXT("Empty")),1005,Pos+23,212,15,Item?White:Ice);
                 if (Item) Text(Item->Rarity(EN),1215,Pos+23,139,12,Ink,1);
@@ -504,6 +507,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Text(Entry.Mount(EN)+FString::Printf(TEXT("    /    %s %d"),EN?TEXT("LV"):TEXT("POZ."),Entry.RequiredLevel),65,Pos+41,260,12,Wrong?RedInk:Ice,0,false);
             Text(Entry.Rarity(EN),320,Pos+18,222,13,Wrong?White:Mark,1);
             const FString State=Wrong?L(TEXT("×  INNA KLASA"),TEXT("×  WRONG CLASS")):
+                Entry.IsSecondary(D.Role)?L(TEXT("BROŃ II"),TEXT("SECONDARY")):
                 Entry.IsEquipped(D.Role)?L(TEXT("ZAŁOŻONO"),TEXT("EQUIPPED")):
                 Entry.RequiredLevel>Stats.Level?L(TEXT("ZA NISKI POZIOM"),TEXT("LEVEL LOCK")):
                 D.bCollection?TEXT(""):FString::Printf(TEXT("#%04d     +%d"),Id+1,Entry.Rank);
@@ -524,6 +528,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         if (!Items.IsValidIndex(D.Item)) return;
         const auto& Pick=Items[D.Item];
         const bool Wrong=!Pick.FitsClass(D.Role);
+        const bool Secondary=Pick.IsSecondary(D.Role);
         const bool Equipped=Pick.IsEquipped(D.Role);
         const bool Primary=Equipped && Pick.Slot()==0;
         const bool CanUse=!D.bPaused && !D.bCollection && Career.CanEquip(D.Role,D.Item);
@@ -541,7 +546,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Text(Who.IsEmpty()?L(TEXT("Model rezerwowy • brak przypisanej klasy"),TEXT("Reserve model • no class assigned")):Who,922,222,460,14,Wrong?RedInk:Aqua);
         const int32 ActiveSlot=Career.EquippedAt(D.Role,Pick.Slot());
         const FString Against=ActiveSlot>=0?Career.GetItems()[ActiveSlot].Label(EN):Pick.Slot()==0?PilotClass.Weapon:L(TEXT("Pusty slot"),TEXT("Empty slot"));
-        Text(L(TEXT("Założone   /   "),TEXT("Equipped   /   "))+Against,922,254,460,13,Ice,0,false);
+        Text((UsingSide?L(TEXT("Zestaw I   /   "),TEXT("Loadout I   /   ")):L(TEXT("Założone   /   "),TEXT("Equipped   /   ")))+Against,922,254,460,13,Ice,0,false);
         Text(L(TEXT("PARAMETR"),TEXT("STAT")),922,292,185,12,Ice);
         Text(L(TEXT("TERAZ"),TEXT("NOW")),1110,292,98,12,Ice,1);
         Text(Primary?L(TEXT("AKTYWNA"),TEXT("ACTIVE")):Equipped?L(TEXT("PO ZDJĘCIU"),TEXT("REMOVED")):L(TEXT("PO ZAŁOŻENIU"),TEXT("EQUIPPED")),1212,292,171,12,Aqua,1);
@@ -573,7 +578,12 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         const bool Markable=!D.bPaused && !D.bCollection && !Career.IsReadOnly();
         if (Markable)
             Button(A::Favorite,Pick.bFavorite?L(TEXT("★ ULUBIONE"),TEXT("★ SAVED")):L(TEXT("☆ ULUBIONE"),TEXT("☆ SAVE")),1214,596,169,75,false,Pick.bFavorite);
-        if (CanUse)
+        if (CanUse && Pick.Slot()==0)
+        {
+            Button(A::Equip,L(TEXT("GŁÓWNA"),TEXT("PRIMARY")),922,596,134,75,true);
+            Button(A::Secondary,Secondary?L(TEXT("ZDEJMIJ II"),TEXT("REMOVE II")):L(TEXT("BROŃ II"),TEXT("SECONDARY")),1063,596,144,75,false,Secondary,D.Item);
+        }
+        else if (CanUse)
             Button(A::Equip,Equipped?L(TEXT("ZDEJMIJ"),TEXT("UNEQUIP")):L(TEXT("ZAŁÓŻ"),TEXT("EQUIP")),922,596,Markable?282:461,75,true);
         else if (D.bCollection)
             Button(A::Collection,L(TEXT("MÓJ PLECAK"),TEXT("MY INVENTORY")),922,596,461,75);
@@ -921,10 +931,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     Text(L(TEXT("STEROWANIE"),TEXT("CONTROLS")),304,167,589,21,White);
     const FString Moves[]={L(TEXT("Ruch"),TEXT("Move")),L(TEXT("Obrót"),TEXT("Turn")),L(TEXT("Strzał"),TEXT("Fire")),L(TEXT("Skok"),TEXT("Jump")),
         L(TEXT("Unik"),TEXT("Dodge")),L(TEXT("Umiejętność"),TEXT("Ability")),L(TEXT("Menu i pauza"),TEXT("Menu / pause")),
-        L(TEXT("Zmiana joysticków"),TEXT("Swap sticks")),L(TEXT("Zmiana mapy"),TEXT("Change map")),L(TEXT("Ponów po śmierci"),TEXT("Retry after death")),
+        L(TEXT("Zmiana joysticków"),TEXT("Swap sticks")),L(TEXT("Zmień broń I / II"),TEXT("Switch weapon I / II")),L(TEXT("Przeładuj / ponów"),TEXT("Reload / retry")),
         L(TEXT("Zmień widok"),TEXT("Change view")),L(TEXT("Ustawienia"),TEXT("Settings"))};
     const FString Keys[]={TEXT("W A S D"),TEXT("Q / E"),L(TEXT("LPM / Spacja"),TEXT("LMB / Space")),TEXT("F"),
-        TEXT("Shift"),TEXT("C"),TEXT("P / Esc"),TEXT("Tab"),TEXT("M"),TEXT("R"),TEXT("V"),TEXT("O")};
+        TEXT("Shift"),TEXT("C"),TEXT("P / Esc"),TEXT("Tab"),TEXT("X"),TEXT("R"),TEXT("V"),TEXT("O")};
     for (int32 N=0;N<12;++N) Row(Moves[N],Keys[N],241+(N/6)*494,224+N%6*53,456);
     Text(L(TEXT("Celuj drążkiem lub PPM i myszą. Góra / dół zmieniają kąt, Home go zeruje. T w menu otwiera strzelnicę."),TEXT("Aim with the stick or RMB + mouse. Up / Down tilts, Home centres. T opens the range from home.")),241,552,958,15,Ice,0,false);
     Button(A::Options,L(TEXT("WRÓĆ DO USTAWIEŃ"),TEXT("BACK TO SETTINGS")),241,588,958,68);
