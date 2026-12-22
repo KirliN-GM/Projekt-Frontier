@@ -6,6 +6,9 @@ class AActor;
 class AFrontierPilot;
 class UPoseableMeshComponent;
 class UStaticMeshComponent;
+class UTexture;
+struct FFrontierAvatarPreview;
+struct FFrontierGait;
 
 namespace FrontierRig
 {
@@ -15,7 +18,7 @@ namespace FrontierRig
         Pelvis, Spine, Head,
         ThighL, KneeL, AnkleL, ShoulderL, ElbowL, WristL, CoatL, HemL,
         ThighR, KneeR, AnkleR, ShoulderR, ElbowR, WristR, CoatR, HemR,
-        Gun, Rotor, Count
+        Gun, Rotor, Magazine, Spent, Sleeve, Count
     };
     constexpr int32 SideStride = ThighR-ThighL;
     constexpr int32 Bones = Gun;
@@ -34,16 +37,31 @@ struct FFrontierRig
 {
     void Build(AFrontierPilot& Pilot);
     void SetView(AFrontierPilot& Pilot) const;
-    void Apply(AFrontierPilot& Pilot, const FTransform* Pose) const;
+    UTexture* Preview(AFrontierPilot& Pilot,int32 Role,float YawDegrees);
+    void ClosePreview();
+    void Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float Seconds,double Clock,
+        float Tuck,float Elevation,float Barrel,float ReloadTime,bool FirstPerson,bool Portrait);
 
     TWeakObjectPtr<AActor> Model;
     TWeakObjectPtr<UPoseableMeshComponent> Skin;
     int32 BoneIndex[FrontierRig::Bones]{};
     TArray<FrontierRig::FLayer> Layers;
+    TMap<FName,TWeakObjectPtr<UStaticMeshComponent>> Pieces;
     FString Appearance;
     bool bReplacement = false;
     bool bOptical = false;
     bool bSegmented = false;
+    int32 ClassId = INDEX_NONE;
+    double Balance = 0., IdleTime = 0., IdleBlend = 0.;
+    FVector BarrelTip = FVector::ZeroVector;
     float FootOffset[2]{};
+    FVector FixedFoot[2]{};
+    FVector FootNormal[2]={FVector::UpVector,FVector::UpVector};
+    bool Planted[2]{};
     FVector Muzzle = FVector::ZeroVector;
+private:
+    TSharedPtr<FFrontierAvatarPreview> Studio;
+    void BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,const FVector& Socket);
+    void Apply(const FTransform* Pose,bool Portrait) const;
+    void ShowModel(bool BodyVisible,bool GunVisible) const;
 };

@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierFlight.h"
+#include "FrontierColony.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
 #include "Misc/CommandLine.h"
@@ -23,7 +24,7 @@ namespace
 {
     constexpr float HalfHeight = 98.f;
     constexpr float Reach = 250.f;
-    constexpr int32 ArsenalIndex = 15;
+
 
 }
 
@@ -96,6 +97,9 @@ void AFrontierPilot::BeginPlay()
     // Static geometry is already in RedArsenal.umap. Do not duplicate its colliders.
     Campaign.Boxes.Empty();
     bShip = UGameplayStatics::GetCurrentLevelName(this,true) == TEXT("MapOne");
+    const FString RequestedMap=GetWorld()->URL.GetOption(TEXT("Mission="),TEXT("16"));
+    MapId=bShip?1:FCString::Atoi(*RequestedMap);
+    if (!bShip && (MapId<2 || MapId>16)) MapId=16;
 #if WITH_DEV_AUTOMATION_TESTS
     bCheckRun = FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify"));
 #endif
@@ -107,6 +111,12 @@ void AFrontierPilot::BeginPlay()
     FreshSettings |= bMenuProbe || bStickProbe;
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
+    if (MapId>1 && MapId<16 && !FFrontierColony::Build(*GetWorld(),MapId,Campaign,LoadError,Preferences->bEnglish))
+    {
+        if (LoadError.IsEmpty()) LoadError=TEXT("Nie udało się odtworzyć sektora");
+        UE_LOG(LogTemp,Error,TEXT("Frontier: %s"),*LoadError);
+        return;
+    }
     Career = UFrontierCareer::Read();
     BaseClasses = Campaign.Classes;
     RefreshLoadouts();
@@ -142,7 +152,8 @@ void AFrontierPilot::BeginPlay()
     Tint(Gate, FColor(173,32,35));
     Gate->SetCollisionProfileName(TEXT("BlockAllDynamic"));
     Objective = Marker(TEXT("JobBeacon"), FColor(43,255,194), FVector(.44,.44,1.3));
-    Commander.Build(*this,Cube.Get(),Surface.Get());
+    if (MapId==16) Commander.Build(*this,Cube.Get(),Surface.Get());
+    Field.Start(*this);
     bReady = true;
     Retry();
     SetupDeck();
@@ -167,6 +178,7 @@ FVector AFrontierPilot::BossPosition() const
 
 void AFrontierPilot::RefreshLoadouts()
 {
+    SuitRig.ClosePreview();
     Campaign.Classes=BaseClasses;
     for (int32 Id=0;Id<Campaign.Classes.Num();++Id)
         Career->ApplyLoadout(Id,Campaign.Classes[Id]);
@@ -212,12 +224,12 @@ void AFrontierPilot::Choose(int32 Index)
     for (const auto& Entry : Joints)
         Entry.Value->SetRelativeLocationAndRotation(JointRest.FindRef(Entry.Key),FRotator::ZeroRotator);
     SuitRig.Build(*this);
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_PILOT map=%d class=%d weapon=%s parts=%d"),bShip?1:16,RoleIndex,*Pilot.Weapon,Joints.Num());
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_PILOT map=%d class=%d weapon=%s parts=%d"),MapId,RoleIndex,*Pilot.Weapon,Joints.Num());
 }
 
 bool AFrontierPilot::CanRecordCareer() const
 {
-    return Career && !bPractice && !bCheckRun && !bShip;
+    return Career && !bPractice && !bCheckRun;
 }
 
 void AFrontierPilot::Retry()
@@ -225,11 +237,12 @@ void AFrontierPilot::Retry()
     AimPitch=0;
     if (bShip) { Patrol.Retry(*this); return; }
     Pads.Clear();
-    const auto& Arena = Campaign.Maps[ArsenalIndex];
+    const auto& Arena = Campaign.Maps[MapId-1];
     Duel.Reset(Arena.HP,Arena.Armor);
     Duel.X = Campaign.Boss.Y * .01f;
     Duel.Z = Campaign.Boss.X * .01f;
-    Commander.Update(BossPosition(),FVector(-100,0,0),Duel);
+    if (MapId==16) Commander.Update(BossPosition(),FVector(-100,0,0),Duel);
+    Field.Retry(*this);
     PowerCooldown = 0;
     PilotMotion.Stop();
     GunDelay = Reload = Flash = Hurt = Hold = CueDelay = 0;
@@ -248,13 +261,18 @@ void AFrontierPilot::Advance(float Seconds)
         const auto& Job = Campaign.Jobs[JobIndex];
         Objective->SetWorldLocation(Job.Point + FVector(0,0,100));
         const FVector Delta = Job.Point - Feet();
-        if (Delta.Size2D() > Reach || FMath::Abs(Delta.Z) > 115)
+        const bool Device=MapId<=3 && JobIndex==0;
+        if (Device && Field.Breakable>0) return;
+        if (!Device && (Delta.Size2D() > Reach || FMath::Abs(Delta.Z) > 115))
         {
             Hold = 0;
             return;
         }
+        const int32 Code=FrontierEncounters::Circuits[MapId-1][JobIndex];
+        if (Code && !Patrol.Solved(JobIndex)) return;
         Hold += Seconds;
-        if (Hold < Job.Hold) return;
+        if (!Code && !Device && Hold < Job.Hold) return;
+        if (Device) { Tint(Objective,FColor(43,255,194)); Objective->SetWorldScale3D(FVector(.44,.44,1.3)); }
         Hold = 0;
         ++JobIndex;
         if (CanRecordCareer()) bCareerWriteError |= !Career->RecordObjective(RoleIndex);
@@ -265,7 +283,7 @@ void AFrontierPilot::Advance(float Seconds)
         Objective->SetVisibility(false);
         PlayCue(TEXT("Gate"));
     }
-    if (!bCheckpoint && Feet().X > Campaign.Gate.X + 145)
+    if (!bCheckpoint && JobIndex==Campaign.Jobs.Num() && Feet().X > Campaign.Gate.X + 145)
     {
         bCheckpoint = true;
         Gate->SetVisibility(true);
@@ -323,6 +341,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
         const double HitAt=FrontierFlight::BossHit(Relative.X,Relative.Y,Relative.Z,Ray.X,Ray.Y,Ray.Z,
             FVector::DotProduct(ShotEnd-Origin,Ray));
         if (bShip) Patrol.Fire(*this,Origin,ShotEnd,Kit.Hit);
+        else if (!bCheckpoint) Field.Fire(*this,Origin,ShotEnd,Kit.Hit);
         else if (Duel.bActive && HitAt>=0.)
         {
             ShotEnd=Origin+Ray*HitAt;
@@ -341,30 +360,21 @@ void AFrontierPilot::UpdateDuel(float Seconds)
 {
     if (Duel.HP <= 0)
     {
-        Commander.Hide();
+        if (MapId==16) Commander.Hide();
         Objective->SetVisibility(true);
         Objective->SetWorldLocation(Campaign.Exit+FVector(0,0,100));
         if (FVector::Dist2D(Feet(),Campaign.Exit) <= Reach)
         {
-            bCleared = true;
-            Pads.Clear();
-            bChest = FMath::RandRange(0,99) < Campaign.ChestPercent;
-            if (CanRecordCareer())
-            {
-                const auto& Arena=Campaign.Maps[ArsenalIndex];
-                // Until contract turn-in exists, settle the prototype once at evacuation.
-                bCareerWriteError |= !Career->RecordEvacuation(RoleIndex,bChest,Arena.MainXP+Arena.BossXP,Arena.MainCredits);
-            }
-            PlayCue(bChest ? TEXT("open_box") : TEXT("Cleared"));
+            SettleMission(Defeated.Num(),Field.SideDone());
         }
         return;
     }
-    if (!Duel.bActive) return;
+    if (!Duel.bActive || MapId!=16) return;
     const FVector Here = Feet();
     Duel.bCloaked = RoleIndex==0 && PowerLeft>0;
     Duel.Step(Seconds,Here.Y*.01f,Here.X*.01f);
     Commander.Update(BossPosition(),Here-BossPosition(),Duel,Seconds);
-    if (Duel.DamageDue > 0 && !PilotMotion.Dodging())
+    if (Duel.DamageDue > 0 && !PilotMotion.Dodging() && !IsRushing())
     {
         const float Defence = PowerLeft<=0 ? 1.f : RoleIndex==4 ? .4f : RoleIndex==3 ? .5f : RoleIndex==1 ? .75f : 1.f;
         Life -= Duel.DamageDue*(1.f-Campaign.Classes[RoleIndex].Armor*.01f)*Defence;

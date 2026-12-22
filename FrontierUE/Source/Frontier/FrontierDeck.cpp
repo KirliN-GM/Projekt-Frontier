@@ -28,7 +28,7 @@ void AFrontierPilot::SetupDeck()
     Deck.Destination = Preferences->Map;
     if (GetWorld()->URL.HasOption(TEXT("Launch")))
     {
-        Deck.Destination = bShip ? 1 : 16;
+        Deck.Destination = MapId;
         Deck.bSuppressFire = true;
         SetDeckOpen(false);
         PlayCue(TEXT("Arrival"));
@@ -47,7 +47,8 @@ void AFrontierPilot::SaveChoices()
 
 void AFrontierPilot::RebuildInventory()
 {
-    Deck.ItemOrder=Career->SortedItems(Deck.Role,Deck.Filter,Deck.Sort,Deck.bFit,Preferences->bEnglish);
+    Deck.ItemOrder=Career->SortedItems(Deck.Role,Deck.Filter,Deck.Sort,Deck.bFit,Preferences->bEnglish,
+        Deck.bCollection?-1:Deck.Rarity,Deck.bCollection?Deck.CatalogGrade:-1,Deck.SlotFilter);
     if (!Deck.ItemOrder.Contains(Deck.Item))
         Deck.Item=Deck.ItemOrder.IsEmpty()?INDEX_NONE:Deck.ItemOrder[0];
     Deck.bEquipError=false;
@@ -59,7 +60,7 @@ void AFrontierPilot::OpenPause(bool bOptions)
 {
     Deck.bPaused=true;
     Deck.Role=RoleIndex;
-    Deck.Destination=bShip?1:16;
+    Deck.Destination=MapId;
     SetDeckOpen(true);
     if (bOptions) Deck.Go(FDeckPage::Options);
 }
@@ -107,9 +108,21 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     {
         if (Deck.Page == P::Maps && Action != A::Map && Action != A::Browse && Action != A::Apply && Action != A::Start)
             Deck.Destination = Pref.Map;
-        if ((Deck.Page == P::Classes || Deck.Page == P::Weapons) && Action != A::Role &&
+        if ((Deck.Page == P::Classes || Deck.Page == P::Weapons) && Action != A::Role && Action!=A::Stash && Action!=A::Profile &&
             Action != A::Classes && Action != A::Weapons && Action != A::Apply && Action != A::Start)
             Deck.Role = Pref.Role;
+    }
+    if (Action==A::Home && Deck.Page==P::Profile && Deck.bPortraits)
+    {
+        Deck.bPortraits=false;
+        Deck.Go(P::Profile);
+        return;
+    }
+    if (Action==A::Home && Deck.Page==P::Stash && Deck.bFromProfile)
+    {
+        Deck.bFromProfile=false;
+        Deck.Go(P::Profile);
+        return;
     }
     if (Action!=A::Mute && Action!=A::Music && Action!=A::Effects) PlayCue(TEXT("Uplink"));
     if (Deck.Drag!=A::None && (Action==A::Effects || Action==A::Music))
@@ -118,7 +131,13 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         else Pref.MusicLevel=FMath::Clamp(Choice,0,100);
         return; // A slider drag saves on release and never logs every pointer sample.
     }
-    if (Action==A::Profile) Deck.bFromAccount=Deck.Page==P::Account;
+    if (Action==A::Profile)
+    {
+        Deck.bFromAccount=Deck.Page==P::Account;
+        Deck.bPortraits=Deck.bFromAccount;
+        Deck.ProfileTab=0;
+        Deck.bEquipError=false;
+    }
     if (Action==A::Home && Deck.Page==P::Profile && Deck.bFromAccount)
     {
         Deck.bFromAccount=false;
@@ -129,26 +148,73 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     {
     case A::Home:
         Deck.Role = Deck.bPaused ? RoleIndex : Pref.Role;
-        Deck.Destination = Deck.bPaused ? (bShip ? 1 : 16) : Pref.Map;
+        Deck.Destination = Deck.bPaused ? (MapId) : Pref.Map;
         Deck.Go(P::Home);
         break;
     case A::Classes: Deck.Go(P::Classes); break;
     case A::Maps: Deck.Go(P::Maps); break;
     case A::Weapons: Deck.Go(P::Weapons); break;
+    case A::AimMode: Pref.bAutoFire=!Pref.bAutoFire; SaveChoices(); break;
     case A::Camera: CycleCamera(); break;
     case A::Range:
         if (!Deck.bPaused && Deck.Page==P::Home) Range.Start(*this);
         break;
-    case A::Filter: case A::Sort: case A::Fit:
+    case A::Portraits:
+        Deck.bPortraits=!Deck.bPortraits;
+        Deck.Go(P::Profile);
+        break;
+    case A::Rotate:
+        Deck.PreviewYaw=FMath::UnwindDegrees(Deck.PreviewYaw+Choice);
+        break;
+    case A::Details: Deck.ProfileTab=FMath::Clamp(Choice,0,2); Deck.Go(P::Profile); break;
+    case A::Talent:
+        if (!Deck.bPaused && Deck.Page==P::Profile && Deck.ProfileTab==2)
+        {
+            Deck.bEquipError=!Career->Train(Deck.Role,Choice);
+            if (!Deck.bEquipError) RefreshLoadouts();
+            Deck.Go(P::Profile);
+        }
+        break;
+    case A::Favorite:
+        if (!Deck.bPaused && !Deck.bCollection && Deck.Page==P::Stash)
+        {
+            Deck.bEquipError=!Career->Favorite(Deck.Item);
+            if (!Deck.bEquipError) RebuildInventory();
+        }
+        break;
+    case A::Filter: case A::Sort: case A::Fit: case A::Rarity: case A::Collection: case A::GradeUp: case A::GradeDown:
         if (Deck.Page!=P::Stash) break;
-        if (Action==A::Filter) Deck.Filter=(Deck.Filter+1)%6;
+        if (Action==A::Filter)
+        {
+            if (Deck.SlotFilter>=0) { Deck.SlotFilter=-1; Deck.Filter=0; }
+            else do { Deck.Filter=(Deck.Filter+1)%7; } while (Deck.bCollection && (Deck.Filter==4 || Deck.Filter==5));
+        }
+        if (Action==A::Collection)
+        {
+            Deck.bCollection=!Deck.bCollection;
+            if (Deck.Filter==4 || Deck.Filter==5) Deck.Filter=0;
+            if (Deck.Rarity>=0) Deck.CatalogGrade=Deck.Rarity;
+        }
+        if (Action==A::Rarity)
+        {
+            if (Deck.bCollection) Deck.CatalogGrade=(Deck.CatalogGrade+1)%6;
+            else Deck.Rarity=(Deck.Rarity+2)%7-1;
+        }
+        if (Action==A::GradeUp || Action==A::GradeDown)
+            Deck.CatalogGrade=(Deck.CatalogGrade+(Action==A::GradeUp?1:5))%6;
         if (Action==A::Sort) Deck.Sort=(Deck.Sort+1)%4;
         if (Action==A::Fit) Deck.bFit=!Deck.bFit;
         Deck.Item=INDEX_NONE;
         RebuildInventory();
         break;
-    case A::Stash:
-        Deck.Item=INDEX_NONE;
+    case A::Slot: case A::Stash:
+        Deck.bFromProfile=Deck.Page==P::Profile;
+        Deck.bCollection=false;
+        Deck.SlotFilter=Action==A::Slot?Choice:INDEX_NONE;
+        Deck.Item=Action==A::Slot?Career->EquippedAt(Deck.Role,Choice):INDEX_NONE;
+        Deck.Rarity=INDEX_NONE;
+        Deck.Filter=0;
+        Deck.bFit=false;
         RebuildInventory();
         Deck.bEquipError=false;
         Deck.Go(P::Stash);
@@ -161,7 +227,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         }
         break;
     case A::Equip:
-        if (!Deck.bPaused && Deck.Page==P::Stash && Career->CanEquip(Deck.Role,Deck.Item))
+        if (!Deck.bPaused && !Deck.bCollection && Deck.Page==P::Stash && Career->CanEquip(Deck.Role,Deck.Item))
         {
             Deck.bEquipError=!Career->ToggleItem(Deck.Role,Deck.Item);
             if (!Deck.bEquipError) { RefreshLoadouts(); RebuildInventory(); }
@@ -272,10 +338,19 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (Deck.bPaused) SetDeckOpen(false);
         break;
     case A::Role:
-        if (!Deck.bPaused && Campaign.Classes.IsValidIndex(Choice)) Deck.Role = Choice;
+        if (!Deck.bPaused && Campaign.Classes.IsValidIndex(Choice))
+        {
+            Deck.Role=Choice;
+            if (Deck.Page==P::Profile || Deck.Page==P::Stash)
+            {
+                Pref.Role=Choice;
+                SaveChoices();
+                if (Deck.Page==P::Stash) RebuildInventory();
+            }
+        }
         break;
     case A::Face:
-        if (Choice >= 0 && Choice < 24) { Pref.Portrait = Choice; SaveChoices(); }
+        if (Choice >= 0 && Choice < 24) { Pref.Portrait = Choice; SaveChoices(); Deck.bPortraits=false; Deck.Go(P::Profile); }
         break;
     case A::Map: case A::Browse:
         if (!Deck.bPaused && Campaign.Maps.IsValidIndex(Choice-1)) Deck.Destination = Choice;
@@ -293,7 +368,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Pref.Map = Deck.Destination;
         Pref.Role = Deck.Role;
         SaveChoices();
-        if (bShip == (Deck.Destination == 1))
+        if (MapId == Deck.Destination)
         {
             Choose(Deck.Role); // Refresh health and magazine after loadout changes too.
             SetDeckOpen(false);
@@ -303,7 +378,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         {
             Deck.bTravel = true;
             const FName Next = Deck.Destination==1 ? TEXT("/Game/Maps/MapOne") : TEXT("/Game/Maps/RedArsenal");
-            UGameplayStatics::OpenLevel(this,Next,true,FString::Printf(TEXT("Pilot=%d?Launch"),Deck.Role));
+            UGameplayStatics::OpenLevel(this,Next,true,FString::Printf(TEXT("Pilot=%d?Mission=%d?Launch"),Deck.Role,Deck.Destination));
         }
         break;
     case A::Language: Pref.bEnglish = !Pref.bEnglish; SaveChoices(); break;
@@ -370,6 +445,12 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     };
     auto DragAt=[&](FVector2D Pos)
     {
+        if (Deck.Drag==A::Rotate)
+        {
+            Deck.PreviewYaw=FMath::UnwindDegrees(Deck.PreviewYaw+float(Pos.X-Deck.DragX)*.66f);
+            Deck.DragX=Pos.X;
+            return;
+        }
         DeckAction(Deck.Drag,FMath::Clamp(FMath::RoundToInt(100.*(Pos.X-Deck.BarStart)/Deck.BarWidth),0,100));
     };
     if (Deck.Drag!=A::None)
@@ -379,8 +460,9 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         else
         {
             const bool Fx=Deck.Drag==A::Effects;
+            const bool Spin=Deck.Drag==A::Rotate;
             Deck.Drag=A::None;
-            SaveChoices();
+            if (!Spin) SaveChoices();
             if (Fx) PlayCue(TEXT("Uplink"));
         }
         return true;
@@ -403,7 +485,13 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         {
             Deck.bKeyboard=false;
             const int32 T=Deck.Hit(Point);
-            if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Index==-3 &&
+            if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::Rotate && Deck.Targets[T].Index==0)
+            {
+                Deck.bDragTouch=bTap;
+                Deck.Drag=A::Rotate;
+                Deck.DragX=Point.X;
+            }
+            else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Index==-3 &&
                 (Deck.Targets[T].Action==A::Music || Deck.Targets[T].Action==A::Effects))
             {
                 Deck.bDragTouch=bTap;
@@ -448,8 +536,24 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         if (PC.WasInputKeyJustPressed(EKeys::I)) DeckAction(A::Stash);
         if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::T)) DeckAction(A::Range);
     }
-    if (Deck.Page==P::Classes)
+    if (Deck.Page==P::Stash && !Deck.ItemOrder.IsEmpty())
     {
+        const float Wheel=PC.GetInputAnalogKeyState(EKeys::MouseWheelAxis);
+        const int32 Dir=Wheel>0 || PC.WasInputKeyJustPressed(EKeys::PageUp)?-1:
+            Wheel<0 || PC.WasInputKeyJustPressed(EKeys::PageDown)?1:0;
+        if (Dir)
+        {
+            const int32 Pos=Deck.ItemOrder.IndexOfByKey(Deck.Item);
+            DeckAction(A::PickItem,Deck.ItemOrder[FMath::Clamp(Pos+Dir*5,0,Deck.ItemOrder.Num()-1)]);
+        }
+    }
+    if (Deck.Page==P::Classes || Deck.Page==P::Profile || Deck.Page==P::Stash)
+    {
+        if (Deck.Page==P::Stash || (Deck.Page==P::Profile && !Deck.bPortraits))
+        {
+            if (PC.WasInputKeyJustPressed(EKeys::Q)) DeckAction(A::Rotate,-30);
+            if (PC.WasInputKeyJustPressed(EKeys::E)) DeckAction(A::Rotate,30);
+        }
         const FKey Numbers[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
         for (int32 I=0;I<5;++I) if (PC.WasInputKeyJustPressed(Numbers[I])) DeckAction(A::Role,I);
     }

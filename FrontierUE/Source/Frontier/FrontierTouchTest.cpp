@@ -36,6 +36,14 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         {
             TestTrue(FString::Printf(TEXT("%dx%d %s"),Size.X,Size.Y,Reason),Ok);
         };
+        Press(0,Right+East*.6);
+        State.Read(Layout,Sample,false,Input,Fire,Ability,Swap,Menu,Camera,Settings,false);
+        Check(Input.bLookHeld && !Fire,TEXT("manual aiming does not fire"));
+        Press(1,Layout.Trigger);
+        State.Read(Layout,Sample,false,Input,Fire,Ability,Swap,Menu,Camera,Settings,false);
+        Check(Input.bLookHeld && Fire && State.Held(EControl::Fire),TEXT("aim and separate trigger"));
+        State.Clear();
+        Sample=FSample{};
         Press(FSample::Mouse,Layout.Settings);
         Press(3,Layout.Camera);
         Read();

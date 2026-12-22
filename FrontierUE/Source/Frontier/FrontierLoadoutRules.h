@@ -1,0 +1,35 @@
+#pragma once
+namespace FrontierStash
+{
+constexpr int Module = 9, Utility = 10, ArmorBase = 16;
+constexpr int Levels[] = {1,1,7,15,25,35};
+constexpr int ArmorWeights[] = {1,0,1,2,2};
+constexpr int WeaponKinds[] = {2,1,0,5,5};
+constexpr bool Fits(int Role,int Kind,int Weight=-1)
+{
+    if (Role<0 || Role>=5) return false;
+    if (Weight>=0) return ArmorWeights[Role]==Weight;
+    return Kind==Module || Kind==WeaponKinds[Role] || (Role==4 && Kind==7);
+}
+// Unity LootRules.Tier, including threat accumulated from the defeated roster.
+constexpr int Bonus(int Maximum, int Threat)
+{
+    return (Maximum * Threat + (12 + Threat)/2) / (12 + Threat);
+}
+constexpr int Tier(int Roll, int Map, int Level, int Threat)
+{
+    if (Map < 4) return 1;
+    if (Roll < 2500 - Bonus(1500,Threat)) return 0;
+    const int FirstMap[] = {4,1,7,10,13,18};
+    const int Weights[] = {0,0,1300,500,170,30};
+    const int Increases[] = {0,0,1000,700,330,90};
+    int Top = 10000;
+    for (int G=5; G>=2; --G)
+    {
+        if (Map < FirstMap[G] || Level < Levels[G]) continue;
+        Top -= Weights[G] + Bonus(Increases[G],Threat);
+        if (Roll >= Top) return G;
+    }
+    return 1;
+}
+}

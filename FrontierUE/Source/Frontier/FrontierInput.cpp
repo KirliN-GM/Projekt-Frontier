@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierFlight.h"
+#include "FrontierColony.h"
 #include "FrontierMenuSave.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -35,14 +36,35 @@ void AFrontierPilot::Tick(float Seconds)
 #endif
     MixMusic();
     SmoothedFPS=FMath::FInterpTo(SmoothedFPS,1.f/Seconds,Seconds,4.f);
+    if (!Deck.bOpen || (Deck.Page!=FrontierDeck::EPage::Profile && Deck.Page!=FrontierDeck::EPage::Stash))
+        SuitRig.ClosePreview();
     if (Range.Active()) { Range.Tick(*this,*PC,Seconds); return; }
+    if (!IsRushing() && bShip && Patrol.HandleConsole(*this,*PC,Seconds)) return;
+    if (!IsRushing() && !bShip && !Deck.bOpen && !bCleared && Life>0 && Field.Console(*this,*PC,Seconds)) return;
     if (HandleDeck(*PC)) return;
     if (Life <= 0 || bCleared)
     {
-        if (PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::TouchKeys[0]))
+        int32 W=0,H=0;
+        PC->GetViewportSize(W,H);
+        const float Scale=FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
+        auto OnResult=[&](float X,float Y)
         {
-            if (bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d?Launch"),RoleIndex));
-            else Retry();
+            return FMath::Abs(X-W*.5f)<=250*Scale && FMath::Abs(Y-H*.5f-94*Scale)<=28*Scale;
+        };
+        bool Submit=PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Enter);
+        float X=0,Y=0;
+        bool Down=false;
+        if (PC->WasInputKeyJustPressed(EKeys::TouchKeys[0]))
+        {
+            PC->GetInputTouchState(ETouchIndex::Touch1,X,Y,Down);
+            Submit|=Down && OnResult(X,Y);
+        }
+        if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && PC->GetMousePosition(X,Y))
+            Submit|=OnResult(X,Y);
+        if (Submit)
+        {
+            if (bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
+            else { Deck.bSuppressFire=true; Retry(); }
         }
         return;
     }
@@ -52,7 +74,7 @@ void AFrontierPilot::Tick(float Seconds)
         if (GetWorld()->GetTimeSeconds()>.25f && !PC->IsInputKeyDown(EKeys::M))
             bWaitForMapRelease = false;
     }
-    else if (PC->WasInputKeyJustPressed(EKeys::M))
+    else if ((bShip || MapId==16) && PC->WasInputKeyJustPressed(EKeys::M))
     {
         const FName NextMap = bShip ? TEXT("/Game/Maps/RedArsenal") : TEXT("/Game/Maps/MapOne");
         UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?WaitForRelease?Launch"),RoleIndex));
@@ -124,7 +146,7 @@ void AFrontierPilot::Tick(float Seconds)
         if (bStickProbe) InspectSticks(Layout,Sample);
 #endif
         bool bMenuPressed=false, bSettingsPressed=false;
-        Pads.Read(Layout,Sample,bSwap,Controls,bFire,bPower,bSwapPressed,bMenuPressed,bCameraPressed,bSettingsPressed);
+        Pads.Read(Layout,Sample,bSwap,Controls,bFire,bPower,bSwapPressed,bMenuPressed,bCameraPressed,bSettingsPressed,Preferences->bAutoFire);
         if (bMenuPressed || bSettingsPressed)
         {
             OpenPause(bSettingsPressed);
@@ -141,14 +163,24 @@ void AFrontierPilot::Tick(float Seconds)
         Controls.bMoveHeld=Controls.bLookHeld=false;
         bFire=PC->IsInputKeyDown(EKeys::SpaceBar);
     }
+    if (PC->WasInputKeyJustPressed(EKeys::R) && Reload<=0 && Ammo<Campaign.Classes[RoleIndex].Capacity)
+        Reload=FMath::Max(.01f,Campaign.Classes[RoleIndex].Reload);
     Flash -= Seconds;
     Hurt -= Seconds;
     CueDelay -= Seconds;
+    if (IsRushing()) Controls.bJump=Controls.bDodge=false;
     const auto Frame = PilotMotion.Step(Seconds,Controls);
     if (Frame.TurnDegrees != 0)
         AddActorWorldRotation(FRotator(0,Frame.TurnDegrees,0));
     const FVector Direction(Frame.X,Frame.Y,0);
-    if (Frame.bRollStep)
+    UpdatePower(Seconds,bPower,Direction,Controls.bGrounded && !Frame.bJumpStep && !Frame.bRollStep);
+    const bool bRushStep=IsRushing();
+    if (bRushStep)
+    {
+        StopJumping();
+        AdvanceRush(Seconds);
+    }
+    else if (Frame.bRollStep)
     {
         if (Frame.bStartedRoll) PlayCue(TEXT("Roll"));
         auto* Movement = GetCharacterMovement();
@@ -182,12 +214,16 @@ void AFrontierPilot::Tick(float Seconds)
     AimPitch=FrontierFlight::Pitch(AimPitch,Vertical,KeyPitch,PC->WasInputKeyJustPressed(EKeys::Home),
                                    Preferences->ViewMode!=0,Seconds);
     FollowFloor(Seconds,Width,Height);
-    UpdatePower(Seconds,bPower);
-    if (!bShip) Advance(Seconds);
-    Shoot(Seconds,bFire);
-    if (!bShip) UpdateDuel(Seconds);
+    if (!bShip) Advance(bRushStep?0.f:Seconds);
+    Shoot(Seconds,bFire && !bRushStep);
+    if (!bShip)
+    {
+        Field.Tick(*this,Seconds);
+        if (Life>0) UpdateDuel(Seconds);
+    }
     else Patrol.Tick(*this,Seconds);
     UpdatePose(Seconds,Frame);
+    if (RoleIndex==4) RushEffects(Seconds);
 #if WITH_DEV_AUTOMATION_TESTS
     if (bCheckRun) InspectFrame();
 #endif
@@ -206,7 +242,8 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
     const float Z=PilotMotion.CameraZ(Feet().Z,Grounded,Seconds);
     const float Aspect=Width>0 && Height>0 ? float(Width)/Height : 16.f/9.f;
     const int32 Mode=Preferences->ViewMode;
-    UpdateCeiling(Mode!=0);
+    UpdateCeiling(Mode!=0 && Campaign.Maps[MapId-1].bIndoor);
+    if (MapId>=2 && MapId<=15) FFrontierColony::Cutaway(*GetWorld(),Feet(),Mode==0);
     if (Mode==0)
     {
         View->SetRelativeLocationAndRotation(FVector(-FFrontierMotion::CameraBackCm,0,Z-GetActorLocation().Z),

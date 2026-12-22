@@ -57,11 +57,13 @@ void AFrontierHUD::DrawHUD()
         return;
     }
     if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }
+    if (P->bShip && P->Patrol.DrawConsole(*P,*this,*Canvas)) return;
+    if (!P->bShip && P->Patrol.DrawGround(*P,*this,*Canvas,P->Preferences->bEnglish)) return;
     if (P->Deck.bOpen) { DrawDeck(*P); return; }
     const auto& Data = P->Campaign;
     const auto& Duel = P->Duel;
     const auto& Kit = Data.Classes[P->RoleIndex];
-    const auto& Arena = Data.Maps[P->bShip ? 0 : 15];
+    const auto& Arena = Data.Maps[P->MapId-1];
     const int32 Sector = P->SectorIndex();
     const bool bJobs = Data.Jobs.IsValidIndex(P->JobIndex);
     const FVector ShipTarget(800, Sector==0 ? 2400 : Sector==1 ? 6600 : Sector==2 ? 11200 : Sector==3 ? 16200 : 19900,0);
@@ -69,7 +71,9 @@ void AFrontierHUD::DrawHUD()
         (P->bCheckpoint ? P->BossPosition() : Data.Gate + FVector(350,0,0));
     const float Distance = FVector::Dist(Target,P->Feet())*.01;
     FString Order = P->bShip ? P->Patrol.Order(Sector,P->Preferences->bEnglish) : bJobs ? Data.Jobs[P->JobIndex].Label : Duel.HP <= 0 ? TEXT("Dotrzyj do ewakuacji") :
-        (P->bCheckpoint ? FString::Printf(TEXT("Komendant    /    faza %d"), Duel.Phase) : TEXT("Przejdź przez bramę"));
+        (P->bCheckpoint ? FString::Printf(TEXT("%s    /    %s %d"),*(P->Preferences->bEnglish?Arena.BossEN:Arena.Boss),P->Preferences->bEnglish?TEXT("phase"):TEXT("faza"),Duel.Phase) : TEXT("Przejdź przez bramę"));
+    if (!P->bShip && P->Field.Breakable>0)
+        Order=FString::Printf(TEXT("%s   /   %.0f HP"),*(P->Preferences->bEnglish?Arena.MissionEN:Arena.Mission),P->Field.Breakable);
     if (bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->JobIndex].Hold-P->Hold);
     if (P->Hurt > 0) DrawRect(FLinearColor(1,0,0,.42f*P->Hurt),0,0,W,H);
     if (P->PowerLeft>0)
@@ -78,6 +82,8 @@ void AFrontierHUD::DrawHUD()
         Arc((P->RoleIndex==2 ? P->FieldAnchor : P->Feet())+FVector(0,0,9),P->RoleIndex==2 ? 350 : 78,0,2*PI,Tints[P->RoleIndex]);
     }
     if (P->Flash > 0) GroundLine(P->VisualMuzzle(),P->ShotEnd,P->RoleIndex==4 && P->PowerLeft>0 ? Danger : Signal,3);
+    if (P->bShip) P->Patrol.DrawWarnings(*P,*this);
+    else P->Field.Draw(*P,*this);
     const FLinearColor Alert = Duel.Transition > 0 ? (Duel.Phase == 2 ? Signal : FLinearColor(1,.1f,.85f)) : Danger;
     for (int32 I = 0; I < Duel.TellCount; ++I)
     {
@@ -180,6 +186,16 @@ void AFrontierHUD::DrawHUD()
     Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
          Sector+1,*Arena.Sectors[Sector]),354,35,Total-706,11,Ice);
     Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,Total-706,14,Paper);
+    if (!P->bShip && !P->bCheckpoint && P->Field.Optional.Num())
+    {
+        const auto& F=P->Field;
+        const FString Side=P->MapId==2?F.SideLabel(EN):EN?Arena.SideEN:Arena.Side;
+        const FString Progress=F.SideDone()?(EN?TEXT("DONE"):TEXT("GOTOWE")):
+            FString::Printf(TEXT("%d/%d   %.0f m"),F.Progress,F.Optional.Num(),FVector::Dist(P->Feet(),F.Optional[F.Progress])*.01);
+        Block(336,86,Total-670,32,Panel);
+        Text(Side,354,102,Total-835,11,Gold);
+        Text(Progress,Total-474,102,121,11,F.SideDone()?Signal:Gold,1);
+    }
     // Keep the centre clear for the reticle, especially in the two close views.
     Block(16,102,312,46,Panel);
     Text(FString::Printf(TEXT("%s   /   %s"),*(EN?Kit.NameEN:Kit.Name),*Kit.Weapon),29,116,184,10,Paper);
@@ -196,10 +212,30 @@ void AFrontierHUD::DrawHUD()
         Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,157*Scale,Danger);
     if (P->Life <= 0 || P->bCleared)
     {
-        DrawRect(Panel,0,H*.39f,W,H*.22f);
-        Label(P->bCleared ? (P->bChest ? TEXT("Ewakuacja udana   /   Skrzynka") : TEXT("Ewakuacja udana")) :
-              TEXT("Poległeś"),W*.32f,H*.43f,P->bCleared ? Signal : Danger,1.6f);
-        Label(TEXT("R   /   Dotknij, aby ponowić"),W*.32f,H*.52f,Paper);
+        const float Left=Total*.5f-318, Top=H/Scale*.5f-145;
+        Block(Left,Top,636,290,Panel);
+        Block(Left,Top,636,4,P->bCleared?Signal:Danger);
+        const FString Result=P->bCleared?(EN?TEXT("EXTRACTED"):TEXT("EWAKUACJA UDANA")):(EN?TEXT("PILOT DOWN"):TEXT("POLEGŁEŚ"));
+        Text(Result,Left+20,Top+46,596,23,P->bCleared?Signal:Danger,.5f);
+        if (P->bCleared && P->OutcomeFirst>=0)
+        {
+            Text(FString::Printf(TEXT("+%d XP      +%d %s      +%d %s      +%d premium"),
+                P->SumXP,P->SumCredits,EN?TEXT("credits"):TEXT("kred."),P->SumMats,EN?TEXT("salvage"):TEXT("mat."),P->SumPremium),
+                Left+24,Top+91,588,15,Paper,.5f);
+            Text(P->bChest?(EN?TEXT("CHEST"):TEXT("SKRZYNKA")):(EN?TEXT("No chest"):TEXT("Bez skrzynki")),
+                Left+24,Top+130,588,13,Gold,.5f);
+            FString Items;
+            const auto& Loot=P->Career->GetItems();
+            for (int32 I=P->OutcomeFirst;I<Loot.Num();++I)
+                Items+=(Items.IsEmpty()?FString():FString(TEXT("   /   ")))+Loot[I].Label(EN)+TEXT(" · ")+Loot[I].Rarity(EN);
+            Text(Items,Left+24,Top+170,588,15,Paper,.5f);
+        }
+        else if (!P->bCleared)
+            Text(EN?TEXT("Return to the checkpoint"):TEXT("Powrót do punktu kontrolnego"),Left+25,Top+130,586,17,Ice,.5f);
+        else Text(P->bPractice?TEXT("Trening / Practice"):TEXT("Błąd zapisu / Save error"),Left+25,Top+128,586,16,Danger,.5f);
+        Block(Left+68,Top+211,500,56,Gold);
+        Text(P->bCleared?(EN?TEXT("R   /   Tap to return to menu"):TEXT("R   /   Dotknij, aby wrócić do menu")):
+            (EN?TEXT("R   /   Tap to retry"):TEXT("R   /   Dotknij, aby ponowić")),Left+78,Top+239,480,15,FLinearColor::Black,.5f);
         return;
     }
     DrawControls(*P);
@@ -210,6 +246,6 @@ void AFrontierHUD::DrawHUD()
          TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"),
          20*Scale,H-34*Scale,Paper,1.1f);
     Label(TEXT("V   Widok     P   Pauza"),W-371*Scale,H-34*Scale,Paper,1.1f);
-    Label(P->bShip ? TEXT("M    Czerwony Arsenał") : TEXT("M    Statek Frontier"),W-186*Scale,H-34*Scale,Signal,1.1f);
+    if (P->bShip || P->MapId==16) Label(P->bShip ? TEXT("M    Czerwony Arsenał") : TEXT("M    Statek Frontier"),W-186*Scale,H-34*Scale,Signal,1.1f);
 #endif
 }

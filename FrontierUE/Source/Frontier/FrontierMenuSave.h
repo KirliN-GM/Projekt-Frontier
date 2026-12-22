@@ -17,6 +17,7 @@ public:
     UPROPERTY(SaveGame) bool bSwap = false;
     UPROPERTY(SaveGame) bool bEnglish = false;
     UPROPERTY(SaveGame) bool bMuted = false;
+    UPROPERTY(SaveGame) bool bAutoFire = false;
     UPROPERTY(SaveGame) int32 FrameRate = 60;
     // Absent in older menu saves, default to the original overhead camera.
     UPROPERTY(SaveGame) int32 ViewMode = 0;

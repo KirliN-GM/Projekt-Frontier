@@ -12,6 +12,7 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     Sample=FrontierTouch::FSample{};
     if (StickFrame<0 || StickFrame>=287) return;
     ++StickFrame;
+    if (StickFrame==1) Preferences->bAutoFire=true;
     auto Expect=[&](bool Ok,const TCHAR* Point)
     {
         if (!Ok)

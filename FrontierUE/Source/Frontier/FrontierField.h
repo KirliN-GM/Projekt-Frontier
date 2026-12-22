@@ -1,0 +1,49 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "FrontierEncounterRules.h"
+class AFrontierPilot;
+class AFrontierHUD;
+class UInstancedStaticMeshComponent;
+class UStaticMeshComponent;
+
+// Non-persistent encounter state belongs to a single mission. A retry preserves defeated guards.
+struct FFrontierField
+{
+    void Start(AFrontierPilot& Pilot);
+    bool Console(AFrontierPilot& P,class APlayerController& PC,float Seconds);
+    FString SideLabel(bool English) const;
+    void Retry(AFrontierPilot& Pilot);
+    void Tick(AFrontierPilot& Pilot,float Seconds);
+    void Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Damage);
+    void Rush(AFrontierPilot& Pilot,const FVector& Start,const FVector& End,bool bWave,float Damage);
+    bool Repel(AFrontierPilot& Pilot,int32 Index,const FVector& Delta);
+    void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
+    bool SideDone() const { return !Optional.IsEmpty() && Progress>=Optional.Num(); }
+    float Breakable=0;
+    int32 Weight=0,Progress=0;
+    TArray<FVector> Optional;
+private:
+    struct FAgent
+    {
+        FVector Home=FVector::ZeroVector,Feet=FVector::ZeroVector,Lock=FVector::ZeroVector,Start=FVector::ZeroVector;
+        int32 Id=0,Sector=0,Step=0,Phase=1,Repeat=0;
+        float HP=0,Delay=0,Wind=0,Heading=0,Flash=0,Notice=0;
+        bool Boss=false,Action=false,Visible=false;
+        FrontierEncounters::FAttack Move{};
+        TArray<FVector,TInlineAllocator<10>> Pattern;
+    };
+    struct FProjectile { FVector Position,Velocity; float Left,Damage; };
+    TArray<FAgent> Agents;
+    TArray<FProjectile> Shots;
+    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches;
+    TWeakObjectPtr<UStaticMeshComponent> Cache;
+    float Timer=0,Refresh=0;
+    int32 Leader=INDEX_NONE, Ambush=INDEX_NONE;
+    float Depth=47,ConvoySpeed=0;
+    bool Waiting=false;
+    void Escort(AFrontierPilot& P,float Dt);
+    void Render(AFrontierPilot& P);
+    void Think(AFrontierPilot& P, FAgent& A, float Dt);
+    void Strike(AFrontierPilot& P, FAgent& A);
+    void Damage(AFrontierPilot& P, float Amount);
+};

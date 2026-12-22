@@ -1,0 +1,642 @@
+#include "FrontierField.h"
+#include "FrontierGame.h"
+#include "FrontierColony.h"
+#include "FrontierCareer.h"
+#include "FrontierMenuSave.h"
+#include "FrontierFlight.h"
+#include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+namespace FrontierArena
+{
+    static bool Blocked(AFrontierPilot& P,const FVector& A,const FVector& B)
+    {
+        return P.GetWorld()->LineTraceTestByChannel(A,B,ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(Encounter),false,&P));
+    }
+    static bool Place(AFrontierPilot& P,FVector& Out,const FVector& Candidate)
+    {
+        FHitResult Hit;
+        if (!P.GetWorld()->LineTraceSingleByChannel(Hit,Candidate+FVector(0,0,50),Candidate-FVector(0,0,84),
+            ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(Footing),false,&P)) || Hit.ImpactNormal.Z<.67) return false;
+        Out=Hit.ImpactPoint;
+        return true;
+    }
+}
+
+namespace FrontierArena
+{
+    static FVector Road(double Depth)
+    {
+        const double Side=FMath::Lerp(-5.3,4.2,FMath::SmoothStep(47.,64.,Depth))-8.2*FMath::SmoothStep(79.,95.,Depth);
+        auto Pos=FFrontierColony::Route(2,Depth);
+        Pos.Y=Side*100.;
+        return Pos+FVector(0,0,5);
+    }
+}
+
+bool FFrontierField::Console(AFrontierPilot& P,APlayerController& PC,float Seconds)
+{
+    if (P.bCheckpoint) return false;
+    const auto Here=P.Feet();
+    const auto Nearby=[&](FVector Point)
+        {return FVector::Dist2D(Here,Point)<=250. && FMath::Abs(Here.Z-Point.Z)<=115.;};
+    const int32 Code=P.Campaign.Jobs.IsValidIndex(P.JobIndex)?FrontierEncounters::Circuits[P.MapId-1][P.JobIndex]:0;
+    const bool Close=Code && Nearby(P.Campaign.Jobs[P.JobIndex].Point);
+    if (!Close && Optional.IsValidIndex(Progress) && Progress<8 && Nearby(Optional[Progress]))
+    {
+        const auto Other=FrontierEncounters::SideCodes[P.MapId-1][Progress];
+        return P.Patrol.HandleGround(P,PC,Seconds,Other,true,100+Progress);
+    }
+    return P.Patrol.HandleGround(P,PC,Seconds,Code,Close);
+}
+
+FString FFrontierField::SideLabel(bool English) const
+{
+    if (Progress==1) return English?TEXT("Repair the drive"):TEXT("Napraw napęd");
+    if (Progress==3) return English?TEXT("Clear both ambushers"):TEXT("Odeprzyj zasadzkę");
+    if (Progress>=5) return English?TEXT("Station 07 reached"):TEXT("Konwój na stacji 07");
+    if (Waiting) return English?TEXT("Clear the hauler's path"):TEXT("Zejdź z drogi pojazdu");
+    if (Progress==2) return English?TEXT("Cover the descent"):TEXT("Osłoń zjazd do kanionu");
+    return English?TEXT("Escort the convoy"):TEXT("Eskortuj transportowiec");
+}
+
+void FFrontierField::Escort(AFrontierPilot& P,float Dt)
+{
+    using namespace FrontierArena;
+    const int32 Old=Progress;
+    Waiting=false;
+    if (Progress==1)
+    {
+        if (P.Patrol.Solved(101)) ++Progress;
+    }
+    else if (Progress==3)
+    {
+        if (Ambush>=0 && Agents[Ambush].HP<=0 && Agents[Ambush+1].HP<=0) ++Progress;
+    }
+    else if (Progress<5)
+    {
+        const FVector Delta=P.Feet()-Road(Depth);
+        const auto Forward=(Road(Depth+1.44)-Road(Depth-.81)).GetSafeNormal();
+        const double Front=FVector::DotProduct(Delta,Forward);
+        const double Reach=Depth>=61 && Depth<82?1500:900;
+        Waiting=Front>=-85. && Front<300. && FMath::Abs(FVector::DotProduct(Delta,FVector::CrossProduct(Forward,FVector::UpVector)))<145;
+        if (Delta.Size()>Reach || Waiting) ConvoySpeed=0;
+        else
+        {
+            const float End=Progress==0?58.f:Progress==2?82.f:107.f;
+            const float Limit=FMath::Min(Depth>=62 && Depth<80?6.75f:3.85f,FMath::Sqrt((End-Depth)*14.f)+.35f);
+            ConvoySpeed=FMath::FInterpConstantTo(ConvoySpeed,Limit,Dt,7.f);
+            const float Grade=FMath::Max(1.f,float((Road(Depth+.25)-Road(Depth-.25)).Size()*.02));
+            Depth=FMath::Min(End,Depth+ConvoySpeed*Dt/Grade);
+            if (Depth>=End)
+            {
+                ++Progress; ConvoySpeed=0;
+                if (Progress==3 && Ambush==INDEX_NONE)
+                {
+                    Ambush=Agents.Num();
+                    for (int32 Side:{-1,1})
+                    {
+                        FAgent& A=Agents.AddDefaulted_GetRef();
+                        A.Id=Side<0?5:25;
+                        A.Home=Road(Depth+6)+FVector(0,Side*315.,0);
+                        FrontierArena::Place(P,A.Home,A.Home);
+                        A.Feet=A.Home;
+                        A.HP=FrontierEncounters::Levels[A.Id][1].Integrity;
+                        A.Delay=.8f;
+                        A.Notice=8;
+                        Weight+=FrontierEncounters::Species[A.Id].XP;
+                    }
+                }
+            }
+        }
+    }
+    if (Progress!=Old) P.PlayCue(TEXT("Uplink"));
+    if (Progress<5)
+    {
+        Optional[Progress]=Road(Depth);
+        if (Progress==3 && Ambush>=0)
+            Optional[Progress]=Agents[Ambush].HP>0?Agents[Ambush].Feet:Agents[Ambush+1].Feet;
+    }
+}
+
+void FFrontierField::Start(AFrontierPilot& P)
+{
+    using namespace FrontierEncounters;
+    const auto& Map=Finals[P.MapId-1];
+    FPopulation Roster(P.MapId);
+    int32 CanyonIndex=0;
+    for (int32 Sector=0;Sector<Map.Sectors-1;++Sector)
+    {
+        const auto Posts=FFrontierColony::Posts(P.MapId,Sector);
+        for (int32 I=0;I<Posts.Num();++I)
+        {
+            const int32 Pick=P.MapId==2?Canyon[FMath::Min(CanyonIndex++,27)][0]:Preferred(P.MapId,Sector+1,I,Posts.Num());
+            const int32 Id=Roster.Select(Pick,P.MapId>=12 && Posts[I].Z>220);
+            auto& A=Agents.AddDefaulted_GetRef();
+            A.Id=Id; A.Sector=Sector;
+            A.Home=A.Feet=Posts[I];
+            A.HP=Levels[Id][P.MapId-1].Integrity;
+            Weight+=Species[Id].XP;
+        }
+    }
+    if (P.MapId!=16)
+    {
+        Leader=Agents.AddDefaulted();
+        auto& A=Agents[Leader];
+        A.Home=A.Feet=P.Campaign.Boss;
+        A.Sector=Map.Sectors-1;
+        A.Boss=true;
+        A.Id=Map.Boss;
+    }
+    Optional=FFrontierColony::Side(P.MapId);
+    if (P.MapId==2) Optional.Init(FrontierArena::Road(47),5);
+    if (!Optional.IsEmpty())
+    {
+        Cache=P.Marker(TEXT("SideSignal"),FColor(255,174,42),FVector(.52,.52,.9));
+        Cache->SetWorldLocation(Optional[0]+FVector(0,0,52));
+    }
+    if (P.MapId<=3)
+    {
+        Breakable=P.MapId==2?390.f:840.f;
+        P.Tint(P.Objective,FColor(247,73,28));
+        P.Objective->SetWorldScale3D(FVector(1.38,1.38,2));
+    }
+    auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    auto* Lamp=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
+    const FColor Ink[]={FColor(37,49,65),FColor(135,145,150),FColor(220,72,29),FColor(255,63,12),
+        FColor(46,27,42),FColor(106,45,68),FColor(191,137,86),FColor(57,252,235),
+        FColor(Map.Tint[0],Map.Tint[1],Map.Tint[2]),FColor(249,231,173)};
+    for (int32 I=0;I<10;++I)
+    {
+        auto* Part=NewObject<UInstancedStaticMeshComponent>(&P);
+        Part->SetStaticMesh(I>=4 && I<=7 && Sphere?Sphere:P.Cube.Get());
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCanEverAffectNavigation(false);
+        Part->SetGenerateOverlapEvents(false);
+        Part->SetCastShadow(I!=3 && I!=7);
+        auto* M=UMaterialInstanceDynamic::Create((I==3 || I==7) && Lamp?Lamp:P.Surface.Get(),Part);
+        M->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Ink[I]));
+        Part->SetMaterial(0,M);
+        Part->RegisterComponent();
+        Batches.Add(Part);
+    }
+}
+
+void FFrontierField::Retry(AFrontierPilot& P)
+{
+    Shots.Reset();
+    for (auto& A:Agents)
+    {
+        if (A.Boss) A.HP=P.Duel.HP+P.Duel.Armor;
+        A.Feet=A.Home;
+        A.Delay=.75f+float(A.Id%5)*.24f;
+        A.Step=A.Repeat=0;
+        A.Phase=1;
+        A.Action=A.Visible=false;
+        A.Wind=A.Flash=A.Notice=0;
+        A.Pattern.Reset();
+    }
+    Refresh=0;
+    if (P.bCheckpoint && Cache.IsValid()) Cache->SetVisibility(false);
+}
+
+void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float DamageValue)
+{
+    const FVector Ray=P.FiringDirection();
+    double Nearest=FVector::DotProduct(Ray,End-Origin);
+    if (Nearest<=0) return;
+    FAgent* Victim=nullptr;
+    auto Intersect=[&](const FVector& Base,double Scale)
+    {
+        const FVector R=(Origin-Base)/Scale;
+        const double T=FrontierFlight::BossHit(R.X,R.Y,R.Z,Ray.X,Ray.Y,Ray.Z,Nearest/Scale)*Scale;
+        if (T<0 || T>Nearest) return false;
+        Nearest=T;
+        return true;
+    };
+    const bool Device=Breakable>0 && !P.JobIndex && P.Campaign.Jobs.Num() && Intersect(P.Campaign.Jobs[0].Point,.56);
+    for (auto& A:Agents)
+    {
+        if (A.Boss || A.HP<=0 || FVector::DistSquared2D(A.Feet,Origin)>FMath::Square(Nearest+100.)) continue;
+        if (Intersect(A.Feet,.46+.045*FrontierEncounters::Species[A.Id].Rank)) Victim=&A;
+    }
+    if (!Victim && !Device) return;
+    End=Origin+Ray*Nearest;
+    if (!Victim)
+    {
+        Breakable=FMath::Max(0.f,Breakable-DamageValue);
+        P.PlayCue(TEXT("Hit"));
+        return;
+    }
+    Victim->HP-=DamageValue;
+    Victim->Notice=5;
+    Victim->Flash=.1f;
+    if (Victim->HP<=0)
+    {
+        P.NoteKill(Victim->Id);
+        P.PlayCue(TEXT("Hit"));
+        Refresh=0;
+    }
+}
+
+void FFrontierField::Damage(AFrontierPilot& P,float Amount)
+{
+    if (P.Life<=0 || P.PilotMotion.Dodging() || P.IsRushing() || Amount<=0) return;
+    const float Defence=P.PowerLeft<=0?1.f:P.RoleIndex==4?.4f:P.RoleIndex==3?.5f:P.RoleIndex==1?.75f:1.f;
+    P.Life-=Amount*(1.f-.01f*P.Campaign.Classes[P.RoleIndex].Armor)*Defence;
+    P.Hurt=.26f;
+    P.PlayCue(TEXT("Hurt"));
+    if (P.Life<=0)
+    {
+        ++P.Deaths;
+        P.Pads.Clear();
+        if (P.CanRecordCareer()) P.bCareerWriteError|=!P.Career->RecordDeath(P.RoleIndex);
+        P.ClearPower();
+        P.PilotMotion.Stop();
+        P.GetCharacterMovement()->DisableMovement();
+    }
+}
+
+void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
+{
+    using namespace FrontierEncounters;
+    const auto& M=A.Move;
+    const FVector Player=P.Feet(), Axis=(A.Lock-A.Start).GetSafeNormal2D();
+    const float Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.MapId==6:A.Id==17)?1.77f:1.f);
+    const FVector Delta=Player-A.Start;
+    bool Connected=false;
+    if (M.Kind==Shot)
+    {
+        const FVector From=A.Feet+FVector(0,0,A.Boss?185.:108.);
+        const auto Aim=(A.Lock+FVector(0,0,107)-From).Rotation();
+        const int32 Number=FMath::Clamp(M.Count,1,16);
+        const float Speed=FMath::Max(8.f,M.Speed)*100.f;
+        for (int32 N=0;N<Number;++N)
+        {
+            FRotator Rotation=Aim;
+            Rotation.Yaw+=(N-(Number-1)*.5)*M.Width;
+            Shots.Add(FProjectile{From,Rotation.Vector()*Speed,M.Reach*100.f/Speed,M.Power});
+        }
+    }
+    else if (M.Kind==Blast)
+    {
+        for (const FVector& Mark:A.Pattern)
+            if (FVector::Dist2D(Mark,Player)<Radius+36 && FMath::Abs(Player.Z-Mark.Z)<145) Connected=true;
+    }
+    else if (M.Kind==Dash)
+    {
+        const auto Foot=FMath::ClosestPointOnSegment(Player,A.Start,A.Lock);
+        Connected=FVector::Dist2D(Foot,Player)<=Radius+32 && FMath::Abs(Foot.Z-Player.Z)<160;
+        FVector Landing;
+        if (FrontierArena::Place(P,Landing,A.Lock) && !FrontierArena::Blocked(P,A.Start+FVector(0,0,80),Landing+FVector(0,0,80)))
+            A.Feet=Landing;
+    }
+    else
+    {
+        Connected=Delta.Size2D()<=M.Reach*100.+40 && FMath::Abs(Delta.Z)<160 &&
+            (M.Kind!=Cut || FVector::DotProduct(Delta.GetSafeNormal2D(),Axis)>=FMath::Cos(FMath::DegreesToRadians(M.Width)));
+        if (M.Kind==Bomb && !A.Boss)
+        {
+            A.HP=0;
+            P.NoteKill(A.Id);
+        }
+    }
+    if (Connected && (M.Kind==Blast || !FrontierArena::Blocked(P,A.Start+FVector(0,0,112),Player+FVector(0,0,112))))
+        Damage(P,M.Power);
+    if (A.Boss || FVector::Dist2D(Player,A.Feet)<900) P.PlayCue(TEXT("OrbCast"));
+    if (M.Echo && A.Repeat==0)
+    {
+        A.Pattern.Reset();
+        Zones(P.MapId,M.Echo,[&](double Forward,double Right)
+        {
+            A.Pattern.Add(A.Lock+(Axis*Forward+FVector(-Axis.Y,Axis.X,0)*Right)*M.Width*100.);
+        });
+    }
+    if (++A.Repeat<M.Count && M.Kind!=Shot && M.Kind!=Dash && M.Interval>0)
+    {
+        A.Wind=M.Interval;
+        return;
+    }
+    A.Delay=A.Boss?(1.15f-.17f*A.Phase):1.55f+float(A.Id%4)*.21f;
+    A.Action=false;
+    ++A.Step;
+}
+void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
+{
+    using namespace FrontierEncounters;
+    const FVector Player=P.Feet(),Delta=Player-A.Feet;
+    const double Range=Delta.Size2D();
+    A.Flash-=Dt;
+    A.Notice-=Dt;
+    if (A.Action)
+    {
+        A.Wind-=Dt;
+        if (A.Wind<=0) Strike(P,A);
+        return;
+    }
+    const bool Hidden=P.PowerLeft>0 && P.RoleIndex==0;
+    const bool Seen=!Hidden && (A.Boss || Range<(A.Notice>0?2600:1550)) &&
+        !FrontierArena::Blocked(P,A.Feet+FVector(0,0,120),Player+FVector(0,0,120));
+    if (A.Boss)
+    {
+        const int32 Current=PhaseFor((P.Duel.HP+P.Duel.Armor)/FMath::Max(1.f,P.Duel.MaxHP+P.Duel.MaxArmor));
+        if (Current!=A.Phase)
+        {
+            A.Phase=Current;
+            A.Step=0;
+            A.Delay=1.05f;
+            P.Duel.Phase=Current;
+            P.PlayCue(TEXT("Gate"));
+        }
+    }
+    const auto& R=Species[A.Id];
+    const auto& Config=Finals[P.MapId-1];
+    FAttack M=A.Boss?Config.Actions[Technique(A.Phase,A.Step)]:R.Attacks[A.Step%2];
+    if (!A.Boss && (A.Home.Z>220 || FMath::Abs(Delta.Z)>140 || Range>M.Reach*100.) &&
+        (R.Attacks[(A.Step+1)%2].Kind==Shot || R.Attacks[(A.Step+1)%2].Kind==Blast)) M=R.Attacks[(A.Step+1)%2];
+    A.Delay-=Dt;
+    const bool Ranged=M.Kind==Shot || M.Kind==Blast;
+    if (Seen && A.Delay<=0 && Range<=M.Reach*100. && (Ranged || FMath::Abs(Delta.Z)<145))
+    {
+        A.Action=true;
+        A.Move=M;
+        A.Start=A.Feet;
+        A.Lock=Player;
+        A.Heading=Delta.Rotation().Yaw;
+        A.Repeat=0;
+        A.Wind=FMath::Max(.36f,M.Delay);
+        A.Pattern.Reset();
+        if (M.Kind==Dash)
+        {
+            A.Lock=A.Start+Delta.GetSafeNormal2D()*FMath::Min(M.Reach*100.,Range+245.);
+            if (A.Boss)
+            {
+                A.Lock.X=FMath::Clamp(A.Lock.X,P.Campaign.Gate.X+150.,P.Campaign.Exit.X+200.);
+                A.Lock.Y=FMath::Clamp(A.Lock.Y,-1800.,1800.);
+            }
+        }
+        else if (M.Kind==Blast)
+        {
+            const FVector Basis=Delta.GetSafeNormal2D();
+            Zones(A.Boss?P.MapId:FrontierEncounters::Shape(A.Id),M.Cells,[&](double Forward,double Right)
+            {
+                A.Pattern.Add(Player+(Basis*Forward+FVector(-Basis.Y,Basis.X,0)*Right)*M.Width*100.);
+            });
+        }
+        return;
+    }
+    const double Drift=A.Boss?0:170.;
+    const FVector Patrol=A.Home+FVector(Drift*FMath::Sin(Timer*.69+A.Id),Drift*.55*FMath::Cos(Timer+A.Sector),0);
+    const FVector Toward=Seen?Delta:Patrol-A.Feet;
+    if (Seen && Range<FMath::Max(94.,M.Reach*(Ranged?48.:70.)))
+    {
+        A.Heading=Delta.Rotation().Yaw;
+        return;
+    }
+    if (!Seen && (A.Boss || Toward.Size2D()<26)) return;
+    const double Speed=A.Boss?330.:Levels[A.Id][P.MapId-1].Speed*100.;
+    const auto Direction=Toward.GetSafeNormal2D();
+    A.Heading=FMath::FixedTurn(A.Heading,float(Direction.Rotation().Yaw),Dt*300.f);
+    FVector Next=A.Feet+Direction*FMath::Min(Toward.Size2D(),Speed*Dt*(Seen?1.:.34));
+    if (A.Boss) Next.X=FMath::Max(P.Campaign.Gate.X+160.,Next.X);
+    if (!A.Boss && Next.X>=P.Campaign.Gate.X-65) return;
+    const FVector Offset(0,0,81);
+    if (!FrontierArena::Blocked(P,A.Feet+Offset,Next+Offset+Direction*38.) && FrontierArena::Place(P,Next,Next))
+        A.Feet=Next;
+}
+
+void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
+{
+    const FVector Here=P.Feet();
+    const float Dt=FMath::Min(.1f,Seconds);
+    Timer+=Dt;
+    Refresh-=Dt;
+    if (!P.bCheckpoint && Optional.IsValidIndex(Progress))
+    {
+        if (P.MapId==2) Escort(P,Dt);
+        const auto Point=Optional.IsValidIndex(Progress)?Optional[Progress]:FVector::ZeroVector;
+        if (Cache.IsValid()) Cache->SetVisibility(!SideDone() && (P.MapId!=2 || Progress==1 || Progress==3));
+        if (Cache.IsValid()) Cache->SetWorldLocation(Point+FVector(0,0,80+16*FMath::Sin(Timer*3)));
+        const int32 SideCode=Progress<8?FrontierEncounters::SideCodes[P.MapId-1][Progress]:0;
+        if (P.MapId!=2 && FVector::Dist2D(Here,Point)<250 && FMath::Abs(Here.Z-Point.Z)<115 && (!SideCode || P.Patrol.Solved(100+Progress)))
+        {
+            ++Progress;
+            P.PlayCue(TEXT("Uplink"));
+            if (SideDone() && Cache.IsValid()) Cache->SetVisibility(false);
+        }
+    }
+    if (P.bCheckpoint && Cache.IsValid()) Cache->SetVisibility(false);
+    for (auto& A:Agents)
+    {
+        if (A.Boss) A.HP=P.Duel.HP+P.Duel.Armor;
+        const bool Show=A.HP>0 && (A.Boss?P.bCheckpoint:!P.bCheckpoint && FVector::DistSquared2D(A.Feet,Here)<FMath::Square(FMath::Max(4650.,P.Campaign.Classes[P.RoleIndex].Range*100.+150.)));
+        if (Show!=A.Visible) Refresh=0;
+        A.Visible=Show;
+        if (!Show) continue;
+        Think(P,A,Dt);
+        if (A.Boss)
+        {
+            const double Width=P.MapId==2?1020.:1980.;
+            A.Feet.X=FMath::Clamp(A.Feet.X,P.Campaign.Gate.X+170.,P.Campaign.Exit.X+145.);
+            A.Feet.Y=FMath::Clamp(A.Feet.Y,-Width,Width);
+            P.Duel.X=A.Feet.Y*.01;
+            P.Duel.Z=A.Feet.X*.01;
+        }
+        if (P.Life<=0) return;
+    }
+    if (P.bCheckpoint && P.Duel.HP<=0) Shots.Reset();
+    for (int32 I=Shots.Num()-1;I>=0;--I)
+    {
+        auto& S=Shots[I];
+        const FVector End=S.Position+S.Velocity*Dt;
+        S.Left-=Dt;
+        if (S.Left<=0 || FrontierArena::Blocked(P,S.Position,End)) { Shots.RemoveAtSwap(I); continue; }
+        const FVector Target=Here+FVector(0,0,106);
+        if (FVector::DistSquared(Target,FMath::ClosestPointOnSegment(Target,S.Position,End))<FMath::Square(67.))
+        {
+            Damage(P,S.Damage);
+            Shots.RemoveAtSwap(I);
+            if (P.Life<=0) return;
+        }
+        else S.Position=End;
+    }
+    if (Refresh<=0) { Render(P); Refresh=P.Preferences->Quality==0?.055f:.03f; }
+}
+
+void FFrontierField::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
+{
+    const FLinearColor Red(1,.085f,.024f),Gold(1,.59f,.04f);
+    if (!P.bCheckpoint && Optional.IsValidIndex(Progress))
+    {
+        const FVector Here=P.Feet(),Goal=Optional[Progress];
+        Hud.Arc(Goal+FVector(0,0,9),119,0,2*PI,Gold);
+        if (FVector::Dist2D(Goal,Here)>550.)
+        {
+            const FVector Along=(Goal-Here).GetSafeNormal2D();
+            const auto Right=FVector::CrossProduct(Along,FVector::UpVector);
+            const auto Tip=Here+Along*237.+FVector(0,0,19);
+            for (int32 S:{1,-1}) Hud.GroundLine(Tip,Tip-Along*46.+Right*S*32.,Gold,3);
+        }
+    }
+    for (const auto& Shot:Shots) Hud.GroundLine(Shot.Position,Shot.Position-Shot.Velocity*.065,Red,5);
+    for (const auto& A:Agents)
+    {
+        if (!A.Visible || !A.Action || A.HP<=0) continue;
+        using namespace FrontierEncounters;
+        const auto& M=A.Move;
+        const auto Tint=A.Wind<.24f?FLinearColor(1,.74f,.17f):Red;
+        const FVector Up(0,0,15);
+        const auto Aim=(A.Lock-A.Start).GetSafeNormal2D();
+        const double Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.MapId==6:A.Id==17)?1.77f:1.f);
+        if (M.Kind==Blast)
+        {
+            for (const auto& Mark:A.Pattern) Hud.Arc(Mark+Up,Radius,0,2*PI,Tint);
+        }
+        else if (M.Kind==Shot)
+        {
+            for(int32 I=0;I<FMath::Min(16,M.Count);++I)
+            {
+                const auto Path=Aim.RotateAngleAxis((I-(M.Count-1)*.5)*M.Width,FVector::UpVector);
+                Hud.GroundLine(A.Start+Up,A.Start+Up+Path*M.Reach*100.,Tint,1.3f);
+            }
+        }
+        else if (M.Kind==Dash)
+        {
+            const FVector Side=FVector::CrossProduct(Aim,FVector::UpVector)*Radius;
+            for (int32 S:{-1,1}) Hud.GroundLine(A.Start+Up+Side*S,A.Lock+Up+Side*S,Tint,3);
+        }
+        else
+        {
+            const double Half=M.Kind==Cut?FMath::DegreesToRadians(M.Width):PI;
+            const double Axis=FMath::Atan2(Aim.Y,Aim.X);
+            Hud.Arc(A.Start+Up,M.Reach*100.,Axis-Half,2*Half,Tint);
+            if (M.Kind==Cut) for(int32 S:{-1,1}) Hud.GroundLine(A.Start+Up,A.Start+Up+Aim.RotateAngleAxis(S*M.Width,FVector::UpVector)*M.Reach*100.,Tint);
+        }
+    }
+}
+
+void FFrontierField::Render(AFrontierPilot& P)
+{
+    // One spatial batch per material. Vary local silhouettes without a ticking actor per limb.
+    TArray<FTransform> Instances[10];
+    for (const auto& A:Agents)
+    {
+        if (!A.Visible || A.HP<=0) continue;
+        const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
+        const float Size=A.Boss?1.98f:.87f+.09f*Rank;
+        const float Swing=FMath::Sin(Timer*7+A.Id);
+        const float Sway=FMath::Sin(Timer*3+A.Id);
+        const FQuat Axis=FRotator(0,A.Heading,0).Quaternion();
+        auto Piece=[&](int32 Layer,FVector At,FVector Dims,FRotator Twist=FRotator::ZeroRotator)
+        {
+            if (A.Flash>0 && Layer!=3) Layer=9;
+            Instances[Layer].Add(FTransform(Axis*Twist.Quaternion(),A.Feet+Axis.RotateVector(At*Size),Dims*(.01*Size)));
+        };
+        const int32 Accent=A.Boss?8:Rank>=2?9:Rank==1?2:1;
+        const int32 Eye=A.Action?3:7;
+        if (A.Id>=19)
+        {
+            const bool Flying=A.Id==21 || A.Id==22;
+            const double Lift=Flying?32+Sway*12:3*Sway;
+            Piece(0,{0,0,96+Lift},{77,82,80});
+            Piece(Accent,{15,0,121+Lift},{69,102,37},FRotator(-9,0,0));
+            Piece(0,{15,0,151+Lift},{46,60,32});
+            Piece(Eye,{40,0,152+Lift},{12,53,11});
+            Piece(2,{40,0,97+Lift},{10,44,27});
+            Piece(3,{46,0,98+Lift},{8,10,16});
+            for (int32 Side:{-1,1})
+            {
+                const double Y=Side*54.;
+                Piece(Accent,{0,Y,124+Lift},{65,31,45},FRotator(0,0,Side*12.));
+                Piece(0,{20,Y,93+Lift},{87,22,22});
+                Piece(1,{54,Y,93+Lift},{25,28,28});
+                Piece(Eye,{67,Y,93+Lift},{6,19,19});
+                if (Flying)
+                {
+                    Piece(0,{0,Y*1.6,119+Lift},{20,76,15});
+                    Piece(7,{0,Y*1.9,104+Lift},{25,27,19});
+                }
+                else
+                {
+                    Piece(0,{Side*Swing*11,Y*.45,43},{31,31,70},FRotator(Side*Swing*14,0,0));
+                    Piece(Accent,{13+Side*Swing*16,Y*.45,13},{51,36,23});
+                }
+                if (A.Id==19 || A.Id==24 || A.Boss)
+                    Piece(Accent,{-21,Y*.93,156+Lift},{54,32,63},FRotator(23,0,0));
+                if (A.Boss)
+                {
+                    Piece(0,{0,Y*1.37,110},{55,25,97},FRotator(0,0,Side*15.));
+                    Piece(Eye,{30,Y*1.37,112},{9,11,74});
+                }
+            }
+        }
+        else
+        {
+            const double Rise=3*Sway;
+            Piece(4,{-22,0,82+Rise},{149,88,84},FRotator(-7,0,0));
+            Piece(5,{5,0,108+Rise},{89,107,81},FRotator(8,0,0));
+            Piece(6,{55,0,101+Rise},{64,68,61});
+            Piece(4,{67,0,82+Rise},{51,57,31});
+            const int32 Pairs=2+A.Id%3;
+            for (int32 Side:{-1,1})
+            {
+                Piece(Eye,{76,Side*22.,107+Rise},{19,16,11});
+                Piece(6,{80,Side*30.,78+Rise},{17,15,51},FRotator(-23,0,0));
+                for (int32 J=0;J<Pairs;++J)
+                {
+                    const double X=35.-J*98./(Pairs-1), Bend=Swing*Side*(J%2?-1:1);
+                    Piece(5,{X,Side*53.,78+Rise},{26,75,27},FRotator(0,Bend*15,Side*23.));
+                    Piece(4,{X+Bend*9,Side*79.,48+Rise},{25,21,106},FRotator(Bend*16,0,Side*11.));
+                }
+                if (A.Id==18 || A.Id==9 || A.Id==11 || A.Boss)
+                    Piece(5,{-19,Side*90.,129+Rise},{72,139,14},FRotator(-11,0,Side*(24+Swing*12)));
+            }
+            for (int32 J=0;J<3+Rank;++J)
+                Piece(A.Boss?8:6,{15.-J*19,0,145.+Rise-J*4},{15,15,44.+5*(A.Id%4)},FRotator(-28,0,0));
+        }
+    }
+    if (P.MapId==2 && !P.bCheckpoint && FMath::Abs(Depth*100.-P.Feet().X)<7200)
+    {
+        const auto Origin=FrontierArena::Road(Depth);
+        const FQuat Rotation=(FrontierArena::Road(Depth+1.44)-FrontierArena::Road(Depth-.81)).Rotation().Quaternion();
+        auto Truck=[&](int32 Layer,FVector At,FVector Dims,FRotator Tilt=FRotator::ZeroRotator)
+        {
+            Instances[Layer].Add(FTransform(Rotation*Tilt.Quaternion(),Origin+Rotation.RotateVector(At),Dims*.01));
+        };
+        Truck(0,{0,0,55},{405,182,58});
+        Truck(1,{113,0,114},{152,182,115});
+        Truck(0,{163,0,137},{65,189,43},FRotator(12,0,0));
+        Truck(8,{-75,0,127},{200,174,107});
+        for (int32 S:{-1,1})
+        {
+            Truck(2,{-80.,S*88.,126},{182,6,16});
+            Truck(7,{190,S*61.,81},{9,47,19});
+            Truck(3,{-200.,S*64.,77},{9,25,24});
+            for(int32 N:{-122,-43,116})
+            {
+                Truck(4,{double(N),S*94.,34},{73,37,73},FRotator(Depth*194.,0,0));
+                Truck(1,{double(N),S*112.,34},{29,9,29},FRotator(Depth*194.,0,0));
+            }
+        }
+        Truck((Progress==1 || Progress==3) && FMath::Sin(12*Timer)>0?3:7,{97,0,178},{18,96,11});
+    }
+    for (int32 I=0;I<Batches.Num();++I)
+    {
+        auto* Part=Batches[I].Get();
+        if (!Part) continue;
+        auto& List=Instances[I];
+        if (Part->GetInstanceCount()==List.Num())
+        {
+            if (List.Num()) Part->BatchUpdateInstancesTransforms(0,List,true,true,true);
+        }
+        else
+        {
+            Part->ClearInstances();
+            if (List.Num()) Part->AddInstances(List,false,true,false);
+        }
+    }
+}

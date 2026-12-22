@@ -4,6 +4,30 @@
 
 namespace FrontierRigIK
 {
+    // ScoutFooting.PlaneAtAnkle, in cm. Retain the plane normal at a stair,
+    // never incline a foot towards a second deck under an unsupported toe.
+    constexpr double Heel=-8.4, Toe=20.;
+    struct FContact
+    {
+        double Rise=0,Forward=0,Side=0;
+        bool Valid=false;
+    };
+    inline FContact Contact(double Height,double Along,double Across,double Up)
+    {
+        if (Up<.76 || std::abs(Height)>34.) return {};
+        return {Height,-Along/Up,-Across/Up,true};
+    }
+    inline FContact FootPlane(FContact Back,FContact Front)
+    {
+        const double A=Back.Rise-Heel*Back.Forward, B=Front.Rise-Toe*Front.Forward;
+        if (!Back.Valid && !Front.Valid) return {};
+        if (!Front.Valid || (Back.Valid && std::abs(A-B)>9.5 && A>B)) return {A,Back.Forward,Back.Side,true};
+        if (!Back.Valid || std::abs(A-B)>9.5) return {B,Front.Forward,Front.Side,true};
+        const double Grade=(Front.Rise-Back.Rise)/(Toe-Heel), Bank=(Front.Side+Back.Side)*.5;
+        const double Inv=1./std::sqrt(1.+Grade*Grade+Bank*Bank);
+        return Contact(Back.Rise-Heel*Grade,-Grade*Inv,-Bank*Inv,Inv);
+    }
+
     template<class V> double Dot(const V& A,const V& B)
     {
         return A.X*B.X + A.Y*B.Y + A.Z*B.Z;

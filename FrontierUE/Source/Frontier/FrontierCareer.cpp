@@ -128,7 +128,7 @@ bool UFrontierCareer::Store()
     return true;
 }
 
-bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId)
+bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated)
 {
     if (bReadOnly || !Tracks.IsValidIndex(ClassId) || XP < 0 || CreditsEarned < 0
         || CreditsEarned > MAX_int32 - Credits) return false;
@@ -156,7 +156,7 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, bool bChest, int32 XP,
         ++T.Level;
     }
     T.Experience = T.Level == T.MaxLevel ? 0 : int32(Total);
-    if ((Event != EEvent::Evacuation || AwardLoot(T.Level,MapId,bChest)) && Store()) return true;
+    if ((Event != EEvent::Evacuation || AwardLoot(T.Level,MapId,bChest,Defeated)) && Store()) return true;
     Items.SetNum(OldCount);
     Credits = OldCredits;
     Premium = OldPremium;
@@ -181,10 +181,10 @@ bool UFrontierCareer::RecordBoss(int32 RoleIndex)
     return Record(RoleIndex, EEvent::Boss);
 }
 
-bool UFrontierCareer::RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId)
+bool UFrontierCareer::RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated)
 {
     if (MapId < 1 || MapId > 16) return false;
-    return Record(RoleIndex, EEvent::Evacuation, bChest, XP, CreditsEarned, MapId);
+    return Record(RoleIndex, EEvent::Evacuation, bChest, XP, CreditsEarned, MapId, Defeated);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

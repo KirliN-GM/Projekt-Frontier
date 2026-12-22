@@ -11,7 +11,7 @@ namespace FrontierTouch
     {
         float Scale;
         float Radius;
-        FVector2D Hat[2], Jump, Dodge, Power, Menu, Swap, Camera, Settings;
+        FVector2D Hat[2], Trigger, Jump, Dodge, Power, Menu, Swap, Camera, Settings;
         explicit FLayout(float W, float H)
         {
             Scale=FMath::Max(.01f,FMath::Min(W/1920.f,H/1080.f));
@@ -25,6 +25,7 @@ namespace FrontierTouch
             const float Right=W-X;
             Hat[0]={X,Floor-184*Scale};
             Hat[1]={Right,Floor-184*Scale};
+            Trigger={Right-487*Scale,Floor-295*Scale};
             Jump={Right-310*Scale,Floor-171*Scale};
             Dodge={Right-257*Scale,Floor-434*Scale};
             Power={Right+10*Scale,Floor-487*Scale};
@@ -39,6 +40,7 @@ namespace FrontierTouch
             auto Near=[&](FVector2D C,float R){ return (C-Pos).SizeSquared() <= FMath::Square(R); };
             if (Near(Hat[0],Radius)) return EControl::Left;
             if (Near(Hat[1],Radius)) return EControl::Right;
+            if (Near(Trigger,85*Scale)) return EControl::Fire;
             if (Near(Jump,83*Scale)) return EControl::Jump;
             if (Near(Dodge,83*Scale)) return EControl::Dodge;
             if (Near(Power,91*Scale)) return EControl::Power;
@@ -73,7 +75,7 @@ namespace FrontierTouch
         }
         void Clear() { *this=FState{}; }
         void Read(const FLayout& Layout, const FSample& Frame, bool Swapped,
-                  FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Swap, bool& Menu, bool& Camera, bool& Settings)
+                  FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Swap, bool& Menu, bool& Camera, bool& Settings, bool AutoFire=true)
         {
             // Release before acquisition so a second contact can take over on the same frame.
             for (int32 I=0;I<=FSample::Mouse;++I)
@@ -113,7 +115,7 @@ namespace FrontierTouch
                 {
                     Motion.bLookHeld=true;
                     Motion.StickTurn=FMath::Clamp(Raw.X,-1.,1.);
-                    Fire=true;
+                    Fire|=AutoFire && Raw.SizeSquared()>.0256;
                 }
             }
         }

@@ -64,6 +64,7 @@ void AFrontierPilot::InspectDeck()
         if (Check(Deck.Page == P::Exit, TEXT("confirm quit"))) Click(A::Home);
         break;
     case 31: Click(A::Profile); break;
+    case 34: Click(A::Portraits); break;
     case 37: Click(A::Face, 8); break;
     case 43:
         if (Check(Preferences->Portrait == 8, TEXT("portrait"))) Shot(P::Profile, TEXT("profile"));
@@ -96,12 +97,12 @@ void AFrontierPilot::InspectDeck()
     case 127: Click(A::Browse, 1); break;
     case 133: Click(A::Map, 2); break;
     case 139:
-        if (Check(Deck.Destination == 2 && !Deck.Playable(Deck.Destination), TEXT("preview only")))
+        if (Check(Deck.Destination == 2 && Deck.Playable(Deck.Destination), TEXT("Khepri available")))
             Shot(P::Maps, TEXT("map2"));
         break;
-    case 141: DeckAction(A::Start); break;
-    case 142: Check(Deck.bOpen && !Deck.bTravel && Deck.Page == P::Maps && Preferences->Map == 16,
-                   TEXT("locked launch")); break;
+    case 141: Click(A::Apply); break;
+    case 142: if (Check(Deck.bOpen && !Deck.bTravel && Deck.Page==P::Home && Preferences->Map==2,
+                  TEXT("persist colony selection"))) Click(A::Maps); break;
     case 145: Click(A::Browse,13); break;
     case 151: Click(A::Map,16); break;
     case 157: Click(A::Apply); break;

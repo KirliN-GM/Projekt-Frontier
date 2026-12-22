@@ -65,7 +65,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         }
         Tile(Thumb,120,600,Movement?0:172,160,1);
         Caption(Center+FVector2D(0,164*S),
-            Movement?(EN?TEXT("MOVE"):TEXT("RUCH")):(Pilot.Preferences->ViewMode==0?(EN?TEXT("TURN / FIRE"):TEXT("OBRÓT / OGIEŃ")):(EN?TEXT("AIM / FIRE"):TEXT("CEL / OGIEŃ"))),
+            Movement?(EN?TEXT("MOVE"):TEXT("RUCH")):!Pilot.Preferences->bAutoFire?(EN?TEXT("AIM"):TEXT("CELUJ")):(Pilot.Preferences->ViewMode==0?(EN?TEXT("TURN / FIRE"):TEXT("OBRÓT / OGIEŃ")):(EN?TEXT("AIM / FIRE"):TEXT("CEL / OGIEŃ"))),
             Active?(Movement?Aqua:Amber):White,1.34f,true);
     }
     auto Action=[&](Key K,FVector2D Center,float X,float Y,float Size,float Side,
@@ -78,6 +78,18 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         Caption(Center+FVector2D(0,Side*.22f*S),Timer>0?FString::Printf(TEXT("%.1f s"),Timer):Str,
             Timer>0?Amber:White,1.28f,false);
     };
+    const auto Trigger=Layout.Trigger;
+    const bool Shooting=Pads.Held(Key::Fire);
+    Tile(Trigger,166,0,0,300,Shooting?1.f:.82f);
+    Ring(Trigger,78,Shooting?Aqua:Amber,1);
+    Ring(Trigger-FVector2D(0,14*S),23,White,1);
+    for (const FVector2D V:{FVector2D(1,0),FVector2D(0,1)})
+    {
+        const auto Start=Trigger-FVector2D(0,14*S)-V*32*S;
+        const auto Finish=Start+V*64*S;
+        DrawLine(Start.X,Start.Y,Finish.X,Finish.Y,White,3*S);
+    }
+    Caption(Trigger+FVector2D(0,38*S),EN?TEXT("FIRE"):TEXT("OGIEŃ"),Amber,1.35f,false);
     Action(Key::Jump,Layout.Jump,210,310,200,163,EN?TEXT("JUMP"):TEXT("SKOK"),0,0);
     Action(Key::Dodge,Layout.Dodge,0,310,200,163,EN?TEXT("DODGE"):TEXT("UNIK"),
            Pilot.PilotMotion.Remaining(),FFrontierMotion::RecoverySeconds);

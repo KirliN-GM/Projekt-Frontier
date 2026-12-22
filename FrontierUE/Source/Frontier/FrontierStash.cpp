@@ -1,4 +1,7 @@
 #include "FrontierCareer.h"
+#include "FrontierTraining.h"
+#include "FrontierLoadoutRules.h"
+#include "FrontierEncounterRules.h"
 #include "FrontierData.h"
 #include "FrontierUnity.h"
 #include "Dom/JsonObject.h"
@@ -14,10 +17,6 @@
 
 namespace FrontierStash
 {
-constexpr int32 Module = 9, Utility = 10, ArmorBase = 16;
-constexpr int32 Levels[] = {1,1,7,15,25,35};
-constexpr int32 ArmorWeights[] = {1,0,1,2,2};
-constexpr int32 WeaponKinds[] = {2,1,0,5,5};
 constexpr const TCHAR* Starters[] = {TEXT("Horizon"),TEXT("Vektor"),TEXT("Mica"),TEXT("Atlas"),TEXT("Cyclone")};
 
 struct FDefinition
@@ -93,47 +92,37 @@ int32 Requirement(const FFrontierItem& Item)
 bool Eligible(const FFrontierItem& Item, int32 Role, int32 Level)
 {
     if (Role < 0 || Role >= 5 || Level < Item.RequiredLevel) return false;
-    if (Item.ArmorType >= 0) return ArmorWeights[Role] == Item.Weight;
+    if (Item.ArmorType >= 0) return Fits(Role,-1,Item.Weight);
     const auto* D = Catalog().Find(Item.Id);
-    return D && (D->Kind == Module || D->Kind == WeaponKinds[Role] || (Role == 4 && D->Kind == 7));
-}
-
-// Unity LootRules.Tier. The prototype contains one boss (8 points) and no ordinary enemy drops.
-int32 Bonus(int32 Maximum, int32 Threat)
-{
-    return (Maximum * Threat + (12 + Threat)/2) / (12 + Threat);
-}
-int32 Tier(int32 Roll, int32 Map, int32 Level, int32 Threat)
-{
-    if (Map < 4) return 1;
-    if (Roll < 2500 - Bonus(1500,Threat)) return 0;
-    const int32 FirstMap[] = {4,1,7,10,13,18};
-    const int32 Weights[] = {0,0,1300,500,170,30};
-    const int32 Increases[] = {0,0,1000,700,330,90};
-    int32 Top = 10000;
-    for (int32 G=5; G>=2; --G)
-    {
-        if (Map < FirstMap[G] || Level < Levels[G]) continue;
-        Top -= Weights[G] + Bonus(Increases[G],Threat);
-        if (Roll >= Top) return G;
-    }
-    return 1;
+    return D && Fits(Role,D->Kind);
 }
 
 bool ValidTalents(int32 Level, int32 Build)
 {
-    if (Build < 0 || Build > 4095) return false;
-    int32 Free = 0;
-    for (int32 Grant : {2,3,4,6,8,10,12,15,18,22,26,30}) if (Level >= Grant) ++Free;
-    const int32 Required[] = {2,6,12};
-    for (int32 I=0; I<6; ++I)
-    {
-        const int32 Rank = (Build >> (2*I)) & 3;
-        if (Rank && (Level < Required[I%3] || (I%3 && ((Build >> (2*I-2))&3) < 2))) return false;
-        Free -= Rank;
-    }
-    return Free >= 0;
+    return FrontierTraining::Valid(Level,Build);
 }
+}
+
+bool UFrontierCareer::Train(int32 Role,int32 Slot)
+{
+    if (bReadOnly || !Tracks.IsValidIndex(Role)) return false;
+    auto& Track=Tracks[Role];
+    if (!FrontierTraining::CanLearn(Track.Level,Track.Talents,Slot)) return false;
+    const int32 Previous=Track.Talents;
+    Track.Talents+=1<<(2*Slot);
+    if (Store()) return true;
+    Track.Talents=Previous;
+    return false;
+}
+
+bool UFrontierCareer::Favorite(int32 Index)
+{
+    if (bReadOnly || !Items.IsValidIndex(Index)) return false;
+    const bool Previous=Items[Index].bFavorite;
+    Items[Index].bFavorite=!Previous;
+    if (Store()) return true;
+    Items[Index].bFavorite=Previous;
+    return false;
 }
 
 FString FFrontierItem::Label(bool bEnglish) const
@@ -161,6 +150,82 @@ FString FFrontierItem::Type(bool bEnglish) const
     static const TCHAR* EN[] = {TEXT("SMG"),TEXT("Rifle"),TEXT("Sniper"),TEXT("Shotgun"),TEXT("Pistol"),
         TEXT("Heavy"),TEXT("Launcher"),TEXT("Laser"),TEXT("Plasma"),TEXT("Module"),TEXT("Utility")};
     return bEnglish ? EN[D->Kind] : PL[D->Kind];
+}
+
+FString FFrontierItem::GradeName(int32 GradeIndex,bool bEnglish)
+{
+    static const TCHAR* PL[]={TEXT("Zwykła"),TEXT("Niepospolita"),TEXT("Rzadka"),TEXT("Epicka"),TEXT("Legendarna"),TEXT("Mityczna")};
+    static const TCHAR* EN[]={TEXT("Common"),TEXT("Uncommon"),TEXT("Rare"),TEXT("Epic"),TEXT("Legendary"),TEXT("Mythic")};
+    const int32 Index=FMath::Clamp(GradeIndex,0,5);
+    return bEnglish?EN[Index]:PL[Index];
+}
+FString FFrontierItem::Rarity(bool bEnglish) const {return GradeName(Grade,bEnglish);}
+bool FFrontierItem::FitsClass(int32 Role) const {return FrontierStash::Eligible(*this,Role,100);}
+int32 FFrontierItem::Slot() const {return FrontierStash::SlotOf(*this);}
+FString FFrontierItem::Mount(bool bEnglish) const
+{
+    const int32 S=Slot();
+    if (S<=0 || S>=16) return Type(bEnglish);
+    static const TCHAR* PL[]={TEXT(""),TEXT("Celownik"),TEXT("Lufa"),TEXT("Magazynek"),TEXT("Chwyt"),TEXT("Tłumik"),
+        TEXT("Podpórka"),TEXT("Wskaźnik"),TEXT("Kolba"),TEXT("Latarka"),TEXT("Szyna"),TEXT("Ostrze"),TEXT("Ładunek"),
+        TEXT("Ogniwo"),TEXT("Narzędzie"),TEXT("Sprzęt")};
+    static const TCHAR* EN[]={TEXT(""),TEXT("Sight"),TEXT("Barrel"),TEXT("Magazine"),TEXT("Grip"),TEXT("Silencer"),
+        TEXT("Support"),TEXT("Laser sight"),TEXT("Stock"),TEXT("Light"),TEXT("Rail"),TEXT("Blade"),TEXT("Payload"),
+        TEXT("Cell"),TEXT("Tool"),TEXT("Utility")};
+    return bEnglish?EN[S]:PL[S];
+}
+
+const TArray<FFrontierItem>& UFrontierCareer::Library(int32 Grade)
+{
+    using namespace FrontierStash;
+    static TArray<FFrontierItem> All[6];
+    const int32 G=FMath::Clamp(Grade,0,5);
+    auto& Set=All[G];
+    if (Set.IsEmpty())
+    {
+        for (const auto& Pair:Catalog())
+        {
+            auto& I=Set.AddDefaulted_GetRef();
+            I.Id=Pair.Key;
+            I.Grade=G;
+            I.RequiredLevel=Requirement(I);
+        }
+        for (int32 W=0;W<3;++W) for (int32 Type=0;Type<6;++Type)
+        {
+            auto& I=Set.AddDefaulted_GetRef();
+            I.ArmorType=Type; I.Weight=W; I.Grade=G;
+            I.Id=FString::Printf(TEXT("armor-%d-%d"),Type,W);
+            I.RequiredLevel=Requirement(I);
+        }
+        Set.Sort([](const FFrontierItem& A,const FFrontierItem& B)
+        {
+            if (A.Slot()!=B.Slot()) return A.Slot()>B.Slot();
+            return A.Id>B.Id;
+        });
+    }
+    return Set;
+}
+
+int32 UFrontierCareer::EquippedAt(int32 Role,int32 Slot) const
+{
+    if (!Tracks.IsValidIndex(Role)) return INDEX_NONE;
+    if (IndexedRevision!=Revision)
+    {
+        for (auto& List:Worn) List.Reset();
+        for (int32 Index=0;Index<Items.Num();++Index)
+            for (int32 R=0;R<ClassCount;++R)
+                if (Items[Index].IsEquipped(R)) Worn[R].Add(Index);
+        IndexedRevision=Revision;
+    }
+    for (int32 Index:Worn[Role]) if (Items[Index].Slot()==Slot) return Index;
+    return INDEX_NONE;
+}
+
+bool UFrontierCareer::Inspect(int32 Role,const FFrontierItem& Pick,FFrontierClass& Base) const
+{
+    if (!Tracks.IsValidIndex(Role) || Base.Id!=Role || !Pick.FitsClass(Role)) return false;
+    CalculateLoadout(Role,Base,INDEX_NONE,&Pick);
+    return true;
 }
 
 bool UFrontierCareer::PrepareStash()
@@ -219,6 +284,7 @@ bool UFrontierCareer::ValidStash() const
 bool UFrontierCareer::CanEquip(int32 Role, int32 Index) const
 {
     return !bReadOnly && Tracks.IsValidIndex(Role) && Items.IsValidIndex(Index) &&
+        !(Items[Index].IsEquipped(Role) && Items[Index].Slot()==0) &&
         FrontierStash::Eligible(Items[Index],Role,Tracks[Role].Level);
 }
 
@@ -311,15 +377,33 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     return true;
 }
 
-bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest)
+bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated)
 {
     using namespace FrontierStash;
     // The boss drops one salvage unit even without a chest, and one fragment per victory.
     if (Materials.Num() != 6) return false;
-    const int32 Roll = FMath::RandRange(0,9999);
-    const int32 Material = Roll < 5400 ? 0 : Roll < 7900 ? 1 : Roll < 8900 ? 2 : Roll < 9600 ? 3 : Roll < 9890 ? 4 : 5;
-    if (Materials[Material] == MAX_int32) return false;
-    ++Materials[Material];
+    int32 Threat=8;
+    const auto Salvage=[&]()
+    {
+        const int32 Roll=FMath::RandRange(0,9999);
+        const int32 Material=Roll<5400?0:Roll<7900?1:Roll<8900?2:Roll<9600?3:Roll<9890?4:5;
+        if (Materials[Material]==MAX_int32) return false;
+        ++Materials[Material];
+        return true;
+    };
+    if (!Salvage()) return false;
+    if (Defeated)
+    {
+        if (Defeated->Num()>1024) return false;
+        for (int32 Id:*Defeated)
+        {
+            if (Id<0 || Id>=26) return false;
+            const auto& Unit=FrontierEncounters::Species[Id];
+            if (Unit.Rank==3) return false;
+            Threat+=Unit.Threat;
+            if ((MapId==1 || FMath::RandRange(0,99)<Unit.Material) && !Salvage()) return false;
+        }
+    }
     if (++Fragments == 5)
     {
         if (Materials[5] == MAX_int32) return false;
@@ -332,7 +416,7 @@ bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest)
     if (Credits > MAX_int32 - Extra || Premium > MAX_int32 - Tokens) return false;
     Credits += Extra;
     Premium += Tokens;
-    constexpr int32 Threat = 8;
+
     const int32 Grade = Tier(FMath::RandRange(0,9999),MapId,Level,Threat);
     const int32 Chance = Bonus(15,Threat);
     const auto Add = [&](const FString& Id, int32 ArmorType = -1, int32 Weight = 0)
@@ -367,27 +451,30 @@ bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest)
     return true;
 }
 
-TArray<int32> UFrontierCareer::SortedItems(int32 Role, int32 Filter, int32 Sort, bool bFit, bool bEnglish) const
+TArray<int32> UFrontierCareer::SortedItems(int32 Role, int32 Filter, int32 Sort, bool bFit, bool bEnglish, int32 Rarity, int32 CatalogGrade, int32 SlotFilter) const
 {
     using namespace FrontierStash;
     TArray<int32> Result;
     if (!Tracks.IsValidIndex(Role)) return Result;
+    const auto& Source=CatalogGrade<0?Items:Library(CatalogGrade);
     TArray<FString> Names;
-    if (Sort==2) Names.SetNum(Items.Num());
-    for (int32 I=Items.Num()-1; I>=0; --I)
+    if (Sort==2) Names.SetNum(Source.Num());
+    for (int32 I=Source.Num()-1;I>=0;--I)
     {
-        const FFrontierItem& Pick=Items[I];
-        const int32 Slot=SlotOf(Pick);
-        if ((bFit && !Eligible(Pick,Role,Tracks[Role].Level)) || (Filter==1 && Slot!=0)
-            || (Filter==2 && Pick.ArmorType<0) || (Filter==3 && (Slot<=0 || Slot>=ArmorBase))
-            || (Filter==4 && !Pick.IsEquipped(Role)) || (Filter==5 && !Pick.bFavorite)) continue;
+        const FFrontierItem& Pick=Source[I];
+        const int32 Mount=SlotOf(Pick);
+        if ((bFit && !Pick.FitsClass(Role)) || (Filter==1 && Mount!=0)
+            || (Filter==2 && Pick.ArmorType<0) || (Filter==3 && (Mount<=0 || Mount>10))
+            || (Filter==4 && !Pick.IsEquipped(Role)) || (Filter==5 && !Pick.bFavorite)
+            || (Filter==6 && (Mount<11 || Mount>=ArmorBase))
+            || (SlotFilter>=0 && SlotFilter!=Mount) || (Rarity>=0 && Pick.Grade!=Rarity)) continue;
         Result.Add(I);
         if (Sort==2) Names[I]=Pick.Label(bEnglish);
     }
     if (Sort>0) Result.StableSort([&](int32 A,int32 B)
     {
-        const FFrontierItem& L=Items[A];
-        const FFrontierItem& R=Items[B];
+        const FFrontierItem& L=Source[A];
+        const FFrontierItem& R=Source[B];
         if (Sort==2) return Names[A].Compare(Names[B],ESearchCase::IgnoreCase)<0;
         if (Sort==3) return L.RequiredLevel<R.RequiredLevel;
         if (L.Grade!=R.Grade) return L.Grade>R.Grade;
@@ -410,7 +497,7 @@ bool UFrontierCareer::PreviewLoadout(int32 Role,int32 Item,FFrontierClass& Base)
     return true;
 }
 
-void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 Preview) const
+void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 Preview,const FFrontierItem* InspectItem) const
 {
     using namespace FrontierStash;
     if (!Tracks.IsValidIndex(Role) || Role != Pilot.Id) return;
@@ -443,26 +530,20 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
     int32 Sets[6] = {};
     float Incoming = 1.f, Health = 1.f, Interval = 1.f;
     float Modules[ArmorBase] = {};
-    if (IndexedRevision!=Revision)
-    {
-        for (auto& List:Worn) List.Reset();
-        for (int32 Id=0;Id<Items.Num();++Id)
-            for (int32 ClassId=0;ClassId<ClassCount;++ClassId)
-                if (Items[Id].IsEquipped(ClassId)) Worn[ClassId].Add(Id);
-        IndexedRevision=Revision;
-    }
-    const int32 SlotPreview=Items.IsValidIndex(Preview)?SlotOf(Items[Preview]):INDEX_NONE;
+    EquippedAt(Role,INDEX_NONE);
+    const int32 SlotPreview=InspectItem?InspectItem->Slot():Items.IsValidIndex(Preview)?SlotOf(Items[Preview]):INDEX_NONE;
     TArray<int32,TInlineAllocator<24>> Selected;
     for (int32 Index:Worn[Role])
         if (SlotPreview==INDEX_NONE || SlotOf(Items[Index])!=SlotPreview) Selected.Add(Index);
-    if (SlotPreview!=INDEX_NONE && !Items[Preview].IsEquipped(Role))
+    if (InspectItem) Selected.Add(INDEX_NONE);
+    else if (SlotPreview!=INDEX_NONE && !Items[Preview].IsEquipped(Role))
     {
         const int32 Next=Selected.IndexOfByPredicate([Preview](int32 Id){return Id>Preview;});
         Selected.Insert(Preview,Next==INDEX_NONE?Selected.Num():Next);
     }
     for (int32 Index:Selected)
     {
-        const auto& Item=Items[Index];
+        const auto& Item=Index==INDEX_NONE?*InspectItem:Items[Index];
         const int32 Stars = FMath::Max(0,Item.Stars-1);
         if (Item.ArmorType >= 0)
         {
@@ -533,6 +614,12 @@ bool FFrontierStashTest::RunTest(const FString&)
         Counts[1] == 5318 && Counts[2] == 1700 && Counts[3] == 780 && Counts[4] == 302 && Counts[5] == 0);
     TestTrue(TEXT("Level and map gates"), Tier(9999,16,6,8) == 1 && Tier(0,1,100,8) == 1);
     TestEqual(TEXT("Catalog size"), Catalog().Num(),240);
+    for (int32 G=0;G<6;++G)
+    {
+        TestEqual(TEXT("Complete gear and armor catalog"),UFrontierCareer::Library(G).Num(),258);
+        for (const auto& Entry:UFrontierCareer::Library(G))
+            TestTrue(TEXT("Catalog is never owned"),Entry.InstanceId.IsEmpty() && Entry.Grade==G);
+    }
     const FString Base = FString(TEXT("FrontierStashQA_")) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString A = Base + TEXT("_A"), B = Base + TEXT("_B");
     if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0))

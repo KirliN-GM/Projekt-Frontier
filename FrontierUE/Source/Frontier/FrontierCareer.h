@@ -29,6 +29,11 @@ struct FRONTIER_API FFrontierItem
     int32 RequiredLevel = 1;
     bool IsEquipped(int32 Role) const { return Role >= 0 && Role < 5 && (RoleMask & (1 << Role)) != 0; }
     FString Label(bool bEnglish) const;
+    FString Rarity(bool bEnglish) const;
+    static FString GradeName(int32 GradeIndex,bool bEnglish);
+    bool FitsClass(int32 Role) const;
+    int32 Slot() const;
+    FString Mount(bool bEnglish) const;
     FString Type(bool bEnglish) const;
 };
 
@@ -64,10 +69,15 @@ public:
     const TArray<int32>& GetMaterials() const { return Materials; }
     int32 GetFragments() const { return Fragments; }
     const TArray<FFrontierItem>& GetItems() const { return Items; }
+    static const TArray<FFrontierItem>& Library(int32 Grade);
+    int32 EquippedAt(int32 Role,int32 Slot) const;
+    bool Inspect(int32 Role,const FFrontierItem& Pick,FFrontierClass& Base) const;
     bool CanEquip(int32 Role, int32 Index) const;
     bool ToggleItem(int32 Role, int32 Index);
+    bool Train(int32 Role,int32 Slot);
+    bool Favorite(int32 Index);
     bool PreviewLoadout(int32 Role, int32 Item, FFrontierClass& Base) const;
-    TArray<int32> SortedItems(int32 Role, int32 Filter, int32 Sort, bool bFit, bool bEnglish) const;
+    TArray<int32> SortedItems(int32 Role, int32 Filter, int32 Sort, bool bFit, bool bEnglish, int32 Rarity=-1, int32 CatalogGrade=-1, int32 SlotFilter=-1) const;
     // Call once on a fresh copy of the class definition.
     void ApplyLoadout(int32 Role, FFrontierClass& Pilot) const;
     bool CanImportUnity() const { return Revision == 0 && !bReadOnly; }
@@ -78,7 +88,8 @@ public:
     bool RecordDeath(int32 RoleIndex);
     bool RecordObjective(int32 RoleIndex);
     bool RecordBoss(int32 RoleIndex);
-    bool RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16);
+    bool RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16,
+        const TArray<int32>* Defeated = nullptr);
 
 private:
     friend class FFrontierCareerTest;
@@ -102,15 +113,15 @@ private:
 
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
-    bool Record(int32 ClassId, EEvent Event, bool bChest = false, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16);
+    bool Record(int32 ClassId, EEvent Event, bool bChest = false, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16, const TArray<int32>* Defeated = nullptr);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;
     mutable TArray<int32> Worn[5];
-    void CalculateLoadout(int32 Role,FFrontierClass& Pilot,int32 Preview) const;
+    void CalculateLoadout(int32 Role,FFrontierClass& Pilot,int32 Preview, const FFrontierItem* InspectItem=nullptr) const;
     bool PrepareStash();
     bool ValidStash() const;
-    bool AwardLoot(int32 Level, int32 MapId, bool bChest);
+    bool AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated);
     static UFrontierCareer* ReadSlot(const FString& Base);
     bool Store();
 };

@@ -7,6 +7,8 @@ struct FFrontierGait
     float Phase = 0, Forward = 0, Side = 0, Turn = 0, Speed = 0;
     float Air = 0, Lead = 1, Landing = 0, Load = 0, Recoil = 0, Spin = 0;
     bool Fired = false;
+    constexpr float TimeSinceShot() const { return ShotAge; }
+    constexpr float ContactEnd() const { return .57f-.27f*Jog-.055f*Sprint; }
 
     static constexpr float Smooth(float X)
     {

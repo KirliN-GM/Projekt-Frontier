@@ -4,6 +4,7 @@
     "Category": "Games",
     "Description": "Project Frontier",
     "Plugins": [
+        { "Name": "ProceduralMeshComponent", "Enabled": true },
         {
             "Name": "PythonScriptPlugin",
             "Enabled": true,

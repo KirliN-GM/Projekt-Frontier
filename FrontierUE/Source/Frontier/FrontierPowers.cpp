@@ -1,19 +1,44 @@
 #include "FrontierGame.h"
+#include "FrontierColony.h"
+#include "FrontierCareer.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+namespace FrontierTitanRush
+{
+    // HeavyPilot.Advance and PilotTalents.Rush. All world distances below are centimetres.
+    constexpr float Seconds=.41f, Shock=.22f;
+    constexpr double Travel(double Age)
+    {
+        const double T=Age<=0?0:Age>=Seconds?1:Age/Seconds;
+        return 1000.*T*(1.25-.25*T);
+    }
+    constexpr float Damage(int32 Talents) { return 90.f*(1.f+.12f*((Talents>>4)&3)); }
+    constexpr double Push(double T) { return T*(2.-T); }
+    static_assert(Travel(0.)==0. && Travel(Seconds)==1000. && Travel(Seconds*.5)==562.5);
+    static_assert(Damage(0)==90 && Damage(3<<4)>122.39f && Damage(3<<4)<122.41f && Damage(63)==Damage(3<<4));
+}
 
 bool AFrontierPilot::CanChoose() const
 {
-    return JobIndex == 0 && FVector::Dist2D(Campaign.Spawn,Feet()) < 600;
+    if (JobIndex!=0 || !Defeated.IsEmpty() || !Campaign.Classes.IsValidIndex(RoleIndex) ||
+        bCheckpoint || PowerCooldown>0 || PowerLeft>0 || Reload>0 || GunDelay>0) return false;
+    const auto& Kit=Campaign.Classes[RoleIndex];
+    return Ammo==Kit.Capacity && Life>=Kit.HP && FVector::Dist2D(Campaign.Spawn,Feet())<600;
 }
 
 int32 AFrontierPilot::SectorIndex() const
 {
-    if (!bShip) return FMath::Clamp(int32(Feet().X/5000),0,Campaign.Maps[15].Sectors.Num()-1);
+    if (!bShip) return FMath::Clamp(MapId==16 ? int32(Feet().X/5000) : FFrontierColony::Sector(MapId,Feet().X),
+        0,Campaign.Maps[MapId-1].Sectors.Num()-1);
     // ShipMission.East: mission depth is Unity x + 12 m. Thresholds include the transfer tubes.
+    if (bCheckpoint) return 4;
     const double Depth = Feet().Y * .01 + 12;
     return Depth < 38.8 ? 0 : Depth < 80.8 ? 1 : Depth < 126.8 ? 2 : Depth < 176.8 ? 3 : 4;
 }
@@ -45,13 +70,17 @@ void AFrontierPilot::BuildDrone()
 void AFrontierPilot::ClearPower()
 {
     PowerLeft = 0;
+    RushTime=-1.f;
+    ShockLeft=0.f;
+    RushImpacts.Reset();
+    for (auto& Light:RushLights) Light->SetVisibility(false);
     for (auto& Item : Drone) Item->SetVisibility(false);
     if (auto* ArmorActor = Suit->GetChildActor()) ArmorActor->SetActorHiddenInGame(false);
     if (Campaign.Classes.IsValidIndex(RoleIndex))
         GetCharacterMovement()->MaxWalkSpeed = Campaign.Classes[RoleIndex].Speed*100;
 }
 
-void AFrontierPilot::UpdatePower(float Seconds, bool bPressed)
+void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Heading,bool bGroundRush)
 {
     // PilotSkill, HeavyPilot and CycloneLaser. Cooldown starts on activation, even if the kit changes.
     const auto& Kit = Campaign.Classes[RoleIndex];
@@ -68,10 +97,36 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed)
             BuildDrone();
             for (auto& Item : Drone) Item->SetVisibility(true);
         }
+        if (RoleIndex==4 && bGroundRush)
+        {
+            RushHeading=Heading.SizeSquared2D()<.001 ? GetActorForwardVector().GetSafeNormal2D() : Heading.GetSafeNormal2D();
+            RushImpacts.Reset();
+            RushTime=0.f;
+        }
         PlayCue(RoleIndex==4 ? TEXT("SpinUp") : TEXT("OrbCast"));
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_POWER class=%d duration=%.1f cooldown=%.1f"),RoleIndex,PowerLeft,PowerCooldown);
     }
     if (PowerLeft<=0) return;
+    if (RoleIndex==4)
+    {
+        // EnemyMovement.PushAway eases to rest. Keep completed entries until the
+        // dash ends so the impact wave can never hit the same unit a second time.
+        for (auto& Impact:RushImpacts)
+        {
+            if (Impact.Elapsed>=Impact.Duration) continue;
+            const double Old=FrontierTitanRush::Push(Impact.Elapsed/Impact.Duration);
+            Impact.Elapsed=FMath::Min(Impact.Elapsed+Seconds,Impact.Duration);
+            const double Now=FrontierTitanRush::Push(Impact.Elapsed/Impact.Duration);
+            const FVector Shift=Impact.Push*(Now-Old);
+            const int32 Count=FMath::Max(1,FMath::CeilToInt(Shift.Size()/32.));
+            for (int32 I=0;I<Count;++I)
+            {
+                if (bShip ? Patrol.Repel(*this,Impact.Index,Shift/Count) : Field.Repel(*this,Impact.Index,Shift/Count)) continue;
+                Impact.Elapsed=Impact.Duration;
+                break;
+            }
+        }
+    }
     if (RoleIndex==2 && FVector::DistSquared(FieldAnchor,Feet()) <= 350.*350.)
         Life = FMath::Min(Kit.HP, Life + Kit.HP*.06f*FMath::Min(Seconds,PowerLeft));
     if (RoleIndex==3 && Drone.Num()==6)
@@ -82,4 +137,203 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed)
     }
     PowerLeft -= Seconds;
     if (PowerLeft<=0) ClearPower();
+}
+
+void AFrontierPilot::AdvanceRush(float Seconds)
+{
+    auto* Move=GetCharacterMovement();
+    if (!Move->IsMovingOnGround()) { RushTime=-1.f; return; }
+    Move->StopMovementImmediately();
+    const auto* Capsule=GetCapsuleComponent();
+    const auto Shape=Capsule->GetCollisionShape();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierRush),false,this);
+    const FCollisionResponseParams Response(Capsule->GetCollisionResponseToChannels());
+    const FVector Lift(0,0,Move->MaxStepHeight+5.);
+    const float Power=FrontierTitanRush::Damage(Career->ForRole(RoleIndex).Talents);
+    auto Strike=[&](const FVector& From,const FVector& To,bool bCrash)
+    {
+        if (bShip) Patrol.Rush(*this,From,To,bCrash,Power);
+        else Field.Rush(*this,From,To,bCrash,Power);
+    };
+
+    const double Old=FrontierTitanRush::Travel(RushTime);
+    RushTime=FMath::Min(FrontierTitanRush::Seconds,RushTime+Seconds);
+    double Left=FrontierTitanRush::Travel(RushTime)-Old;
+    bool Contact=false;
+    while (Left>.001 && !Contact)
+    {
+        // Find the capsule height at the next foothold, including ramps.
+        // The second sweep moves the real pawn. Never teleport or slide around a corner.
+        const double Step=FMath::Min(40.,Left);
+        const FVector Start=GetActorLocation(), Candidate=Start+RushHeading*Step;
+        const bool Locked=bShip ? !Patrol.CanRushTo(Start,Candidate) :
+            (bCheckpoint ? Candidate.X<=Campaign.Gate.X :
+            JobIndex<Campaign.Jobs.Num() && Candidate.X>=Campaign.Gate.X);
+        FHitResult Floor;
+        if (Locked || !GetWorld()->SweepSingleByChannel(Floor,Candidate+Lift,Candidate-Lift,
+                FQuat::Identity,Capsule->GetCollisionObjectType(),Shape,Query,Response) ||
+            !Move->IsWalkable(Floor) || FMath::Abs(Floor.Location.Z+2.15-Start.Z)>Move->MaxStepHeight)
+        {
+            Contact=true;
+            break;
+        }
+        const FVector From=Feet();
+        FHitResult Hit;
+        AddActorWorldOffset(Floor.Location+FVector(0,0,2.15)-Start,true,&Hit);
+        Move->bForceNextFloorCheck=true;
+        const FVector To=Feet();
+        Strike(From,To,false);
+        Contact=Hit.bBlockingHit || FVector::DistSquared2D(GetActorLocation(),Candidate)>.1;
+        Left-=Step;
+    }
+    if (Contact)
+    {
+        RushWall=Feet();
+        Strike(RushWall,RushWall,true);
+        ShockLeft=FrontierTitanRush::Shock;
+        PlayCue(TEXT("OrbCast"));
+    }
+    if (Contact || RushTime>=FrontierTitanRush::Seconds) RushTime=-1.f;
+}
+
+bool AFrontierPilot::RushContact(int32 Index,const FVector& Start,const FVector& End,
+    const FVector& Target,float Radius,int32 Rank,bool bWave)
+{
+    const FVector Near=bWave?End:FMath::ClosestPointOnSegment(Target,Start,End);
+    if (FMath::Abs(Target.Z-Near.Z)>135. ||
+        FVector::DistSquared(Target,Near)>FMath::Square(Radius+(bWave?525.:88.)) ||
+        RushImpacts.ContainsByPredicate([Index](const FRushImpact& I){ return I.Index==Index; })) return false;
+    const FVector Lift(0,0,96);
+    if (GetWorld()->LineTraceTestByChannel(Near+Lift,Target+Lift,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(FrontierRushContact),false,this))) return false;
+    const FVector Side(-RushHeading.Y,RushHeading.X,0);
+    const FVector Offset=Target-End;
+    double Sign=FVector::DotProduct(Offset,Side);
+    if (FMath::Abs(Sign)<5) Sign=RushImpacts.Num()%2 ? 1.:-1.;
+    const auto Away=bWave && Offset.SizeSquared2D()>100 ? Offset : Side*FMath::Sign(Sign)+RushHeading*.36;
+    const double Distance=(bWave?900.:700.)*(Rank==3?.13:Rank==2?.60:1.);
+    RushImpacts.Add(FRushImpact{Index,Away.GetSafeNormal2D()*Distance,Rank==3?.25f:.48f,0.f});
+    return true;
+}
+
+bool AFrontierPilot::PushEnemy(FVector& Base,const FVector& Delta,float Radius) const
+{
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierRushImpulse),false,this);
+    const FVector Next=Base+Delta, Up(0,0,45);
+    FHitResult Floor;
+    if (!GetWorld()->LineTraceSingleByChannel(Floor,Next+Up,Next-Up,ECC_Visibility,Query) ||
+        !GetCharacterMovement()->IsWalkable(Floor)) return false;
+    const FVector Lift(0,0,Radius+9.);
+    if (GetWorld()->SweepTestByChannel(Base+Lift,Floor.ImpactPoint+Lift,FQuat::Identity,
+            ECC_Visibility,FCollisionShape::MakeSphere(Radius),Query)) return false;
+    Base=Floor.ImpactPoint;
+    return true;
+}
+
+void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& End,bool bWave,float DamageValue)
+{
+    if (P.bCheckpoint)
+    {
+        if (!P.Duel.bActive || P.Duel.HP<=0 ||
+            !P.RushContact(Leader,Start,End,P.BossPosition(),130.f,3,bWave)) return;
+        P.Duel.Hit(DamageValue);
+        if (P.Duel.HP<=0 && P.CanRecordCareer())
+            P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex);
+        if (Agents.IsValidIndex(Leader))
+        {
+            Agents[Leader].Action=false;
+            Agents[Leader].Delay=FMath::Max(.34f,Agents[Leader].Delay);
+        }
+        return;
+    }
+    // Breakable mission objectives and consoles require their normal interactions.
+    for (int32 Index=0;Index<Agents.Num();++Index)
+    {
+        auto& A=Agents[Index];
+        if (A.Boss || A.HP<=0) continue;
+        const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
+        if (!P.RushContact(Index,Start,End,A.Feet,130.f*(.46f+.045f*Rank),Rank,bWave)) continue;
+        A.HP-=DamageValue;
+        A.Flash=.12f;
+        A.Action=false;
+        A.Delay=FMath::Max(A.Delay,Rank==2?.78f:1.05f);
+        A.Notice=5;
+        Refresh=0;
+        if (A.HP<=0) P.NoteKill(A.Id);
+        P.PlayCue(TEXT("Hit"));
+    }
+}
+
+bool FFrontierField::Repel(AFrontierPilot& P,int32 Index,const FVector& Delta)
+{
+    // Map 16's Commander uses an independent scripted encounter, without a field agent.
+    if (!Agents.IsValidIndex(Index)) return false;
+    auto& A=Agents[Index];
+    if (A.HP<=0 || A.Boss!=P.bCheckpoint) return false;
+    const FVector Next=A.Feet+Delta;
+    if (A.Boss ? Next.X<P.Campaign.Gate.X+170. || Next.X>P.Campaign.Exit.X+145. ||
+        FMath::Abs(Next.Y)>(P.MapId==2?1020.:1980.) : Next.X>P.Campaign.Gate.X-65.) return false;
+    const bool Moved=P.PushEnemy(A.Feet,Delta,A.Boss?130.f:60.f+6.f*FrontierEncounters::Species[A.Id].Rank);
+    if (Moved) Refresh=0;
+    return Moved;
+}
+
+void AFrontierPilot::RushEffects(float Seconds)
+{
+    constexpr int32 Segments=16;
+    if (!IsRushing() && ShockLeft<=0)
+    {
+        if (!RushLights.IsEmpty() && (RushLights[0]->IsVisible() || RushLights.Last()->IsVisible()))
+            for (auto& Lamp:RushLights) Lamp->SetVisibility(false);
+        return;
+    }
+    if (RushLights.IsEmpty())
+    {
+        auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
+        UMaterialInstanceDynamic* Glow=Signal?UMaterialInstanceDynamic::Create(Signal,this):nullptr;
+        if (Glow) Glow->SetVectorParameterValue(TEXT("Color"),FLinearColor(2.2f,.45f,.04f));
+        for (int32 I=0;I<Segments+2;++I)
+        {
+            auto* Lamp=Marker(NAME_None,FColor(255,154,58),FVector(.01));
+            if (Glow) Lamp->SetMaterial(0,Glow);
+            RushLights.Add(Lamp);
+        }
+    }
+    const double Age=IsRushing()?RushTime/FrontierTitanRush::Seconds:0.;
+    const double Lean=FMath::Sin(Age*PI);
+    if (IsRushing() && !bEyes)
+    {
+        const FVector Along=GetActorQuat().UnrotateVector(RushHeading);
+        Suit->SetRelativeRotation(FQuat(FVector(-Along.Y,Along.X,0),Lean*.22));
+    }
+    const FVector Side(-RushHeading.Y,RushHeading.X,0);
+    for (int32 I=0;I<2;++I)
+    {
+        auto* Lamp=RushLights[I].Get();
+        Lamp->SetVisibility(IsRushing());
+        if (!IsRushing()) continue;
+        const double Length=FMath::Min(215.,FrontierTitanRush::Travel(RushTime));
+        Lamp->SetWorldLocationAndRotation(Feet()+Side*(I?42.:-42.)-RushHeading*Length*.5+FVector(0,0,66),
+            RushHeading.Rotation());
+        Lamp->SetWorldScale3D(FVector(Length*.01,.035,.025+.032*Lean));
+    }
+    const double T=1.-ShockLeft/FrontierTitanRush::Shock;
+    const double Radius=525.*FrontierTitanRush::Push(T);
+    for (int32 I=0;I<Segments;++I)
+    {
+        auto* Lamp=RushLights[2+I].Get();
+        Lamp->SetVisibility(ShockLeft>0);
+        if (ShockLeft<=0) continue;
+        const FRotator Turn(0,I*(360./Segments),0);
+        const FVector At=RushWall+FVector(0,0,12)+Turn.Vector()*Radius;
+        if (GetWorld()->LineTraceTestByChannel(RushWall+FVector(0,0,20),At,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(FrontierShock),false,this))) Lamp->SetVisibility(false);
+        Lamp->SetWorldLocationAndRotation(At,Turn);
+        Lamp->SetWorldScale3D(FVector(.13*(1.-T),.0035*Radius+.03,.055*(1.-T)));
+    }
+    // FollowFloor resets the camera transform each frame. This impulse does not move the aim ray.
+    const double Clock=GetWorld()->GetTimeSeconds(), Amplitude=IsRushing()?.32:1.-T;
+    View->AddLocalRotation(FRotator(FMath::Sin(94.*Clock)*.65*Amplitude,0,FMath::Sin(69.*Clock)*.48*Amplitude));
+    ShockLeft=FMath::Max(0.f,ShockLeft-Seconds);
+    if (ShockLeft<=0 && !IsRushing()) for (auto& Lamp:RushLights) Lamp->SetVisibility(false);
 }

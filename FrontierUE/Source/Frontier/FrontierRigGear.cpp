@@ -1,5 +1,6 @@
 #include "FrontierRig.h"
 #include "FrontierRigMesh.h"
+#include "FrontierAvatarTitan.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
 #include "Components/ChildActorComponent.h"
@@ -122,7 +123,7 @@ struct FProfile
     }
 };
 
-UStaticMesh* WeaponProfile(const FString& Id,int32 Role,const FVector& Tip,bool& Optical)
+UStaticMesh* WeaponProfile(const FString& Id,int32 Role,const FVector& Tip,bool& Optical,double& Balance)
 {
     static const TArray<uint8> Profiles=[]()
     {
@@ -136,7 +137,82 @@ UStaticMesh* WeaponProfile(const FString& Id,int32 Role,const FVector& Tip,bool&
     FBuilder Mesh;
     Source.Sculpt(Mesh,Role,Tip);
     Optical=Role==4 && Source.Kind==7;
+    // Length relative to each starter in RigWeapons.bin. The rotary yoke is
+    // fixed, so its balance affects the recoil and cant, never its handle.
+    constexpr double Stock[]={142.8,113.22,71.4,136.68,125.46};
+    Balance=FMath::Clamp((Source.Dimensions.X-Stock[Role])*.065,-2.6,2.6);
     return Mesh.Bake(Material);
+}
+
+// Break the heavy mesh only where Unity changed its full-weight joint.
+// A common Recon skeleton drives every fitting, including the moving sash.
+void HeavySurface(FBuilder& B,const FrontierAvatarTitan::FPart& Source)
+{
+    TArray<FVertexInstanceID> Ids;
+    Ids.Reserve(int32(Source.Vertices.size()));
+    for (const auto& Vertex:Source.Vertices)
+    {
+        const auto& P=Vertex.Position;
+        const auto& N=Vertex.Normal;
+        const auto Id=B.V(FVector(P.Z,P.X,P.Y)*100.,FVector(N.Z,N.X,N.Y),Vertex.Tint);
+        B.Attr.GetVertexInstanceUVs()[Id]=FVector2f(float((P.X+.622*P.Z)*2.6),float((P.Y-.351*P.Z)*2.6));
+        Ids.Add(Id);
+    }
+    for (const auto& Face:Source.Faces) B.Face(Ids[Face.A],Ids[Face.B],Ids[Face.C]);
+}
+
+void Cartridge(FBuilder& B,int32 Role,bool Laser,const FFinish& Weapon)
+{
+    // Both the fresh and ejected feed use this one mesh. The origin is at the
+    // supporting palm rather than the centre of the clip.
+    const uint32 Edge=Weapon.On()?Weapon.Color():Steel;
+    if (Role==4)
+    {
+        if (Laser)
+        {
+            B.Tube(FVector(-9.3,6,0),FVector(9.2,6,0),6.3,6.3,Joint,16);
+            B.Tube(FVector(-6.7,6,0),FVector(6.7,6,0),6.5,6.5,Neon,16);
+            for(int32 I=-1;I<=1;++I)
+                B.Tube(FVector(I*6.6-.9,6,0),FVector(I*6.6+.9,6,0),7.1,7.1,Edge,16);
+            B.Tube(FVector(-10,6,0),FVector(-9.2,6,0),3.7,4.8,Neon,12);
+        }
+        else
+        {
+            B.Box(FVector(0,6.2,-1.4),FVector(18,12.2,13.7),Joint);
+            B.Box(FVector(0,6.2,5.2),FVector(18.6,13,2.1),Edge);
+            B.Box(FVector(0,.1,-1.2),FVector(5,1.2,10.6),Amber);
+            for (int32 I=0;I<6;++I)
+            {
+                const double Y=1.7+I*1.8;
+                B.Tube(FVector(-7.8,Y,7.1),FVector(3.9,Y,7.1),.8,.8,0xEDBC58,8);
+                B.Tube(FVector(3.9,Y,7.1),FVector(6.4,Y,7.1),.65,.18,Copper,8);
+            }
+        }
+        return;
+    }
+    const double Width=Role==3?6.5:Role==2?4.6:5.4;
+    const double Bottom=Role==2?-1.9:Role==0?-2.3:-4.7;
+    const double Top=Role==2?7.2:9.;
+    B.Box(FVector(0,3.5,(Top+Bottom)*.5),FVector(6.5,Width,Top-Bottom),Joint);
+    B.Box(FVector(0,3.5,Bottom),FVector(7.5,Width+1,1.6),Edge);
+    B.Box(FVector(0,3.5,Top-.7),FVector(6.7,Width+.6,1.1),Iron);
+    for(int32 S:{-1,1}) for(int32 I=-1;I<=1;++I)
+        B.Box(FVector(1.7*I,3.5+.5*Width*S,.5*(Top+Bottom)),FVector(.59,.43,(Top-Bottom)*.61),
+            I?Iron:Role==2?Neon:Role==0?0xEDBC58:Copper);
+}
+
+void Glove(FBuilder& B,const FEquipment& Kit,bool Heavy)
+{
+    const auto& Leather=Kit.Slots[3];
+    const uint32 Pad=Leather.On()?Leather.Color():Heavy?Copper:Iron;
+    const double R=Heavy?7.4:5.7;
+    B.Tube(FVector(0,0,-1),FVector(0,0,-13),R,R*.91,Joint,10);
+    B.Box(FVector(0,-R*.78,-7),FVector(9,4,10),Pad);
+    B.Box(FVector(0,-R*.78-2,-7),FVector(4,.9,2),Neon);
+    for (int32 I=0;I<4;++I) B.Box(FVector(4.5,0,-4.-2.6*I),FVector(3.8,10,2.3),Iron);
+    B.Tube(FVector(0,0,-1),FVector(0,0,3),R*1.15,R*1.2,Pad,10);
+    B.Tube(FVector(0,0,3),FVector(0,0,44),R*1.15,R*1.66,Joint,12);
+    B.Tube(FVector(0,0,5),FVector(0,0,14),R*1.29,R*1.43,Pad,12);
 }
 
 // One guard, including status strip and tier marks, belongs to its joint's mesh.
@@ -154,8 +230,7 @@ void Guard(FBuilder& B,const FFinish& F,FVector At,FVector Size,double Yaw=0.,do
     if (F.Weight==2 || F.Grade>=3) Panel(1.,0,-.31,.45,.6,.072,Steel);
 }
 
-// Titan's limbs use the same local axes as the Unity bind skeleton. Body and
-// head keep the original sculpt. Elastic sleeves cover the rotating joints.
+// Emergency fallback if the common skinned mesh cannot be loaded.
 void Limb(FBuilder& B,int32 Key,int32 S,bool Heavy)
 {
     const bool Metal=Heavy && S>0;
@@ -328,7 +403,7 @@ void Mount(FBuilder& B,const FEquipment& Kit,int32 Role,const FVector& Tip,bool 
             B.Box(FVector::ZeroVector,FVector(5,4,14),Joint);
             B.Box(FVector(10,0,6),FVector(30,7,6),Iron);
             B.Box(FVector(19,0,3),FVector(14,8,5),Joint);
-            B.Box(FVector(8,0,-2),FVector(9,6,14),Iron,FRotator(8,0,0));
+            B.Box(FVector(8,0,4.4),FVector(9,7.5,4),Iron,FRotator(8,0,0));
             B.Tube(Tip-FVector(4,0,0),Tip,2.4,2.7,Joint);
             B.Tube(Tip-FVector(.3,0,0),Tip+FVector(.2,0,0),1.4,1.4,Neon);
             if (Role==0)
@@ -373,10 +448,10 @@ void Configure(UPrimitiveComponent& Piece,AActor& Owner)
     Piece.SetVisibility(false);
 }
 
-UPoseableMeshComponent* Bind(AActor& Owner,AActor& Pilot,int32 Index,int32* Map)
+UPoseableMeshComponent* Bind(AActor& Owner,int32 Index,int32* Map)
 {
-    if (Index<0 || Index>3) return nullptr;
-    static const TCHAR* Names[]={TEXT("Recon"),TEXT("Assault"),TEXT("Medic"),TEXT("Technician")};
+    if (Index<0 || Index>4) return nullptr;
+    static const TCHAR* Names[]={TEXT("Recon"),TEXT("Assault"),TEXT("Medic"),TEXT("Technician"),TEXT("Recon")};
     const FString Path=FString::Printf(TEXT("/Game/Frontier/Skinned/%s/SkeletalMeshes/%s.%s"),Names[Index],Names[Index],Names[Index]);
     auto* Asset=LoadObject<USkeletalMesh>(nullptr,*Path);
     if (!Asset) return nullptr;
@@ -385,7 +460,9 @@ UPoseableMeshComponent* Bind(AActor& Owner,AActor& Pilot,int32 Index,int32* Map)
     Body->SetSkinnedAssetAndUpdate(Asset);
     Body->SetBoundsScale(2.3f);
     Body->RegisterComponent();
-    Body->AddTickPrerequisiteActor(&Pilot);
+    // The animation driver is explicitly refreshed after the solver, including
+    // while invisible in first person or serving as Titan's socket hierarchy.
+    Body->SetComponentTickEnabled(false);
     static const FName Keys[Bones]={
         TEXT("Pelvis"),TEXT("Spine"),TEXT("Head"),
         TEXT("Thigh-0"),TEXT("Knee-0"),TEXT("Ankle-0"),TEXT("Shoulder-0"),TEXT("Elbow-0"),TEXT("Wrist-0"),TEXT("Coat-0"),TEXT("Hem-0"),
@@ -394,7 +471,7 @@ UPoseableMeshComponent* Bind(AActor& Owner,AActor& Pilot,int32 Index,int32* Map)
     for (int32 I=0;I<Bones;++I)
     {
         Map[I]=Body->GetBoneIndex(Keys[I]);
-        if (!Body->BoneSpaceTransforms.IsValidIndex(Map[I]))
+        if (Body->BoneSpaceTransforms.Num()!=Bones || !Body->BoneSpaceTransforms.IsValidIndex(Map[I]))
         {
             UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG cannot map %s"),*Keys[I].ToString());
             Body->DestroyComponent();
@@ -407,128 +484,177 @@ UPoseableMeshComponent* Bind(AActor& Owner,AActor& Pilot,int32 Index,int32* Map)
 
 void FFrontierRig::Build(AFrontierPilot& Pilot)
 {
-    using namespace FrontierRig;
     AActor* Owner=Pilot.Suit->GetChildActor();
     if (!Owner || !Pilot.Career) return;
-    const int32 Role=Pilot.RoleIndex;
-    const auto& Loadout=Pilot.Campaign.Classes[Role];
-    const FEquipment Kit(*Pilot.Career,Role,Loadout.Weapon);
-    const bool Reuse=Owner==Model.Get();
-    if (!Reuse || Appearance!=Kit.Signature)
-    {
-        for (auto& Layer:Layers) if (auto* C=Layer.Piece.Get()) C->DestroyComponent();
-        Layers.Reset();
-        if (!Reuse)
-        {
-            Skin=Bind(*Owner,Pilot,Role,BoneIndex);
-            Model=Owner;
-            if (Role!=4 && !Skin.IsValid())
-                UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG falling back to linked parts for class %d"),Role);
-        }
-        Appearance=Kit.Signature;
-        bReplacement=bOptical=bSegmented=false;
-        auto Store=[&](UStaticMesh* Mesh,int32 Key)
-        {
-            if (!Mesh) return false;
-            auto* C=NewObject<UStaticMeshComponent>(Owner,NAME_None,RF_Transient);
-            Configure(*C,*Owner);
-            C->SetStaticMesh(Mesh);
-            C->RegisterComponent();
-            Layers.Add(FLayer{C,Key});
-            return true;
-        };
-        const FVector Tip=Loadout.Muzzle-Pilot.JointRest.FindRef(TEXT("weapon"));
-        if (Loadout.Weapon!=Pilot.BaseClasses[Role].Weapon)
-        {
-            bReplacement=Store(WeaponProfile(Loadout.Weapon,Role,Tip,bOptical),Gun);
-            if (!bReplacement)
-            {
-                bOptical=false;
-                UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG missing catalog profile %s"),*Loadout.Weapon);
-            }
-        }
-        auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
-        if (Material)
-        {
-            bSegmented=!Skin.IsValid();
-            for (int32 I=Spine;I<Count;++I)
-            {
-                if (I==CoatL || I==CoatR || I==HemL || I==HemR) continue;
-                FBuilder B;
-                if (I==Gun) Mount(B,Kit,Role,Tip,bReplacement);
-                else if (I==Rotor)
-                {
-                    if (bOptical) Iris(B);
-                }
-                else
-                {
-                    if (bSegmented && I>=ThighL)
-                        Limb(B,I>=ThighR ? I-SideStride:I,I>=ThighR?1:-1,Role==4);
-                    Armor(B,I,Kit,Role==4);
-                }
-                if (B.Mesh.Triangles().Num()>0 && !Store(B.Bake(Material),I))
-                {
-                    if (I==Rotor) bOptical=false;
-                    UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG geometry failed at joint %d"),I);
-                }
-            }
-        }
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_RIG class=%d bones=%d skin=%d layers=%d gun=%s profile=%d optical=%d"),
-            Role,Bones,int32(Skin.IsValid()),Layers.Num(),*Loadout.Weapon,int32(bReplacement),int32(bOptical));
-    }
-    // A respawn or equipment swap may happen before the next game tick.
+    BindModel(Pilot,*Owner,Pilot.RoleIndex,Pilot.JointRest.FindRef(TEXT("weapon")));
+    IdleTime=IdleBlend=0.;
     Pilot.UpdatePose(0.f,FFrontierMotion::FStep{});
     SetView(Pilot);
 }
 
+void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,const FVector& Socket)
+{
+    using namespace FrontierRig;
+    const auto& Loadout=Pilot.Campaign.Classes[Role];
+    const FEquipment Kit(*Pilot.Career,Role,Loadout.Weapon);
+    const bool Reuse=&Owner==Model.Get() && ClassId==Role;
+    if (Reuse && Appearance==Kit.Signature) return;
+    for (auto& Layer:Layers) if (auto* C=Layer.Piece.Get()) C->DestroyComponent();
+    Layers.Reset();
+    if (!Reuse)
+    {
+        Pieces.Reset();
+        TInlineComponentArray<UStaticMeshComponent*> Components(&Owner);
+        for (auto* Part:Components)
+            if (Part->ComponentTags.Num()) Pieces.Add(Part->ComponentTags[0],Part);
+        Skin=Bind(Owner,Role,BoneIndex);
+        ClassId=Role;
+        Model=&Owner;
+        if (!Skin.IsValid())
+            UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG no matching skeleton for class %d"),Role);
+    }
+    Appearance=Kit.Signature;
+    bReplacement=bOptical=bSegmented=false;
+    Balance=0.;
+    auto Store=[&](UStaticMesh* Mesh,int32 Key)
+    {
+        if (!Mesh) return false;
+        auto* C=NewObject<UStaticMeshComponent>(&Owner,NAME_None,RF_Transient);
+        Configure(*C,Owner);
+        if (Key<Bones && Skin.IsValid())
+            C->SetupAttachment(Skin.Get(),Skin->GetBoneName(BoneIndex[Key]));
+        C->SetStaticMesh(Mesh);
+        C->RegisterComponent();
+        Layers.Add(FLayer{C,Key});
+        return true;
+    };
+    BarrelTip=Loadout.Muzzle-Socket;
+    if (Loadout.Weapon!=Pilot.BaseClasses[Role].Weapon)
+    {
+        bReplacement=Store(WeaponProfile(Loadout.Weapon,Role,BarrelTip,bOptical,Balance),Gun);
+        if (!bReplacement)
+        {
+            bOptical=false;
+            UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG missing catalog profile %s"),*Loadout.Weapon);
+        }
+    }
+    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+    if (Material)
+    {
+        bSegmented=Role==4 || !Skin.IsValid();
+        // Keep authored local coordinates and pivots, not a rescaled scout body.
+        TUniquePtr<FrontierAvatarTitan::FSculpt> Heavy;
+        // A portrait and the field player can share bare surfaces. These weak
+        // handles never pin geometry after the final operator has been removed.
+        static TWeakObjectPtr<UStaticMesh> BareTitan[Bones];
+        for (int32 I=Pelvis;I<Count;++I)
+        {
+            if (I==Spent) continue;
+            FBuilder B;
+            if (I==Gun) Mount(B,Kit,Role,BarrelTip,bReplacement);
+            else if (I==Rotor)
+            {
+                if (bOptical) Iris(B);
+            }
+            else if (I==Magazine)
+            {
+                Cartridge(B,Role,bOptical,Kit.Weapon);
+                auto* Feed=B.Bake(Material);
+                Store(Feed,Magazine);
+                Store(Feed,Spent);
+                continue;
+            }
+            else if (I==Sleeve) Glove(B,Kit,Role==4);
+            else
+            {
+                Armor(B,I,Kit,Role==4);
+                if (Role==4)
+                {
+                    if (I==CoatL || I==HemL) continue;
+                    const bool Bare=B.Mesh.Triangles().Num()==0;
+                    if (Bare && BareTitan[I].IsValid())
+                    {
+                        Store(BareTitan[I].Get(),I);
+                        continue;
+                    }
+                    if (!Heavy) Heavy=MakeUnique<FrontierAvatarTitan::FSculpt>();
+                    HeavySurface(B,Heavy->Parts[I]);
+                    if (Bare)
+                    {
+                        BareTitan[I]=B.Bake(Material);
+                        if (Store(BareTitan[I].Get(),I)) continue;
+                    }
+                }
+                else if (bSegmented && I>=ThighL)
+                    Limb(B,I>=ThighR ? I-SideStride:I,I>=ThighR?1:-1,false);
+            }
+            if (B.Mesh.Triangles().Num()>0 && !Store(B.Bake(Material),I))
+            {
+                if (I==Rotor) bOptical=false;
+                UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG geometry failed at joint %d"),I);
+            }
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_RIG class=%d bones=%d skin=%d layers=%d gun=%s profile=%d optical=%d"),
+        Role,Bones,int32(Skin.IsValid()),Layers.Num(),*Loadout.Weapon,int32(bReplacement),int32(bOptical));
+}
+
 void FFrontierRig::SetView(AFrontierPilot& Pilot) const
 {
-    const bool BodyVisible=!Pilot.bEyes;
-    const bool GunVisible=BodyVisible || !Pilot.PilotMotion.Dodging();
+    ShowModel(!Pilot.bEyes,!Pilot.bEyes || !Pilot.PilotMotion.Dodging());
+}
+
+void FFrontierRig::ShowModel(bool BodyVisible,bool GunVisible) const
+{
+    using namespace FrontierRig;
+    const bool Heavy=ClassId==4 && bSegmented;
+    const bool Fallback=!Heavy && (!Skin.IsValid() || ClassId==4);
     auto Show=[](UPrimitiveComponent* Item,bool Visible)
     {
         if (Item && Item->IsVisible()!=Visible) Item->SetVisibility(Visible);
     };
-    Show(Skin.Get(),BodyVisible);
-    for (auto& Entry:Pilot.Joints)
+    Show(Skin.Get(),BodyVisible && !Heavy && !Fallback);
+    for (const auto& Entry:Pieces)
     {
         const FName Key=Entry.Key;
-        const bool Part=(Key==TEXT("body") || Key==TEXT("head")) ? !Skin.IsValid() : !Skin.IsValid() && !bSegmented;
+        const bool Part=Fallback && (!bSegmented || Key==TEXT("body") || Key==TEXT("head"));
         Show(Entry.Value.Get(),Key==TEXT("weapon") ? GunVisible && !bReplacement :
             Key==TEXT("rotor") ? GunVisible && !bOptical : BodyVisible && Part);
     }
     for (const auto& Layer:Layers)
-        Show(Layer.Piece.Get(),Layer.Joint>=FrontierRig::Gun ? GunVisible : BodyVisible);
+    {
+        auto* Part=Layer.Piece.Get();
+        if (!Part) continue;
+        const int32 Key=Layer.Joint;
+        const bool Visible=Key==Sleeve?!BodyVisible && GunVisible:
+            Key==Spent?GunVisible && Part->GetRelativeScale3D().X>.001:
+            Key>=Gun?GunVisible:BodyVisible;
+        Show(Part,Visible);
+    }
 }
 
-void FFrontierRig::Apply(AFrontierPilot& Pilot,const FTransform* Pose) const
+void FFrontierRig::Apply(const FTransform* Pose,bool Portrait) const
 {
     using namespace FrontierRig;
     if (auto* Body=Skin.Get())
     {
-        if (Body->BoneSpaceTransforms.Num()==Bones)
+        for (int32 I=0;I<Bones;++I)
         {
-            for (int32 I=0;I<Bones;++I)
-            {
-                Body->BoneSpaceTransforms[BoneIndex[I]]=I==Pelvis ? Pose[I] : Pose[I].GetRelativeTransform(Pose[Parents[I]]);
-            }
-            Body->MarkRefreshTransformDirty();
+            Body->BoneSpaceTransforms[BoneIndex[I]]=I==Pelvis ? Pose[I] : Pose[I].GetRelativeTransform(Pose[Parents[I]]);
         }
+        // Includes UpdateChildTransforms for socket-bound armor. A deferred tick
+        // would otherwise display the previous pose in the portrait for one frame.
+        Body->RefreshBoneTransforms();
     }
-    auto Place=[](UStaticMeshComponent* C,const FTransform& T)
-    {
-        if (C) C->SetRelativeLocationAndRotation(T.GetLocation(),T.GetRotation());
-    };
     auto Base=[&](FName Name,int32 I)
     {
-        if (auto* C=Pilot.Joints.Find(Name)) Place(C->Get(),Pose[I]);
+        if (const auto* C=Pieces.Find(Name)) if (auto* Piece=C->Get()) Piece->SetRelativeTransform(Pose[I]);
     };
     Base(TEXT("weapon"),Gun);
     Base(TEXT("rotor"),Rotor);
-    if (!Skin.IsValid())
+    if (!Skin.IsValid() || (ClassId==4 && !bSegmented))
     {
-        // The rigid Titan torso mesh carries the belt and pivots at the hips.
-        if (auto* C=Pilot.Joints.Find(TEXT("body"))) Place(C->Get(),FTransform(Pose[Spine].GetRotation(),Pose[Pelvis].GetLocation()));
+        Base(TEXT("body"),Pelvis);
         Base(TEXT("head"),Head);
         if (!bSegmented)
         {
@@ -536,7 +662,12 @@ void FFrontierRig::Apply(AFrontierPilot& Pilot,const FTransform* Pose) const
             Base(TEXT("legL"),ThighL); Base(TEXT("legR"),ThighR);
         }
     }
-    for (const auto& Layer:Layers) Place(Layer.Piece.Get(),Pose[Layer.Joint]);
+    for (const auto& Layer:Layers)
+    {
+        if (Layer.Joint<Bones && Skin.IsValid()) continue;
+        if (auto* C=Layer.Piece.Get()) C->SetRelativeTransform(Pose[Layer.Joint]);
+    }
+    if (Portrait) ShowModel(true,true);
 }
 
 
@@ -587,6 +718,25 @@ bool FFrontierRigGeometryTest::RunTest(const FString&)
         FBuilder B;
         Limb(B,I,1,true);
         TestTrue(TEXT("Articulated Titan limb"),B.Mesh.Triangles().Num()>24);
+    }
+    FrontierAvatarTitan::FSculpt Heavy;
+    int32 SurfaceBones=0,Triangles=0;
+    for (int32 I=Pelvis;I<Bones;++I)
+    {
+        FBuilder B;
+        HeavySurface(B,Heavy.Parts[I]);
+        const int32 Counted=B.Mesh.Triangles().Num();
+        Triangles+=Counted;
+        if (Counted>0) ++SurfaceBones;
+        TestTrue(TEXT("Titan joint coverage"),(Counted!=0)==(I!=CoatL && I!=HemL));
+    }
+    TestEqual(TEXT("Titan moving surfaces"),SurfaceBones,17);
+    TestEqual(TEXT("Titan sculpt triangles"),Triangles,23056);
+    for(int32 I=0;I<6;++I)
+    {
+        FBuilder B;
+        Cartridge(B,FMath::Min(4,I),I==5,Kit.Weapon);
+        TestTrue(TEXT("Magazine, box or capacitor"),B.Mesh.Triangles().Num()>=48);
     }
     return true;
 }

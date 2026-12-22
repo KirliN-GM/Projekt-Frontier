@@ -13,6 +13,7 @@
 #include "FrontierTouch.h"
 #include "FrontierRig.h"
 #include "FrontierPatrol.h"
+#include "FrontierField.h"
 #include "FrontierRange.h"
 #include "FrontierGame.generated.h"
 
@@ -43,6 +44,8 @@ class FRONTIER_API AFrontierHUD : public AHUD
 public:
     virtual void DrawHUD() override;
 private:
+    friend struct FFrontierPatrol;
+    friend struct FFrontierField;
     void DrawDeck(AFrontierPilot& Pilot);
     void DrawControls(AFrontierPilot& Pilot);
     UPROPERTY() TMap<FName,TObjectPtr<UTexture2D>> DeckArt;
@@ -66,6 +69,14 @@ private:
     friend struct FFrontierRig;
     friend struct FFrontierPatrol;
     friend struct FFrontierRange;
+    friend struct FFrontierField;
+    FFrontierField Field;
+    int32 MapId = 16;
+    int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
+    int32 OutcomeFirst = INDEX_NONE;
+    TArray<int32> Defeated;
+    void NoteKill(int32 Species);
+    void SettleMission(int32 Kills, bool bSide);
     FFrontierRig SuitRig;
     FFrontierPatrol Patrol;
     FFrontierRange Range;
@@ -115,7 +126,23 @@ private:
     bool HandleDeck(APlayerController& PC);
     void SaveChoices();
     void Choose(int32 Index);
-    void UpdatePower(float Seconds, bool bPressed);
+    void UpdatePower(float Seconds, bool bPressed, const FVector& Heading, bool bGroundRush);
+    bool IsRushing() const { return RushTime >= 0; }
+    void AdvanceRush(float Seconds);
+    void RushEffects(float Seconds);
+    bool RushContact(int32 Index, const FVector& Start, const FVector& End, const FVector& Target,
+        float Radius, int32 Rank, bool bWave);
+    bool PushEnemy(FVector& Base, const FVector& Delta, float Radius) const;
+    struct FRushImpact
+    {
+        int32 Index;
+        FVector Push;
+        float Duration, Elapsed;
+    };
+    TArray<FRushImpact> RushImpacts;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> RushLights;
+    FVector RushHeading = FVector::ZeroVector, RushWall = FVector::ZeroVector;
+    float RushTime = -1.f, ShockLeft = 0.f;
     void ClearPower();
     void BuildDrone();
     bool CanChoose() const;

@@ -4,6 +4,8 @@
 
 **Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym samym katalogu. Widok edytora pokazuje poziom `RedArsenal`. Dopiero **Play** wyświetla menu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego.
 
+**Etap 5** • [Profil, ekwipunek, talenty i kampania 1–16](Docs/Etap-05.md) · [28 ujęć geometrii map 2–15 na CPU](Docs/ColonySurvey.png)
+
 **Etap 4** • [Ustawienia, konto, animacje, wyposażenie, strzelnica i patrole](Docs/Etap-04.md)
 
 ## Menu główne
@@ -13,9 +15,9 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Ekran | Co możesz zrobić |
 |---|---|
 | Klasy (**C** na ekranie głównym) | Wskaż jedną z pięciu klas myszą, dotykiem lub klawiszami **1–5**. Kliknij **Wybierz klasę**. |
-| Mapy (**M** na ekranie głównym) | Przejrzyj 16 opisów wypraw, liczbę sektorów, bossów i zadania. Kliknij **Wybierz mapę**, a potem **Graj**. Uruchomisz dwa prototypy, **01 Frontier** i **16 Czerwony Arsenał**. Mapy 2–15 mają tylko podgląd. |
-| Profil lub portret w prawym górnym rogu | Wybierz jeden z 24 portretów i sprawdź postępy aktualnej klasy oraz wspólne kredyty. |
-| Uzbrojenie lub Ekwipunek | Porównaj parametry pięciu klas z wyposażeniem. |
+| Mapy (**M** na ekranie głównym) | Przejrzyj 16 opisów wypraw, liczbę sektorów, bossów i zadania. Kliknij **Wybierz mapę**, a potem **Graj**. Dostępne są misje 1–16. Sceneria map 2–15 powstaje po wejściu do misji. |
+| Profil lub portret w prawym górnym rogu | Wybierz klasę i portret, obróć postać, obejrzyj sprzęt i parametry, wydaj punkty talentów. |
+| Uzbrojenie lub Ekwipunek | Porównuj modele, filtruj po klasie i rzadkości, zakładaj zdobyty sprzęt. Czerwone pozycje są niedostępne dla tej klasy. |
 | Magazyn (I) | Filtruj, sortuj i porównaj zmiany siedmiu parametrów przed zmianą sprzętu. |
 | Strzelnica (T) | Sprawdź obrażenia, DPS i celność na trzech tarczach. |
 | Ustawienia → Konto i pomoc | Wybierz portret, ustaw nick, sprawdź wiadomości, alerty, historię zmian i lokalny formularz pomocy. |
@@ -32,11 +34,11 @@ Kłódki oznaczają niedostępne jeszcze zakładki **Baza**, **Gildia**, **Sklep
 
 **WIDOK** lub **V** przełącza kolejno widok z góry, zza ramienia i z oczu postaci. Kierunek widoku podąża za obrotem gracza. Gra zapamiętuje kamerę w ustawieniach. W bliskich ujęciach celuj w pionie drążkiem, strzałkami góra i dół lub przytrzymując PPM i poruszając myszą. Home zeruje pochylenie. Przy ścianach kamera zza ramienia zbliża się automatycznie. Czerwony krzyżyk oznacza przeszkodę tuż przed postacią lub punkt celowania poza kadrem.
 
-Po lewej widać poziom, HP i EXP aktywnej klasy, amunicję, moc i liczbę zgonów. EXP pokazuje postęp w bieżącym poziomie. Na mapie 16 doświadczenie za misję jest doliczane przy ewakuacji. Na statku działają patrole bez nagród.
+Po lewej widać poziom, HP i EXP aktywnej klasy, amunicję, moc i liczbę zgonów. EXP pokazuje postęp w bieżącym poziomie. Gra rozlicza doświadczenie i nagrody po ewakuacji na mapach 1–16.
 
 ## Joysticki w trakcie misji
 
-- Lewy drążek steruje kierunkiem i prędkością ruchu. Prawy obraca postać razem z kamerą i uruchamia ogień, gdy trzymasz celownik. Przytrzymaj środek, żeby strzelać bez obrotu.
+- Lewy drążek steruje kierunkiem i prędkością ruchu. Prawy obraca postać z kamerą. Domyślnie strzelasz osobnym przyciskiem. W ustawieniach możesz powiązać ogień z celowaniem.
 - Przeciągaj gałki palcami albo przytrzymaj lewy przycisk myszy i przeciągnij. Na komputerze możesz jednocześnie użyć WASD i celownika. Lewy przycisk poza panelem sterowania nadal odpowiada za strzał.
 - Wybierz **ZAMIEŃ** lub naciśnij **Tab**, żeby zamienić strony. Po zmianie puść gałki i dotknij ponownie. Układ zostaje zapisany.
 - Przyciski **SKOK**, **UNIK** i **MOC** działają niezależnie od drążków. Podczas odnowienia przycisk wyświetla pozostały czas.
@@ -47,7 +49,7 @@ Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuac
 
 **Opcjonalny import z Unity** jest dostępny na ekranie **Profil** przed pierwszym zapisem kariery. Jeśli chcesz zachować starą postać z Unity, wykonaj import przed rozpoczęciem misji i zmianą ekwipunku. Szczegóły opisuje [instrukcja eksportera](Tools/UnityExport/README.md). Samo uruchomienie gry nie odczytuje PlayerPrefs.
 
-Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zadanie, 607 PD za bossa i 475 kredytów. Testowy skrót **B** nie przyznaje nagród ani statystyk za walkę na skróty. Licznik celów zlicza wykonane czynności, również przy ponownych przejściach. Przerwanie wyprawy usuwa bieżący stan mapy i pozostawia zapisane statystyki. Mapa 1 służy do rekonesansu.
+Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Szansa na skrzynkę wynosi 80%. Skrót B w kompilacji deweloperskiej prowadzi na trening bez nagród. Ukończone cele oraz zgony są zliczane także przy ponownych przejściach.
 
 ## Sterowanie podczas misji na komputerze
 
@@ -55,7 +57,7 @@ Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zad
 |---|---|
 | Ruch i obrót postaci z kamerą | WASD i Q/E |
 | Wybór przy starcie w promieniu 6 m | 1 Zwiadowca, 2 Szturmowiec, 3 Medyk, 4 Technik, 5 Tytan |
-| Strzał do przodu | Spacja lub lewy przycisk myszy, po opróżnieniu magazynka broń przeładowuje się automatycznie |
+| Strzał do przodu | Spacja lub lewy przycisk myszy, R przeładowuje częściowo zużyty magazynek, pusty przeładowuje się automatycznie |
 | Skok i unik | F i lewy Shift |
 | Umiejętność klasy | C |
 | Zmiana widoku | V |
@@ -63,7 +65,7 @@ Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zad
 | Ustawienia w misji | O |
 | Zamiana stron sterowania dotykowego | Tab |
 | Aktywacja celu | Podejdź do znacznika na właściwym piętrze. Przy celu czasowym pozostań w zasięgu. |
-| Ponowienie po śmierci albo po ewakuacji | R |
+| Ponowienie po śmierci lub powrót do menu po ewakuacji | R, Enter albo przycisk na ekranie |
 | Przejście między mapami 16 i 1 | M zachowuje klasę, zeruje postęp bieżącej misji. Puść klawisz przed kolejnym przejściem. |
 | Skrót do Komendanta na mapie 16 | B w wersji deweloperskiej pomija wcześniejsze zadania |
 | Zamknięcie okna gry | Alt+F4 |
@@ -71,14 +73,15 @@ Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zad
 ## Co można sprawdzić
 
 - **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Ewakuacja po zwycięstwie losuje skrzynkę z szansą 80%. Gra otwiera skrzynię automatycznie. Zawiera ona kredyty i może dać pancerz, broń, moduł lub walutę premium. Sprzęt trafia do wspólnego magazynu.
-- **Statek Frontier** ma pięć sekcji i otwarte śluzy. W hangarze wykorzystano 17 siatek z Unity. Po przejściu na statek podążaj w prawo w kierunku mostka. W pięciu sekcjach patroluje 25 robotów, w tym Regent na mostku. Zadania, blokady śluz i nagrody czekają na przeniesienie.
-- **Klasy** korzystają z czterech szkieletów Unity, ruchomych segmentów Tytana, wyposażonych modeli broni i widocznych pancerzy. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
+- **Statek Frontier** ma pięć sekcji, cztery śluzy, 24 strażników i Regenta. Rozwiąż zadania terminali, przejdź na mostek, pokonaj bossa i wejdź na pole ewakuacji na 1,5 s.
+- **Mapy 2–15** mają 137 sektorów oraz 22 dwupoziomowe kładki. [Opis generatora](Tools/ColonyBake.md) zawiera sposób weryfikacji geometrii.
+- **Klasy** korzystają z animacji opartej na 19 kościach, wyposażonych modeli broni i widocznych pancerzy. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan szarżuje i zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
 
 ![Sterowanie na mapie 16 w etapie 3](Docs/Etap3-HUD.png)
 ![Hangar statku Frontier](Docs/Frontier-Hangar.png)
 ![Pojedynek z Komendantem](Docs/Komendant.png)
 
-Do przeniesienia pozostały między innymi geometria map 2–15, pełne AI, docelowe animacje, pełny wpływ rozwoju na walkę, pozostałe zakładki menu, baza i sieć. Arena używa statystyk klasy po uwzględnieniu obsługiwanych talentów i sprzętu. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
+Do przeniesienia pozostały między innymi pełne AI, docelowe animacje, pełny wpływ rozwoju na walkę, pozostałe zakładki menu, baza i sieć. Arena używa statystyk klasy po uwzględnieniu obsługiwanych talentów i sprzętu. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
 
 ## Katalog projektu
 
@@ -111,7 +114,7 @@ Po kompilacji uruchom `./Tools/CheckMenu.ps1`. Test korzysta z osobnego zapisu `
 - `node Tools/Arsenal.cjs` tworzy Arsenal.json z opisem poziomu i sprawdza drogi przejścia. Po zmianie geometrii trzeba ponownie zbudować mapę.
 - `node Tools/MediaInventory.cjs` buduje Media.json z identyfikatorami, ścieżkami i sumami kontrolnymi. Dodanie `--check` do każdego z tych trzech poleceń sprawdza zgodność bez zapisu.
 - `node Tools/Pilots.cjs` zapisuje 494 elementy pięciu zestawów startowych, punkty obrotu oraz wyloty luf w Pilots.json. `Tools/BakePilots.py` generuje z nich 36 siatek i Blueprinty. Przy przebudowie użyj osobnego projektu roboczego z włączonym GeometryScripting, Campaign.json i Pilots.json w Content/FrontierData oraz pustymi katalogami Pilots i Playtest w Content/Frontier. Gotowy podgląd nie wymaga tego dodatku.
-- `node Tools/Meshes.cjs` i `node Tools/Meshes.cjs --rigged` tworzą pliki wymiany GLB w Saved/Meshes. Po imporcie tekstur wykonaj w UE kolejno `Tools/ImportMeshes.py` i `Tools/ImportRigged.py`. W Originals są cztery oryginalne postacie i pięć broni. W Skinned są cztery postacie z 19 kośćmi każda i zestawami fizyki. UE przy imporcie usunął ze statycznego modelu Recon 1270 trójkątów o zerowej powierzchni. W etapie 4 cztery szkielety korzystają z animacji proceduralnej. Sprawdź katalog broni przez `node Tools/FrontierRig.cjs --check`.
+- `node Tools/Meshes.cjs` i `node Tools/Meshes.cjs --rigged` tworzą pliki wymiany GLB w Saved/Meshes. Po imporcie tekstur wykonaj w UE kolejno `Tools/ImportMeshes.py` i `Tools/ImportRigged.py`. W Originals są cztery oryginalne postacie i pięć broni. W Skinned są cztery postacie z 19 kośćmi każda i zestawami fizyki. UE przy imporcie usunął ze statycznego modelu Recon 1270 trójkątów o zerowej powierzchni. W etapie 5 wszystkie klasy korzystają z animacji proceduralnej. Tytan używa własnej geometrii na wspólnym szkielecie. Sprawdź katalog broni przez `node Tools/FrontierRig.cjs --check`.
 - Przy zmianie oświetlenia uruchom `node Tools/ArsenalLight.cjs`. W czystym projekcie tymczasowym w `Saved/LightStage1` umieść Arsenal.json w Content/FrontierData oraz DuneMetalWear i DuneSandField w Content/Frontier/Textures. Uruchom tam `BakeMap.py`, potem `LightMap.py`, następnie `VerifyMap.py`. Przenieś zweryfikowane Surfaces i RedArsenal.umap do projektu. Zwykła przebudowa mapy używa istniejących materiałów.
 - Po kompilacji modułu import można powtórzyć poleceniami poniżej z poziomu FrontierUE. Przy zmianie katalogu instalacji popraw pierwszą linię. Przebudowa nadpisuje wygenerowaną mapę, także ręczne zmiany w jej obrębie. Przed przebudową zatwierdź własne zmiany w Git.
 

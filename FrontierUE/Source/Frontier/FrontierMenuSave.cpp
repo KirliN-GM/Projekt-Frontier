@@ -36,7 +36,7 @@ bool UFrontierMenuSave::HasValidSettings() const
         && InboxRead>=0 && InboxRead<=3 && InboxDeleted>=0 && InboxDeleted<=3 && NoticesRead>=0 && NoticesRead<=7
         && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
         && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
-        && (Map == 1 || Map == 16) && (FrameRate == 30 || FrameRate == 60);
+        && (Map >= 1 && Map <= 16) && (FrameRate == 30 || FrameRate == 60);
 }
 
 UFrontierMenuSave* UFrontierMenuSave::Read()
@@ -117,11 +117,14 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     TestFalse(TEXT("Reject unknown pilot"), Saved->WriteSlot(Slot));
     Saved->Role = 3;
     Saved->Map = 2;
+    Saved->bAutoFire = true;
+    TestTrue(TEXT("Khepri and automatic trigger"),Saved->WriteSlot(Slot) && UFrontierMenuSave::ReadSlot(Slot)->bAutoFire);
+    Saved->Map = 17;
     TestFalse(TEXT("Reject unplayable map"), Saved->WriteSlot(Slot));
     Saved->Map = 16;
     Saved->FrameRate = 33;
     TestFalse(TEXT("Reject invalid frame rate"), Saved->WriteSlot(Slot));
-    TestEqual(TEXT("Keep the last valid choice"), UFrontierMenuSave::ReadSlot(Slot)->Role, 0);
+    TestEqual(TEXT("Keep the last valid choice"), UFrontierMenuSave::ReadSlot(Slot)->Role, 3);
 
     Saved->FrameRate = 60;
     Saved->Version++;

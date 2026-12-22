@@ -6,7 +6,7 @@ namespace FrontierDeck
     enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import, Account };
     enum class EAction : uint8 { None, Home, Classes, Maps, Weapons, Options, Profile, Controls,
         Start, Resume, Leave, Confirm, Quit, Role, Face, Browse, Map, Apply, Language, Swap, Mute, Rate, Camera, Stash, PickItem, Equip, Import, ImportConfirm, Range, Quality, Meter, Effects, Music,
-        Filter, Sort, Fit, Account, Nick, Links, Read, Remove, ConfirmRemove, AccountPage, Topic, Describe, Submit };
+        Filter, Sort, Fit, Account, Nick, Links, Read, Remove, ConfirmRemove, AccountPage, Topic, Describe, Submit, AimMode, Rotate, Portraits, Rarity, Collection, Favorite, GradeDown, GradeUp, Details, Talent, Slot };
 
     struct FTarget
     {
@@ -35,7 +35,11 @@ namespace FrontierDeck
         int32 Focus = INDEX_NONE;
         int32 Item = 0;
         int32 ImportResult = 0;
-        int32 Filter = 0, Sort = 0;
+        int32 Filter = 0, Sort = 0, Rarity = -1, SlotFilter = -1;
+        bool bPortraits = false, bCollection = false, bFromProfile = false;
+        int32 ProfileTab = 0;
+        float PreviewYaw = 0.f, DragX = 0.f;
+        int32 CatalogGrade = 0;
         bool bFit = false;
         TArray<int32> ItemOrder;
         int32 AccountSection = 0, AccountDetail = INDEX_NONE, UpdatePage = 0;
@@ -53,7 +57,7 @@ namespace FrontierDeck
         bool bSuppressFire = false;
         bool bSaveError = false;
         bool bKeyboard = false;
-        static bool Playable(int32 Id) { return Id == 1 || Id == 16; }
+        static bool Playable(int32 Id) { return Id >= 1 && Id <= 16; }
         void Go(EPage NewPage)
         {
             Page = NewPage;

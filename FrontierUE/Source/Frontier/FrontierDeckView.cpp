@@ -2,6 +2,7 @@
 #include "FrontierGlyphs.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
+#include "FrontierTraining.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -227,7 +228,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         {
             const float Y0=125+i*61;
             const bool Enabled=i<3 || i==4 || i==7;
-            const bool Hot=Button(i==0?A::Profile:i==1?A::Weapons:i==2?A::Stash:i==4||i==7?A::Account:A::None,TEXT(""),35,Y0,292,55,false,false,i==4?1:i==7?2:0);
+            const bool Hot=Button(i==0?A::Profile:i==1?A::Stash:i==2?A::Stash:i==4||i==7?A::Account:A::None,TEXT(""),35,Y0,292,55,false,false,i==4?1:i==7?2:0);
             Icon(Marks[i],67,Y0+27.5f,24,Enabled?Aqua:Faded);
             Text(Labels[i],98,Y0+27.5f,175,16,Enabled?White:Ice,0,Enabled);
             Icon(Enabled?I::Arrow:I::Lock,299,Y0+27.5f,Enabled?18:16,Hot?Aqua:Faded);
@@ -299,96 +300,284 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else Button(A::Stash,L(TEXT("MAGAZYN"),TEXT("STORAGE")),723,474,415,68,true);
         return;
     }
+    const auto GradeColor=[&](int32 Grade)
+    {
+        const FLinearColor Tints[]={Ice,FLinearColor(.24f,1,.47f),FLinearColor(.24f,.56f,1),FLinearColor(.77f,.35f,1),Gold,FLinearColor(1.f,.26f,.13f)};
+        return Tints[FMath::Clamp(Grade,0,5)];
+    };
+    auto Studio=[&](float x,float y,float Width)
+    {
+        const float Height=Width*4.f/3.f;
+        Box(x,y,Width,Height,Night);
+        if (UTexture* Preview=Pilot.SuitRig.Preview(Pilot,D.Role,D.PreviewYaw))
+            DrawTexture(Preview,X+x*S,Y+y*S,Width*S,Height*S,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+        else Image(Art[D.Role],x,y,Width,Height);
+        const bool Turning=Hit(A::Rotate,0,x,y,Width,Height);
+        EdgeBox(x,y,Width,Height,Turning || D.Drag==A::Rotate?Aqua:Edge);
+        for (int32 Sign:{-1,1})
+        {
+            const float X0=Sign<0?x:x+Width-2;
+            Box(X0,y,2,24,Aqua); Box(X0,y+Height-24,2,24,Aqua);
+            for (int32 K=1;K<12;++K)
+            {
+                const float Tick=K%3?4:10;
+                Box(X0+(Sign<0?4:-Tick-2),y+Height*K/12,Tick,1,Ice);
+            }
+        }
+        const float Bottom=y+Height-54;
+        Button(A::Rotate,TEXT("‹"),x+10,Bottom,47,44,false,false,-30);
+        Button(A::Rotate,TEXT("›"),x+Width-57,Bottom,47,44,false,false,30);
+        Text(L(TEXT("OBRÓT  360°"),TEXT("ROTATE  360°")),x+13,y+20,Width-26,10,Ice,0);
+    };
+    auto Roles=[&](float x,float y,float Width)
+    {
+        const float Cell=(Width+6)/5;
+        for(int32 N=0;N<5;++N)
+        {
+            const auto& R=Data.Classes[N];
+            Button(D.bPaused?A::None:A::Role,EN?R.NameEN:R.Name,x+N*Cell,y,Cell-6,50,false,N==D.Role,N);
+        }
+    };
+    if (D.Page==P::Profile && !D.bPortraits)
+    {
+        Box(35,108,344,584,Panel); EdgeBox(35,108,344,584,Edge);
+        Box(35,108,109,4,Aqua);
+        Text(L(TEXT("PROFIL PILOTA"),TEXT("PILOT PROFILE")),57,142,298,17,Aqua);
+        Portrait(Pref.Portrait,57,175,88);
+        const bool FaceHot=Hit(A::Portraits,0,57,175,88,88);
+        EdgeBox(57,175,88,88,FaceHot?White:Aqua);
+        Text(Pref.Nick.IsEmpty()?RoleName:Pref.Nick,163,197,196,20,White);
+        Text(FString::Printf(TEXT("%s   %02d"),EN?TEXT("LEVEL"):TEXT("POZIOM"),Stats.Level),163,230,190,14,Gold);
+        Text(RoleName,57,290,152,13,Ice);
+        Text(Stats.Threshold()==0 ? TEXT("MAX") : FString::Printf(TEXT("%d / %d XP"),Stats.Experience,Stats.Threshold()),197,290,160,13,White,1);
+        Box(57,310,300,6,Edge);
+        Box(57,310,300*(Stats.Threshold()>0?float(Stats.Experience)/Stats.Threshold():1.f),6,Aqua);
+        const FString Metrics[]={L(TEXT("Cele misji"),TEXT("Objectives")),L(TEXT("Pokonani bossowie"),TEXT("Bosses defeated")),
+            L(TEXT("Ewakuacje"),TEXT("Extractions")),L(TEXT("Zdobyte skrzynie"),TEXT("Chests")),
+            L(TEXT("Zgony"),TEXT("Deaths")),L(TEXT("Kredyty"),TEXT("Credits")),TEXT("Premium")};
+        const int32 Counts[]={Stats.Objectives,Stats.Bosses,Stats.Evacuations,Stats.Chests,Stats.Deaths,Career.GetCredits(),Career.GetPremium()};
+        for (int32 N=0;N<7;++N)
+        {
+            const float Pos=348+N*33;
+            Text(Metrics[N],57,Pos,189,13,Ice,0,false);
+            Text(FString::FromInt(Counts[N]),240,Pos,117,15,N>=5?Gold:White,1);
+            Box(57,Pos+16,300,1,Edge);
+        }
+        Button(A::Portraits,L(TEXT("ZMIEŃ PORTRET"),TEXT("CHANGE PORTRAIT")),56,581,302,43);
+        if (Career.CanImportUnity() && !D.bPaused)
+            Button(A::Import,L(TEXT("IMPORT Z UNITY"),TEXT("IMPORT FROM UNITY")),56,631,302,43);
+        else if (Career.IsReadOnly() || Pilot.bCareerWriteError)
+            Text(L(TEXT("Problem z zapisem kariery"),TEXT("Career unavailable")),56,652,302,14,Gold,.5f);
+        else if (Career.UsedBackup()) Text(L(TEXT("Odzyskano poprzedni zapis"),TEXT("Save recovered")),56,652,302,13,Gold,.5f);
+        else Button(A::Account,L(TEXT("KONTO I POMOC"),TEXT("ACCOUNT & HELP")),56,631,302,43);
+        Studio(395,108,438);
+        Box(850,108,555,584,Panel); EdgeBox(850,108,555,584,Edge);
+        Roles(865,125,525);
+        Button(A::Details,L(TEXT("SPRZĘT"),TEXT("LOADOUT")),865,188,171,47,false,D.ProfileTab==0);
+        Button(A::Details,L(TEXT("PARAMETRY"),TEXT("STATS")),1042,188,171,47,false,D.ProfileTab==1,1);
+        Button(A::Details,L(TEXT("TALENTY"),TEXT("TALENTS")),1219,188,171,47,false,D.ProfileTab==2,2);
+        if (D.ProfileTab==0)
+        {
+            const int32 Slots[]={0,16,17,19,20,18,21};
+            const TCHAR* PL[]={TEXT("Broń główna"),TEXT("Głowa"),TEXT("Tułów"),TEXT("Dłonie"),TEXT("Nogi"),TEXT("Stopy"),TEXT("Plecy")};
+            const TCHAR* Keys[]={TEXT("Primary"),TEXT("Head"),TEXT("Torso"),TEXT("Hands"),TEXT("Legs"),TEXT("Feet"),TEXT("Back")};
+            for (int32 N=0;N<7;++N)
+            {
+                const int32 Index=Career.EquippedAt(D.Role,Slots[N]);
+                const auto* Item=Index>=0?&Career.GetItems()[Index]:nullptr;
+                const float Pos=247+N*51;
+                const bool Hot=Button(A::Slot,TEXT(""),865,Pos,525,46,false,false,Slots[N]);
+                const auto Ink=Item?GradeColor(Item->Grade):Faded;
+                Box(865,Pos,4,46,Ink);
+                Text(EN?Keys[N]:PL[N],881,Pos+23,121,13,Hot?White:Ice,0,false);
+                Text(Item?Item->Label(EN):!N?PilotClass.Weapon:L(TEXT("Wolne"),TEXT("Empty")),1005,Pos+23,212,15,Item?White:Ice);
+                if (Item) Text(Item->Rarity(EN),1215,Pos+23,139,12,Ink,1);
+                Icon(I::Arrow,1371,Pos+23,14,Hot?White:Aqua);
+            }
+        }
+        else if (D.ProfileTab==2)
+        {
+            using namespace FrontierTraining;
+            struct FLesson { const TCHAR* PL; const TCHAR* EN; };
+            static const FLesson Lessons[]={
+                {TEXT("Lekki krok    +3% szybkości"),TEXT("Light feet    +3% speed")},
+                {TEXT("Kamizelka    +1% pancerza"),TEXT("Flak vest    +1% armor")},
+                {TEXT("Długi cień    +1 s mocy"),TEXT("Long shadow    +1 s ability")},
+                {TEXT("Celny strzał    +4% obrażeń"),TEXT("Deadeye    +4% damage")},
+                {TEXT("Krótka seria    +2% szybkostrzelności"),TEXT("Short burst    +2% fire rate")},
+                {TEXT("Zniknięcie    −1 s odnowy"),TEXT("Vanish    −1 s cooldown")},
+                {TEXT("Szybki zamek    +4% szybkostrzelności"),TEXT("Rapid bolt    +4% fire rate")},
+                {TEXT("Pełny płaszcz    +3% obrażeń"),TEXT("Full jacket    +3% damage")},
+                {TEXT("Drugi oddech    +1 s mocy"),TEXT("Second wind    +1 s ability")},
+                {TEXT("Kondycja    +5 HP"),TEXT("Conditioning    +5 HP")},
+                {TEXT("Twarda stal    +2% pancerza"),TEXT("Hardened steel    +2% armor")},
+                {TEXT("Zryw    −1 s odnowy"),TEXT("Surge    −1 s cooldown")},
+                {TEXT("Witalność    +6 HP"),TEXT("Vitality    +6 HP")},
+                {TEXT("Szybka pomoc    −2 s odnowy"),TEXT("First response    −2 s cooldown")},
+                {TEXT("Intensywna opieka    +1 s mocy"),TEXT("Intensive care    +1 s ability")},
+                {TEXT("Ewakuacja    +3% szybkości"),TEXT("Evacuation    +3% speed")},
+                {TEXT("Osłona    +1% pancerza"),TEXT("Cover    +1% armor")},
+                {TEXT("Ogień osłonowy    +3% szybkostrzelności"),TEXT("Covering fire    +3% fire rate")},
+                {TEXT("Kompozyt    +2% pancerza"),TEXT("Composite    +2% armor")},
+                {TEXT("Egzoszkielet    +4 HP"),TEXT("Exoskeleton    +4 HP")},
+                {TEXT("Serwis drona    −2 s odnowy"),TEXT("Drone service    −2 s cooldown")},
+                {TEXT("Wzmacniacz    +3% obrażeń"),TEXT("Amplifier    +3% damage")},
+                {TEXT("Chłodzenie    +3% szybkostrzelności"),TEXT("Cooling    +3% fire rate")},
+                {TEXT("Akumulator    +1 s mocy"),TEXT("Battery    +1 s ability")},
+                {TEXT("Płyty czołowe    +2% pancerza"),TEXT("Front plating    +2% armor")},
+                {TEXT("Siłowniki    +3% szybkości"),TEXT("Actuators    +3% speed")},
+                {TEXT("Taran    +12% tarana"),TEXT("Ram    +12% ram damage")},
+                {TEXT("Wytrzymałość    +8 HP"),TEXT("Endurance    +8 HP")},
+                {TEXT("Napęd luf    +3% szybkostrzelności"),TEXT("Barrel drive    +3% fire rate")},
+                {TEXT("Ciężki kaliber    +4% obrażeń"),TEXT("Heavy caliber    +4% damage")},
+            };
+            static_assert(UE_ARRAY_COUNT(Lessons)==30);
+            const int32 Build=Stats.Talents;
+            const bool Locked=D.bPaused || Career.IsReadOnly();
+            const FString Title=D.bEquipError?L(TEXT("Zapis odrzucony"),TEXT("Save failed")):
+                Locked?L(TEXT("Tylko podgląd"),TEXT("Preview only")):
+                L(TEXT("Wolne punkty   "),TEXT("Available points   "))+FString::FromInt(Free(Stats.Level,Build));
+            Text(Title,875,258,228,14,Gold);
+            Text(L(TEXT("Kolejny talent wymaga rangi II"),TEXT("Next talent requires rank II")),1095,258,286,12,Ice,1,false);
+            for (int32 N=0;N<6;++N)
+            {
+                const auto& Lesson=Lessons[6*D.Role+N];
+                const float Pos=280+N*53+(N>=3?9:0);
+                const bool Learn=!Locked && CanLearn(Stats.Level,Build,N);
+                const int32 Learned=Rank(Build,N);
+                const bool Hot=Button(Learn?A::Talent:A::None,TEXT(""),865,Pos,525,46,false,false,N);
+                const FString Info=Learn?L(TEXT("+ ULEPSZ"),TEXT("+ TRAIN")):
+                    Stats.Level<LevelFor(N)?L(TEXT("POZ. "),TEXT("LV "))+FString::FromInt(LevelFor(N)):
+                    N%3 && Rank(Build,N-1)<2?L(TEXT("BLOKADA"),TEXT("LOCKED")):Learned==3?TEXT("MAX"):TEXT("");
+                Box(865,Pos,4,46,N<3?Aqua:Gold);
+                Text(EN?Lesson.EN:Lesson.PL,878,Pos+23,330,13,Hot?White:Ice,0,false);
+                Text(FString::Printf(TEXT("%d / 3"),Learned),1208,Pos+23,64,14,White,.5f);
+                Text(Info,1277,Pos+23,101,12,Learn?Aqua:Ice,1);
+            }
+        }
+        else
+        {
+            Row(L(TEXT("Zdrowie"),TEXT("Health")),FString::Printf(TEXT("%.0f HP"),PilotClass.HP),878,271,498);
+            Row(L(TEXT("Pancerz"),TEXT("Armor")),FString::Printf(TEXT("%.1f%%"),PilotClass.Armor),878,319,498);
+            Row(L(TEXT("Prędkość"),TEXT("Speed")),FString::Printf(TEXT("%.1f m/s"),PilotClass.Speed),878,367,498);
+            Row(L(TEXT("Obrażenia na strzał"),TEXT("Damage per shot")),FString::Printf(TEXT("%.1f"),PilotClass.Hit),878,415,498);
+            Row(L(TEXT("Szybkostrzelność"),TEXT("Fire rate")),FString::Printf(TEXT("%.1f / s"),PilotClass.Rate),878,463,498);
+            Row(L(TEXT("Zasięg"),TEXT("Range")),FString::Printf(TEXT("%.1f m"),PilotClass.Range),878,511,498);
+            Row(L(TEXT("Zdolność"),TEXT("Ability")),Skill,878,559,498);
+        }
+        Button(A::Stash,L(TEXT("EKWIPUNEK"),TEXT("INVENTORY")),865,614,525,60,true);
+        return;
+    }
     if (D.Page==P::Stash)
     {
-        const auto& Items=Career.GetItems();
+        const auto& Items=D.bCollection?UFrontierCareer::Library(D.CatalogGrade):Career.GetItems();
         const int32 Count=D.ItemOrder.Num(), PageSize=5;
         const int32 Start=FMath::Max(0,D.ItemOrder.IndexOfByKey(D.Item))/PageSize*PageSize;
-        const auto GradeColor=[&](int32 Grade)
-        {
-            const FLinearColor Tints[]={Ice,Aqua,FLinearColor(.24f,.56f,1),FLinearColor(.77f,.35f,1),Gold,FLinearColor(1.f,.26f,.13f)};
-            return Tints[FMath::Clamp(Grade,0,5)];
-        };
-        Box(35,111,752,579,Panel);
-        Box(803,111,602,579,Panel);
-        EdgeBox(35,111,752,579,Edge);
-        EdgeBox(803,111,602,579,Edge);
-        Box(35,111,115,4,Aqua);
-        Icon(I::Crate,78,151,31,Aqua);
-        Text(L(TEXT("MAGAZYN"),TEXT("STORAGE"))+FString::Printf(TEXT("    %d / %d"),Count,Items.Num()),115,151,340,19,White);
-        Text(FString::Printf(TEXT("%d KR    /    %d PREM."),Career.GetCredits(),Career.GetPremium()),464,151,296,14,Gold,1);
+        const FLinearColor Red(1,.004f,.012f),RedInk(1,.81f,.81f);
         const FString Filters[]={L(TEXT("Wszystko"),TEXT("All items")),L(TEXT("Broń"),TEXT("Weapons")),L(TEXT("Pancerz"),TEXT("Armor")),
-            L(TEXT("Moduły"),TEXT("Modules")),L(TEXT("Założone"),TEXT("Equipped")),L(TEXT("Ulubione"),TEXT("Favorites"))};
+            L(TEXT("Moduły"),TEXT("Modules")),L(TEXT("Założone"),TEXT("Equipped")),L(TEXT("Ulubione"),TEXT("Favorites")),L(TEXT("Użytkowe"),TEXT("Utility"))};
         const FString Sorts[]={L(TEXT("Najnowsze"),TEXT("Newest")),L(TEXT("Rzadkość"),TEXT("Rarity")),TEXT("A – Z"),L(TEXT("Poziom"),TEXT("Level"))};
-        Button(A::Filter,L(TEXT("Filtr  /  "),TEXT("Filter  /  "))+Filters[D.Filter],56,189,238,53,false,D.Filter>0);
-        Button(A::Sort,L(TEXT("Sortuj  /  "),TEXT("Sort  /  "))+Sorts[D.Sort],303,189,237,53,false,D.Sort>0);
-        Button(A::Fit,L(TEXT("Pasuje do klasy"),TEXT("Usable by class")),549,189,216,53,false,D.bFit);
+        Box(35,108,540,584,Panel); EdgeBox(35,108,540,584,Edge);
+        Box(587,108,301,584,Panel); EdgeBox(587,108,301,584,Edge);
+        Box(900,108,505,584,Panel); EdgeBox(900,108,505,584,Edge);
+        Roles(48,120,827);
+        Button(!D.bCollection?A::None:A::Collection,L(TEXT("PLECAK"),TEXT("OWNED")),48,183,161,45,false,!D.bCollection);
+        Button(D.bCollection?A::None:A::Collection,L(TEXT("KATALOG"),TEXT("CATALOG")),216,183,148,45,false,D.bCollection);
+        Button(A::Fit,L(TEXT("Pasuje do klasy"),TEXT("Fits class")),371,183,191,45,false,D.bFit);
+        Button(A::Filter,D.SlotFilter>=0?L(TEXT("Wyczyść slot"),TEXT("Clear slot")):Filters[D.Filter],48,235,155,45,false,D.Filter>0||D.SlotFilter>=0);
+        Button(A::Sort,D.bCollection && !D.Sort?L(TEXT("Typ"),TEXT("Type")):Sorts[D.Sort],210,235,145,45,false,D.Sort>0);
+        const int G=D.bCollection?D.CatalogGrade:D.Rarity;
+        Button(A::Rarity,G<0?L(TEXT("Każda rzadkość"),TEXT("Any rarity")):FFrontierItem::GradeName(G,EN),362,235,200,45,false,G>=0);
         for (int32 N=0;N<PageSize && Start+N<Count;++N)
         {
             const int32 Id=D.ItemOrder[Start+N];
             const auto& Entry=Items[Id];
-            const float Pos=258+N*67;
-            const bool Equipped=Entry.IsEquipped(D.Role);
-            const bool Selected=Id==D.Item;
-            Button(A::PickItem,TEXT(""),56,Pos,709,59,false,Selected,Id);
-            const FLinearColor Mark=GradeColor(Entry.Grade);
-            Icon(Entry.ArmorType>=0?I::Shield:I::GearBag,91,Pos+29,26,Mark);
-            Text(Entry.Label(EN),123,Pos+29,285,16,Selected?Aqua:White);
-            Text(Entry.Type(EN),417,Pos+29,150,13,Ice);
-            Text(FString::Printf(TEXT("G%d"),Entry.Grade+1),572,Pos+29,45,14,Mark);
-            Text(Equipped?L(TEXT("ZAŁOŻONO"),TEXT("EQUIPPED")):FString::Printf(TEXT("#%04d"),Id+1),
-                622,Pos+29,125,12,Equipped?Aqua:Ice,1);
+            const bool Wrong=!Entry.FitsClass(D.Role),Current=Id==D.Item;
+            const float Pos=289+N*65;
+            const bool Hot=Hit(A::PickItem,Id,48,Pos,514,59);
+            const auto Mark=GradeColor(Entry.Grade);
+            Box(48,Pos,514,59,Wrong?(Hot||Current?FLinearColor(.81f,.006f,.012f):FLinearColor(.49f,.002f,.007f)):
+                (Hot||Current?Active:Glass));
+            EdgeBox(48,Pos,514,59,Current?White:Wrong?Red:Hot?Aqua:Edge);
+            Box(48,Pos,5,59,Wrong?Red:Mark);
+            Text(Entry.Label(EN),65,Pos+18,267,15,White);
+            Text(Entry.Mount(EN)+FString::Printf(TEXT("    /    %s %d"),EN?TEXT("LV"):TEXT("POZ."),Entry.RequiredLevel),65,Pos+41,260,12,Wrong?RedInk:Ice,0,false);
+            Text(Entry.Rarity(EN),320,Pos+18,222,13,Wrong?White:Mark,1);
+            const FString State=Wrong?L(TEXT("×  INNA KLASA"),TEXT("×  WRONG CLASS")):
+                Entry.IsEquipped(D.Role)?L(TEXT("ZAŁOŻONO"),TEXT("EQUIPPED")):
+                Entry.RequiredLevel>Stats.Level?L(TEXT("ZA NISKI POZIOM"),TEXT("LEVEL LOCK")):
+                D.bCollection?TEXT(""):FString::Printf(TEXT("#%04d     +%d"),Id+1,Entry.Rank);
+            Text(State,310,Pos+41,232,11,Wrong?White:Entry.IsEquipped(D.Role)?Aqua:Ice,1);
         }
-        if (!Count) Text(L(TEXT("Brak wyników. Zmień filtr."),TEXT("No results. Try a different filter.")),60,391,697,17,Ice,.5f);
-        if (Start>0) Button(A::PickItem,L(TEXT("POPRZEDNIA"),TEXT("PREVIOUS")),56,612,205,54,false,false,D.ItemOrder[Start-1]);
-        Text(FString::Printf(TEXT("%d   /   %d"),Count?Start/PageSize+1:0,(Count+PageSize-1)/PageSize),278,640,264,15,Ice,.5f);
-        if (Start+PageSize<Count) Button(A::PickItem,L(TEXT("NASTĘPNA"),TEXT("NEXT")),560,612,205,54,false,false,D.ItemOrder[Start+PageSize]);
-        Portrait(Pref.Portrait,837,135,56);
-        EdgeBox(837,135,56,56,Edge);
-        Text(RoleName,915,150,295,18,White);
-        Text(FString::Printf(TEXT("%s %d   /   %s"),EN?TEXT("Level"):TEXT("Poziom"),Stats.Level,*PilotClass.Weapon),915,179,423,13,Aqua);
-        Icon(I::GearBag,1340,161,34,Aqua);
-        Box(837,211,532,1,Edge);
-        if (Items.IsValidIndex(D.Item))
+        if (!Count)
         {
-            const auto& Pick=Items[D.Item];
-            Text(Pick.Label(EN),837,239,343,19,GradeColor(Pick.Grade));
-            Text(FString::Printf(TEXT("G%d   /   %d %s"),Pick.Grade+1,Pick.Stars,EN?TEXT("stars"):TEXT("gw.")),1190,239,179,14,White,1);
-            Text(FString::Printf(TEXT("%s    /    %s %d"),*Pick.Type(EN),EN?TEXT("Level required"):TEXT("Wymagany poziom"),Pick.RequiredLevel),837,269,532,13,Ice,false,false);
-            const bool Equipped=Pick.IsEquipped(D.Role);
-            const bool CanUse=!D.bPaused && Career.CanEquip(D.Role,D.Item);
-            FFrontierClass Next=Pilot.BaseClasses[D.Role];
-            const bool Compare=Career.PreviewLoadout(D.Role,D.Item,Next);
-            Text(L(TEXT("PARAMETR"),TEXT("STAT")),837,304,230,12,Ice);
-            Text(L(TEXT("TERAZ"),TEXT("NOW")),1069,304,112,12,Ice,1);
-            Text(Equipped?L(TEXT("PO ZDJĘCIU"),TEXT("REMOVED")):L(TEXT("PO ZAŁOŻENIU"),TEXT("EQUIPPED")),1185,304,183,12,Aqua,1);
-            auto Diff=[&](int32 N,const FString& Name,double From,double To,bool Less=false)
-            {
-                const float Pos=334+N*29;
-                const double Delta=(Less?-1.:1.)*(To-From);
-                const auto Tint=!Compare||FMath::Abs(Delta)<.005?Ice:Delta>0?Aqua:FLinearColor(1,.24f,.14f);
-                Box(837,Pos-14,532,1,Edge);
-                Text(Name,837,Pos,218,13,Ice,0,false);
-                Text(FString::Printf(TEXT("%.2f"),From),1060,Pos,121,13,White,1);
-                Text(Compare?FString::Printf(TEXT("%.2f"),To):FString(TEXT("—")),1190,Pos,179,13,Tint,1);
-            };
-            Diff(0,L(TEXT("Obrażenia"),TEXT("Damage")),PilotClass.Hit,Next.Hit);
-            Diff(1,L(TEXT("Strzały / s"),TEXT("Shots / s")),PilotClass.Rate,Next.Rate);
-            Diff(2,L(TEXT("Magazynek"),TEXT("Magazine")),PilotClass.Capacity,Next.Capacity);
-            Diff(3,L(TEXT("Przeładowanie (s)"),TEXT("Reload (s)")),PilotClass.Reload,Next.Reload,true);
-            Diff(4,L(TEXT("Zasięg (m)"),TEXT("Range (m)")),PilotClass.Range,Next.Range);
-            Diff(5,L(TEXT("Zdrowie"),TEXT("Health")),PilotClass.HP,Next.HP);
-            Diff(6,L(TEXT("Pancerz (%)"),TEXT("Armor (%)")),PilotClass.Armor,Next.Armor);
-            const FString Reason=D.bPaused?L(TEXT("Zmiana sprzętu jest dostępna poza misją."),TEXT("Change gear outside a mission.")):
-                (D.bEquipError || Career.IsReadOnly())?L(TEXT("Nie można zapisać wyposażenia."),TEXT("Cannot save gear.")):
-                !CanUse?L(TEXT("Sprawdź wymagania klasy i poziomu."),TEXT("Check the class and level requirements.")):
-                L(TEXT("Zmiana dotyczy tej klasy i zapisuje się od razu."),TEXT("Applies to this class and saves immediately."));
-            Text(Reason,837,549,532,14,CanUse && !D.bEquipError?Ice:Gold,.5f,false);
-            if (CanUse)
-                Button(A::Equip,Equipped?L(TEXT("ZDEJMIJ"),TEXT("UNEQUIP")):L(TEXT("ZAŁÓŻ"),TEXT("EQUIP")),837,583,532,75,true);
-            else Button(A::Home,L(TEXT("WRÓĆ"),TEXT("BACK")),837,583,532,75);
+            Text(L(TEXT("Brak pasujących przedmiotów"),TEXT("No matching items")),59,393,490,18,White,.5f);
+            Text(L(TEXT("Zmień filtr lub przełącz widok katalogu."),TEXT("Change a filter or switch to the catalog.")),59,438,490,14,Ice,.5f,false);
         }
-        else Text(L(TEXT("Wybierz przedmiot z listy."),TEXT("Select an item from the list.")),837,410,532,16,Ice,.5f);
+        if (Start>0) Button(A::PickItem,L(TEXT("WSTECZ"),TEXT("PREVIOUS")),48,622,145,53,false,false,D.ItemOrder[Start-1]);
+        Text(FString::Printf(TEXT("%d / %d  ·  %d"),Count?Start/PageSize+1:0,(Count+4)/5,Count),199,649,210,14,Ice,.5f);
+        if (Start+PageSize<Count) Button(A::PickItem,L(TEXT("DALEJ"),TEXT("NEXT")),415,622,147,53,false,false,D.ItemOrder[Start+PageSize]);
+        Studio(600,186,276);
+        Text(RoleName,601,582,274,16,White,.5f);
+        Text(FString::Printf(TEXT("%s %d    /    %d KR"),EN?TEXT("LEVEL"):TEXT("POZIOM"),Stats.Level,Career.GetCredits()),600,610,275,13,Ice,.5f);
+        Button(A::Profile,L(TEXT("PROFIL PILOTA"),TEXT("PILOT PROFILE")),600,633,275,45);
+        if (!Items.IsValidIndex(D.Item)) return;
+        const auto& Pick=Items[D.Item];
+        const bool Wrong=!Pick.FitsClass(D.Role);
+        const bool Equipped=Pick.IsEquipped(D.Role);
+        const bool Primary=Equipped && Pick.Slot()==0;
+        const bool CanUse=!D.bPaused && !D.bCollection && Career.CanEquip(D.Role,D.Item);
+        FFrontierClass Next=Pilot.BaseClasses[D.Role];
+        const bool Compare=Primary?false:Equipped?Career.PreviewLoadout(D.Role,D.Item,Next):Career.Inspect(D.Role,Pick,Next);
+        Box(900,108,505,4,Wrong?Red:GradeColor(Pick.Grade));
+        if (Wrong) Box(901,112,503,86,FLinearColor(.66f,.002f,.01f));
+        Text(Pick.Label(EN),922,144,295,19,White);
+        Text(Pick.Rarity(EN),1222,144,161,14,Wrong?White:GradeColor(Pick.Grade),1);
+        Text(FString::Printf(TEXT("%s     /     %s %d     /     %d ★    +%d"),*Pick.Mount(EN),EN?TEXT("Level"):TEXT("Poziom"),Pick.RequiredLevel,Pick.Stars,Pick.Rank),
+            922,177,460,13,Wrong?RedInk:Ice,0,false);
+        FString Who;
+        for (const auto& Eligible:Data.Classes) if (Pick.FitsClass(Eligible.Id))
+            Who+=(Who.IsEmpty()?FString():FString(TEXT("  ·  ")))+(EN?Eligible.NameEN:Eligible.Name);
+        Text(Who.IsEmpty()?L(TEXT("Model rezerwowy • brak przypisanej klasy"),TEXT("Reserve model • no class assigned")):Who,922,222,460,14,Wrong?RedInk:Aqua);
+        const int32 ActiveSlot=Career.EquippedAt(D.Role,Pick.Slot());
+        const FString Against=ActiveSlot>=0?Career.GetItems()[ActiveSlot].Label(EN):Pick.Slot()==0?PilotClass.Weapon:L(TEXT("Pusty slot"),TEXT("Empty slot"));
+        Text(L(TEXT("Założone   /   "),TEXT("Equipped   /   "))+Against,922,254,460,13,Ice,0,false);
+        Text(L(TEXT("PARAMETR"),TEXT("STAT")),922,292,185,12,Ice);
+        Text(L(TEXT("TERAZ"),TEXT("NOW")),1110,292,98,12,Ice,1);
+        Text(Primary?L(TEXT("AKTYWNA"),TEXT("ACTIVE")):Equipped?L(TEXT("PO ZDJĘCIU"),TEXT("REMOVED")):L(TEXT("PO ZAŁOŻENIU"),TEXT("EQUIPPED")),1212,292,171,12,Aqua,1);
+        auto Diff=[&](int32 N,const FString& Name,double From,double To,bool Less=false)
+        {
+            const float Pos=323+N*31;
+            const double Delta=(Less?-1.:1.)*(To-From);
+            const auto Tint=!Compare||FMath::Abs(Delta)<.005?Ice:Delta>0?Aqua:FLinearColor(1,.24f,.14f);
+            Box(922,Pos-15,461,1,Edge);
+            Text(Name,922,Pos,195,13,Ice,0,false);
+            Text(FString::Printf(TEXT("%.2f"),From),1110,Pos,98,13,White,1);
+            Text(Compare?FString::Printf(TEXT("%.2f"),To):FString(TEXT("—")),1215,Pos,168,13,Tint,1);
+        };
+        Diff(0,L(TEXT("Obrażenia"),TEXT("Damage")),PilotClass.Hit,Next.Hit);
+        Diff(1,L(TEXT("Strzały / s"),TEXT("Shots / s")),PilotClass.Rate,Next.Rate);
+        Diff(2,L(TEXT("Magazynek"),TEXT("Magazine")),PilotClass.Capacity,Next.Capacity);
+        Diff(3,L(TEXT("Przeładowanie (s)"),TEXT("Reload (s)")),PilotClass.Reload,Next.Reload,true);
+        Diff(4,L(TEXT("Zasięg (m)"),TEXT("Range (m)")),PilotClass.Range,Next.Range);
+        Diff(5,L(TEXT("Zdrowie"),TEXT("Health")),PilotClass.HP,Next.HP);
+        Diff(6,L(TEXT("Pancerz (%)"),TEXT("Armor (%)")),PilotClass.Armor,Next.Armor);
+        const FString Reason=Wrong?L(TEXT("Niedostępny dla tej klasy"),TEXT("Unavailable for this class")):
+            D.bCollection?L(TEXT("Katalog pokazuje modele i ich parametry."),TEXT("Preview of catalog models and stats.")):
+            D.bPaused?L(TEXT("Zmień sprzęt po misji."),TEXT("Change gear after the mission.")):
+            (D.bEquipError || Career.IsReadOnly())?L(TEXT("Nie można zapisać wyposażenia."),TEXT("Cannot save gear.")):
+            Primary?L(TEXT("Wybierz inną broń, aby wymienić główną."),TEXT("Pick a different primary to replace it.")):
+            !CanUse?L(TEXT("Wymagany poziom postaci   "),TEXT("Required level   "))+FString::FromInt(Pick.RequiredLevel):
+            L(TEXT("Zmiana dotyczy tylko tej klasy."),TEXT("Applies to this class only."));
+        Text(Reason,920,558,464,14,Wrong?RedInk:CanUse&&!D.bEquipError?Ice:Gold,.5f,false);
+        const bool Markable=!D.bPaused && !D.bCollection && !Career.IsReadOnly();
+        if (Markable)
+            Button(A::Favorite,Pick.bFavorite?L(TEXT("★ ULUBIONE"),TEXT("★ SAVED")):L(TEXT("☆ ULUBIONE"),TEXT("☆ SAVE")),1214,596,169,75,false,Pick.bFavorite);
+        if (CanUse)
+            Button(A::Equip,Equipped?L(TEXT("ZDEJMIJ"),TEXT("UNEQUIP")):L(TEXT("ZAŁÓŻ"),TEXT("EQUIP")),922,596,Markable?282:461,75,true);
+        else if (D.bCollection)
+            Button(A::Collection,L(TEXT("MÓJ PLECAK"),TEXT("MY INVENTORY")),922,596,461,75);
+        else Button(A::Home,L(TEXT("WRÓĆ"),TEXT("BACK")),922,596,Markable?282:461,75);
         return;
     }
     if (D.Page==P::Classes || D.Page==P::Weapons)
@@ -421,7 +610,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Row(L(TEXT("Magazynek"),TEXT("Magazine")),FString::FromInt(PilotClass.Capacity),Origin,413,Span);
             Row(L(TEXT("Przeładowanie"),TEXT("Reload")),FString::Printf(TEXT("%.1f s"),PilotClass.Reload),Origin,473,Span);
             Row(L(TEXT("Zasięg"),TEXT("Range")),FString::Printf(TEXT("%.1f m"),PilotClass.Range),Origin,533,Span);
-            Button(D.bPaused?A::Home:A::Classes,D.bPaused?L(TEXT("WRÓĆ"),TEXT("BACK")):L(TEXT("PRZEJDŹ DO KLASY"),TEXT("VIEW CLASS")),959,589,421,64);
+            Button(A::Stash,L(TEXT("EKWIPUNEK KLASY"),TEXT("CLASS INVENTORY")),959,589,421,64);
         }
         else
         {
@@ -638,13 +827,15 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         const I Marks[]={I::Language,I::Swap,I::Camera,I::Control,I::Pilot};
         for(int32 N=0;N<5;++N)
         {
-            const float Pos=202+N*77;
-            const bool Hot=Button(Actions[N],TEXT(""),56,Pos,403,66);
+            const float Pos=190+N*67;
+            const bool Hot=Button(Actions[N],TEXT(""),56,Pos,403,61);
             Icon(Marks[N],89,Pos+33,25,Hot?White:Aqua);
             Text(Labels[N],119,Pos+33,N<3?125:268,16,White);
             if (N<3) Text(Values[N],240,Pos+33,163,15,Aqua,1);
             Icon(I::Arrow,430,Pos+33,16,Hot?White:Ice);
         }
+        Button(A::AimMode,Pref.bAutoFire?L(TEXT("Celowanie + ogień"),TEXT("Aim and shoot")):
+            L(TEXT("Osobny spust"),TEXT("Separate trigger")),56,526,403,60,false,Pref.bAutoFire);
         Button(D.bPaused?A::Resume:A::Home,D.bPaused?L(TEXT("WZNÓW"),TEXT("RESUME")):L(TEXT("GOTOWE"),TEXT("DONE")),56,598,403,68,true);
         Icon(I::Display,547,155,30,Aqua);
         Text(L(TEXT("JAKOŚĆ GRAFIKI"),TEXT("GRAPHICS QUALITY")),583,155,416,19,White);
@@ -703,7 +894,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Text(FString::FromInt(Counts[N]),520,Pos,65,16,N==5?Gold:White,1);
             Box(239,Pos+21,346,1,Edge);
         }
-        Button(A::Home,L(TEXT("GOTOWE"),TEXT("DONE")),239,591,346,62,true);
+        Button(A::Portraits,L(TEXT("GOTOWE"),TEXT("DONE")),239,591,346,62,true);
         Text(L(TEXT("WYBIERZ PORTRET"),TEXT("CHOOSE A PORTRAIT")),626,157,572,17,Ice);
         for(int32 N=0;N<24;++N)
         {

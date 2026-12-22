@@ -1,0 +1,111 @@
+#pragma once
+
+#include <cmath>
+
+// Visual-only tracks sampled from the actual shot and magazine timers. All
+// translations below are in grip-local centimetres (forward, right, up).
+namespace FrontierAvatarMotion
+{
+    constexpr double Clamp(double T) { return T<0 ? 0:T>1 ? 1:T; }
+    constexpr double Ramp(double T,double A,double B)
+    {
+        const double X=Clamp((T-A)/(B-A));
+        return X*X*(3.-2.*X);
+    }
+    constexpr double Pulse(double T,double A,double B,double C,double D)
+    {
+        return Ramp(T,A,B)*(1.-Ramp(T,C,D));
+    }
+    struct FLens
+    {
+        double CentreX,CentreY,HorizontalDegrees;
+        static constexpr double Distance=660.,Height=176.,Pitch=-6.14;
+        static constexpr int Width=576,PixelsHigh=768;
+    };
+    constexpr FLens PortraitLens(int Role)
+    {
+        // Offset the pivot for the two long-barrel silhouettes. The off-axis
+        // handle on a Titan shifts the centre towards the operator's right.
+        return Role==4 ? FLens{22.,12.,18.7}:Role==0 ? FLens{22.,5.,17.5}:FLens{12.,4.,16.8};
+    }
+    struct FIdle
+    {
+        double Breath,Shift,ChestYaw,HeadYaw,HeadPitch;
+    };
+    inline FIdle Idle(int Role,double Clock,double Still)
+    {
+        // PilotIdle.Sample in Campaign/Scout/ScoutIdle.cs.
+        struct FScan { double Period,Depth,Scan,Left,PitchL,Right,PitchR; };
+        static constexpr FScan Scans[]={
+            {3.1,.81,8.1,-27,-4,23,3},{2.85,.96,8.6,18,3,-15,-4},
+            {3.75,.87,10.1,-16,8,21,2},{3.35,.93,9.3,14,12,-20,-3},
+            {4.25,1.07,11.6,15,-5,-12,4}};
+        const auto& S=Scans[Role];
+        const double Cycle=std::fmod(Clock/S.Period,1.);
+        const double Breath=S.Depth*(2.*Ramp(Cycle<.41?Cycle/.41:(1.-Cycle)/.59,0,1)-1.);
+        const auto Look=[](double T){return Pulse(T,0,.055,.115,.209);};
+        const double T=std::fmod(Still/S.Scan,1.),A=Look(T-.17),B=Look(T-.60),Follow=T-.18/S.Scan;
+        const double Twist=.22*(S.Left*Look(Follow-.17)+S.Right*Look(Follow-.60));
+        const double Shift=.9*std::sin(T*6.283185307179586)+.13*Twist;
+        return {Breath,Shift,Twist,S.Left*A+S.Right*B,-S.PitchL*A-S.PitchR*B};
+    }
+
+    struct FHandling
+    {
+        double HipX,HipY,HipZ;
+        double SpinePitch,SpineYaw,SpineRoll,Cant;
+        double GripX,GripY,GripZ,Strength,Recovery;
+    };
+    // ScoutHandling.SampleFire, converted from Unity position and angle axes.
+    constexpr FHandling Stance(int Role,bool Laser)
+    {
+        constexpr FHandling Profiles[]={
+            {-2.2,-2.3,-6.2,-8,10,7,2,1.8,-3.5,2.8,1.14,.150},
+            {3.8,.6,-4.1,-12,-11,-2,-3,3.4,-1.5,.9,.87,.097},
+            {-.4,2.6,-1.9,-3,5,-7,12,-5.6,-4.2,-1.8,.53,.069},
+            {1.4,-3.9,-7.4,-7,-4,8,-8,-2.4,3.2,-3.4,1.04,.124},
+            {2.8,-5.2,-8.3,-9,-15,-4,4,2.1,-2.7,-1.1,.91,.108}};
+        auto P=Profiles[Role];
+        if (Laser) P.Strength=.58;
+        return P;
+    }
+    constexpr double Kick(double Age,const FHandling& P)
+    {
+        const double D=P.Recovery;
+        return P.Strength*(1.-Ramp(Age,.005,D)-.14*Pulse(Age,.61*D,D,D,1.42*D));
+    }
+
+    struct FExchange
+    {
+        double Hold,Grasp,Pull,Latch;
+        double X,Y,Z,Pitch,Yaw,Roll;
+        double HandX,HandY,HandZ;
+        double Drop,Scale,Spare;
+    };
+    constexpr double Phase(double Remaining,double Duration)
+    {
+        return Remaining>0 && Duration>0 ? Clamp(1.-Remaining/Duration) : -1.;
+    }
+    constexpr FExchange Reload(int Role,bool Laser,double T,double Balance)
+    {
+        // ScoutFeed and AlignGrip. Both hands and the magazine share a pivot.
+        const bool Heavy=Role==4;
+        const double Hold=Pulse(T,0,.19,.77,1);
+        const double Grasp=Pulse(T,0,.20,.76,1);
+        const double Pull=Pulse(T,.20,.45,.50,.68);
+        const double Latch=Pulse(T,.68,.72,.72,.76);
+        const double Tilt=Pulse(T,.29,.45,.50,.62);
+        const double Swing=Pull*Pull;
+        const double Travel=Laser?12.3:Role==2?9.9:Role==0?11.5:Role==3?13.9:13.2;
+        const double X=Heavy?1.9-4.*Swing:8.4-3.5*Swing;
+        const double Y=Heavy?-29.6-(Laser?10.7:13.2)*Pull+.9*Latch:-3.5-8.2*Swing;
+        const double Z=Heavy?-21.1-3.5*Swing:(Role==2?-3.2:-4.7)-Travel*Pull+.7*Latch;
+        const double SupportX=(Heavy?19.4:Role==0?21.2:Role==2?15.1:Role==3?17.4:18.7)+(Heavy?0.:Balance);
+        const double Arc=4.*Grasp*(1.-Grasp);
+        const double Drop=Clamp((T-.45)/.24);
+        return {Hold,Grasp,Pull,Latch,X,Y,Z,Tilt*(Laser?16:-12),Tilt*15,Tilt*(Heavy?11:-18),
+            SupportX*(1.-Grasp)+X*Grasp,(Heavy?-36.:-2.2)*(1.-Grasp)+Y*Grasp-4.4*Arc,
+            (Heavy?9.:-.1)*(1.-Grasp)+Z*Grasp-4.3*Arc,
+            Drop,T>=.45 && T<.69 ? 1.-Ramp(Drop,.74,1):0.,T>=.45 ? 1.-Ramp(T,.45,.50):0.};
+    }
+}
