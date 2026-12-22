@@ -1,4 +1,6 @@
 #include "FrontierGame.h"
+#include "FrontierMenuSave.h"
+#include "FrontierCareer.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Camera/CameraComponent.h"
@@ -96,6 +98,17 @@ void AFrontierPilot::BeginPlay()
 #if WITH_DEV_AUTOMATION_TESTS
     bCheckRun = FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify"));
 #endif
+    bool FreshSettings = bCheckRun;
+#if WITH_DEV_AUTOMATION_TESTS
+    bMenuProbe = !bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest"))
+        && FParse::Param(FCommandLine::Get(),TEXT("DeckFlow"));
+    bStickProbe = FParse::Param(FCommandLine::Get(),TEXT("FrontierStickTest"));
+    FreshSettings |= bMenuProbe || bStickProbe;
+#endif
+    Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
+    Career = UFrontierCareer::Read();
+    RoleIndex = Preferences->Role;
+    bSwap = Preferences->bSwap;
     bWaitForMapRelease = GetWorld()->URL.HasOption(TEXT("WaitForRelease"));
     const FString Requested = FString(GetWorld()->URL.GetOption(TEXT("Pilot="),TEXT("")));
     if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,4);
@@ -111,7 +124,7 @@ void AFrontierPilot::BeginPlay()
         Campaign.Jobs.Empty();
         bReady = true;
         Choose(RoleIndex);
-        PlayCue(TEXT("Arrival"));
+        SetupDeck();
         return;
     }
     // Character movement ignores components owned by its own pawn.
@@ -128,11 +141,12 @@ void AFrontierPilot::BeginPlay()
     Commander.Build(*this,Cube.Get(),Surface.Get());
     bReady = true;
     Retry();
-    PlayCue(TEXT("Arrival"));
+    SetupDeck();
 }
 
 void AFrontierPilot::PlayCue(FName Cue)
 {
+    if (Preferences && Preferences->bMuted) return;
     if (const auto* Sound = Audio.Find(Cue))
         UGameplayStatics::PlaySound2D(this, Sound->Get(), .55f);
 }
@@ -182,8 +196,14 @@ void AFrontierPilot::Choose(int32 Index)
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_PILOT map=%d class=%d weapon=%s parts=%d"),bShip?1:16,RoleIndex,*Pilot.Weapon,Joints.Num());
 }
 
+bool AFrontierPilot::CanRecordCareer() const
+{
+    return Career && !bPractice && !bCheckRun && !bShip;
+}
+
 void AFrontierPilot::Retry()
 {
+    Pads.Clear();
     const auto& Arena = Campaign.Maps[ArsenalIndex];
     Duel.Reset(Arena.HP,Arena.Armor);
     Duel.X = Campaign.Boss.Y * .01f;
@@ -216,6 +236,7 @@ void AFrontierPilot::Advance(float Seconds)
         if (Hold < Job.Hold) return;
         Hold = 0;
         ++JobIndex;
+        if (CanRecordCareer()) bCareerWriteError |= !Career->RecordObjective(RoleIndex);
         PlayCue(TEXT("Uplink"));
         if (JobIndex < Campaign.Jobs.Num()) return;
         Gate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -270,7 +291,10 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
             && FVector::Dist2D(Origin + Ray*Along,BossPosition()) < 130 && A.Z <= 380)
         {
             ShotEnd = Origin + Ray*Along;
+            const bool WasAlive=Duel.HP>0;
             Duel.Hit(Kit.Hit);
+            if (WasAlive && Duel.HP<=0 && CanRecordCareer())
+                bCareerWriteError |= !Career->RecordBoss(RoleIndex);
         }
         Kick = 1.f;
         Flash = .052f;
@@ -288,7 +312,14 @@ void AFrontierPilot::UpdateDuel(float Seconds)
         if (FVector::Dist2D(Feet(),Campaign.Exit) <= Reach)
         {
             bCleared = true;
+            Pads.Clear();
             bChest = FMath::RandRange(0,99) < Campaign.ChestPercent;
+            if (CanRecordCareer())
+            {
+                const auto& Arena=Campaign.Maps[ArsenalIndex];
+                // Until contract turn-in exists, settle the prototype once at evacuation.
+                bCareerWriteError |= !Career->RecordEvacuation(RoleIndex,bChest,Arena.MainXP+Arena.BossXP,Arena.MainCredits);
+            }
             PlayCue(bChest ? TEXT("open_box") : TEXT("Cleared"));
         }
         return;
@@ -307,6 +338,8 @@ void AFrontierPilot::UpdateDuel(float Seconds)
         if (Life <= 0)
         {
             ++Deaths;
+            Pads.Clear();
+            if (CanRecordCareer()) bCareerWriteError |= !Career->RecordDeath(RoleIndex);
             ClearPower();
             PilotMotion.Stop();
             GetCharacterMovement()->DisableMovement();

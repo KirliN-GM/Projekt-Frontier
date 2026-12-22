@@ -7,7 +7,11 @@ $project = Join-Path $root 'Frontier.uproject'
 $editor = Join-Path $UnrealRoot 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $flags = @('-game','-FrontierVerify','-unattended','-NoP4','-nullrhi','-NoSound','-NoPython','-NoLoadingScreen',
     '-NoLiveCoding','-NoCrashDialog','-NoZenAutoLaunch','-Multiprocess','-DDC=(Local)','-NoAssetRegistryCache',
-    '-NoEditorDomain','-NoAnalytics','-NoCompileShaders','-NoShaderWorker','-NoLogTimes','-NoAsyncLoadingThread',
+    '-NoEditorDomain','-NoAnalytics',
+    '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True',
+    '-DisablePlugins=Fab,EOSShared,MetaHumanSDK,EOSOverlayInputProvider,OnlineServicesEOS,OnlineServicesEOSGS,OnlineServicesEpicCommon,OnlineSubsystemEOS,SocketSubsystemEOS,EOSVoiceChat,EditorTelemetry,RuntimeTelemetry,StudioTelemetry,HttpInsights,AIAssistant,Bridge,LauncherChunkInstaller',
+    '-NoNetwork','-NoEOS','-NoSendAnalytics','-NoEpicPortal','-NoOnlineSubsystem','-NoSourceControl','-NoCrashReportClient',
+    '-NoCompileShaders','-NoShaderWorker','-NoLogTimes','-NoAsyncLoadingThread',
     '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False')
 if (!(Test-Path -LiteralPath "$root\Binaries\Win64\UnrealEditor-Frontier.dll")) { throw 'Compile FrontierEditor first.' }
 function Invoke-FrontierCase([string]$Case, [string]$Map, [string]$Commands, [string[]]$Checks) {
@@ -30,6 +34,8 @@ try {
     [Environment]::SetEnvironmentVariable('UE-LocalDataCachePath',"$root\Saved\Cache",'Process')
     $map = '/Game/Maps/RedArsenal'
     Invoke-FrontierCase Data $map 'Automation RunTests Frontier.Data;Quit' @(
+        'Result=\{Success\} Name=\{MenuSave\}', 'Result=\{Success\} Name=\{Career\}',
+        'Result=\{Success\} Name=\{TwinSticks\}',
         'Result=\{Success\} Name=\{CampaignAndArsenal\}', 'Result=\{Success\} Name=\{CommandantGeometry\}')
     Invoke-FrontierCase Arena $map 'Input.+key B,Input.+key W,Input.+key SpaceBar,Input.+key C' @(
         'FRONTIER_COMMANDER parts=9 triangles=2260','FRONTIER_POWER class=4','ammo=0 reload=[1-4]',

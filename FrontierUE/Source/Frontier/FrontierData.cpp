@@ -85,12 +85,58 @@ bool Vector(const FJsonObject& Row, FStringView Field, FVector& Out, double Fact
     return true;
 }
 
+bool ReadContracts(const FJsonObject& Row, FFrontierMap& Map)
+{
+    // Chart previews must not advance the contract rotation. Khepri starts on variant 1.
+    const FValues* Variants = nullptr;
+    int32 Initial = 0;
+    if (!Row.TryGetArrayField(TEXT("sideMissions"), Variants) || Variants->Num() != 3
+        || !Integer(Row, TEXT("initialSideMission"), Initial) || !Variants->IsValidIndex(Initial))
+    {
+        return false;
+    }
+    for (int32 I=0; I<Variants->Num(); ++I)
+    {
+        const FJsonObject* Variant = ObjectAt(*Variants,I);
+        const FValues* Actions = nullptr;
+        int32 Id = -1;
+        FString Label;
+        const int32 Count = (Map.Id == 2 && I == 1) ? 0 :
+            (Map.Id == 2 || Map.Id == 3 || Map.Id >= 8) ? 2 : 1;
+        if (!Variant || !Integer(*Variant,TEXT("id"),Id) || Id != I ||
+            !String(*Variant,TEXT("namePL"),Label) || !String(*Variant,TEXT("nameEN"),Label) ||
+            !Variant->TryGetArrayField(TEXT("actions"),Actions) || Actions->Num() != Count) return false;
+        for (int32 J=0; J<Count; ++J)
+        {
+            const FJsonObject* Action = ObjectAt(*Actions,J);
+            if (!Action || !String(*Action,TEXT("kind"),Label) || !String(*Action,TEXT("namePL"),Label)
+                || !String(*Action,TEXT("nameEN"),Label)) return false;
+        }
+    }
+    const FJsonObject* Offer = ObjectAt(*Variants, Initial);
+    int32 OfferId = 0;
+    return Offer && Integer(*Offer, TEXT("id"), OfferId) && OfferId == Initial
+        && String(*Offer, TEXT("namePL"), Map.Side) && String(*Offer, TEXT("nameEN"), Map.SideEN)
+        && String(Row, TEXT("missionPL"), Map.Mission) && String(Row, TEXT("missionEN"), Map.MissionEN)
+        && Integer(Row, TEXT("mainXP"), Map.MainXP) && Map.MainXP >= 0
+        && Integer(Row, TEXT("mainCredits"), Map.MainCredits) && Map.MainCredits > 0
+        && Integer(Row, TEXT("sideXP"), Map.SideXP) && Map.SideXP >= 0
+        && Integer(Row, TEXT("sideCredits"), Map.SideCredits) && Map.SideCredits > 0;
+}
+
 bool ReadMap(const FJsonObject& Row, int32 ExpectedId, FFrontierMap& Map)
 {
     const FValues* Names = nullptr;
     int32 Count = 0;
     if (!Integer(Row, TEXT("id"), Map.Id) || Map.Id != ExpectedId
         || !String(Row, TEXT("namePL"), Map.Name) || !String(Row, TEXT("bossPL"), Map.Boss)
+        || !String(Row, TEXT("nameEN"), Map.NameEN) || !String(Row, TEXT("bossEN"), Map.BossEN)
+        || !String(Row, TEXT("descriptionPL"), Map.Description) || !String(Row, TEXT("descriptionEN"), Map.DescriptionEN)
+        || !Row.HasTypedField(TEXT("indoor"), EJson::Boolean) || !Row.TryGetBoolField(TEXT("indoor"), Map.bIndoor)
+        || !ReadContracts(Row, Map)
+        || !Integer(Row,TEXT("bossId"),Map.BossId)
+        || !Integer(Row,TEXT("killXP"),Map.KillXP) || Map.KillXP <= 0
+        || !Integer(Row,TEXT("bossXP"),Map.BossXP) || Map.BossXP != int64(Map.KillXP)*15/100
         || !Number(Row, TEXT("hp"), Map.HP) || Map.HP <= 0.f
         || !Number(Row, TEXT("armor"), Map.Armor) || Map.Armor < 0.f
         || !Integer(Row, TEXT("sectors"), Count) || Count < 1
@@ -117,9 +163,11 @@ bool ReadClass(const FJsonObject& Row, int32 ExpectedId, FFrontierClass& Pilot)
     return Integer(Row, TEXT("id"), Pilot.Id) && Pilot.Id == ExpectedId
         && Row.TryGetObjectField(TEXT("power"),Power) && Power && Power->IsValid()
         && String(**Power,TEXT("namePL"),Pilot.Ability)
+        && String(**Power,TEXT("nameEN"),Pilot.AbilityEN)
         && Number(**Power,TEXT("duration"),Pilot.Duration) && Pilot.Duration > 0
         && Number(**Power,TEXT("cooldown"),Pilot.Cooldown) && Pilot.Cooldown >= Pilot.Duration
-        && String(Row, TEXT("namePL"), Pilot.Name) && String(Row, TEXT("weapon"), Pilot.Weapon)
+        && String(Row, TEXT("namePL"), Pilot.Name) && String(Row, TEXT("nameEN"), Pilot.NameEN)
+        && String(Row, TEXT("weapon"), Pilot.Weapon)
         && Number(Row, TEXT("hp"), Pilot.HP) && Pilot.HP > 0.f
         && Number(Row, TEXT("speed"), Pilot.Speed) && Pilot.Speed > 0.f
         && Number(Row, TEXT("armor"), Pilot.Armor) && Pilot.Armor >= 0.f && Pilot.Armor <= 100.f
@@ -132,12 +180,16 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
     const FValues* Maps = nullptr;
     const FValues* Classes = nullptr;
     const FValues* Weapons = nullptr;
+    const FValues* Enemies = nullptr;
+    const FValues* Materials = nullptr;
     const TSharedPtr<FJsonObject>* Loot = nullptr;
     int32 Version = 0;
     if (!Integer(Root, TEXT("schemaVersion"), Version) || Version != 1
         || !Root.TryGetArrayField(TEXT("maps"), Maps) || Maps->Num() != 16
         || !Root.TryGetArrayField(TEXT("classes"), Classes) || Classes->Num() != 5
-        || !Root.TryGetArrayField(TEXT("weapons"), Weapons) || Weapons->IsEmpty()
+        || !Root.TryGetArrayField(TEXT("weapons"), Weapons) || Weapons->Num() != 53
+        || !Root.TryGetArrayField(TEXT("enemies"), Enemies) || Enemies->Num() != 26
+        || !Root.TryGetArrayField(TEXT("materials"), Materials) || Materials->Num() != 2
         || !Root.TryGetObjectField(TEXT("loot"), Loot) || !Loot || !Loot->IsValid()
         || !Integer(**Loot, TEXT("victoryChestPercent"), Data.ChestPercent)
         || Data.ChestPercent < 0 || Data.ChestPercent > 100)
@@ -145,13 +197,71 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
         OutError = TEXT("Campaign.json ma niezgodną wersję, liczbę map, liczbę klas, katalog broni lub szansę na skrzynię.");
         return false;
     }
+    TSet<FString> MaterialIds;
+    for (int32 I=0; I<Materials->Num(); ++I)
+    {
+        const FJsonObject* Row = ObjectAt(*Materials,I);
+        FString Id, Texture;
+        if (!Row || !String(*Row,TEXT("id"),Id) || MaterialIds.Contains(Id)
+            || (Id != TEXT("Overview") && Id != TEXT("Options"))
+            || !String(*Row,TEXT("texture"),Texture) || Texture.Len() != 32)
+        {
+            OutError = TEXT("Campaign.json ma brakujący albo nieznany materiał ekwipunku.");
+            return false;
+        }
+        MaterialIds.Add(Id);
+    }
+    for (int32 I=0; I<Enemies->Num(); ++I)
+    {
+        const FJsonObject* Row = ObjectAt(*Enemies,I);
+        int32 Id = -1;
+        if (!Row || !Integer(*Row,TEXT("id"),Id) || Id != I)
+        {
+            OutError = FString::Printf(TEXT("Niezgodny identyfikator gatunku nr %d."),I);
+            return false;
+        }
+    }
     for (int32 I = 0; I < Maps->Num(); ++I)
     {
         const FJsonObject* Row = ObjectAt(*Maps, I);
         if (!Row || !ReadMap(*Row, I + 1, Data.Maps.AddDefaulted_GetRef()))
         {
-            OutError = FString::Printf(TEXT("Campaign.json ma błędne dane mapy %d lub jej sektorów."), I + 1);
+            OutError = FString::Printf(TEXT("Campaign.json ma błędne dane mapy %d, jej zadań lub sektorów."), I + 1);
             return false;
+        }
+        const auto& Map = Data.Maps.Last();
+        const auto* Boss = Enemies->IsValidIndex(Map.BossId) ? ObjectAt(*Enemies,Map.BossId) : nullptr;
+        const FValues* Objectives = nullptr;
+        const FValues* Stats = nullptr;
+        int32 Rank = -1;
+        if (!Boss || !Integer(*Boss,TEXT("rank"),Rank) || Rank != 3 ||
+            !Boss->TryGetArrayField(TEXT("stats"),Stats) || Stats->Num() != Maps->Num() ||
+            !Row->TryGetArrayField(TEXT("objectives"),Objectives) || Objectives->Num() != FMath::Max(1,Map.Id-2))
+        {
+            OutError = FString::Printf(TEXT("Niezgodny boss albo liczba celów mapy %d."),Map.Id);
+            return false;
+        }
+        const auto* Stat = ObjectAt(*Stats,I);
+        int32 Link = -1;
+        float HP = 0, Armor = 0;
+        if (!Stat || !Integer(*Stat,TEXT("map"),Link) || Link != Map.Id
+            || !Number(*Stat,TEXT("hp"),HP) || HP != Map.HP
+            || !Number(*Stat,TEXT("armor"),Armor) || Armor != Map.Armor)
+        {
+            OutError = FString::Printf(TEXT("Niezgodne statystyki bossa mapy %d."),Map.Id);
+            return false;
+        }
+        for (int32 J=0; J<Objectives->Num(); ++J)
+        {
+            const auto* Objective = ObjectAt(*Objectives,J);
+            FString Label;
+            if (!Objective || !Integer(*Objective,TEXT("id"),Link) || Link != J
+                || !String(*Objective,TEXT("kind"),Label) || !String(*Objective,TEXT("namePL"),Label)
+                || !String(*Objective,TEXT("nameEN"),Label))
+            {
+                OutError = FString::Printf(TEXT("Błędny cel %d mapy %d."),J,Map.Id);
+                return false;
+            }
         }
     }
     TMap<FString, const FJsonObject*> WeaponsById;
@@ -159,9 +269,11 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
     {
         const FJsonObject* Weapon = ObjectAt(*Weapons, I);
         FString Id;
-        if (!Weapon || !String(*Weapon, TEXT("id"), Id) || WeaponsById.Contains(Id))
+        FString Material;
+        if (!Weapon || !String(*Weapon, TEXT("id"), Id) || WeaponsById.Contains(Id)
+            || !String(*Weapon,TEXT("material"),Material) || !MaterialIds.Contains(Material))
         {
-            OutError = FString::Printf(TEXT("Campaign.json ma błędny lub powtórzony identyfikator broni pod indeksem %d."), I);
+            OutError = FString::Printf(TEXT("Campaign.json ma błędny materiał lub identyfikator broni pod indeksem %d."), I);
             return false;
         }
         WeaponsById.Add(Id, Weapon);
@@ -345,8 +457,31 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
         return false;
     }
     TestEqual(TEXT("Campaign maps"), Data.Maps.Num(), 16);
+    TestEqual(TEXT("Arsenal commander species"), Data.Maps[15].BossId, 20);
+    TestEqual(TEXT("Arsenal boss XP"), Data.Maps[15].BossXP, 607);
+    TestEqual(TEXT("Regent XP"), Data.Maps[0].BossXP, 45);
     TestEqual(TEXT("Chest percent"), Data.ChestPercent, 80);
     TestEqual(TEXT("Polish names"), Data.Maps[15].Name, FString(TEXT("Czerwony Arsenał")));
+    TestEqual(TEXT("English destination"), Data.Maps[15].NameEN, FString(TEXT("Red Arsenal")));
+    TestEqual(TEXT("English boss"), Data.Maps[15].BossEN, FString(TEXT("Commandant")));
+    TestEqual(TEXT("Polish location"), Data.Maps[0].Description, FString(TEXT("Statek zwiadowczy")));
+    TestEqual(TEXT("English location"), Data.Maps[0].DescriptionEN, FString(TEXT("Scout ship")));
+    TestTrue(TEXT("Ship indoors, Khepri outdoors"), Data.Maps[0].bIndoor && !Data.Maps[1].bIndoor);
+    TestEqual(TEXT("Polish objective"), Data.Maps[0].Mission, FString(TEXT("Zgraj dane lotu")));
+    TestEqual(TEXT("English objective"), Data.Maps[0].MissionEN, FString(TEXT("Download flight data")));
+    TestEqual(TEXT("First ship contract"), Data.Maps[0].Side, FString(TEXT("Zbierz dokumenty ochrony")));
+    TestEqual(TEXT("Khepri starts with the convoy"), Data.Maps[1].Side, FString(TEXT("Eskortuj konwój przez kanion")));
+    TestEqual(TEXT("English convoy contract"), Data.Maps[1].SideEN, FString(TEXT("Escort the canyon convoy")));
+    for (int32 I = 0; I < Data.Maps.Num(); ++I)
+    {
+        const FFrontierMap& Map = Data.Maps[I];
+        TestEqual(TEXT("Main contract XP"), Map.MainXP, 50 + 10 * I);
+        TestEqual(TEXT("Main contract credits"), Map.MainCredits, 100 + 25 * I);
+        TestEqual(TEXT("Side contract XP"), Map.SideXP, 30 + 5 * I);
+        TestEqual(TEXT("Side contract credits"), Map.SideCredits, 60 + 15 * I);
+    }
+    TestEqual(TEXT("English pilot"), Data.Classes[4].NameEN, FString(TEXT("Titan")));
+    TestEqual(TEXT("English ability"), Data.Classes[4].AbilityEN, FString(TEXT("Night Shift")));
     TestEqual(TEXT("Commandant health"), Data.Maps[15].HP, 65800.f);
     TestTrue(TEXT("Cyclone muzzle (cm)"),Data.Classes[4].Muzzle.Equals(FVector(118,49,130.011),.01));
     TestEqual(TEXT("Heavy boost duration"),Data.Classes[4].Duration,6.f);

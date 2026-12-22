@@ -6,7 +6,19 @@ struct FFrontierMap
 {
     int32 Id = 0;
     FString Name;
+    FString NameEN;
+    FString Description;
+    FString DescriptionEN;
+    int32 BossId = 0, BossXP = 0, KillXP = 0;
     FString Boss;
+    FString BossEN;
+    bool bIndoor = false;
+    FString Mission;
+    FString MissionEN;
+    FString Side;
+    FString SideEN;
+    int32 MainXP = 0, MainCredits = 0;
+    int32 SideXP = 0, SideCredits = 0;
     float HP = 0.f;
     float Armor = 0.f;
     TArray<FString> Sectors;
@@ -16,8 +28,10 @@ struct FFrontierClass
 {
     int32 Id = 0;
     FString Name;
+    FString NameEN;
     FString Weapon;
     FString Ability;
+    FString AbilityEN;
     float Duration = 0, Cooldown = 0;
     FVector Muzzle = FVector::ZeroVector; // cm, relative to the soles
     float HP = 0.f;

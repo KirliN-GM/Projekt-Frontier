@@ -1,12 +1,42 @@
 # Project Frontier w Unreal Engine 5.9
 
-**Uruchom grę dwuklikiem w `Frontier.cmd`.** Plik otwiera skompilowany projekt C++ w oknie 1280 × 720 na mapie 16. W lewym górnym rogu powinien pojawić się napis „Czerwony Arsenał”.
+**Otwórz `C:\UNITY GRY\Project Frontier\FrontierUE` i kliknij dwukrotnie `Frontier.cmd`.** Gra uruchamia się w oknie 1280 × 720. Najpierw zobaczysz menu główne. Domyślnie zagrasz Tytanem na mapie 16. Kliknij **Graj** lub naciśnij **Enter**, aby od razu zagrać. Możesz też najpierw wybrać klasę i cel wyprawy.
 
-**Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym katalogu. Wybierz **Play**. Przed rozpoczęciem gry możesz zaznaczyć `Frontier_Landing` w panelu Outliner i nacisnąć **F**, żeby ustawić widok na miejscu startu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego. Oryginał Unity pozostał w katalogu `Project Frontier` z commita `58cdbd8`.
+**Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym samym katalogu. Widok edytora pokazuje poziom `RedArsenal`. Dopiero **Play** wyświetla menu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego.
 
-![Start na mapie 16 w trybie C++](Docs/Arsenal-Start.png)
+## Menu główne
 
-## Sterowanie na komputerze
+Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą zaznaczenie, **Enter** zatwierdza. W zakładkach **Backspace** lub **Esc** wraca do ekranu głównego. Na ekranie głównym te klawisze otwierają pytanie o wyjście z gry, a w pauzie wznawiają misję. W edytorze do pauzy używaj **P**, ponieważ **Esc** może zakończyć sesję Play.
+
+| Ekran | Co możesz zrobić |
+|---|---|
+| Klasy (**C** na ekranie głównym) | Wskaż jedną z pięciu klas myszą, dotykiem lub klawiszami **1–5**. Kliknij **Wybierz klasę**. |
+| Mapy (**M** na ekranie głównym) | Przejrzyj 16 opisów wypraw, liczbę sektorów, bossów i zadania. Kliknij **Wybierz mapę**, a potem **Graj**. Uruchomisz dwa prototypy, **01 Frontier** i **16 Czerwony Arsenał**. Mapy 2–15 mają tylko podgląd. |
+| Profil lub portret w prawym górnym rogu | Wybierz jeden z 24 portretów i sprawdź postępy aktualnej klasy oraz wspólne kredyty. |
+| Uzbrojenie lub Ekwipunek | Porównaj parametry broni startowych pięciu klas. Wymiana przedmiotów jest jeszcze niedostępna. |
+| Ustawienia (**O** na ekranie głównym) | Wybierz język menu PL lub EN, włącz lub wycisz efekty dźwiękowe, zamień strony joysticków i ustaw limit 30 lub 60 FPS. Limit dotyczy gry uruchomionej poza edytorem i trybem pomiarowym. Komunikaty podczas misji są po polsku. |
+| Ustawienia → Sterowanie | Sprawdź skróty klawiaturowe i sposób wywołania pauzy na ekranie dotykowym. |
+
+Kłódki oznaczają niedostępne jeszcze zakładki **Magazyn**, **Baza**, **Skrzynka**, **Gildia**, **Sklep**, **Wydarzenia** i **Bestiariusz**. Wartości XP i kredytów w opisach map pochodzą z kampanii Unity. Podgląd zadań pobocznych pokazuje planowane nagrody z Unity.
+
+**Zapis lokalny** obejmuje portret, zatwierdzoną klasę, wybraną mapę i ustawienia. Gra używa pliku `Saved/SaveGames/FrontierMenu.sav`. Punktu wznowienia w trakcie misji oraz konkretnych przedmiotów jeszcze nie zapisujemy. Zmiana klasy lub przejście skrótem **M** w trakcie misji nie zmienia domyślnego wyboru w menu.
+
+**Pauza w misji.** Naciśnij **P** lub **Esc** albo użyj przycisku **MENU** na górze ekranu. Możesz wznowić rozgrywkę lub potwierdzić opuszczenie wyprawy. Aby zmienić klasę lub cel w menu, najpierw opuść bieżącą misję. Jej niezapisany postęp przepadnie.
+
+## Joysticki w trakcie misji
+
+- Lewy drążek steruje kierunkiem i prędkością ruchu. Prawy obraca postać razem z kamerą i uruchamia ogień, gdy trzymasz celownik. Przytrzymaj środek, żeby strzelać bez obrotu.
+- Przeciągaj gałki palcami albo przytrzymaj lewy przycisk myszy i przeciągnij. Na komputerze możesz jednocześnie użyć WASD i celownika. Lewy przycisk poza panelem sterowania nadal odpowiada za strzał.
+- Wybierz **ZAMIEŃ** lub naciśnij **Tab**, żeby zamienić strony. Po zmianie puść gałki i dotknij ponownie. Układ zostaje zapisany.
+- Przyciski **SKOK**, **UNIK** i **MOC** działają niezależnie od drążków. Podczas odnowienia przycisk wyświetla pozostały czas.
+
+## Postępy w Unreal Engine
+
+Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuacje i zdobyte skrzynie osobno dla każdej z pięciu klas. Wspólne są kredyty. Pliki `Saved/SaveGames/FrontierCareer_A.sav` i `FrontierCareer_B.sav` zapisują naprzemiennie dwie ostatnie wersje kariery. UE wybiera najnowszy poprawny zapis. Gra nie importuje jeszcze profili PlayerPrefs z Unity.
+
+Tymczasowe rozliczenie na mapie 16 przyznaje po ewakuacji 200 PD za główne zadanie, 607 PD za bossa i 475 kredytów. Testowy skrót **B** nie przyznaje nagród ani statystyk za walkę na skróty. Licznik celów zlicza wykonane czynności, również przy ponownych przejściach. Przerwanie wyprawy usuwa bieżący stan mapy i pozostawia zapisane statystyki. Mapa 1 służy do rekonesansu.
+
+## Sterowanie podczas misji na komputerze
 
 | Działanie | Klawisze |
 |---|---|
@@ -15,6 +45,8 @@
 | Strzał do przodu | Spacja lub lewy przycisk myszy, po opróżnieniu magazynka broń przeładowuje się automatycznie |
 | Skok i unik | F i lewy Shift |
 | Umiejętność klasy | C |
+| Pauza lub wznowienie z głównego ekranu pauzy | P lub Esc |
+| Zamiana stron sterowania dotykowego | Tab |
 | Aktywacja celu | Podejdź do znacznika na właściwym piętrze. Przy celu czasowym pozostań w zasięgu. |
 | Ponowienie po śmierci albo po ewakuacji | R |
 | Przejście między mapami 16 i 1 | M zachowuje klasę, zeruje postęp bieżącej misji. Puść klawisz przed kolejnym przejściem. |
@@ -23,20 +55,35 @@
 
 ## Co można sprawdzić
 
-- **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Ewakuacja po zwycięstwie losuje skrzynkę z szansą 80%. Wynik pozostaje w pamięci, bez przyznawania przedmiotów do profilu.
+- **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Ewakuacja po zwycięstwie losuje skrzynkę z szansą 80%. Profil zlicza zdobyte skrzynie. Ich zawartość czeka na przeniesienie ekwipunku.
 - **Statek Frontier** ma pięć sekcji i otwarte śluzy. W hangarze wykorzystano 17 siatek z Unity. Po przejściu na statek podążaj w prawo w kierunku mostka. Na tym etapie jest to zwiedzanie i próba sterowania. Maszyny są nieruchome, część detali jest uproszczona. Brakuje patroli, misji, blokad śluz i Regenta.
 - **Klasy** korzystają z uproszczonych ruchomych modeli. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
 
+![Joysticki na mapie 16](Docs/Joysticki-Arsenal.png)
 ![Hangar statku Frontier](Docs/Frontier-Hangar.png)
 ![Pojedynek z Komendantem](Docs/Komendant.png)
 
-Do przeniesienia pozostały między innymi geometria map 2–15, pełne AI, docelowe animacje, progresja, wyposażenie, profil, menu, baza i sieć. Arena bossa używa podstawowych statystyk klas. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
+Do przeniesienia pozostały między innymi geometria map 2–15, pełne AI, docelowe animacje, wpływ poziomów na walkę, wyposażenie, import karier z Unity, pozostałe zakładki menu, baza i sieć. Arena bossa używa podstawowych statystyk klas. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
+
+## Katalog projektu
+
+Katalog `FrontierUE` leży obok projektu Unity w `C:\UNITY GRY\Project Frontier\Project Frontier`. Gra korzysta z zasobów we własnym katalogu `Content`. Narzędzia eksportu i porównania danych odczytują sąsiedni katalog `Project Frontier/Assets`.
+
+Lokalna wersja na Windows zawiera moduł `Binaries/Win64/UnrealEditor-Frontier.dll` dla UE 5.9. Potrzebuje zainstalowanego silnika. Wersja do przeniesienia zawiera wcześniejszy podgląd w `Saved/Preview`. Silnik odtworzy pamięć podręczną przy pierwszym uruchomieniu. Przy kolejnych aktualizacjach zachowaj własny katalog `Saved/SaveGames`.
+
+W folderze `Docs` znajdziesz plan migracji z 22 grudnia i zrzuty bezpośrednio z gry. Stan opisany w planie pochodzi sprzed prac nad menu. W `MaterialyUE` są też starsze modele GLB, dane oświetlenia i skrypty używane przy tworzeniu prototypów. To archiwum robocze. Narzędzia do bieżącej wersji projektu są w `Tools`.
 
 ## Kompilacja i testy
 
-1. W katalogu FrontierUE uruchom w PowerShell `./Tools/Build.ps1`. Build Win64 Development Editor został sprawdzony z UE 5.9, Visual Studio Community, MSVC 14.52 i Windows SDK 10.0.28000.0. Katalog domyślny silnika to `%USERPROFILE%\Epic Games\UE_5.9`. W razie innej lokalizacji dodaj do skryptu parametr `-UnrealRoot` ze ścieżką instalacji. Dziennik znajduje się w `Saved/FrontierBuild.log`.
-2. Uruchom `./Tools/CheckNative.ps1` po kompilacji. Skrypt testuje moduł gry bez grafiki w procesach UnrealEditor-Cmd. Sprawdza wczytanie danych, model Komendanta, strzelanie, obrażenia, przeładowanie, aktywację umiejętności i przejście na statek przy trzymaniu M. Dzienniki trafiają do `Saved/QA-*.log`.
+Po kompilacji uruchom `./Tools/CheckSticks.ps1` i `./Tools/CheckSticks.ps1 -Map MapOne`. Testy podają pozycje dwóch palców i myszy do tego samego kodu wejścia, który obsługuje gracza. Osobny test `Frontier.Data.TwinSticks` sprawdza pięć rozdzielczości. Potrzebny jest dodatkowy test na prawdziwym ekranie dotykowym.
+
+Po kompilacji uruchom `./Tools/CheckMenu.ps1`. Test korzysta z osobnego zapisu `FrontierMenuTest`, sprawdza przyciski menu, zmianę ustawień, blokadę niedostępnej misji, start gry, pauzę i wznowienie. Wymaga karty graficznej i tworzy zrzuty w `Saved/Screenshots/WindowsEditor`.
+
+
+1. Po pobraniu źródeł z Git lub zmianie kodu C++ zamknij grę i edytor projektu. W katalogu FrontierUE uruchom w PowerShell `./Tools/Build.ps1`. Konfiguracja robocza Win64 Development Editor korzysta z UE 5.9, Visual Studio Community, MSVC 14.52 i Windows SDK 10.0.28000.0. Katalog domyślny silnika to `%USERPROFILE%\Epic Games\UE_5.9`. W razie innej lokalizacji dodaj do skryptu parametr `-UnrealRoot` ze ścieżką instalacji. Dziennik znajduje się w `Saved/FrontierBuild.log`.
+2. Uruchom `./Tools/CheckNative.ps1` po kompilacji. Skrypt testuje moduł gry bez grafiki w procesach UnrealEditor-Cmd. Obejmuje zapis ustawień w osobnym slocie, wczytanie danych, model Komendanta, strzelanie, obrażenia, przeładowanie, aktywację umiejętności i przejście na statek przy trzymaniu M. Przełącznik `-FrontierVerify` omija menu na potrzeby tych prób. Dzienniki trafiają do `Saved/QA-*.log`.
 3. Uruchom `./Tools/MapOneStage.ps1`, aby odczytać geometrię statku w oddzielnym procesie UE. Parametr `-Rebuild` odtwarza dane źródłowe i przebudowuje poziom w Saved/StageOne. Po sprawdzeniu należy przenieść razem MapOne.umap oraz katalog Frontier/MapOne.
+4. Sprawdź menu w oknie gry. Wybierz portret, zmień klasę, uruchom mapę 1 i włącz pauzę. Wznów grę, wróć do menu i uruchom mapę 16. Po ponownym otwarciu gry porównaj zapamiętane wybory i ustawienia.
 
 ### Podgląd bez SDK
 

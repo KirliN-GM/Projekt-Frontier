@@ -9,6 +9,8 @@ const assetsRoot = path.resolve(__dirname, '../../Project Frontier/Assets');
 const manifest = path.resolve(__dirname, '../Content/FrontierData/Media.json');
 const excluded = new Set(['TextMesh Pro', 'TutorialInfo', '_Recovery']);
 const supported = new Set(['.jpg', '.jpeg', '.png', '.tga', '.wav']);
+const deckAtlases = new Set(['Hangar/Resources/menuArt.png', 'Hangar/Resources/kitArt.png',
+  'Hangar/Resources/planetAtlas.png']);
 
 function* walk(folder = '') {
   for (const entry of fs.readdirSync(path.join(assetsRoot, folder), { withFileTypes: true })) {
@@ -88,44 +90,58 @@ function inspect(source) {
 
   const [width, height] = dimensions(bytes, extension.toLowerCase());
   assert(width > 0 && height > 0, 'Invalid dimensions');
+  return { ...entry, width, height, ...textureSettings(source, meta) };
+}
+
+function textureSettings(source, meta) {
   function setting(key, allowed = [0, 1]) {
     const value = Number(new RegExp('^\\s*' + key + ': (-?\\d+)\\s*$', 'm').exec(meta)?.[1]);
     assert(allowed.includes(value), 'Missing or unsupported Unity setting ' + key);
     return value;
   }
   setting('textureType', [0]);
-  return {
-    ...entry, width, height,
+  const options = {
     srgb: Boolean(setting('sRGBTexture')),
     mipmaps: Boolean(setting('enableMipMap')),
     clampU: Boolean(setting('wrapU')),
     clampV: Boolean(setting('wrapV')),
     filter: ['nearest', 'bilinear', 'trilinear'][setting('filterMode', [0, 1, 2])]
   };
+  // Unity can regenerate these three UI textures with its default mip + repeat
+  // preset. Keep the UE atlas tiles isolated. Leave any other changes visible.
+  if (deckAtlases.has(source) && options.mipmaps && !options.clampU && !options.clampV) {
+    options.mipmaps = false;
+    options.clampU = options.clampV = true;
+  }
+  return options;
 }
 
-assert(process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === '--check'),
-  'Usage: node MediaInventory.cjs [--check]');
-const assets = [...walk()].sort().map(source => {
-  try { return inspect(source); }
-  catch (error) { throw Error(source + ': ' + error.message, { cause: error }); }
-});
-assert(assets.length > 0);
-for (const key of ['package', 'sha256', 'guid']) {
-  const seen = new Map();
-  for (const asset of assets) {
-    const id = asset[key].toLowerCase();
-    assert(!seen.has(id), 'Duplicate ' + key + ': ' + asset.source + ' / ' + seen.get(id));
-    seen.set(id, asset.source);
+if (require.main === module) {
+  assert(process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === '--check'),
+    'Usage: node MediaInventory.cjs [--check]');
+  const assets = [...walk()].sort().map(source => {
+    try { return inspect(source); }
+    catch (error) { throw Error(source + ': ' + error.message, { cause: error }); }
+  });
+  assert(assets.length > 0);
+  for (const key of ['package', 'sha256', 'guid']) {
+    const seen = new Map();
+    for (const asset of assets) {
+      const id = asset[key].toLowerCase();
+      assert(!seen.has(id), 'Duplicate ' + key + ': ' + asset.source + ' / ' + seen.get(id));
+      seen.set(id, asset.source);
+    }
   }
+  const json = JSON.stringify({ version: 1, assets }, null, 2) + '\n';
+  if (process.argv[2] === '--check') {
+    assert(fs.readFileSync(manifest, 'utf8').replace(/\r\n/g, '\n') === json,
+      'Media.json is stale. Review source changes, then run node MediaInventory.cjs');
+  } else {
+    fs.mkdirSync(path.dirname(manifest), { recursive: true });
+    fs.writeFileSync(manifest, json);
+  }
+  const waves = assets.filter(a => a.type === 'SoundWave').length;
+  console.log('Media.json: %d textures, %d sound waves, %d unique assets', assets.length - waves, waves, assets.length);
 }
-const json = JSON.stringify({ version: 1, assets }, null, 2) + '\n';
-if (process.argv[2] === '--check') {
-  assert(fs.readFileSync(manifest, 'utf8').replace(/\r\n/g, '\n') === json,
-    'Media.json is stale. Review source changes, then run node MediaInventory.cjs');
-} else {
-  fs.mkdirSync(path.dirname(manifest), { recursive: true });
-  fs.writeFileSync(manifest, json);
-}
-const waves = assets.filter(a => a.type === 'SoundWave').length;
-console.log('Media.json: %d textures, %d sound waves, %d unique assets', assets.length - waves, waves, assets.length);
+
+module.exports = { textureSettings };

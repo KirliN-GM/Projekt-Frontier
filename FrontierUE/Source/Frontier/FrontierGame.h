@@ -8,8 +8,14 @@
 #include "FrontierDuel.h"
 #include "FrontierMotion.h"
 #include "FrontierCommander.h"
+#include "FrontierDeck.h"
+#include "FrontierTouch.h"
 #include "FrontierGame.generated.h"
 
+class AFrontierPilot;
+class UFrontierMenuSave;
+class UFrontierCareer;
+class UTexture2D;
 class UCameraComponent;
 class UChildActorComponent;
 class USoundBase;
@@ -32,6 +38,9 @@ class FRONTIER_API AFrontierHUD : public AHUD
 public:
     virtual void DrawHUD() override;
 private:
+    void DrawDeck(AFrontierPilot& Pilot);
+    void DrawControls(AFrontierPilot& Pilot);
+    UPROPERTY() TMap<FName,TObjectPtr<UTexture2D>> DeckArt;
     void GroundLine(const FVector& A, const FVector& B, FLinearColor Color, float Thickness = 2.f);
     void Arc(FVector Center, double Radius, double Start, double Sweep, FLinearColor Color);
 };
@@ -49,6 +58,25 @@ protected:
 
 private:
     friend class AFrontierHUD;
+    UPROPERTY() TObjectPtr<UFrontierMenuSave> Preferences;
+    UPROPERTY() TObjectPtr<UFrontierCareer> Career;
+    bool bCareerWriteError = false, bPractice = false;
+    bool CanRecordCareer() const;
+    FrontierTouch::FState Pads;
+    FrontierDeck::FDeck Deck;
+    void SetupDeck();
+#if WITH_DEV_AUTOMATION_TESTS
+    int32 MenuFrame = 0;
+    bool bMenuProbe = false;
+    void InspectDeck();
+    int32 StickFrame = 0;
+    bool bStickProbe = false;
+    void InspectSticks(const FrontierTouch::FLayout& Layout, FrontierTouch::FSample& Sample);
+#endif
+    void SetDeckOpen(bool bOpen);
+    void DeckAction(FrontierDeck::EAction Action, int32 Choice = 0);
+    bool HandleDeck(APlayerController& PC);
+    void SaveChoices();
     void Choose(int32 Index);
     void UpdatePower(float Seconds, bool bPressed);
     void ClearPower();

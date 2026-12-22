@@ -6,6 +6,6 @@ public class Frontier : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
-        PrivateDependencyModuleNames.AddRange(new[] { "Json", "MeshDescription", "StaticMeshDescription" });
+        PrivateDependencyModuleNames.AddRange(new[] { "SlateCore", "Json", "MeshDescription", "StaticMeshDescription" });
     }
 }

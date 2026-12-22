@@ -13,11 +13,15 @@ void AFrontierPilot::Tick(float Seconds)
     Super::Tick(Seconds);
     auto* PC = Cast<APlayerController>(GetController());
     if (!bReady || !PC || !PC->IsLocalController() || Seconds <= 0) return;
+#if WITH_DEV_AUTOMATION_TESTS
+    if (bMenuProbe) InspectDeck();
+#endif
+    if (HandleDeck(*PC)) return;
     if (Life <= 0 || bCleared)
     {
         if (PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::TouchKeys[0]))
         {
-            if (bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
+            if (bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d?Launch"),RoleIndex));
             else Retry();
         }
         return;
@@ -31,7 +35,7 @@ void AFrontierPilot::Tick(float Seconds)
     else if (PC->WasInputKeyJustPressed(EKeys::M))
     {
         const FName NextMap = bShip ? TEXT("/Game/Maps/RedArsenal") : TEXT("/Game/Maps/MapOne");
-        UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?WaitForRelease"),RoleIndex));
+        UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?WaitForRelease?Launch"),RoleIndex));
         return;
     }
     const FKey Keys[] = { EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five };
@@ -45,11 +49,12 @@ void AFrontierPilot::Tick(float Seconds)
         }
     }
     if (!bReady) return;
-    if (PC->WasInputKeyJustPressed(EKeys::Tab)) bSwap = !bSwap;
+    bool bSwapPressed=PC->WasInputKeyJustPressed(EKeys::Tab);
 #if !UE_BUILD_SHIPPING
     // QA shortcut to the arena without simulating a completed map or granting rewards.
     if (!bShip && !bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
     {
+        bPractice = true;
         JobIndex = Campaign.Jobs.Num();
         bCheckpoint = true;
         Objective->SetVisibility(false);
@@ -64,49 +69,58 @@ void AFrontierPilot::Tick(float Seconds)
     Controls.Forward = float(PC->IsInputKeyDown(EKeys::W)) - float(PC->IsInputKeyDown(EKeys::S));
     Controls.Right = float(PC->IsInputKeyDown(EKeys::D)) - float(PC->IsInputKeyDown(EKeys::A));
     Controls.Turn = float(PC->IsInputKeyDown(EKeys::E)) - float(PC->IsInputKeyDown(EKeys::Q));
-    bool bFire = PC->IsInputKeyDown(EKeys::SpaceBar) || PC->IsInputKeyDown(EKeys::LeftMouseButton);
+    bool bFire = PC->IsInputKeyDown(EKeys::SpaceBar);
     bool bPower = PC->WasInputKeyJustPressed(EKeys::C);
     Controls.bJump = PC->WasInputKeyJustPressed(EKeys::F);
     Controls.bDodge = PC->WasInputKeyJustPressed(EKeys::LeftShift);
     int32 Width = 0, Height = 0;
     PC->GetViewportSize(Width, Height);
-    for (int32 Finger = 0; Finger < 5 && Width > 0 && Height > 0; ++Finger)
+    if (Width>0 && Height>0)
     {
-        float X = 0, Y = 0;
-        bool bDown = false;
-        PC->GetInputTouchState(static_cast<ETouchIndex::Type>(Finger),X,Y,bDown);
-        if (!bDown) continue;
-        const bool bNew = PC->WasInputKeyJustPressed(EKeys::TouchKeys[Finger]);
-        X /= Width;
-        Y /= Height;
-        if (Y < .2f && X > .8f)
+        const FrontierTouch::FLayout Layout(Width,Height);
+        FrontierTouch::FSample Sample;
+        bool bTouchDown=false;
+        for (int32 Finger=0;Finger<FrontierTouch::FSample::Fingers;++Finger)
         {
-            if (bNew) bSwap = !bSwap;
-            continue;
+            auto& T=Sample.Contacts[Finger];
+            float X=0,Y=0;
+            PC->GetInputTouchState(static_cast<ETouchIndex::Type>(Finger),X,Y,T.Down);
+            T.Point={X,Y};
+            T.New=PC->WasInputKeyJustPressed(EKeys::TouchKeys[Finger]);
+            bTouchDown |= T.Down || T.New;
         }
-        if (Y >= .25f && Y < .47f && X > .39f && X < .61f)
-            bPower |= bNew;
-        if (Y < .47f) continue;
-        if (X > .39f && X < .61f)
+        // Some touch screens also submit a synthetic mouse press.
+        float MX=0,MY=0;
+        if (!bTouchDown && PC->GetMousePosition(MX,MY))
         {
-            if (X < .5f) Controls.bJump |= bNew;
-            else Controls.bDodge |= bNew;
-            continue;
+            auto& Mouse=Sample.Contacts[FrontierTouch::FSample::Mouse];
+            Mouse.Point={MX,MY};
+            Mouse.Down=PC->IsInputKeyDown(EKeys::LeftMouseButton);
+            Mouse.New=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
         }
-        const bool bLeft = X < .5f;
-        const float Axis = FMath::Clamp((X - (bLeft ? .16f : .84f)) / .12f,-1.f,1.f);
-        if (bLeft != bSwap)
+        if (Deck.bSuppressFire) Sample=FrontierTouch::FSample{};
+#if WITH_DEV_AUTOMATION_TESTS
+        if (bStickProbe) InspectSticks(Layout,Sample);
+#endif
+        bool bMenuPressed=false;
+        Pads.Read(Layout,Sample,bSwap,Controls,bFire,bPower,bSwapPressed,bMenuPressed);
+        if (bMenuPressed)
         {
-            Controls.bMoveHeld = true;
-            Controls.StickRight = Axis;
-            Controls.StickForward = FMath::Clamp((.76f-Y)/.17f,-1.f,1.f);
+            Deck.bPaused=true;
+            Deck.Role=RoleIndex;
+            Deck.Destination=bShip ? 1 : 16;
+            SetDeckOpen(true);
+            return;
         }
-        else
-        {
-            Controls.bLookHeld = true;
-            Controls.StickTurn = Axis;
-            bFire = true;
-        }
+    }
+    else Pads.Clear();
+    if (bSwapPressed)
+    {
+        Pads.Clear();
+        bSwap=!bSwap;
+        SaveChoices();
+        Controls.bMoveHeld=Controls.bLookHeld=false;
+        bFire=PC->IsInputKeyDown(EKeys::SpaceBar);
     }
     Flash -= Seconds;
     Hurt -= Seconds;

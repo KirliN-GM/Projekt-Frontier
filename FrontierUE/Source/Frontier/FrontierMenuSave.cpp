@@ -1,0 +1,110 @@
+#include "FrontierMenuSave.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#endif
+
+namespace
+{
+    FString FrontierMenuSlot()
+    {
+#if !UE_BUILD_SHIPPING
+        if (FParse::Param(FCommandLine::Get(), TEXT("FrontierStickTest"))) return TEXT("FrontierStickTest");
+        if (FParse::Param(FCommandLine::Get(), TEXT("FrontierMenuTest")))
+            return TEXT("FrontierMenuTest");
+#endif
+        return TEXT("FrontierMenu");
+    }
+}
+
+bool UFrontierMenuSave::HasValidSettings() const
+{
+    return Version == CurrentVersion && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
+        && (Map == 1 || Map == 16) && (FrameRate == 30 || FrameRate == 60);
+}
+
+UFrontierMenuSave* UFrontierMenuSave::Read()
+{
+    return ReadSlot(FrontierMenuSlot());
+}
+
+UFrontierMenuSave* UFrontierMenuSave::ReadSlot(const FString& Slot)
+{
+    if (UGameplayStatics::DoesSaveGameExist(Slot, 0))
+    {
+        auto* Saved = Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
+        if (Saved && Saved->HasValidSettings()) return Saved;
+    }
+    return NewObject<UFrontierMenuSave>();
+}
+
+bool UFrontierMenuSave::Write()
+{
+    return WriteSlot(FrontierMenuSlot());
+}
+
+bool UFrontierMenuSave::WriteSlot(const FString& Slot)
+{
+    if (!HasValidSettings()) return false;
+    // Recheck the stored version even when this object was created before another build wrote it.
+    if (UGameplayStatics::DoesSaveGameExist(Slot, 0))
+    {
+        const auto* Saved = Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
+        if (!Saved || !Saved->HasValidSettings()) return false;
+    }
+    return UGameplayStatics::SaveGameToSlot(this, Slot, 0);
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierMenuSaveTest, "Frontier.Data.MenuSave",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierMenuSaveTest::RunTest(const FString&)
+{
+    const FString Slot = FString(TEXT("FrontierMenuQA_")) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    if (UGameplayStatics::DoesSaveGameExist(Slot, 0))
+    {
+        AddError(TEXT("Menu test slot already exists"));
+        return false;
+    }
+    auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
+    TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 16 && Defaults->FrameRate == 60
+        && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted);
+    Defaults->Portrait = 18;
+    Defaults->Role = 0;
+    Defaults->Map = 1;
+    Defaults->FrameRate = 30;
+    Defaults->bSwap = Defaults->bEnglish = Defaults->bMuted = true;
+    TestTrue(TEXT("Store preferences"), Defaults->WriteSlot(Slot));
+    auto* Saved = UFrontierMenuSave::ReadSlot(Slot);
+    TestTrue(TEXT("Reload preferences"), Saved->Portrait == 18 && Saved->Role == 0 && Saved->Map == 1 && Saved->FrameRate == 30
+        && Saved->bSwap && Saved->bEnglish && Saved->bMuted);
+
+    Saved->Role = 5;
+    TestFalse(TEXT("Reject unknown pilot"), Saved->WriteSlot(Slot));
+    Saved->Role = 3;
+    Saved->Map = 2;
+    TestFalse(TEXT("Reject unplayable map"), Saved->WriteSlot(Slot));
+    Saved->Map = 16;
+    Saved->FrameRate = 33;
+    TestFalse(TEXT("Reject invalid frame rate"), Saved->WriteSlot(Slot));
+    TestEqual(TEXT("Keep the last valid choice"), UFrontierMenuSave::ReadSlot(Slot)->Role, 0);
+
+    Saved->FrameRate = 60;
+    Saved->Version++;
+    TestTrue(TEXT("Simulate newer format"), UGameplayStatics::SaveGameToSlot(Saved, Slot, 0));
+    auto* Fallback = UFrontierMenuSave::ReadSlot(Slot);
+    TestEqual(TEXT("Safe pilot for unsupported format"), Fallback->Role, 4);
+    TestFalse(TEXT("Preserve newer data"), Fallback->WriteSlot(Slot));
+    TestFalse(TEXT("Reject stale writer"), Defaults->WriteSlot(Slot));
+    const auto* Untouched = Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
+    TestTrue(TEXT("Future format intact"), Untouched && Untouched->Version == Saved->Version);
+    TestTrue(TEXT("Remove isolated test slot"), UGameplayStatics::DeleteGameInSlot(Slot, 0));
+    return true;
+}
+#endif

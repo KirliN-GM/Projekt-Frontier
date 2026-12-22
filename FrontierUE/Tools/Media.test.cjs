@@ -5,11 +5,30 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { execFileSync } = require('node:child_process');
 const { assets } = require('../Content/FrontierData/Media.json');
+const { textureSettings } = require('./MediaInventory.cjs');
 const textures = assets.filter(item => item.type === 'Texture2D');
 const sounds = assets.filter(item => item.type === 'SoundWave');
 
 test('checked-in inventory matches the Unity sources and their import settings', () => {
   execFileSync(process.execPath, [path.join(__dirname, 'MediaInventory.cjs'), '--check']);
+});
+
+test('only the three deck atlases normalize regenerated Unity mip and wrap defaults', () => {
+  const defaults = 'textureType: 0\nsRGBTexture: 1\nenableMipMap: 1\nwrapU: 0\nwrapV: 0\nfilterMode: 1';
+  const tile = { srgb: true, mipmaps: false, clampU: true, clampV: true, filter: 'bilinear' };
+  for (const name of ['kitArt', 'menuArt', 'planetAtlas']) {
+    const source = 'Hangar/Resources/' + name + '.png';
+    const entry = textures.find(item => item.source === source);
+    for (const [k,v] of Object.entries(tile)) assert.equal(entry[k], v);
+    assert.deepEqual(textureSettings(source, defaults), tile);
+    assert.deepEqual(textureSettings(source, defaults.replace('filterMode: 1', 'filterMode: 2')),
+      { ...tile, filter: 'trilinear' });
+    assert.deepEqual(textureSettings(source, defaults.replace('wrapU: 0', 'wrapU: 1')),
+      { ...tile, mipmaps: true, clampV: false });
+    assert.throws(() => textureSettings(source, defaults.replace('wrapV: 0', '')), /wrapV/);
+  }
+  assert.deepEqual(textureSettings('Other/planetAtlas.png', defaults),
+    { ...tile, mipmaps: true, clampU: false, clampV: false });
 });
 
 test('each package has a unique path and keeps its source stem for Interchange', () => {

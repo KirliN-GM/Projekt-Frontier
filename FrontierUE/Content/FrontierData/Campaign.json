@@ -1,5 +1,17 @@
 {
   "schemaVersion": 1,
+  "materials": [
+    {
+      "id": "Options",
+      "guid": "1f86d7f41f770f440bb65ac6d21da9e7",
+      "texture": "e0f9309148e18d748b925d7081ba22e7"
+    },
+    {
+      "id": "Overview",
+      "guid": "05a80e1a298b7df4bb1a30ae8fa284c0",
+      "texture": "8a5aa9eeb225ba1449d5ade4fb5bb9d8"
+    }
+  ],
   "maps": [
     {
       "id": 1,
@@ -190,6 +202,19 @@
           "width": 1.85,
           "count": 2,
           "power": 12
+        }
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Console",
+          "namePL": "Zgraj dane lotu",
+          "nameEN": "Download flight data",
+          "depth": 106,
+          "lateral": -3.18,
+          "onDeck": false,
+          "circuit": 1,
+          "seconds": 0
         }
       ]
     },
@@ -388,6 +413,19 @@
           "width": 1.85,
           "count": 2,
           "power": 12
+        }
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Jammer",
+          "namePL": "Zniszcz zagłuszacz",
+          "nameEN": "Shoot the jammer",
+          "depth": 168,
+          "lateral": -5,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
         }
       ]
     },
@@ -662,7 +700,20 @@
             "pattern": "Disc"
           }
         ]
-      }
+      },
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Press",
+          "namePL": "Pokonaj Prasę",
+          "nameEN": "Defeat the press",
+          "depth": 225,
+          "lateral": 0,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        }
+      ]
     },
     {
       "id": 4,
@@ -740,7 +791,11 @@
             }
           ],
           "requestPL": "W ogrodach straciłam nadajnik. Odzyskaj go, a ostrzegę cię, gdy coś zajdzie cię od tyłu.",
-          "requestEN": "I lost my transmitter in the gardens. Bring it back and I'll warn you when something is behind you."
+          "requestEN": "I lost my transmitter in the gardens. Bring it back and I'll warn you when something is behind you.",
+          "reply": {
+            "namePL": "Mam sygnał. Widzę ruch na dachach i pod pomostami. Będę pilnować twoich pleców.",
+            "nameEN": "Signal restored. I see movement on the roofs and under the walkways. I'll watch your back."
+          }
         },
         {
           "id": 1,
@@ -756,7 +811,11 @@
             }
           ],
           "requestPL": "Słyszę tylko szum. Dostrój antenę w ogrodach i wróć po potwierdzenie odbioru.",
-          "requestEN": "All I hear is static. Tune the garden aerial and report back for a radio check."
+          "requestEN": "All I hear is static. Tune the garden aerial and report back for a radio check.",
+          "reply": {
+            "namePL": "Mam sygnał. Widzę ruch na dachach i pod pomostami. Będę pilnować twoich pleców.",
+            "nameEN": "Signal restored. I see movement on the roofs and under the walkways. I'll watch your back."
+          }
         },
         {
           "id": 2,
@@ -772,7 +831,11 @@
             }
           ],
           "requestPL": "Drony namierzyły radar. Utrzymaj pozycję do końca skanowania i wróć do mnie.",
-          "requestEN": "Drones have found the radar. Hold until the scan finishes and come back."
+          "requestEN": "Drones have found the radar. Hold until the scan finishes and come back.",
+          "reply": {
+            "namePL": "Mam sygnał. Widzę ruch na dachach i pod pomostami. Będę pilnować twoich pleców.",
+            "nameEN": "Signal restored. I see movement on the roofs and under the walkways. I'll watch your back."
+          }
         }
       ],
       "attacks": [
@@ -859,7 +922,36 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Cell",
+          "namePL": "Zabierz ogniwo",
+          "nameEN": "Collect the power cell",
+          "depth": 43,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Generator",
+          "namePL": "Napraw generator",
+          "nameEN": "Repair the generator",
+          "depth": 193,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 1,
+          "seconds": 0
+        }
+      ],
+      "contact": {
+        "name": "Ira",
+        "namePL": "Łączność lotnicza",
+        "nameEN": "Flight control"
+      }
     },
     {
       "id": 5,
@@ -937,7 +1029,11 @@
             }
           ],
           "requestPL": "W schronie mam pięcioro rannych i ostatni opatrunek. Przynieś apteczkę z hydroponiki.",
-          "requestEN": "Five wounded in the shelter and one dressing left. Bring the medkit from hydroponics."
+          "requestEN": "Five wounded in the shelter and one dressing left. Bring the medkit from hydroponics.",
+          "reply": {
+            "namePL": "Ranni są bezpieczni. Zostawiłem w twoim kombinezonie automatyczny opatrunek.",
+            "nameEN": "The wounded are safe. I fitted your suit with an emergency dressing."
+          }
         },
         {
           "id": 1,
@@ -953,7 +1049,11 @@
             }
           ],
           "requestPL": "Szczepionki się nagrzewają. Podłącz chłodziarkę do zapasowego zasilania i daj mi znać.",
-          "requestEN": "The vaccines are getting warm. Connect the cooler to backup power and report back."
+          "requestEN": "The vaccines are getting warm. Connect the cooler to backup power and report back.",
+          "reply": {
+            "namePL": "Ranni są bezpieczni. Zostawiłem w twoim kombinezonie automatyczny opatrunek.",
+            "nameEN": "The wounded are safe. I fitted your suit with an emergency dressing."
+          }
         },
         {
           "id": 2,
@@ -969,7 +1069,11 @@
             }
           ],
           "requestPL": "Muszę przenieść pacjentów do schronu. Osłoń punkt medyczny, a potem spotkajmy się tutaj.",
-          "requestEN": "I need to move the patients into shelter. Cover the aid station, then meet me here."
+          "requestEN": "I need to move the patients into shelter. Cover the aid station, then meet me here.",
+          "reply": {
+            "namePL": "Ranni są bezpieczni. Zostawiłem w twoim kombinezonie automatyczny opatrunek.",
+            "nameEN": "The wounded are safe. I fitted your suit with an emergency dressing."
+          }
         }
       ],
       "attacks": [
@@ -1056,7 +1160,47 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Sample",
+          "namePL": "Pobierz próbkę wody",
+          "nameEN": "Collect a water sample",
+          "depth": 43,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Valve",
+          "namePL": "Otwórz zawór",
+          "nameEN": "Open the valve",
+          "depth": 143,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Beacon",
+          "namePL": "Chroń filtr wody",
+          "nameEN": "Defend the water filter",
+          "depth": 243,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 6
+        }
+      ],
+      "contact": {
+        "name": "Milo",
+        "namePL": "Ratownik",
+        "nameEN": "Field medic"
+      }
     },
     {
       "id": 6,
@@ -1144,7 +1288,11 @@
             }
           ],
           "requestPL": "W hangarze został dziennik załogi. Sprawdzę w nim, które kapsuły przetrwały pęknięcie lodu.",
-          "requestEN": "Our crew log is in the hangar. It will tell us which pods survived the ice fracture."
+          "requestEN": "Our crew log is in the hangar. It will tell us which pods survived the ice fracture.",
+          "reply": {
+            "namePL": "Trzy kapsuły nadal nadają. Przekieruję część energii ze stacji do twojej osłony.",
+            "nameEN": "Three pods are still transmitting. I'll route some station power to your shield."
+          }
         },
         {
           "id": 1,
@@ -1160,7 +1308,11 @@
             }
           ],
           "requestPL": "Spod lodu dochodzą słabe impulsy. Dostrój geofon i przekaż mi pozycję kapsuł.",
-          "requestEN": "Faint pulses are coming through the ice. Tune the geophone and bring me the pod coordinates."
+          "requestEN": "Faint pulses are coming through the ice. Tune the geophone and bring me the pod coordinates.",
+          "reply": {
+            "namePL": "Trzy kapsuły nadal nadają. Przekieruję część energii ze stacji do twojej osłony.",
+            "nameEN": "Three pods are still transmitting. I'll route some station power to your shield."
+          }
         },
         {
           "id": 2,
@@ -1176,7 +1328,11 @@
             }
           ],
           "requestPL": "Kapsuły stygną. Napraw obwód grzewczy i wróć sprawdzić, ile z nich wciąż nadaje.",
-          "requestEN": "The pods are freezing. Repair the heating circuit and come back to check their signals."
+          "requestEN": "The pods are freezing. Repair the heating circuit and come back to check their signals.",
+          "reply": {
+            "namePL": "Trzy kapsuły nadal nadają. Przekieruję część energii ze stacji do twojej osłony.",
+            "nameEN": "Three pods are still transmitting. I'll route some station power to your shield."
+          }
         }
       ],
       "attacks": [
@@ -1263,7 +1419,58 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Skanuj sygnał SOS",
+          "nameEN": "Scan the SOS",
+          "depth": 43,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": -1,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Cell",
+          "namePL": "Odbierz akumulator",
+          "nameEN": "Collect the battery",
+          "depth": 93,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Shuttle",
+          "namePL": "Napraw statek",
+          "nameEN": "Repair the shuttle",
+          "depth": 243,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Beacon",
+          "namePL": "Osłoń ewakuację",
+          "nameEN": "Cover the evacuation",
+          "depth": 343,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 8
+        }
+      ],
+      "contact": {
+        "name": "Kai",
+        "namePL": "Dowódca wyprawy",
+        "nameEN": "Expedition leader"
+      }
     },
     {
       "id": 7,
@@ -1356,7 +1563,11 @@
             }
           ],
           "requestPL": "Opary odcięły sterownię. Przynieś ze stalowni moją maskę oddechową. Pomogę ci schłodzić instalację.",
-          "requestEN": "Fumes cut off the control room. Bring my respirator from the steelworks and I'll help cool the plant."
+          "requestEN": "Fumes cut off the control room. Bring my respirator from the steelworks and I'll help cool the plant.",
+          "reply": {
+            "namePL": "Mogę już wejść do sterowni. Włączam awaryjny obieg chłodzenia.",
+            "nameEN": "I can get into the control room now. I'm switching on the emergency cooling loop."
+          }
         },
         {
           "id": 1,
@@ -1372,7 +1583,11 @@
             }
           ],
           "requestPL": "Zanim odzyskam dostęp do sterowni, trzeba wypompować dym. Broń wentylatora i wróć tutaj.",
-          "requestEN": "We must clear the smoke before I can reach the controls. Defend the fan, then come back."
+          "requestEN": "We must clear the smoke before I can reach the controls. Defend the fan, then come back.",
+          "reply": {
+            "namePL": "Mogę już wejść do sterowni. Włączam awaryjny obieg chłodzenia.",
+            "nameEN": "I can get into the control room now. I'm switching on the emergency cooling loop."
+          }
         },
         {
           "id": 2,
@@ -1388,7 +1603,11 @@
             }
           ],
           "requestPL": "Iskry przepaliły obwód wyciągu. Podłącz zapasową linię i zgłoś mi, kiedy ruszy.",
-          "requestEN": "Sparks burned out the extractor. Connect the spare line and tell me when it's running."
+          "requestEN": "Sparks burned out the extractor. Connect the spare line and tell me when it's running.",
+          "reply": {
+            "namePL": "Mogę już wejść do sterowni. Włączam awaryjny obieg chłodzenia.",
+            "nameEN": "I can get into the control room now. I'm switching on the emergency cooling loop."
+          }
         }
       ],
       "attacks": [
@@ -1475,7 +1694,69 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Valve",
+          "namePL": "Odetnij dopływ lawy",
+          "nameEN": "Shut off the lava",
+          "depth": 43,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Case",
+          "namePL": "Weź chłodziwo",
+          "nameEN": "Collect coolant",
+          "depth": 93,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Generator",
+          "namePL": "Uruchom chłodnię",
+          "nameEN": "Start the cooler",
+          "depth": 193,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Console",
+          "namePL": "Chroń sterownik",
+          "nameEN": "Defend the controller",
+          "depth": 293,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 9
+        },
+        {
+          "id": 4,
+          "kind": "Valve",
+          "namePL": "Upuść ciśnienie",
+          "nameEN": "Release pressure",
+          "depth": 393,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        }
+      ],
+      "contact": {
+        "name": "Nia",
+        "namePL": "Mistrzyni odlewni",
+        "nameEN": "Foundry forewoman"
+      }
     },
     {
       "id": 8,
@@ -1580,7 +1861,11 @@
             }
           ],
           "requestPL": "Holownik dryfuje bez zasilania. Odszukaj czarną skrzynkę i odczytaj listę pasażerów.",
-          "requestEN": "The tug is adrift without power. Recover the black box and decode the passenger list."
+          "requestEN": "The tug is adrift without power. Recover the black box and decode the passenger list.",
+          "reply": {
+            "namePL": "Wszyscy przeszli do kapsuł. Uruchamiam zdalne naprawy twojego kombinezonu.",
+            "nameEN": "Everyone made it to the pods. Repair service is back online. Your suit is linked."
+          }
         },
         {
           "id": 1,
@@ -1603,7 +1888,11 @@
             }
           ],
           "requestPL": "Nie widzimy podejścia. Znajdź ogniwo i podłącz światła, żeby kapsuły dotarły do doku.",
-          "requestEN": "We can't see the approach. Find a cell and wire the lights to guide the pods in."
+          "requestEN": "We can't see the approach. Find a cell and wire the lights to guide the pods in.",
+          "reply": {
+            "namePL": "Wszyscy przeszli do kapsuł. Uruchamiam zdalne naprawy twojego kombinezonu.",
+            "nameEN": "Everyone made it to the pods. Repair service is back online. Your suit is linked."
+          }
         },
         {
           "id": 2,
@@ -1626,7 +1915,11 @@
             }
           ],
           "requestPL": "Holownik zabierze rozbitków. Namierz go, osłoń cumowisko i zgłoś zakończenie akcji.",
-          "requestEN": "The tug will pick up the survivors. Find its signal, cover the mooring and report back."
+          "requestEN": "The tug will pick up the survivors. Find its signal, cover the mooring and report back.",
+          "reply": {
+            "namePL": "Wszyscy przeszli do kapsuł. Uruchamiam zdalne naprawy twojego kombinezonu.",
+            "nameEN": "Everyone made it to the pods. Repair service is back online. Your suit is linked."
+          }
         }
       ],
       "attacks": [
@@ -1713,7 +2006,80 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Skanuj wraki",
+          "nameEN": "Scan the wrecks",
+          "depth": 43,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Zabierz rejestrator",
+          "nameEN": "Take the flight recorder",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Drone",
+          "namePL": "Wyślij drona",
+          "nameEN": "Deploy the drone",
+          "depth": 193,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Cell",
+          "namePL": "Znajdź zasilacz",
+          "nameEN": "Find a power pack",
+          "depth": 243,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Shuttle",
+          "namePL": "Napraw transportowiec",
+          "nameEN": "Repair the transport",
+          "depth": 343,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Beacon",
+          "namePL": "Chroń dok",
+          "nameEN": "Defend the dock",
+          "depth": 443,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 10
+        }
+      ],
+      "contact": {
+        "name": "Teo",
+        "namePL": "Mechanik orbitalny",
+        "nameEN": "Orbital mechanic"
+      }
     },
     {
       "id": 9,
@@ -1823,7 +2189,11 @@
             }
           ],
           "requestPL": "Zarodniki dotarły do obozu. Pobierz próbkę grzyba i zbadaj jej skład. Spróbuję opracować surowicę.",
-          "requestEN": "Spores reached the camp. Collect a mushroom and analyse it. I'll try to make a serum."
+          "requestEN": "Spores reached the camp. Collect a mushroom and analyse it. I'll try to make a serum.",
+          "reply": {
+            "namePL": "To ten sam szczep. Surowica z kultury grzyba pomoże też leczyć twoje rany.",
+            "nameEN": "It's the same strain. The serum from this culture will help heal your wounds too."
+          }
         },
         {
           "id": 1,
@@ -1846,7 +2216,11 @@
             }
           ],
           "requestPL": "Zarodniki świecą w szczelinach. Pobierz rdzeń skalny i sprawdź widmo pod skanerem.",
-          "requestEN": "Glowing spores fill the cracks. Take a rock core and scan its spectrum."
+          "requestEN": "Glowing spores fill the cracks. Take a rock core and scan its spectrum.",
+          "reply": {
+            "namePL": "To ten sam szczep. Surowica z kultury grzyba pomoże też leczyć twoje rany.",
+            "nameEN": "It's the same strain. The serum from this culture will help heal your wounds too."
+          }
         },
         {
           "id": 2,
@@ -1869,7 +2243,11 @@
             }
           ],
           "requestPL": "Potrzebuję żywej kultury. Przenieś grzyb do inkubatora i osłaniaj go do końca namnażania.",
-          "requestEN": "I need a live culture. Take a fungus to the incubator and defend it while it grows."
+          "requestEN": "I need a live culture. Take a fungus to the incubator and defend it while it grows.",
+          "reply": {
+            "namePL": "To ten sam szczep. Surowica z kultury grzyba pomoże też leczyć twoje rany.",
+            "nameEN": "It's the same strain. The serum from this culture will help heal your wounds too."
+          }
         }
       ],
       "attacks": [
@@ -1956,7 +2334,91 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Sample",
+          "namePL": "Zbierz zarodniki",
+          "nameEN": "Collect spores",
+          "depth": 43,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Console",
+          "namePL": "Analizuj próbkę",
+          "nameEN": "Analyse the sample",
+          "depth": 93,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Valve",
+          "namePL": "Odblokuj odpływ",
+          "nameEN": "Open the drain",
+          "depth": 143,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Sample",
+          "namePL": "Pobierz enzym",
+          "nameEN": "Extract the enzyme",
+          "depth": 243,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Reactor",
+          "namePL": "Chroń syntezę",
+          "nameEN": "Protect synthesis",
+          "depth": 343,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 11
+        },
+        {
+          "id": 5,
+          "kind": "Drone",
+          "namePL": "Wyślij antidotum",
+          "nameEN": "Send the antidote",
+          "depth": 393,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Beacon",
+          "namePL": "Oczyść tunel",
+          "nameEN": "Purge the tunnel",
+          "depth": 493,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 8
+        }
+      ],
+      "contact": {
+        "name": "Ada",
+        "namePL": "Mykolożka",
+        "nameEN": "Mycologist"
+      }
     },
     {
       "id": 10,
@@ -2071,7 +2533,11 @@
             }
           ],
           "requestPL": "Nexus wymazał współrzędne kolonii. Odzyskaj pamięć drona i odczytaj kopię trasy powrotnej.",
-          "requestEN": "Nexus erased the colony's coordinates. Recover the drone's memory and decode the return route."
+          "requestEN": "Nexus erased the colony's coordinates. Recover the drone's memory and decode the return route.",
+          "reply": {
+            "namePL": "Widzę światła ciężarówek przy bramie. Kierowcy znają już drogę. Zajmę się twoją osłoną.",
+            "nameEN": "I see headlights at the gate. The drivers know the way now. I'll take care of your shield."
+          }
         },
         {
           "id": 1,
@@ -2094,7 +2560,11 @@
             }
           ],
           "requestPL": "W sygnale roju ukryto dane lotu. Przechwyć rozkazy i wyślij drona po współrzędne kolonii.",
-          "requestEN": "The swarm is transmitting flight data. Intercept it and send a scout for the colony coordinates."
+          "requestEN": "The swarm is transmitting flight data. Intercept it and send a scout for the colony coordinates.",
+          "reply": {
+            "namePL": "Widzę światła ciężarówek przy bramie. Kierowcy znają już drogę. Zajmę się twoją osłoną.",
+            "nameEN": "I see headlights at the gate. The drivers know the way now. I'll take care of your shield."
+          }
         },
         {
           "id": 2,
@@ -2117,7 +2587,11 @@
             }
           ],
           "requestPL": "Nexus odtwarza ślad statku. Zabierz mapę skoków i osłoń terminal podczas szyfrowania trasy.",
-          "requestEN": "Nexus is tracking us. Get the jump chart and cover the terminal while it encrypts our route."
+          "requestEN": "Nexus is tracking us. Get the jump chart and cover the terminal while it encrypts our route.",
+          "reply": {
+            "namePL": "Widzę światła ciężarówek przy bramie. Kierowcy znają już drogę. Zajmę się twoją osłoną.",
+            "nameEN": "I see headlights at the gate. The drivers know the way now. I'll take care of your shield."
+          }
         }
       ],
       "attacks": [
@@ -2204,7 +2678,102 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Archive",
+          "namePL": "Odzyskaj klucz",
+          "nameEN": "Retrieve the key",
+          "depth": 43,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Console",
+          "namePL": "Złam szyfr",
+          "nameEN": "Break the cipher",
+          "depth": 93,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Cell",
+          "namePL": "Zabierz ogniwo rdzenia",
+          "nameEN": "Take a core cell",
+          "depth": 143,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Generator",
+          "namePL": "Chroń węzeł",
+          "nameEN": "Defend the node",
+          "depth": 243,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 4,
+          "kind": "Drone",
+          "namePL": "Przeprogramuj drona",
+          "nameEN": "Reprogram the drone",
+          "depth": 293,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Archive",
+          "namePL": "Przejmij kod",
+          "nameEN": "Take the override",
+          "depth": 393,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Reactor",
+          "namePL": "Odłącz matrycę",
+          "nameEN": "Disconnect the matrix",
+          "depth": 443,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 4,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Beacon",
+          "namePL": "Chroń nadajnik",
+          "nameEN": "Defend the uplink",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 14
+        }
+      ],
+      "contact": {
+        "name": "Sol",
+        "namePL": "Nawigator",
+        "nameEN": "Navigator"
+      }
     },
     {
       "id": 11,
@@ -2319,7 +2888,11 @@
             }
           ],
           "requestPL": "Złomiarze zostawili klucze w skrzynce przy wrakach. Zakoduj je w terminalu i przynieś mi. Musimy wyprowadzić wozy z garaży.",
-          "requestEN": "The salvagers left the keys in a box by the wrecks. Encode them at the terminal and bring them back. We need to get the trucks out of the garages."
+          "requestEN": "The salvagers left the keys in a box by the wrecks. Encode them at the terminal and bring them back. We need to get the trucks out of the garages.",
+          "reply": {
+            "namePL": "Resztą zajmie się moja ekipa. Przy rozdzielni i przekaźniku włączę ci osłonę z zapasowych ogniw.",
+            "nameEN": "My crew can take it from here. I'll use spare cells to shield you at the substation and relay."
+          }
         },
         {
           "id": 1,
@@ -2342,7 +2915,11 @@
             }
           ],
           "requestPL": "Nocna zmiana nie wróciła ze złomowiska. Namierz ich nadajnik i wyślij drona, żeby wskazał im drogę do osady.",
-          "requestEN": "The night shift is still missing at the scrapyard. Trace their transmitter and send a drone to guide them home."
+          "requestEN": "The night shift is still missing at the scrapyard. Trace their transmitter and send a drone to guide them home.",
+          "reply": {
+            "namePL": "Resztą zajmie się moja ekipa. Przy rozdzielni i przekaźniku włączę ci osłonę z zapasowych ogniw.",
+            "nameEN": "My crew can take it from here. I'll use spare cells to shield you at the substation and relay."
+          }
         },
         {
           "id": 2,
@@ -2365,7 +2942,11 @@
             }
           ],
           "requestPL": "W mieszkaniach są ranni. Zabierz leki ze składu i osłaniaj punkt medyczny do przybycia transportu.",
-          "requestEN": "We have wounded people in the flats. Pick up medicine from the depot and defend the aid station until the transport arrives."
+          "requestEN": "We have wounded people in the flats. Pick up medicine from the depot and defend the aid station until the transport arrives.",
+          "reply": {
+            "namePL": "Resztą zajmie się moja ekipa. Przy rozdzielni i przekaźniku włączę ci osłonę z zapasowych ogniw.",
+            "nameEN": "My crew can take it from here. I'll use spare cells to shield you at the substation and relay."
+          }
         }
       ],
       "attacks": [
@@ -2452,7 +3033,113 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Namierz zwarcie",
+          "nameEN": "Trace the short circuit",
+          "depth": 43,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Valve",
+          "namePL": "Odetnij dopływ paliwa",
+          "nameEN": "Shut off the fuel",
+          "depth": 93,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Case",
+          "namePL": "Zabierz bezpieczniki",
+          "nameEN": "Get the fuses",
+          "depth": 143,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Generator",
+          "namePL": "Podłącz prąd w garażach",
+          "nameEN": "Power the garages",
+          "depth": 193,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Cell",
+          "namePL": "Odzyskaj ogniwo z wraku",
+          "nameEN": "Salvage a power cell",
+          "depth": 243,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Console",
+          "namePL": "Broń rozdzielni",
+          "nameEN": "Guard the substation",
+          "depth": 343,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 6,
+          "kind": "Drone",
+          "namePL": "Wyślij drona do mieszkań",
+          "nameEN": "Send a drone to the flats",
+          "depth": 393,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Reactor",
+          "namePL": "Uruchom reaktor osady",
+          "nameEN": "Restart the reactor",
+          "depth": 443,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 4,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Beacon",
+          "namePL": "Obroń przekaźnik",
+          "nameEN": "Defend the relay",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 14
+        }
+      ],
+      "contact": {
+        "name": "Runa",
+        "namePL": "Mechaniczka osady",
+        "nameEN": "Settlement mechanic"
+      }
     },
     {
       "id": 12,
@@ -2578,7 +3265,11 @@
             }
           ],
           "requestPL": "Kustosz usuwa dane pacjentów. Zabierz kartoteki, zrób kopię w terminalu i wróć z oryginałami. Bez nich pomylimy dawki.",
-          "requestEN": "The Curator is erasing our records. Find the charts, copy them at the terminal and bring back the originals so we can dose each patient safely."
+          "requestEN": "The Curator is erasing our records. Find the charts, copy them at the terminal and bring back the originals so we can dose each patient safely.",
+          "reply": {
+            "namePL": "Dzięki tobie możemy zabrać wszystkich. Przygotowałam opatrunek ratunkowy. Kombinezon poda go, gdy stracisz większość zdrowia.",
+            "nameEN": "We can get everyone out thanks to you. I packed an emergency dressing. Your suit will apply it if your health drops below 40%."
+          }
         },
         {
           "id": 1,
@@ -2601,7 +3292,11 @@
             }
           ],
           "requestPL": "Ratownicy utknęli pod pomostem. Dostrój skaner i chroń nadajnik, aż odbiorą drogę wyjścia. Wróć, gdy odpowiedzą.",
-          "requestEN": "Our rescuers are trapped below the catwalk. Tune the scanner and guard the beacon until they receive the escape route. Report back when they reply."
+          "requestEN": "Our rescuers are trapped below the catwalk. Tune the scanner and guard the beacon until they receive the escape route. Report back when they reply.",
+          "reply": {
+            "namePL": "Dzięki tobie możemy zabrać wszystkich. Przygotowałam opatrunek ratunkowy. Kombinezon poda go, gdy stracisz większość zdrowia.",
+            "nameEN": "We can get everyone out thanks to you. I packed an emergency dressing. Your suit will apply it if your health drops below 40%."
+          }
         },
         {
           "id": 2,
@@ -2624,7 +3319,11 @@
             }
           ],
           "requestPL": "W izolatce kończy się tlen. Znajdź zapasowe ogniwo i podłącz je do pompy. Daj mi znać, kiedy ruszy.",
-          "requestEN": "Isolation is running out of oxygen. Get a spare cell and wire it into the pump. Let me know when it starts."
+          "requestEN": "Isolation is running out of oxygen. Get a spare cell and wire it into the pump. Let me know when it starts.",
+          "reply": {
+            "namePL": "Dzięki tobie możemy zabrać wszystkich. Przygotowałam opatrunek ratunkowy. Kombinezon poda go, gdy stracisz większość zdrowia.",
+            "nameEN": "We can get everyone out thanks to you. I packed an emergency dressing. Your suit will apply it if your health drops below 40%."
+          }
         }
       ],
       "attacks": [
@@ -2711,7 +3410,124 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Console",
+          "namePL": "Otwórz oddział",
+          "nameEN": "Open the ward",
+          "depth": 43,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Zabierz listę pacjentów",
+          "nameEN": "Take the patient list",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Scanner",
+          "namePL": "Wykryj źródło skażenia",
+          "nameEN": "Locate contamination",
+          "depth": 143,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Sample",
+          "namePL": "Pobierz wymaz",
+          "nameEN": "Take a swab",
+          "depth": 193,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Reactor",
+          "namePL": "Osłoń sterylizator",
+          "nameEN": "Guard the sterilizer",
+          "depth": 243,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 5,
+          "kind": "Valve",
+          "namePL": "Odetnij nawiew",
+          "nameEN": "Shut off the vent",
+          "depth": 293,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Generator",
+          "namePL": "Zasil windy medyczne",
+          "nameEN": "Power the medical lifts",
+          "depth": 343,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Wyślij drona po nosze",
+          "nameEN": "Send for stretchers",
+          "depth": 393,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Beacon",
+          "namePL": "Obroń strefę ewakuacji",
+          "nameEN": "Defend the evacuation zone",
+          "depth": 443,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 14
+        },
+        {
+          "id": 9,
+          "kind": "Console",
+          "namePL": "Uruchom kapsuły",
+          "nameEN": "Launch the pods",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 4,
+          "seconds": 0
+        }
+      ],
+      "contact": {
+        "name": "Lena",
+        "namePL": "Lekarka oddziałowa",
+        "nameEN": "Ward physician"
+      }
     },
     {
       "id": 13,
@@ -2830,7 +3646,11 @@
             }
           ],
           "requestPL": "Wytapiacz odlewa drony z naszych zapasów. Weź sztabkę z rozdzielni i porównaj ją ze stopem na taśmie. Przynieś mi wzorzec.",
-          "requestEN": "The Smelter is casting drones from our stock. Take the reference ingot from the switchyard, compare it with the alloy on the belt and bring it back."
+          "requestEN": "The Smelter is casting drones from our stock. Take the reference ingot from the switchyard, compare it with the alloy on the belt and bring it back.",
+          "reply": {
+            "namePL": "Teraz mamy z czego odlać rury dla kolonii. Twoją część zapasów dopisałem do ładunku. Wróci z tobą do bazy.",
+            "nameEN": "Now we can cast pipes for the colony. I've added your share of the supplies to the cargo. It'll come back to base with you."
+          }
         },
         {
           "id": 1,
@@ -2853,7 +3673,11 @@
             }
           ],
           "requestPL": "SI kieruje złom prosto do hali dronów. Z listu przewozowego odczytasz numer wagonu. Przestaw zwrotnicę i daj mi znać.",
-          "requestEN": "The AI is routing scrap straight to the drone hall. Get the wagon number from the waybill, switch the track and report back."
+          "requestEN": "The AI is routing scrap straight to the drone hall. Get the wagon number from the waybill, switch the track and report back.",
+          "reply": {
+            "namePL": "Teraz mamy z czego odlać rury dla kolonii. Twoją część zapasów dopisałem do ładunku. Wróci z tobą do bazy.",
+            "nameEN": "Now we can cast pipes for the colony. I've added your share of the supplies to the cargo. It'll come back to base with you."
+          }
         },
         {
           "id": 2,
@@ -2876,7 +3700,11 @@
             }
           ],
           "requestPL": "Formy do rur chłodzących jadą do przetopu. Przynieś ogniwo do napędu i osłaniaj suwnicę, aż zdejmę je z taśmy. Wróć po odbiór.",
-          "requestEN": "Our moulds for cooling pipes are about to be melted down. Bring a cell to the motor and cover the crane while I lift them off the belt. Meet me back here."
+          "requestEN": "Our moulds for cooling pipes are about to be melted down. Bring a cell to the motor and cover the crane while I lift them off the belt. Meet me back here.",
+          "reply": {
+            "namePL": "Teraz mamy z czego odlać rury dla kolonii. Twoją część zapasów dopisałem do ładunku. Wróci z tobą do bazy.",
+            "nameEN": "Now we can cast pipes for the colony. I've added your share of the supplies to the cargo. It'll come back to base with you."
+          }
         }
       ],
       "attacks": [
@@ -2963,7 +3791,135 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Console",
+          "namePL": "Odblokuj śluzę dostaw",
+          "nameEN": "Unlock the freight airlock",
+          "depth": 43,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Zabierz rejestr ważeń",
+          "nameEN": "Take the weighbridge log",
+          "depth": 93,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Scanner",
+          "namePL": "Namierz sygnał SI",
+          "nameEN": "Trace the AI signal",
+          "depth": 143,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Generator",
+          "namePL": "Broń zasilania awaryjnego",
+          "nameEN": "Guard backup power",
+          "depth": 193,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 4,
+          "kind": "Reactor",
+          "namePL": "Odłącz linię dronów",
+          "nameEN": "Shut down the drone line",
+          "depth": 243,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Valve",
+          "namePL": "Otwórz obieg chłodzenia",
+          "nameEN": "Open the coolant loop",
+          "depth": 293,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Cell",
+          "namePL": "Zabierz ogniwo zapłonowe",
+          "nameEN": "Collect the ignition cell",
+          "depth": 343,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Dostarcz ogniwo do pieców",
+          "nameEN": "Send the cell to the furnaces",
+          "depth": 393,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Furnace",
+          "namePL": "Rozpal piece indukcyjne",
+          "nameEN": "Fire up the furnaces",
+          "depth": 443,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "Beacon",
+          "namePL": "Osłoń pierwszy wytop",
+          "nameEN": "Guard the first melt",
+          "depth": 493,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 14
+        },
+        {
+          "id": 10,
+          "kind": "Console",
+          "namePL": "Oddaj sterowanie załodze",
+          "nameEN": "Return control to the crew",
+          "depth": 543,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 4,
+          "seconds": 0
+        }
+      ],
+      "contact": {
+        "name": "Igor",
+        "namePL": "Technik pieców indukcyjnych",
+        "nameEN": "Induction furnace technician"
+      }
     },
     {
       "id": 14,
@@ -3084,7 +4040,11 @@
             }
           ],
           "requestPL": "Pusty tramwaj krąży po pętli. Jego dzwonek przyciąga stado pod nasz schron. Zdobądź kod i odłącz szyny. Wróć po klucz do osłony.",
-          "requestEN": "An empty tram keeps circling the loop. Its bell draws the pack to our shelter. Find the code and cut rail power. Come back for the shield key."
+          "requestEN": "An empty tram keeps circling the loop. Its bell draws the pack to our shelter. Find the code and cut rail power. Come back for the shield key.",
+          "reply": {
+            "namePL": "Na peronie cisza. Podłączyłam twój pancerz do zapasowej sieci. Gdy wejdziesz na plac, dostaniesz sześć sekund osłony.",
+            "nameEN": "The platform is quiet. I linked your suit to the backup grid. You get six seconds of shielding when you enter the square."
+          }
         },
         {
           "id": 1,
@@ -3107,7 +4067,11 @@
             }
           ],
           "requestPL": "Ludzie z peronu nie widzą wejścia do schronu. Zdobądź baterię i pilnuj tablicy, aż zapali się zielona strzałka. Daj mi znać.",
-          "requestEN": "The people on the platform cannot see the shelter door. Find a battery and protect the sign until the green arrow comes on. Report back."
+          "requestEN": "The people on the platform cannot see the shelter door. Find a battery and protect the sign until the green arrow comes on. Report back.",
+          "reply": {
+            "namePL": "Na peronie cisza. Podłączyłam twój pancerz do zapasowej sieci. Gdy wejdziesz na plac, dostaniesz sześć sekund osłony.",
+            "nameEN": "The platform is quiet. I linked your suit to the backup grid. You get six seconds of shielding when you enter the square."
+          }
         },
         {
           "id": 2,
@@ -3130,7 +4094,11 @@
             }
           ],
           "requestPL": "Mam kontakt z ostatnim pociągiem, ale na obu torach słyszę ten sam głos. Skaner znajdzie źródło. Wyślij tam drona i wróć z raportem.",
-          "requestEN": "I can hear the last train on both tracks. Use the scanner to locate the real signal. Send in a drone and bring me the report."
+          "requestEN": "I can hear the last train on both tracks. Use the scanner to locate the real signal. Send in a drone and bring me the report.",
+          "reply": {
+            "namePL": "Na peronie cisza. Podłączyłam twój pancerz do zapasowej sieci. Gdy wejdziesz na plac, dostaniesz sześć sekund osłony.",
+            "nameEN": "The platform is quiet. I linked your suit to the backup grid. You get six seconds of shielding when you enter the square."
+          }
         }
       ],
       "attacks": [
@@ -3217,7 +4185,146 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Archive",
+          "namePL": "Zabierz listę częstotliwości",
+          "nameEN": "Take the frequency list",
+          "depth": 22,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Scanner",
+          "namePL": "Namierz fałszywy alarm",
+          "nameEN": "Trace the false alarm",
+          "depth": 43,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Console",
+          "namePL": "Odblokuj linię kurierską",
+          "nameEN": "Unlock the courier line",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Drone",
+          "namePL": "Wyślij sondę do głośników",
+          "nameEN": "Probe the loudspeakers",
+          "depth": 143,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Case",
+          "namePL": "Odbierz filtr sygnału",
+          "nameEN": "Collect the signal filter",
+          "depth": 193,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Generator",
+          "namePL": "Broń podstacji",
+          "nameEN": "Guard the substation",
+          "depth": 243,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 6,
+          "kind": "Cell",
+          "namePL": "Wyjmij ogniwo wzmacniacza",
+          "nameEN": "Remove the amplifier cell",
+          "depth": 293,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Valve",
+          "namePL": "Schłodź przewody metra",
+          "nameEN": "Cool the metro lines",
+          "depth": 343,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Console",
+          "namePL": "Przekieruj transmisję",
+          "nameEN": "Reroute the transmission",
+          "depth": 393,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "Sample",
+          "namePL": "Pobierz próbkę przynęty",
+          "nameEN": "Sample the lure",
+          "depth": 443,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 10,
+          "kind": "Beacon",
+          "namePL": "Osłoń sygnał zastępczy",
+          "nameEN": "Guard the decoy signal",
+          "depth": 493,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 13
+        },
+        {
+          "id": 11,
+          "kind": "Reactor",
+          "namePL": "Odłącz syreny łowców",
+          "nameEN": "Disconnect the hunting sirens",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 4,
+          "seconds": 0
+        }
+      ],
+      "contact": {
+        "name": "Ewa",
+        "namePL": "Operatorka nocnego metra",
+        "nameEN": "Night metro operator"
+      }
     },
     {
       "id": 15,
@@ -3337,7 +4444,16 @@
             }
           ],
           "requestPL": "SI wymazała nazwiska z komór. Szukam brata. Znajdź rejestr opasek, dopasuj tętna na skanerze i przynieś mi listę.",
-          "requestEN": "The AI erased every name on the pods. I need to find my brother. Find the wristband log, match the pulses on the scanner and bring me the list."
+          "requestEN": "The AI erased every name on the pods. I need to find my brother. Find the wristband log, match the pulses on the scanner and bring me the list.",
+          "reply": {
+            "namePL": "Olek. Komora B. Mój brat. Znam już dawki leków dla całej dwunastki. Przesyłam je do komór.",
+            "nameEN": "Olek. Ward B. My brother. Now I know the right dose for all twelve. Sending the records to the pods."
+          },
+          "lateReply": {
+            "fromStep": 11,
+            "namePL": "Olek, mój brat, był w grupie B. Mam już wszystkie nazwiska. Nikt nie zaginął.",
+            "nameEN": "My brother Olek was in group B. I have all the names now. Nobody is missing."
+          }
         },
         {
           "id": 1,
@@ -3360,7 +4476,16 @@
             }
           ],
           "requestPL": "Na płótnie od środka osiada szron. Gdzie mam przyjąć ludzi po wybudzeniu? Przynieś paliwo, podłącz grzałki i wróć po mnie.",
-          "requestEN": "There's frost inside the tent. Anyone fresh out of a pod will freeze in a minute. Get fuel, wire up the heaters and come back for me."
+          "requestEN": "There's frost inside the tent. Anyone fresh out of a pod will freeze in a minute. Get fuel, wire up the heaters and come back for me.",
+          "reply": {
+            "namePL": "Już czuję ciepło. Przełączę nadwyżkę mocy na wymiennik w komorach.",
+            "nameEN": "I can feel the heat already. I'll divert the spare power to the heat exchanger in the wards."
+          },
+          "lateReply": {
+            "fromStep": 11,
+            "namePL": "W namiocie jest już ciepło. Cała dwunastka może się tu schronić.",
+            "nameEN": "The tent is warm now. All twelve can take shelter here."
+          }
         },
         {
           "id": 2,
@@ -3383,7 +4508,16 @@
             }
           ],
           "requestPL": "Ratownicy minęli nas dwa razy. W tej bieli nie widzą nawet własnych śladów. Wyślij drona z flarą i broń latarni, aż dotrą do mostu. Wróć do mnie.",
-          "requestEN": "The medics passed us twice. They can't even see their own tracks in this blizzard. Send up a flare drone and guard the beacon until they reach the bridge. Report back."
+          "requestEN": "The medics passed us twice. They can't even see their own tracks in this blizzard. Send up a flare drone and guard the beacon until they reach the bridge. Report back.",
+          "reply": {
+            "namePL": "Widzę latarki na moście! Mamy dość rąk, żeby obsłużyć oba panele medyczne naraz.",
+            "nameEN": "I see flashlights on the bridge! We have enough hands to run both medical panels at once."
+          },
+          "lateReply": {
+            "fromStep": 11,
+            "namePL": "Patrol dotarł do mostu. Ratownicy odprowadzą wszystkich na lądowisko.",
+            "nameEN": "The patrol made it to the bridge. The medics will escort everyone to the landing pad."
+          }
         }
       ],
       "attacks": [
@@ -3470,7 +4604,157 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Dostrój odbiornik SOS",
+          "nameEN": "Tune the SOS receiver",
+          "depth": 22,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Odczytaj raport ewakuacji",
+          "nameEN": "Read the evacuation report",
+          "depth": 43,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Valve",
+          "namePL": "Zamknij uszkodzony obieg",
+          "nameEN": "Isolate the ruptured line",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Cell",
+          "namePL": "Zabierz ogniwo rozruchowe",
+          "nameEN": "Take the starter cell",
+          "depth": 143,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Generator",
+          "namePL": "Zasil kriokomory",
+          "nameEN": "Power the cryo wards",
+          "depth": 193,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Console",
+          "namePL": "Odbierz SI kontrolę nad stacją",
+          "nameEN": "Override AI control",
+          "depth": 243,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Scanner",
+          "namePL": "Sprawdź tętno kolonistów",
+          "nameEN": "Check the colonists' pulses",
+          "depth": 293,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Wyślij drona z lekami",
+          "nameEN": "Launch the medical drone",
+          "depth": 343,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Valve",
+          "namePL": "Otwórz dopływ ciepła",
+          "nameEN": "Open the heating valve",
+          "depth": 393,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "CryoPod",
+          "namePL": "Osłoń wybudzanie grupy A",
+          "nameEN": "Guard group A as they wake",
+          "depth": 443,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 10,
+          "kind": "CryoPod",
+          "namePL": "Osłoń wybudzanie grupy B",
+          "nameEN": "Guard group B as they wake",
+          "depth": 493,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 13
+        },
+        {
+          "id": 11,
+          "kind": "Console",
+          "namePL": "Włącz światła lądowiska",
+          "nameEN": "Turn on the landing lights",
+          "depth": 522,
+          "lateral": -6.7,
+          "onDeck": false,
+          "circuit": 4,
+          "seconds": 0
+        },
+        {
+          "id": 12,
+          "kind": "Beacon",
+          "namePL": "Daj promowi sygnał do lądowania",
+          "nameEN": "Send the landing signal",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        }
+      ],
+      "contact": {
+        "name": "Mira",
+        "namePL": "Ratowniczka polarna",
+        "nameEN": "Polar rescue medic"
+      }
     },
     {
       "id": 16,
@@ -3591,7 +4875,11 @@
             }
           ],
           "requestPL": "Podpisałem odbiór leków, a w skrzyniach jest amunicja. Znajdź wykaz dostaw, zeskanuj plomby i przynieś mi dokumenty.",
-          "requestEN": "I signed for medicine. The crates are full of ammo. Find the delivery log, scan the seals and bring me the papers."
+          "requestEN": "I signed for medicine. The crates are full of ammo. Find the delivery log, scan the seals and bring me the papers.",
+          "reply": {
+            "namePL": "Plomby z transportu leków! Ktoś zamienił skrzynie przy bramie. Już wiem, gdzie szukać leków.",
+            "nameEN": "The seals are from the medical shipment! Someone switched crates at the gate. Now I know where to find the medicine."
+          }
         },
         {
           "id": 1,
@@ -3614,7 +4902,11 @@
             }
           ],
           "requestPL": "Magazynierzy utknęli na rampie. Zabierz ogniwo z warsztatu i opuść windę z pulpitu w hali. Wróć, gdy zjadą na dół.",
-          "requestEN": "The crew is stranded on the loading platform. Get a battery from the workshop and lower the lift from the hall console. Tell me when they're down."
+          "requestEN": "The crew is stranded on the loading platform. Get a battery from the workshop and lower the lift from the hall console. Tell me when they're down.",
+          "reply": {
+            "namePL": "Z windy wysiadło sześć osób. To cała moja zmiana! Podłączymy twój pancerz do zapasowych ogniw.",
+            "nameEN": "Six people stepped out of that lift. My whole shift! We'll hook your suit up to our spare cells."
+          }
         },
         {
           "id": 2,
@@ -3637,7 +4929,11 @@
             }
           ],
           "requestPL": "Dym zasłania plac. Kierowcy nie widzą, która brama jest otwarta. Wyślij drona, osłoń światło przy wyjeździe i wróć do mnie.",
-          "requestEN": "Smoke covers the yard. Our drivers can't see which gate is open. Send a drone to find it, guard the exit light and come back."
+          "requestEN": "Smoke covers the yard. Our drivers can't see which gate is open. Send a drone to find it, guard the exit light and come back.",
+          "reply": {
+            "namePL": "Widzę światła ciężarówek przy bramie. Kierowcy znają już drogę. Zajmę się twoją osłoną.",
+            "nameEN": "I see headlights at the gate. The drivers know the way now. I'll take care of your shield."
+          }
         }
       ],
       "attacks": [
@@ -3724,7 +5020,168 @@
           "count": 2,
           "power": 12
         }
-      ]
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Zeskanuj etykietę skrzyni",
+          "nameEN": "Scan the crate label",
+          "depth": 22,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Zabierz list przewozowy",
+          "nameEN": "Take the waybill",
+          "depth": 43,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Console",
+          "namePL": "Na kładce otwórz zbrojownię",
+          "nameEN": "Unlock armoury from gantry",
+          "depth": 72.6,
+          "lateral": 1.68,
+          "onDeck": true,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Generator",
+          "namePL": "Odłącz taśmę załadunkową",
+          "nameEN": "Stop the loading belt",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Case",
+          "namePL": "Zabierz moduł łączności",
+          "nameEN": "Take the comms unit",
+          "depth": 143,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Console",
+          "namePL": "Przechwyć rozkaz ataku",
+          "nameEN": "Intercept the attack order",
+          "depth": 193,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Valve",
+          "namePL": "Odetnij paliwo wyrzutni",
+          "nameEN": "Cut fuel to the launcher",
+          "depth": 243,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Wyślij drona do konwoju",
+          "nameEN": "Send a drone to the convoy",
+          "depth": 293,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Cell",
+          "namePL": "Zabierz ogniwo rezerwowe",
+          "nameEN": "Take the spare cell",
+          "depth": 343,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "Generator",
+          "namePL": "Osłoń rozruch agregatu",
+          "nameEN": "Guard generator start-up",
+          "depth": 393,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 10,
+          "kind": "Archive",
+          "namePL": "Zdobądź szyfr dowództwa",
+          "nameEN": "Get the command cipher",
+          "depth": 443,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 11,
+          "kind": "Console",
+          "namePL": "Przejmij łącze wyrzutni",
+          "nameEN": "Take over the launcher link",
+          "depth": 493,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 12,
+          "kind": "CommandKey",
+          "namePL": "Zabierz klucz z lewej galerii",
+          "nameEN": "Get the key on the left gallery",
+          "depth": 525,
+          "lateral": -9.5,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 13,
+          "kind": "Beacon",
+          "namePL": "Broń nadajnika blokady",
+          "nameEN": "Defend the shutdown relay",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 13
+        }
+      ],
+      "contact": {
+        "name": "Borys",
+        "namePL": "Kwatermistrz arsenału",
+        "nameEN": "Arsenal quartermaster"
+      }
     }
   ],
   "classes": [
@@ -3928,7 +5385,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "55d9d82d855369d459c69f3954a1b9b7"
+      "modelGuid": "55d9d82d855369d459c69f3954a1b9b7",
+      "material": "Overview",
+      "meshGuid": "4198322c11e01224d983b86e74a6f749"
     },
     {
       "id": "Juno",
@@ -3944,7 +5403,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "4c34f7fb15b7d1643a6fc9b346331ea9"
+      "modelGuid": "4c34f7fb15b7d1643a6fc9b346331ea9",
+      "material": "Overview",
+      "meshGuid": "a5e92ceadfc78334e8a5a622f1d934ac"
     },
     {
       "id": "Ember",
@@ -3960,7 +5421,9 @@
       "kind": "Plasma",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "83f4071c5e7e5064fa2642fc8ef1d683"
+      "modelGuid": "83f4071c5e7e5064fa2642fc8ef1d683",
+      "material": "Overview",
+      "meshGuid": "5344418392be38546a565e69961d1ee7"
     },
     {
       "id": "Basil",
@@ -3976,7 +5439,9 @@
       "kind": "Shotgun",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "151e029d1711cd94aad698464405c883"
+      "modelGuid": "151e029d1711cd94aad698464405c883",
+      "material": "Overview",
+      "meshGuid": "d45d53d246b1cf7419c0b8ecb360ebe1"
     },
     {
       "id": "Cinder",
@@ -3992,7 +5457,9 @@
       "kind": "Shotgun",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "9da4953a25d695b498d74a6ff0daf789"
+      "modelGuid": "9da4953a25d695b498d74a6ff0daf789",
+      "material": "Overview",
+      "meshGuid": "08178acaa5ce56840a18b8b6b84a562b"
     },
     {
       "id": "Spectra",
@@ -4008,7 +5475,9 @@
       "kind": "Laser",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "05fa4f0a66245f845875b1629fd1eb62"
+      "modelGuid": "05fa4f0a66245f845875b1629fd1eb62",
+      "material": "Overview",
+      "meshGuid": "cd1a8e112186d0448ad2381a57cf5603"
     },
     {
       "id": "Solaris",
@@ -4024,7 +5493,9 @@
       "kind": "Plasma",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "b3d1fdd36611b474bb2d9ee2a8491ea9"
+      "modelGuid": "b3d1fdd36611b474bb2d9ee2a8491ea9",
+      "material": "Overview",
+      "meshGuid": "30f768162642dd142a4ee995f792f84b"
     },
     {
       "id": "Lynx",
@@ -4040,7 +5511,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "5bf6405af9a5f754d8472d01518d6f83"
+      "modelGuid": "5bf6405af9a5f754d8472d01518d6f83",
+      "material": "Overview",
+      "meshGuid": "a13d2603fe72454419b4a9ec279633cc"
     },
     {
       "id": "Strix",
@@ -4056,7 +5529,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "e9038b19db76a96479757ffbbfab089a"
+      "modelGuid": "e9038b19db76a96479757ffbbfab089a",
+      "material": "Overview",
+      "meshGuid": "655d3bc6a9c39fd428c7355f22d2e90a"
     },
     {
       "id": "Comet",
@@ -4072,7 +5547,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "e61355fff1143eb43b53b9fdef0be6b1"
+      "modelGuid": "e61355fff1143eb43b53b9fdef0be6b1",
+      "material": "Overview",
+      "meshGuid": "c0ba620c0ef445049ad1ec2c3c910472"
     },
     {
       "id": "Rook",
@@ -4088,7 +5565,9 @@
       "kind": "Shotgun",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "a0c4ae0014ac6534385e2b5a40e322e1"
+      "modelGuid": "a0c4ae0014ac6534385e2b5a40e322e1",
+      "material": "Overview",
+      "meshGuid": "e13b4b11d1509b7479c5871e3daa1b52"
     },
     {
       "id": "Kite",
@@ -4104,7 +5583,9 @@
       "kind": "SMG",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "c4b6524adc3bd6944ac947536131965d"
+      "modelGuid": "c4b6524adc3bd6944ac947536131965d",
+      "material": "Overview",
+      "meshGuid": "91cf95754f3eb7c48ad6a8185192b50d"
     },
     {
       "id": "Atlas",
@@ -4120,7 +5601,9 @@
       "kind": "Heavy",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "c39a895b22f5dca4f9324aefa3292d81"
+      "modelGuid": "c39a895b22f5dca4f9324aefa3292d81",
+      "material": "Overview",
+      "meshGuid": "3a6f5ca8b4af3404bb20d2845bd545b7"
     },
     {
       "id": "Hydra",
@@ -4136,7 +5619,9 @@
       "kind": "Heavy",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "0d797c6c3d91c224abdb59562c5a43c5"
+      "modelGuid": "0d797c6c3d91c224abdb59562c5a43c5",
+      "material": "Overview",
+      "meshGuid": "97ba051f9be71514fb5662c6ce5cc700"
     },
     {
       "id": "Vega",
@@ -4152,7 +5637,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "24e9d606c162a5f408be7be8b659b117"
+      "modelGuid": "24e9d606c162a5f408be7be8b659b117",
+      "material": "Overview",
+      "meshGuid": "05ee0bfd8fdedc54abf79a3e35cdf419"
     },
     {
       "id": "Lucent",
@@ -4168,7 +5655,9 @@
       "kind": "Laser",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "0ee751b0af3bf044ab4b1c0e14d99729"
+      "modelGuid": "0ee751b0af3bf044ab4b1c0e14d99729",
+      "material": "Overview",
+      "meshGuid": "9ca2a0c195010a04dbc18ccd00de74b3"
     },
     {
       "id": "Mica",
@@ -4184,7 +5673,9 @@
       "kind": "SMG",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "a35de35968f4a1e4cbd146a61c4ab991"
+      "modelGuid": "a35de35968f4a1e4cbd146a61c4ab991",
+      "material": "Overview",
+      "meshGuid": "f88ad4df63e97854bbc6441665cd8c6e"
     },
     {
       "id": "Flicker",
@@ -4200,7 +5691,9 @@
       "kind": "SMG",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "56cfcc9a0ca78f0479ee0296cbb8d6be"
+      "modelGuid": "56cfcc9a0ca78f0479ee0296cbb8d6be",
+      "material": "Overview",
+      "meshGuid": "e974b25604350ad4da0b113414866f3d"
     },
     {
       "id": "Volt",
@@ -4216,7 +5709,9 @@
       "kind": "SMG",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "8fee0dfbfcedf864b9c9939592641aca"
+      "modelGuid": "8fee0dfbfcedf864b9c9939592641aca",
+      "material": "Overview",
+      "meshGuid": "a058a02f8c41d244f806960243d8a4de"
     },
     {
       "id": "Swift",
@@ -4232,7 +5727,9 @@
       "kind": "SMG",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "1ad0e57c8b8ab2147980f9800c1536f0"
+      "modelGuid": "1ad0e57c8b8ab2147980f9800c1536f0",
+      "material": "Overview",
+      "meshGuid": "3dc5f87038518f641a740c1d75e6eb54"
     },
     {
       "id": "Rampart",
@@ -4248,7 +5745,9 @@
       "kind": "Heavy",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "6e4b8b8f105cefc4fb65ec1c176041e0"
+      "modelGuid": "6e4b8b8f105cefc4fb65ec1c176041e0",
+      "material": "Overview",
+      "meshGuid": "170cdefb91e590b4a87ade3503fbef25"
     },
     {
       "id": "Singularity",
@@ -4264,7 +5763,9 @@
       "kind": "Plasma",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "3064b3962398d094380543121102526e"
+      "modelGuid": "3064b3962398d094380543121102526e",
+      "material": "Overview",
+      "meshGuid": "bce9311e3b3ee4845a1cf633f2aa3cb1"
     },
     {
       "id": "Quark",
@@ -4280,7 +5781,9 @@
       "kind": "SMG",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "353cab79b88cbb64ea2bfa88e57845b8"
+      "modelGuid": "353cab79b88cbb64ea2bfa88e57845b8",
+      "material": "Overview",
+      "meshGuid": "5f93eeecf906288428ffaffc22db27f8"
     },
     {
       "id": "Prism",
@@ -4296,7 +5799,9 @@
       "kind": "Laser",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "2ad159d6cc6cf3b4ea9d8104383cc439"
+      "modelGuid": "2ad159d6cc6cf3b4ea9d8104383cc439",
+      "material": "Overview",
+      "meshGuid": "87de751acb6065c479da9bc8f77a4e70"
     },
     {
       "id": "Zip",
@@ -4312,7 +5817,9 @@
       "kind": "SMG",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "5f9b1d2030275004f9a673e5af259240"
+      "modelGuid": "5f9b1d2030275004f9a673e5af259240",
+      "material": "Overview",
+      "meshGuid": "5558fac18e8db6b4398e3c3d2bf23afa"
     },
     {
       "id": "Flux",
@@ -4328,7 +5835,9 @@
       "kind": "Plasma",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "36cde8065a3502948b207a0f71bb662e"
+      "modelGuid": "36cde8065a3502948b207a0f71bb662e",
+      "material": "Overview",
+      "meshGuid": "647516dabac860043b9ee27362a59e11"
     },
     {
       "id": "Ariel",
@@ -4344,7 +5853,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "053c516023d31ca4d8767472ffb72af1"
+      "modelGuid": "053c516023d31ca4d8767472ffb72af1",
+      "material": "Overview",
+      "meshGuid": "e5f358f782cbd974992fd96e25ce5692"
     },
     {
       "id": "Pulse",
@@ -4360,7 +5871,9 @@
       "kind": "Laser",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "4602d9e2436bdb649bc07f82f14d4528"
+      "modelGuid": "4602d9e2436bdb649bc07f82f14d4528",
+      "material": "Overview",
+      "meshGuid": "4cf5cdf4e4fd1ed48839910f4146c95c"
     },
     {
       "id": "Horizon",
@@ -4376,7 +5889,9 @@
       "kind": "Sniper",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "66e36d3d4ce006d4a88c970587470d82"
+      "modelGuid": "66e36d3d4ce006d4a88c970587470d82",
+      "material": "Overview",
+      "meshGuid": "d955111198747bd41b74d1592c9be6e3"
     },
     {
       "id": "Polaris",
@@ -4392,7 +5907,9 @@
       "kind": "Sniper",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "0bbb8dab59bbcae4c88422d2f0117c00"
+      "modelGuid": "0bbb8dab59bbcae4c88422d2f0117c00",
+      "material": "Overview",
+      "meshGuid": "4bebfcd285da6424c889763eab7442e3"
     },
     {
       "id": "Astra",
@@ -4408,7 +5925,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "58ea73e982801cc4884e820209fd64bb"
+      "modelGuid": "58ea73e982801cc4884e820209fd64bb",
+      "material": "Overview",
+      "meshGuid": "42ef3576a30e8104a98e1b607d58cdbd"
     },
     {
       "id": "Halo",
@@ -4424,7 +5943,9 @@
       "kind": "Laser",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "2ffe9273f19239448ab2cacaf67f9ce7"
+      "modelGuid": "2ffe9273f19239448ab2cacaf67f9ce7",
+      "material": "Overview",
+      "meshGuid": "36ef9d2cbc55b2248898c61bdd123af0"
     },
     {
       "id": "Drift",
@@ -4440,7 +5961,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "67f1c73283f97924383ac92fb25ff7ea"
+      "modelGuid": "67f1c73283f97924383ac92fb25ff7ea",
+      "material": "Overview",
+      "meshGuid": "1336ec90f16511c44b68755e2117fbad"
     },
     {
       "id": "Helix",
@@ -4456,7 +5979,9 @@
       "kind": "Plasma",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "a68844a2e119f624abf5a70a196d2809"
+      "modelGuid": "a68844a2e119f624abf5a70a196d2809",
+      "material": "Overview",
+      "meshGuid": "91d07a70204e644419e0decce5af27f0"
     },
     {
       "id": "Falcon",
@@ -4472,7 +5997,9 @@
       "kind": "Rifle",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "25171e4a7cd21fe44b58bbec466da9a1"
+      "modelGuid": "25171e4a7cd21fe44b58bbec466da9a1",
+      "material": "Overview",
+      "meshGuid": "257a33d1590bf2e478eb95296bd8ab2e"
     },
     {
       "id": "Vesper",
@@ -4488,7 +6015,9 @@
       "kind": "SMG",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "afdcd63b04496cd47bb8968b9d8f02b0"
+      "modelGuid": "afdcd63b04496cd47bb8968b9d8f02b0",
+      "material": "Overview",
+      "meshGuid": "48d79c4a83ca4414ebb44989a8414c61"
     },
     {
       "id": "Boreal",
@@ -4504,7 +6033,9 @@
       "kind": "Sniper",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "745a82af3bfeda64ebf85e71b138b71c"
+      "modelGuid": "745a82af3bfeda64ebf85e71b138b71c",
+      "material": "Overview",
+      "meshGuid": "72f9248ab0d7d10498390c5d4fb7be77"
     },
     {
       "id": "Solstice",
@@ -4520,7 +6051,9 @@
       "kind": "Sniper",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "eaf6c3b0970623c4984c9617f8d7a046"
+      "modelGuid": "eaf6c3b0970623c4984c9617f8d7a046",
+      "material": "Overview",
+      "meshGuid": "e1d0fe95595e9cb409f4715e466da86f"
     },
     {
       "id": "Eclipse",
@@ -4536,7 +6069,9 @@
       "kind": "Sniper",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "0a22577ca8280ef459ed79215b4fa5f0"
+      "modelGuid": "0a22577ca8280ef459ed79215b4fa5f0",
+      "material": "Overview",
+      "meshGuid": "c943276b5871ee0408550ec57066b089"
     },
     {
       "id": "Nimbus",
@@ -4552,7 +6087,9 @@
       "kind": "Sniper",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "7138b03292045364d9f3ee2056fdf1f1"
+      "modelGuid": "7138b03292045364d9f3ee2056fdf1f1",
+      "material": "Overview",
+      "meshGuid": "5bdeea1b16cfc4f4885c2e99d4ee1873"
     },
     {
       "id": "Pip",
@@ -4568,7 +6105,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "db35e0f43c88c1341bf2911d0b60c4f0"
+      "modelGuid": "db35e0f43c88c1341bf2911d0b60c4f0",
+      "material": "Overview",
+      "meshGuid": "8ed5ec558fff37546b63f44df5779184"
     },
     {
       "id": "Iris",
@@ -4584,7 +6123,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "81bd54965b2a6b5479ef8d043ae383d1"
+      "modelGuid": "81bd54965b2a6b5479ef8d043ae383d1",
+      "material": "Overview",
+      "meshGuid": "134b0d8f7b8bfe546b848f13ccfb87ef"
     },
     {
       "id": "Argo",
@@ -4600,7 +6141,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "0d2fdd104aafdd04e8ebc39495dfcc43"
+      "modelGuid": "0d2fdd104aafdd04e8ebc39495dfcc43",
+      "material": "Overview",
+      "meshGuid": "b0f845a3a8da9ee4c8847d600195ae84"
     },
     {
       "id": "Nova",
@@ -4616,7 +6159,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "cb108f849a0d7d748a8a6a427bc4cbf1"
+      "modelGuid": "cb108f849a0d7d748a8a6a427bc4cbf1",
+      "material": "Overview",
+      "meshGuid": "278d223efd1d1a846b5352f071e500bd"
     },
     {
       "id": "Zeta",
@@ -4632,7 +6177,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "a4f5689fe3dd8c84c9ec5a89ccf51780"
+      "modelGuid": "a4f5689fe3dd8c84c9ec5a89ccf51780",
+      "material": "Overview",
+      "meshGuid": "37549431b7e216647b835e1a7f1e3576"
     },
     {
       "id": "Clio",
@@ -4648,7 +6195,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "a6b44ef06f5bf414c817389712ed56d7"
+      "modelGuid": "a6b44ef06f5bf414c817389712ed56d7",
+      "material": "Overview",
+      "meshGuid": "c3914e1b82b11ab49938236bf5e6a5e2"
     },
     {
       "id": "Echo",
@@ -4664,7 +6213,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "7cbb0863567f62049b5491e7e5cc0882"
+      "modelGuid": "7cbb0863567f62049b5491e7e5cc0882",
+      "material": "Overview",
+      "meshGuid": "b8dd3c70040e4424cbff01ea61673317"
     },
     {
       "id": "Ion",
@@ -4680,7 +6231,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "ac289043509d6264fad2aed900a4372e"
+      "modelGuid": "ac289043509d6264fad2aed900a4372e",
+      "material": "Overview",
+      "meshGuid": "4ee1f3aaaa7e6a047a60d92c4df91959"
     },
     {
       "id": "Emberling",
@@ -4696,7 +6249,9 @@
       "kind": "Pistol",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "8df5a08301af4794faaa35505103731e"
+      "modelGuid": "8df5a08301af4794faaa35505103731e",
+      "material": "Overview",
+      "meshGuid": "cc322f3ae54812748b538ca8bb3c9ea3"
     },
     {
       "id": "Caldera",
@@ -4712,7 +6267,9 @@
       "kind": "Launcher",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "da774eaf9c812574cbe98e359e2ce587"
+      "modelGuid": "da774eaf9c812574cbe98e359e2ce587",
+      "material": "Overview",
+      "meshGuid": "6f67efd5918b25942b58b85a79fdbcb1"
     },
     {
       "id": "Cyclone",
@@ -4728,7 +6285,9 @@
       "kind": "Heavy",
       "slotName": "None",
       "playable": true,
-      "modelGuid": "ca476ee1ef6a8b849bbb6c4a566e4469"
+      "modelGuid": "ca476ee1ef6a8b849bbb6c4a566e4469",
+      "material": "Overview",
+      "meshGuid": "691df205c7f40a2418aec8684de1f87e"
     },
     {
       "id": "Aurora",
@@ -4744,7 +6303,9 @@
       "kind": "Launcher",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "c8572af2e47ab2a409cf2a95142fa437"
+      "modelGuid": "c8572af2e47ab2a409cf2a95142fa437",
+      "material": "Overview",
+      "meshGuid": "4fcc94a76a62adb4a9cfb44abf4ed2f0"
     },
     {
       "id": "Titan",
@@ -4760,7 +6321,9 @@
       "kind": "Launcher",
       "slotName": "None",
       "playable": false,
-      "modelGuid": "30664006963abe34dbaf9c44503a985e"
+      "modelGuid": "30664006963abe34dbaf9c44503a985e",
+      "material": "Overview",
+      "meshGuid": "df1dfd3d408873b4ea7dbcafa3e7873f"
     }
   ],
   "modules": [
@@ -4778,7 +6341,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "855414d3b2133ac4eb6440c13fdc298a"
+      "modelGuid": "855414d3b2133ac4eb6440c13fdc298a",
+      "material": "Options",
+      "meshGuid": "ac757e07ba4dbb04ca15a1a1520b6a02"
     },
     {
       "id": "Magazine-002",
@@ -4794,7 +6359,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "dc16186a6bc4e0c40b8badc8fc611a70"
+      "modelGuid": "dc16186a6bc4e0c40b8badc8fc611a70",
+      "material": "Options",
+      "meshGuid": "92a3058638f5c5e41bc7449fea477645"
     },
     {
       "id": "Stock-003",
@@ -4810,7 +6377,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "d3f39f8e469e2f940baa04e47295050b"
+      "modelGuid": "d3f39f8e469e2f940baa04e47295050b",
+      "material": "Options",
+      "meshGuid": "aaecf59eae4d1f54aa34acf5452a56b4"
     },
     {
       "id": "LaserSight-004",
@@ -4826,7 +6395,9 @@
       "kind": "Module",
       "slotName": "LaserSight",
       "playable": false,
-      "modelGuid": "425f900e5e0d2b341b6c3983c79f26ff"
+      "modelGuid": "425f900e5e0d2b341b6c3983c79f26ff",
+      "material": "Options",
+      "meshGuid": "6b6ddd42f164fab4290babad7dfd0a7c"
     },
     {
       "id": "Barrel-005",
@@ -4842,7 +6413,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "40b26e86c4739f04592ec0cbcff2a664"
+      "modelGuid": "40b26e86c4739f04592ec0cbcff2a664",
+      "material": "Options",
+      "meshGuid": "7550f231c96aae1489fff9b5d4b2d9ba"
     },
     {
       "id": "Support-006",
@@ -4858,7 +6431,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "553fc5f09bc68584ead10c0d44f87fe9"
+      "modelGuid": "553fc5f09bc68584ead10c0d44f87fe9",
+      "material": "Options",
+      "meshGuid": "b26504f1ac520d542adddfaddd3b5e26"
     },
     {
       "id": "Light-007",
@@ -4874,7 +6449,9 @@
       "kind": "Module",
       "slotName": "Light",
       "playable": false,
-      "modelGuid": "3eb5a34ba111560409b048731828431c"
+      "modelGuid": "3eb5a34ba111560409b048731828431c",
+      "material": "Options",
+      "meshGuid": "2cc9420f8194bef41b554fed6c865e42"
     },
     {
       "id": "Support-008",
@@ -4890,7 +6467,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "5c9fe6935ae50104ea6badfec54f74d9"
+      "modelGuid": "5c9fe6935ae50104ea6badfec54f74d9",
+      "material": "Options",
+      "meshGuid": "9ba5f1983f5afb74ca129fb183fe7ca4"
     },
     {
       "id": "Grip-009",
@@ -4906,7 +6485,9 @@
       "kind": "Module",
       "slotName": "Grip",
       "playable": false,
-      "modelGuid": "207249a778a6b9e4992888603396b0a0"
+      "modelGuid": "207249a778a6b9e4992888603396b0a0",
+      "material": "Options",
+      "meshGuid": "4969bd651bee67341861e848c7cd7bb8"
     },
     {
       "id": "LaserSight-010",
@@ -4922,7 +6503,9 @@
       "kind": "Module",
       "slotName": "LaserSight",
       "playable": false,
-      "modelGuid": "5d7799eff49e4cc409a14e6d181b69ef"
+      "modelGuid": "5d7799eff49e4cc409a14e6d181b69ef",
+      "material": "Options",
+      "meshGuid": "71a9d78b2973d7e48a7c5bb3b8551c8c"
     },
     {
       "id": "Stock-011",
@@ -4938,7 +6521,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "6988d528b7f7265469f60b154f464117"
+      "modelGuid": "6988d528b7f7265469f60b154f464117",
+      "material": "Overview",
+      "meshGuid": "e3bf895bcad4e874fb59d955d40f3888"
     },
     {
       "id": "Magazine-012",
@@ -4954,7 +6539,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "7304f10b75f22d244add15ce0551c98e"
+      "modelGuid": "7304f10b75f22d244add15ce0551c98e",
+      "material": "Overview",
+      "meshGuid": "4ee314a8c906f8945b0ceff7b77eb638"
     },
     {
       "id": "Barrel-013",
@@ -4970,7 +6557,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "1a1400957f6fb3b4fa491708def50d2d"
+      "modelGuid": "1a1400957f6fb3b4fa491708def50d2d",
+      "material": "Overview",
+      "meshGuid": "10479d6fd07610945b66fe994a55f78f"
     },
     {
       "id": "Magazine-014",
@@ -4986,7 +6575,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "56dbc7e9f85017b4fbef5f7bd08d7fba"
+      "modelGuid": "56dbc7e9f85017b4fbef5f7bd08d7fba",
+      "material": "Overview",
+      "meshGuid": "dd0fc92654eeb2944b43043fe730ecf4"
     },
     {
       "id": "Barrel-015",
@@ -5002,7 +6593,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "6ce2d4d3e3943fc4c885b430539d5da0"
+      "modelGuid": "6ce2d4d3e3943fc4c885b430539d5da0",
+      "material": "Overview",
+      "meshGuid": "0b10d2d51f3c9fa4b8c3812e448bf350"
     },
     {
       "id": "Barrel-016",
@@ -5018,7 +6611,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "c66e53db375e45248a91bd5c8bf5c8d4"
+      "modelGuid": "c66e53db375e45248a91bd5c8bf5c8d4",
+      "material": "Overview",
+      "meshGuid": "c865a4b9888f47c4da66611bd2613e10"
     },
     {
       "id": "Stock-017",
@@ -5034,7 +6629,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "58b6b9ceb5e55a74aa3b40de2505e28d"
+      "modelGuid": "58b6b9ceb5e55a74aa3b40de2505e28d",
+      "material": "Overview",
+      "meshGuid": "d5cde87a93baf35488d0e0213536cbcd"
     },
     {
       "id": "Magazine-018",
@@ -5050,7 +6647,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "d3cc6b304e8e69343961a23d2e3a58dc"
+      "modelGuid": "d3cc6b304e8e69343961a23d2e3a58dc",
+      "material": "Overview",
+      "meshGuid": "70242752030032948a2a783dd81f5c56"
     },
     {
       "id": "Stock-019",
@@ -5066,7 +6665,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "323ecfae07be66b49bfe6cb756ec93de"
+      "modelGuid": "323ecfae07be66b49bfe6cb756ec93de",
+      "material": "Overview",
+      "meshGuid": "563a8767668eda946adc0e98523f94f0"
     },
     {
       "id": "Stock-020",
@@ -5082,7 +6683,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "486c3ca94a4f5e64486fafbaf40d094d"
+      "modelGuid": "486c3ca94a4f5e64486fafbaf40d094d",
+      "material": "Overview",
+      "meshGuid": "522e303fb539fa04ea98b65f542d23e3"
     },
     {
       "id": "Sight-021",
@@ -5098,7 +6701,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "6bb5f9e3dc803da4eb4ed31ab601d587"
+      "modelGuid": "6bb5f9e3dc803da4eb4ed31ab601d587",
+      "material": "Overview",
+      "meshGuid": "b7bb01c24234a774d952b84fd0b51205"
     },
     {
       "id": "Support-022",
@@ -5114,7 +6719,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "e02473197e5dc7b4787e6b446e26c1b3"
+      "modelGuid": "e02473197e5dc7b4787e6b446e26c1b3",
+      "material": "Overview",
+      "meshGuid": "1bdd039e1f2898046b3fddfa876ad371"
     },
     {
       "id": "Sight-023",
@@ -5130,7 +6737,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "e3570d8230f97a144a732441f54d75f0"
+      "modelGuid": "e3570d8230f97a144a732441f54d75f0",
+      "material": "Overview",
+      "meshGuid": "80daed9db1713764099b289a6ef1aabf"
     },
     {
       "id": "Stock-024",
@@ -5146,7 +6755,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "9fdd211a4e0e4bb499493f0f818b26b9"
+      "modelGuid": "9fdd211a4e0e4bb499493f0f818b26b9",
+      "material": "Overview",
+      "meshGuid": "357ca2d323145cb4b89b17b14d8cbe03"
     },
     {
       "id": "Support-025",
@@ -5162,7 +6773,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "9e3e5a969e0f0ce4887451212d631c0c"
+      "modelGuid": "9e3e5a969e0f0ce4887451212d631c0c",
+      "material": "Overview",
+      "meshGuid": "91fef68d1d9115343af665034c2c60c1"
     },
     {
       "id": "Stock-026",
@@ -5178,7 +6791,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "b6b68bd1c95e9b14da8ac62f8a0af7cb"
+      "modelGuid": "b6b68bd1c95e9b14da8ac62f8a0af7cb",
+      "material": "Overview",
+      "meshGuid": "6e68289436b165b478130ff24be9b34b"
     },
     {
       "id": "Magazine-027",
@@ -5194,7 +6809,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "14f7ad4bece84364791599e4187ec97e"
+      "modelGuid": "14f7ad4bece84364791599e4187ec97e",
+      "material": "Overview",
+      "meshGuid": "5fdb6e387e20bd94188e215d5b87317e"
     },
     {
       "id": "Barrel-028",
@@ -5210,7 +6827,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "a241a2f0c3e1992408a0e8568bf9f92b"
+      "modelGuid": "a241a2f0c3e1992408a0e8568bf9f92b",
+      "material": "Overview",
+      "meshGuid": "38d60cd3a8e354348bdac15d74dadb23"
     },
     {
       "id": "Magazine-029",
@@ -5226,7 +6845,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "869094709b628034cb5b95846bbbf2f0"
+      "modelGuid": "869094709b628034cb5b95846bbbf2f0",
+      "material": "Overview",
+      "meshGuid": "dfcbf915dc74c6f4cad63d54eab772f6"
     },
     {
       "id": "Magazine-030",
@@ -5242,7 +6863,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "44115cb1b58f6b94cbfbe2a9c7b3f2ea"
+      "modelGuid": "44115cb1b58f6b94cbfbe2a9c7b3f2ea",
+      "material": "Overview",
+      "meshGuid": "2a148303031b6ed41a7eda1144060a85"
     },
     {
       "id": "Sight-031",
@@ -5258,7 +6881,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "1257bb93247c6ee48bfbb9886559b381"
+      "modelGuid": "1257bb93247c6ee48bfbb9886559b381",
+      "material": "Overview",
+      "meshGuid": "84e8ff0aec4be834e944dd394c98f9af"
     },
     {
       "id": "Stock-032",
@@ -5274,7 +6899,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "4eea2bc19f990484693afcc81fc90b8d"
+      "modelGuid": "4eea2bc19f990484693afcc81fc90b8d",
+      "material": "Overview",
+      "meshGuid": "e14f5312db82a054abcd56665d962a4f"
     },
     {
       "id": "Support-033",
@@ -5290,7 +6917,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "aa6e91ad3201a584896f14b6aaa136b9"
+      "modelGuid": "aa6e91ad3201a584896f14b6aaa136b9",
+      "material": "Overview",
+      "meshGuid": "56237116309a3a048a8ae74c25018a35"
     },
     {
       "id": "Magazine-034",
@@ -5306,7 +6935,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "4d35dda08f1ee934f98b37a0a3f55db5"
+      "modelGuid": "4d35dda08f1ee934f98b37a0a3f55db5",
+      "material": "Overview",
+      "meshGuid": "a525325709d175c4d8d77c220c7d32ef"
     },
     {
       "id": "Magazine-035",
@@ -5322,7 +6953,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "57be4d467007a8643ba33793294386da"
+      "modelGuid": "57be4d467007a8643ba33793294386da",
+      "material": "Overview",
+      "meshGuid": "202c11a23b090b04c89c87d9d2bf330d"
     },
     {
       "id": "Magazine-036",
@@ -5338,7 +6971,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "3b8ea169854a883468dbc5fd7650d6db"
+      "modelGuid": "3b8ea169854a883468dbc5fd7650d6db",
+      "material": "Overview",
+      "meshGuid": "a850e04068601ef4d841950ee5e0140c"
     },
     {
       "id": "Stock-037",
@@ -5354,7 +6989,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "e63bf29a544bc2a409acb6bb3de2e636"
+      "modelGuid": "e63bf29a544bc2a409acb6bb3de2e636",
+      "material": "Overview",
+      "meshGuid": "a750511cb1ea5634fbebd1d65fcbd94a"
     },
     {
       "id": "Magazine-038",
@@ -5370,7 +7007,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "6fc68d3db8aecf64ca615952eda72925"
+      "modelGuid": "6fc68d3db8aecf64ca615952eda72925",
+      "material": "Overview",
+      "meshGuid": "91fbc6846796be44eb192ee33e6e81df"
     },
     {
       "id": "Barrel-039",
@@ -5386,7 +7025,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "d32aa268edabead48ba9bc241df1e5bf"
+      "modelGuid": "d32aa268edabead48ba9bc241df1e5bf",
+      "material": "Overview",
+      "meshGuid": "7d087fb722ab8e9418f42e63301e44f2"
     },
     {
       "id": "Barrel-040",
@@ -5402,7 +7043,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "9b4b0e0c324e57848b7042efc6ef101c"
+      "modelGuid": "9b4b0e0c324e57848b7042efc6ef101c",
+      "material": "Overview",
+      "meshGuid": "43acaeb3e83f2c24780cd9354d7e61ff"
     },
     {
       "id": "Stock-041",
@@ -5418,7 +7061,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "2e36ec31e89a0af4fb3d27cecc0c1790"
+      "modelGuid": "2e36ec31e89a0af4fb3d27cecc0c1790",
+      "material": "Overview",
+      "meshGuid": "39a900703f5dd1446a1df7f2c5dd848d"
     },
     {
       "id": "Magazine-042",
@@ -5434,7 +7079,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "60ae88b9b9739024aaab5be9aac06ad0"
+      "modelGuid": "60ae88b9b9739024aaab5be9aac06ad0",
+      "material": "Overview",
+      "meshGuid": "96a49e2f1c8880a4583d6d99b62a331b"
     },
     {
       "id": "Stock-043",
@@ -5450,7 +7097,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "8d17a4b8af681764a9a475005e56d318"
+      "modelGuid": "8d17a4b8af681764a9a475005e56d318",
+      "material": "Overview",
+      "meshGuid": "4338a6bfdb279da47a59dd06556cacc5"
     },
     {
       "id": "Magazine-044",
@@ -5466,7 +7115,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "61edd815657fce047bce44f0c76b7f93"
+      "modelGuid": "61edd815657fce047bce44f0c76b7f93",
+      "material": "Overview",
+      "meshGuid": "77466e80619767e4fb6e1472958d2082"
     },
     {
       "id": "Stock-045",
@@ -5482,7 +7133,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "5bc286f8458dd944aa2f24e4164259b1"
+      "modelGuid": "5bc286f8458dd944aa2f24e4164259b1",
+      "material": "Overview",
+      "meshGuid": "edb0e517c9ca2734ba5c56bc3e47f337"
     },
     {
       "id": "Magazine-046",
@@ -5498,7 +7151,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "f0029af11a6bb8e45aceffce9e8a683f"
+      "modelGuid": "f0029af11a6bb8e45aceffce9e8a683f",
+      "material": "Overview",
+      "meshGuid": "9e765ca3f5b8f574c829371e98c54e61"
     },
     {
       "id": "Support-047",
@@ -5514,7 +7169,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "0db33e1e94ea6984cb22307a2de367b3"
+      "modelGuid": "0db33e1e94ea6984cb22307a2de367b3",
+      "material": "Overview",
+      "meshGuid": "300ad3df21543874ab16b471949fc330"
     },
     {
       "id": "Support-048",
@@ -5530,7 +7187,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "1ab9db9e227e37c43b670f0508e9aba3"
+      "modelGuid": "1ab9db9e227e37c43b670f0508e9aba3",
+      "material": "Overview",
+      "meshGuid": "5ec7d362930e5ae43b98b8d579770942"
     },
     {
       "id": "Magazine-049",
@@ -5546,7 +7205,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "e66bbd279f28e274e9a6cacb8615074f"
+      "modelGuid": "e66bbd279f28e274e9a6cacb8615074f",
+      "material": "Overview",
+      "meshGuid": "b6b2eda5ccddfc7479c5e98388133307"
     },
     {
       "id": "Barrel-050",
@@ -5562,7 +7223,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "20de6685d2910f742b6d29a0b8e7e658"
+      "modelGuid": "20de6685d2910f742b6d29a0b8e7e658",
+      "material": "Overview",
+      "meshGuid": "e64445fa8b85f394289cdc48ef90beba"
     },
     {
       "id": "Sight-051",
@@ -5578,7 +7241,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "18fb1c019cc573c4987216e4383bbe84"
+      "modelGuid": "18fb1c019cc573c4987216e4383bbe84",
+      "material": "Overview",
+      "meshGuid": "58027279d2b94ad4d905aed91f586225"
     },
     {
       "id": "Magazine-052",
@@ -5594,7 +7259,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "4adfe4b69826fa946b96ceb486d1581d"
+      "modelGuid": "4adfe4b69826fa946b96ceb486d1581d",
+      "material": "Overview",
+      "meshGuid": "750228effd5a8444dbd2857e6fe24c92"
     },
     {
       "id": "Stock-053",
@@ -5610,7 +7277,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "11a847b2d30d1244d8a404a520e1fa7f"
+      "modelGuid": "11a847b2d30d1244d8a404a520e1fa7f",
+      "material": "Overview",
+      "meshGuid": "a6e0d39d644419a4e9c1c770273a120f"
     },
     {
       "id": "Magazine-054",
@@ -5626,7 +7295,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "1a742cfb2f6c856499137c6b3e863b2f"
+      "modelGuid": "1a742cfb2f6c856499137c6b3e863b2f",
+      "material": "Overview",
+      "meshGuid": "491d4767c33a82e40a7c4b80ebee3f36"
     },
     {
       "id": "Magazine-055",
@@ -5642,7 +7313,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "315278bf919de8f4884e2be8bde95d58"
+      "modelGuid": "315278bf919de8f4884e2be8bde95d58",
+      "material": "Overview",
+      "meshGuid": "40116a57233a08d4a8f3b6b4de6b09b8"
     },
     {
       "id": "Stock-056",
@@ -5658,7 +7331,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "767ab993bf146274aa2ad5676d0dbec3"
+      "modelGuid": "767ab993bf146274aa2ad5676d0dbec3",
+      "material": "Overview",
+      "meshGuid": "81cfbf6e87228cd43b25d83a5cad07af"
     },
     {
       "id": "Magazine-057",
@@ -5674,7 +7349,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "039cb756daa1cb642adb1e9b10da18e8"
+      "modelGuid": "039cb756daa1cb642adb1e9b10da18e8",
+      "material": "Overview",
+      "meshGuid": "83452682a7a332048817e5c8eca5771b"
     },
     {
       "id": "Support-058",
@@ -5690,7 +7367,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "9fe2f8a61f8c1c14fbf57f6d1cf37be3"
+      "modelGuid": "9fe2f8a61f8c1c14fbf57f6d1cf37be3",
+      "material": "Overview",
+      "meshGuid": "13a699063539b6d49bd624986bb510ab"
     },
     {
       "id": "Magazine-059",
@@ -5706,7 +7385,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "23b8b5456ce8bc449ae3c63b508b1f06"
+      "modelGuid": "23b8b5456ce8bc449ae3c63b508b1f06",
+      "material": "Overview",
+      "meshGuid": "9e058b0f894d5744a8bc1c7b593639c8"
     },
     {
       "id": "Support-060",
@@ -5722,7 +7403,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "1fa35f67538ab454fa1377642823a2f1"
+      "modelGuid": "1fa35f67538ab454fa1377642823a2f1",
+      "material": "Overview",
+      "meshGuid": "26d519423d1bff4419b50fe31dc227d7"
     },
     {
       "id": "Stock-061",
@@ -5738,7 +7421,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "58717e53bb49895449e3b070eee9ed68"
+      "modelGuid": "58717e53bb49895449e3b070eee9ed68",
+      "material": "Overview",
+      "meshGuid": "73e700bcbcb7a354da352d840bc93b63"
     },
     {
       "id": "Magazine-062",
@@ -5754,7 +7439,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "949282a77ce4e294aa232e917c54a8f9"
+      "modelGuid": "949282a77ce4e294aa232e917c54a8f9",
+      "material": "Overview",
+      "meshGuid": "138c297a2d7337b4a9cec676b058bc3d"
     },
     {
       "id": "Stock-063",
@@ -5770,7 +7457,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "bd79a2c81b070894f8cc7b43dfc5a807"
+      "modelGuid": "bd79a2c81b070894f8cc7b43dfc5a807",
+      "material": "Overview",
+      "meshGuid": "64f213c716fcb964dbbcc4b7de43537e"
     },
     {
       "id": "Magazine-064",
@@ -5786,7 +7475,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "abfc16b4b0c68a542b2b1c87620954fa"
+      "modelGuid": "abfc16b4b0c68a542b2b1c87620954fa",
+      "material": "Overview",
+      "meshGuid": "f7dbc2f829bc36b4fb09a80be105ea56"
     },
     {
       "id": "Stock-065",
@@ -5802,7 +7493,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "3c8d8f61248b4094993957642643f108"
+      "modelGuid": "3c8d8f61248b4094993957642643f108",
+      "material": "Overview",
+      "meshGuid": "92c65303e46ba4240a5532482f99a917"
     },
     {
       "id": "Magazine-066",
@@ -5818,7 +7511,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "8ebcdbe146d2e5e48acb7129f0a958d6"
+      "modelGuid": "8ebcdbe146d2e5e48acb7129f0a958d6",
+      "material": "Overview",
+      "meshGuid": "d69d92d9f1a05ce46b2c70da29223137"
     },
     {
       "id": "Magazine-067",
@@ -5834,7 +7529,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "6456b69dea8346a449d021c5463d8ac2"
+      "modelGuid": "6456b69dea8346a449d021c5463d8ac2",
+      "material": "Overview",
+      "meshGuid": "0c8c4384c758cfb41b99893300c25930"
     },
     {
       "id": "Stock-068",
@@ -5850,7 +7547,9 @@
       "kind": "Module",
       "slotName": "Stock",
       "playable": false,
-      "modelGuid": "49fa87042f57f404fa42b769e984e64e"
+      "modelGuid": "49fa87042f57f404fa42b769e984e64e",
+      "material": "Overview",
+      "meshGuid": "8d01d6f5185ce8b4b8533978907cc047"
     },
     {
       "id": "Magazine-069",
@@ -5866,7 +7565,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "e7b2b5d14fe2d3e48ac39db2b3966e09"
+      "modelGuid": "e7b2b5d14fe2d3e48ac39db2b3966e09",
+      "material": "Overview",
+      "meshGuid": "945be82eee8298148a27f1c462030ef3"
     },
     {
       "id": "Support-070",
@@ -5882,7 +7583,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "acd4cd730ca830c48be2b1b6799d5118"
+      "modelGuid": "acd4cd730ca830c48be2b1b6799d5118",
+      "material": "Overview",
+      "meshGuid": "60a08f518f409ac4896e116d6755604d"
     },
     {
       "id": "Magazine-071",
@@ -5898,7 +7601,9 @@
       "kind": "Module",
       "slotName": "Magazine",
       "playable": false,
-      "modelGuid": "25e61087fbfeace49aa3d25421807e1f"
+      "modelGuid": "25e61087fbfeace49aa3d25421807e1f",
+      "material": "Overview",
+      "meshGuid": "2815259cea31d014892d9662b7d23414"
     },
     {
       "id": "Support-072",
@@ -5914,7 +7619,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "7e1c7746392143b4885e174960da6826"
+      "modelGuid": "7e1c7746392143b4885e174960da6826",
+      "material": "Overview",
+      "meshGuid": "bc902993161df3244a2709909038486b"
     },
     {
       "id": "Sight-073",
@@ -5930,7 +7637,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "0f44e9657e3537f4eb6ac8dcb1e6b736"
+      "modelGuid": "0f44e9657e3537f4eb6ac8dcb1e6b736",
+      "material": "Overview",
+      "meshGuid": "85c568a1411023040bc27c45ddee982f"
     },
     {
       "id": "Sight-074",
@@ -5946,7 +7655,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "0995d4d2330a21e4e9037961f4a7a83e"
+      "modelGuid": "0995d4d2330a21e4e9037961f4a7a83e",
+      "material": "Overview",
+      "meshGuid": "0759cdac80649994792019f7b13dea1e"
     },
     {
       "id": "Sight-075",
@@ -5962,7 +7673,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "ddd8de44c8d1940499eab18da831a7ea"
+      "modelGuid": "ddd8de44c8d1940499eab18da831a7ea",
+      "material": "Overview",
+      "meshGuid": "aef87afcaad13e941bdecef5ae26748e"
     },
     {
       "id": "Sight-076",
@@ -5978,7 +7691,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "4bcc4c91a9d603645aa42f83c0454eb6"
+      "modelGuid": "4bcc4c91a9d603645aa42f83c0454eb6",
+      "material": "Overview",
+      "meshGuid": "6e49cbdee53b1c64ba2b07171b79fd24"
     },
     {
       "id": "Sight-077",
@@ -5994,7 +7709,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "0d2e74236ac463d4897626b344e4da2c"
+      "modelGuid": "0d2e74236ac463d4897626b344e4da2c",
+      "material": "Overview",
+      "meshGuid": "d4a6aa9a5023f2f44a2a5e071ddb65dd"
     },
     {
       "id": "Sight-078",
@@ -6010,7 +7727,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "944acd6bcca348c4abed10e0b5e622ad"
+      "modelGuid": "944acd6bcca348c4abed10e0b5e622ad",
+      "material": "Overview",
+      "meshGuid": "01b53400a63b1e04cacaf49746aeac16"
     },
     {
       "id": "Sight-079",
@@ -6026,7 +7745,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "9d282e075cd10284686e448a0894c758"
+      "modelGuid": "9d282e075cd10284686e448a0894c758",
+      "material": "Overview",
+      "meshGuid": "c62782b3c60fd1f488cf49529ca2865d"
     },
     {
       "id": "Sight-080",
@@ -6042,7 +7763,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "bd4cf762ac339f54980ca76ee8085fa2"
+      "modelGuid": "bd4cf762ac339f54980ca76ee8085fa2",
+      "material": "Overview",
+      "meshGuid": "ba5e400585f3e164f8d163975b714a2a"
     },
     {
       "id": "Sight-081",
@@ -6058,7 +7781,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "90d394219318a234a8a21ab8053f71ac"
+      "modelGuid": "90d394219318a234a8a21ab8053f71ac",
+      "material": "Overview",
+      "meshGuid": "ed8412ca7f278d84aa09c4e920f6d40a"
     },
     {
       "id": "Sight-082",
@@ -6074,7 +7799,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "992cb5e51c2e6e145973ad3647bbe3b8"
+      "modelGuid": "992cb5e51c2e6e145973ad3647bbe3b8",
+      "material": "Overview",
+      "meshGuid": "ba51516f1706b1d47b98b3c79c28f334"
     },
     {
       "id": "Sight-083",
@@ -6090,7 +7817,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "f437d3327fc450341b4d646cd2bd1914"
+      "modelGuid": "f437d3327fc450341b4d646cd2bd1914",
+      "material": "Overview",
+      "meshGuid": "8f4712cdf8f6f2847beb6a0ba6fa7272"
     },
     {
       "id": "Sight-084",
@@ -6106,7 +7835,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "67cbff6b58e1f414ca8768d8109c451a"
+      "modelGuid": "67cbff6b58e1f414ca8768d8109c451a",
+      "material": "Overview",
+      "meshGuid": "2f5439378e66c4b45bafcfc7cf3664af"
     },
     {
       "id": "Sight-085",
@@ -6122,7 +7853,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "7ed5fa2e6a9894f4689326ce3b18c736"
+      "modelGuid": "7ed5fa2e6a9894f4689326ce3b18c736",
+      "material": "Overview",
+      "meshGuid": "2e317b6e8db00494cb9031c8a3e5de3f"
     },
     {
       "id": "Sight-086",
@@ -6138,7 +7871,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "0996cd2eced0c624cbc9b47c5d3a230a"
+      "modelGuid": "0996cd2eced0c624cbc9b47c5d3a230a",
+      "material": "Overview",
+      "meshGuid": "3acd89127a2854f4ba70fe73061bc240"
     },
     {
       "id": "Barrel-087",
@@ -6154,7 +7889,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "1d328807e14dcbd47876902013dace47"
+      "modelGuid": "1d328807e14dcbd47876902013dace47",
+      "material": "Overview",
+      "meshGuid": "839fdb39b96b1ef4d80fd2633d86add0"
     },
     {
       "id": "Barrel-088",
@@ -6170,7 +7907,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "7cb1032a488d334408ddb1f6391bbddc"
+      "modelGuid": "7cb1032a488d334408ddb1f6391bbddc",
+      "material": "Overview",
+      "meshGuid": "27e42e66b6680e540b8429107b9d1068"
     },
     {
       "id": "Barrel-089",
@@ -6186,7 +7925,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "5880385b471fa6544bef0af48ba0d114"
+      "modelGuid": "5880385b471fa6544bef0af48ba0d114",
+      "material": "Overview",
+      "meshGuid": "8ab34ed28f9164d489dade7e0dbd37c3"
     },
     {
       "id": "Barrel-090",
@@ -6202,7 +7943,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "d35f7ed130deaa342b165cd7ba638702"
+      "modelGuid": "d35f7ed130deaa342b165cd7ba638702",
+      "material": "Overview",
+      "meshGuid": "7162fde72b6ed8f4196443b02c8ca3ae"
     },
     {
       "id": "Barrel-091",
@@ -6218,7 +7961,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "57864454b6bfd284d88eb53dc0c118de"
+      "modelGuid": "57864454b6bfd284d88eb53dc0c118de",
+      "material": "Overview",
+      "meshGuid": "5292999e54e0263429059cb2e0bed7dc"
     },
     {
       "id": "Barrel-092",
@@ -6234,7 +7979,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "263258c01aa2e2c41978b277043e4640"
+      "modelGuid": "263258c01aa2e2c41978b277043e4640",
+      "material": "Overview",
+      "meshGuid": "8189b66ac8c9d2548b77be798f7521bd"
     },
     {
       "id": "Silencer-093",
@@ -6250,7 +7997,9 @@
       "kind": "Module",
       "slotName": "Silencer",
       "playable": false,
-      "modelGuid": "0e2f4ac054cba554fb20a37c7886150f"
+      "modelGuid": "0e2f4ac054cba554fb20a37c7886150f",
+      "material": "Overview",
+      "meshGuid": "4acee31188369d4428c93beaba1ec296"
     },
     {
       "id": "Silencer-094",
@@ -6266,7 +8015,9 @@
       "kind": "Module",
       "slotName": "Silencer",
       "playable": false,
-      "modelGuid": "8eb5e71dbeded6c448441898b692bd61"
+      "modelGuid": "8eb5e71dbeded6c448441898b692bd61",
+      "material": "Overview",
+      "meshGuid": "fe4c0388e4b459049af28149140285d2"
     },
     {
       "id": "Silencer-095",
@@ -6282,7 +8033,9 @@
       "kind": "Module",
       "slotName": "Silencer",
       "playable": false,
-      "modelGuid": "63dace57ee4204240b210926ab507969"
+      "modelGuid": "63dace57ee4204240b210926ab507969",
+      "material": "Overview",
+      "meshGuid": "249b01ec16af8ee4c95260ddbd31e549"
     },
     {
       "id": "Silencer-096",
@@ -6298,7 +8051,9 @@
       "kind": "Module",
       "slotName": "Silencer",
       "playable": false,
-      "modelGuid": "7a628a3773e130342acf573190dfb4e5"
+      "modelGuid": "7a628a3773e130342acf573190dfb4e5",
+      "material": "Overview",
+      "meshGuid": "5ee188764bf82464ab0b9467b138161c"
     },
     {
       "id": "Silencer-097",
@@ -6314,7 +8069,9 @@
       "kind": "Module",
       "slotName": "Silencer",
       "playable": false,
-      "modelGuid": "7fa02e4055c8d1c4aaebeeb88d18ce0b"
+      "modelGuid": "7fa02e4055c8d1c4aaebeeb88d18ce0b",
+      "material": "Overview",
+      "meshGuid": "7cb876c9bddab0c4790b24d3aede9c18"
     },
     {
       "id": "Silencer-098",
@@ -6330,7 +8087,9 @@
       "kind": "Module",
       "slotName": "Silencer",
       "playable": false,
-      "modelGuid": "fde1e580735d58048a321790273129f5"
+      "modelGuid": "fde1e580735d58048a321790273129f5",
+      "material": "Overview",
+      "meshGuid": "474b90050616b1f469164ee440d81c1b"
     },
     {
       "id": "Barrel-099",
@@ -6346,7 +8105,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "7657060953b8c5b49a1b2d69eea7dd7a"
+      "modelGuid": "7657060953b8c5b49a1b2d69eea7dd7a",
+      "material": "Overview",
+      "meshGuid": "9985b84570a1ac44c89d3343365de5ac"
     },
     {
       "id": "Barrel-100",
@@ -6362,7 +8123,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "dad67be2c49559d41a44c1e5f25b9a01"
+      "modelGuid": "dad67be2c49559d41a44c1e5f25b9a01",
+      "material": "Overview",
+      "meshGuid": "df79d69317a4d574781f0908c86e5a57"
     },
     {
       "id": "Barrel-101",
@@ -6378,7 +8141,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "084263212818af441bde53a43a9e8e89"
+      "modelGuid": "084263212818af441bde53a43a9e8e89",
+      "material": "Overview",
+      "meshGuid": "f4287e6835d72a94781b295d9df681a6"
     },
     {
       "id": "Barrel-102",
@@ -6394,7 +8159,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "bbc52c78b5bda774688c7c6e87148f89"
+      "modelGuid": "bbc52c78b5bda774688c7c6e87148f89",
+      "material": "Overview",
+      "meshGuid": "ceb02a2aeaa3da74887266467f89aaf2"
     },
     {
       "id": "Barrel-103",
@@ -6410,7 +8177,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "99b6383bafb5c3a419fa82b2a8fa9d0f"
+      "modelGuid": "99b6383bafb5c3a419fa82b2a8fa9d0f",
+      "material": "Overview",
+      "meshGuid": "1b47f20d61029b640986d9f4c5f6cc47"
     },
     {
       "id": "Barrel-104",
@@ -6426,7 +8195,9 @@
       "kind": "Module",
       "slotName": "Barrel",
       "playable": false,
-      "modelGuid": "a3d0b1a75807d104b861437f6b4c4abd"
+      "modelGuid": "a3d0b1a75807d104b861437f6b4c4abd",
+      "material": "Overview",
+      "meshGuid": "1dcffcc204b3d6a448ab1bb46766b279"
     },
     {
       "id": "Support-148",
@@ -6442,7 +8213,9 @@
       "kind": "Module",
       "slotName": "Support",
       "playable": false,
-      "modelGuid": "5bea92f81babf904daffbbfedee948b4"
+      "modelGuid": "5bea92f81babf904daffbbfedee948b4",
+      "material": "Overview",
+      "meshGuid": "2c8b3b60d10b45f4d91983c2309c7ccf"
     },
     {
       "id": "Grip-149",
@@ -6458,7 +8231,9 @@
       "kind": "Module",
       "slotName": "Grip",
       "playable": false,
-      "modelGuid": "8d85258413a496d4db88870e8b1d4cf0"
+      "modelGuid": "8d85258413a496d4db88870e8b1d4cf0",
+      "material": "Overview",
+      "meshGuid": "a3168b4237198ab4f90b0d0cd7926be0"
     },
     {
       "id": "Grip-150",
@@ -6474,7 +8249,9 @@
       "kind": "Module",
       "slotName": "Grip",
       "playable": false,
-      "modelGuid": "a862c6309798cc947b728ffa1f9bed7a"
+      "modelGuid": "a862c6309798cc947b728ffa1f9bed7a",
+      "material": "Overview",
+      "meshGuid": "0bd44ce5fb31aa248938e80c99451fab"
     },
     {
       "id": "Grip-151",
@@ -6490,7 +8267,9 @@
       "kind": "Module",
       "slotName": "Grip",
       "playable": false,
-      "modelGuid": "c0d968f92c2c4084a9a5814d4fb1bbc8"
+      "modelGuid": "c0d968f92c2c4084a9a5814d4fb1bbc8",
+      "material": "Overview",
+      "meshGuid": "bfd3a89a72eb9294da3816ccac70da8a"
     },
     {
       "id": "Grip-152",
@@ -6506,7 +8285,9 @@
       "kind": "Module",
       "slotName": "Grip",
       "playable": false,
-      "modelGuid": "9f25559e31225ed4aa59b4de597a8b4d"
+      "modelGuid": "9f25559e31225ed4aa59b4de597a8b4d",
+      "material": "Overview",
+      "meshGuid": "7638659c52d777342b5b430b76a88e3f"
     },
     {
       "id": "Grip-153",
@@ -6522,7 +8303,9 @@
       "kind": "Module",
       "slotName": "Grip",
       "playable": false,
-      "modelGuid": "87ae15680f6cd0e428d0bcc84d8222a1"
+      "modelGuid": "87ae15680f6cd0e428d0bcc84d8222a1",
+      "material": "Overview",
+      "meshGuid": "dc29a6fd2b9956d478a8be513ff56f96"
     },
     {
       "id": "Grip-154",
@@ -6538,7 +8321,9 @@
       "kind": "Module",
       "slotName": "Grip",
       "playable": false,
-      "modelGuid": "b8d6ecb3bf6228847ab15e83994aecc9"
+      "modelGuid": "b8d6ecb3bf6228847ab15e83994aecc9",
+      "material": "Overview",
+      "meshGuid": "540c1b9056b06534fa29aa23934cbb36"
     },
     {
       "id": "Light-155",
@@ -6554,7 +8339,9 @@
       "kind": "Module",
       "slotName": "Light",
       "playable": false,
-      "modelGuid": "3f95b3f749b9649488033b0441e436ee"
+      "modelGuid": "3f95b3f749b9649488033b0441e436ee",
+      "material": "Overview",
+      "meshGuid": "05d927bc4603b224cb2f37eeed43ee0b"
     },
     {
       "id": "Light-156",
@@ -6570,7 +8357,9 @@
       "kind": "Module",
       "slotName": "Light",
       "playable": false,
-      "modelGuid": "afd3261edf04832469aeebde9b47aee7"
+      "modelGuid": "afd3261edf04832469aeebde9b47aee7",
+      "material": "Overview",
+      "meshGuid": "e9d19deaee3b64246bff7a9d648e20fc"
     },
     {
       "id": "Light-157",
@@ -6586,7 +8375,9 @@
       "kind": "Module",
       "slotName": "Light",
       "playable": false,
-      "modelGuid": "5df76f2856bc62c4f95aced346cdfabe"
+      "modelGuid": "5df76f2856bc62c4f95aced346cdfabe",
+      "material": "Overview",
+      "meshGuid": "d2a1b8428576d404f864d05fe84cebe7"
     },
     {
       "id": "Light-158",
@@ -6602,7 +8393,9 @@
       "kind": "Module",
       "slotName": "Light",
       "playable": false,
-      "modelGuid": "43bb3a9a39264f1479e4825590591b5b"
+      "modelGuid": "43bb3a9a39264f1479e4825590591b5b",
+      "material": "Overview",
+      "meshGuid": "57be6c4df3f5c0f4ca9b474b1fb4e06f"
     },
     {
       "id": "Sight-159",
@@ -6618,7 +8411,9 @@
       "kind": "Module",
       "slotName": "Sight",
       "playable": false,
-      "modelGuid": "ff746c61409b1e546af92c2d6c155fdb"
+      "modelGuid": "ff746c61409b1e546af92c2d6c155fdb",
+      "material": "Overview",
+      "meshGuid": "98351f9278559f74f92d391809f8792b"
     },
     {
       "id": "LaserSight-160",
@@ -6634,7 +8429,9 @@
       "kind": "Module",
       "slotName": "LaserSight",
       "playable": false,
-      "modelGuid": "8e929b0fece9a3a4a9a4c9fe8ace1a42"
+      "modelGuid": "8e929b0fece9a3a4a9a4c9fe8ace1a42",
+      "material": "Overview",
+      "meshGuid": "62c36c08911879d4b9529759ba89cc02"
     },
     {
       "id": "Rail-161",
@@ -6650,7 +8447,9 @@
       "kind": "Module",
       "slotName": "Rail",
       "playable": false,
-      "modelGuid": "7603d86b6cc464e4f8ec03e51af753e3"
+      "modelGuid": "7603d86b6cc464e4f8ec03e51af753e3",
+      "material": "Overview",
+      "meshGuid": "ab52d46bc75860245a5c6a9b0e6a780d"
     },
     {
       "id": "LaserSight-162",
@@ -6666,7 +8465,9 @@
       "kind": "Module",
       "slotName": "LaserSight",
       "playable": false,
-      "modelGuid": "a2e0b35b82b2b0e49b0afb635bc6d7b4"
+      "modelGuid": "a2e0b35b82b2b0e49b0afb635bc6d7b4",
+      "material": "Overview",
+      "meshGuid": "8f7cf33aabab54d4c99d21b9105af142"
     },
     {
       "id": "Rail-163",
@@ -6682,7 +8483,9 @@
       "kind": "Module",
       "slotName": "Rail",
       "playable": false,
-      "modelGuid": "68558eae4ae78874885027a4f0194ab4"
+      "modelGuid": "68558eae4ae78874885027a4f0194ab4",
+      "material": "Overview",
+      "meshGuid": "dc6bb04035d58ae4685b637bc9520277"
     },
     {
       "id": "LaserSight-164",
@@ -6698,7 +8501,9 @@
       "kind": "Module",
       "slotName": "LaserSight",
       "playable": false,
-      "modelGuid": "0295aca06e4bdf94ca38704bd0c831df"
+      "modelGuid": "0295aca06e4bdf94ca38704bd0c831df",
+      "material": "Overview",
+      "meshGuid": "3ef41c42b0afe634fb9aa5487e34608e"
     },
     {
       "id": "Rail-165",
@@ -6714,7 +8519,9 @@
       "kind": "Module",
       "slotName": "Rail",
       "playable": false,
-      "modelGuid": "41b197cc332b1604188c34fddf11c2c3"
+      "modelGuid": "41b197cc332b1604188c34fddf11c2c3",
+      "material": "Overview",
+      "meshGuid": "ed7f5d771aeb11d419eac500213f9d9b"
     },
     {
       "id": "LaserSight-166",
@@ -6730,7 +8537,9 @@
       "kind": "Module",
       "slotName": "LaserSight",
       "playable": false,
-      "modelGuid": "883ec13b739fd5e4fb89a7d075bd68ae"
+      "modelGuid": "883ec13b739fd5e4fb89a7d075bd68ae",
+      "material": "Overview",
+      "meshGuid": "b2c714872949c5943b3c403af5c7c06b"
     },
     {
       "id": "Rail-167",
@@ -6746,7 +8555,9 @@
       "kind": "Module",
       "slotName": "Rail",
       "playable": false,
-      "modelGuid": "de67cf63146516545ae611aa6f5b9968"
+      "modelGuid": "de67cf63146516545ae611aa6f5b9968",
+      "material": "Overview",
+      "meshGuid": "27af3d32f8506fd4898ef0abb38fcb91"
     }
   ],
   "utilities": [
@@ -6764,7 +8575,9 @@
       "kind": "Utility",
       "slotName": "Blade",
       "playable": false,
-      "modelGuid": "b67a0e86f39fba84598a6945044a0933"
+      "modelGuid": "b67a0e86f39fba84598a6945044a0933",
+      "material": "Overview",
+      "meshGuid": "ebebb07659fc02142b0ad84a62dac24a"
     },
     {
       "id": "Blade-106",
@@ -6780,7 +8593,9 @@
       "kind": "Utility",
       "slotName": "Blade",
       "playable": false,
-      "modelGuid": "0b6c8a99714d20b4f8abac7f0a7ac57b"
+      "modelGuid": "0b6c8a99714d20b4f8abac7f0a7ac57b",
+      "material": "Overview",
+      "meshGuid": "8456e6e3b0e504b4ab1eb8219cbb8ff9"
     },
     {
       "id": "Blade-107",
@@ -6796,7 +8611,9 @@
       "kind": "Utility",
       "slotName": "Blade",
       "playable": false,
-      "modelGuid": "62c31fa6307e81842a6634b3cff22d32"
+      "modelGuid": "62c31fa6307e81842a6634b3cff22d32",
+      "material": "Overview",
+      "meshGuid": "b01adfe08d3280f45a0af7f61dbd862e"
     },
     {
       "id": "Blade-108",
@@ -6812,7 +8629,9 @@
       "kind": "Utility",
       "slotName": "Blade",
       "playable": false,
-      "modelGuid": "66a588377fcb3624abc5e5cd36c744a3"
+      "modelGuid": "66a588377fcb3624abc5e5cd36c744a3",
+      "material": "Overview",
+      "meshGuid": "2d2729ce3878dfc479bb5e1ebd618b0a"
     },
     {
       "id": "Blade-109",
@@ -6828,7 +8647,9 @@
       "kind": "Utility",
       "slotName": "Blade",
       "playable": false,
-      "modelGuid": "74b1fca36d8002b4c8ef768d23fe7ab9"
+      "modelGuid": "74b1fca36d8002b4c8ef768d23fe7ab9",
+      "material": "Overview",
+      "meshGuid": "c6d15dbbc38707646b30479f99cd5f39"
     },
     {
       "id": "Payload-110",
@@ -6844,7 +8665,9 @@
       "kind": "Utility",
       "slotName": "Payload",
       "playable": false,
-      "modelGuid": "f6e7eb2f7c1f1d34dba4e236a437d7dc"
+      "modelGuid": "f6e7eb2f7c1f1d34dba4e236a437d7dc",
+      "material": "Overview",
+      "meshGuid": "e9e9b1fade531854da4a493abd17acd7"
     },
     {
       "id": "Payload-111",
@@ -6860,7 +8683,9 @@
       "kind": "Utility",
       "slotName": "Payload",
       "playable": false,
-      "modelGuid": "6c27395fa7699d34ba6fdd9e2a3b1b34"
+      "modelGuid": "6c27395fa7699d34ba6fdd9e2a3b1b34",
+      "material": "Overview",
+      "meshGuid": "298f8d3209da51145b5258eeefccce7f"
     },
     {
       "id": "Payload-112",
@@ -6876,7 +8701,9 @@
       "kind": "Utility",
       "slotName": "Payload",
       "playable": false,
-      "modelGuid": "bfe6dd8d39b436c46ab90682186d4dbe"
+      "modelGuid": "bfe6dd8d39b436c46ab90682186d4dbe",
+      "material": "Overview",
+      "meshGuid": "544a729731dd95a4bb868248570506ce"
     },
     {
       "id": "Payload-113",
@@ -6892,7 +8719,9 @@
       "kind": "Utility",
       "slotName": "Payload",
       "playable": false,
-      "modelGuid": "8e06c1de0bee0c344b113a2871d02e56"
+      "modelGuid": "8e06c1de0bee0c344b113a2871d02e56",
+      "material": "Overview",
+      "meshGuid": "94be2e9a63273b44183d7eda33bbe4fb"
     },
     {
       "id": "Cell-114",
@@ -6908,7 +8737,9 @@
       "kind": "Utility",
       "slotName": "Cell",
       "playable": false,
-      "modelGuid": "73d56f3cc258f124f912a0e20257c558"
+      "modelGuid": "73d56f3cc258f124f912a0e20257c558",
+      "material": "Overview",
+      "meshGuid": "f10a20121d3517d4aa7d55e020c4c49b"
     },
     {
       "id": "Cell-115",
@@ -6924,7 +8755,9 @@
       "kind": "Utility",
       "slotName": "Cell",
       "playable": false,
-      "modelGuid": "a5c0117c44fd8cb49a0819eefe211750"
+      "modelGuid": "a5c0117c44fd8cb49a0819eefe211750",
+      "material": "Overview",
+      "meshGuid": "0f63097ccc9d1e5428df4db294893ba7"
     },
     {
       "id": "Cell-116",
@@ -6940,7 +8773,9 @@
       "kind": "Utility",
       "slotName": "Cell",
       "playable": false,
-      "modelGuid": "4181475ce96ffba49ac5bad5a413f273"
+      "modelGuid": "4181475ce96ffba49ac5bad5a413f273",
+      "material": "Overview",
+      "meshGuid": "7e7646a71546102488816ffa39dbf2b8"
     },
     {
       "id": "Cell-117",
@@ -6956,7 +8791,9 @@
       "kind": "Utility",
       "slotName": "Cell",
       "playable": false,
-      "modelGuid": "a57b261a87715014da7295d1acecf6b8"
+      "modelGuid": "a57b261a87715014da7295d1acecf6b8",
+      "material": "Overview",
+      "meshGuid": "fee50a089f0d4bb409a2dccec8e49c83"
     },
     {
       "id": "Cell-118",
@@ -6972,7 +8809,9 @@
       "kind": "Utility",
       "slotName": "Cell",
       "playable": false,
-      "modelGuid": "3695f730d867a60478bbe0b8217c8046"
+      "modelGuid": "3695f730d867a60478bbe0b8217c8046",
+      "material": "Overview",
+      "meshGuid": "63af5cb1c8aafcd40babb303f1184011"
     },
     {
       "id": "Cell-119",
@@ -6988,7 +8827,9 @@
       "kind": "Utility",
       "slotName": "Cell",
       "playable": false,
-      "modelGuid": "d06a8c7bb6291ee4b94d8e1cf672683e"
+      "modelGuid": "d06a8c7bb6291ee4b94d8e1cf672683e",
+      "material": "Overview",
+      "meshGuid": "63f36b48353503648afe63aea488414d"
     },
     {
       "id": "Charm-120",
@@ -7004,7 +8845,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "83634832863889e48992a9521207cb04"
+      "modelGuid": "83634832863889e48992a9521207cb04",
+      "material": "Overview",
+      "meshGuid": "97cf41856598e824291eec206bee88f4"
     },
     {
       "id": "Charm-121",
@@ -7020,7 +8863,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "98096f2695d7e234fa03aa3a0fd8fd47"
+      "modelGuid": "98096f2695d7e234fa03aa3a0fd8fd47",
+      "material": "Overview",
+      "meshGuid": "fd3f03d142a4e23499438ee6a59d390e"
     },
     {
       "id": "Charm-122",
@@ -7036,7 +8881,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "51a14105ee3bff04d9ff63e74e6c6f42"
+      "modelGuid": "51a14105ee3bff04d9ff63e74e6c6f42",
+      "material": "Overview",
+      "meshGuid": "2fe30dd8b985d1c47a61d519762e778b"
     },
     {
       "id": "Charm-123",
@@ -7052,7 +8899,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "5c1cc237ca7aae14a8f8644459103018"
+      "modelGuid": "5c1cc237ca7aae14a8f8644459103018",
+      "material": "Overview",
+      "meshGuid": "3364abccd7a9f7e4486ceb4bc85bda64"
     },
     {
       "id": "Charm-124",
@@ -7068,7 +8917,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "a60a18bc581e89f469805d4506bf02bd"
+      "modelGuid": "a60a18bc581e89f469805d4506bf02bd",
+      "material": "Overview",
+      "meshGuid": "692d48bb69bf2774db64ee028b81ec0a"
     },
     {
       "id": "Charm-125",
@@ -7084,7 +8935,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "81d3ea5fc718073468f38948948c89cb"
+      "modelGuid": "81d3ea5fc718073468f38948948c89cb",
+      "material": "Overview",
+      "meshGuid": "23a6a54e2af5879499ffc4558b7c7054"
     },
     {
       "id": "Charm-126",
@@ -7100,7 +8953,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "2f7dd7acc39d2514b933be511b849008"
+      "modelGuid": "2f7dd7acc39d2514b933be511b849008",
+      "material": "Overview",
+      "meshGuid": "50f223d70eef5e64e9f91879f8d12f83"
     },
     {
       "id": "Charm-127",
@@ -7116,7 +8971,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "799f009625523a6438029bc53558e018"
+      "modelGuid": "799f009625523a6438029bc53558e018",
+      "material": "Overview",
+      "meshGuid": "bd1d54037299d054eba779468f05c45f"
     },
     {
       "id": "Charm-128",
@@ -7132,7 +8989,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "f66dc018523b6374c89aeeb5cdb79578"
+      "modelGuid": "f66dc018523b6374c89aeeb5cdb79578",
+      "material": "Overview",
+      "meshGuid": "e294dd61f351e3c42a49ab8554f72400"
     },
     {
       "id": "Charm-129",
@@ -7148,7 +9007,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "8d30ddb6ab2f7cb4b82e620cdf2c1a65"
+      "modelGuid": "8d30ddb6ab2f7cb4b82e620cdf2c1a65",
+      "material": "Overview",
+      "meshGuid": "a0f25861fc45661479510e63f7158e09"
     },
     {
       "id": "Charm-130",
@@ -7164,7 +9025,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "2b33f59b8d0f04146a635f3ff9a2456c"
+      "modelGuid": "2b33f59b8d0f04146a635f3ff9a2456c",
+      "material": "Overview",
+      "meshGuid": "db2be2c8e4ce4a849867003ed4d9f87c"
     },
     {
       "id": "Charm-131",
@@ -7180,7 +9043,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "f91c5c881f8977047b5a56582aed74af"
+      "modelGuid": "f91c5c881f8977047b5a56582aed74af",
+      "material": "Overview",
+      "meshGuid": "536c1ee10765dc2409818451fbd9e09b"
     },
     {
       "id": "Charm-132",
@@ -7196,7 +9061,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "7cec9c8bd0291e24c9a8703f0f822cd6"
+      "modelGuid": "7cec9c8bd0291e24c9a8703f0f822cd6",
+      "material": "Overview",
+      "meshGuid": "b215847da33e6c74facc524d87559a42"
     },
     {
       "id": "Charm-133",
@@ -7212,7 +9079,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "7f072e9fc6b59e74bbef1c6fc0c69560"
+      "modelGuid": "7f072e9fc6b59e74bbef1c6fc0c69560",
+      "material": "Overview",
+      "meshGuid": "1219fe00d4b60464ea2997753dfde564"
     },
     {
       "id": "Charm-134",
@@ -7228,7 +9097,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "0f52909a673289e48b012a2a6245e888"
+      "modelGuid": "0f52909a673289e48b012a2a6245e888",
+      "material": "Overview",
+      "meshGuid": "4abe4af16a63db342a9aba49be0f5b02"
     },
     {
       "id": "Charm-135",
@@ -7244,7 +9115,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "69bef91c9c9836c45a09f7bede5c4ead"
+      "modelGuid": "69bef91c9c9836c45a09f7bede5c4ead",
+      "material": "Overview",
+      "meshGuid": "00c564c1f7ec1b647969cc0d4dcb313d"
     },
     {
       "id": "Charm-136",
@@ -7260,7 +9133,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "54f3fbd5fce4faf4ab0893644631cffb"
+      "modelGuid": "54f3fbd5fce4faf4ab0893644631cffb",
+      "material": "Overview",
+      "meshGuid": "88ed0258d9a4fe24e8d542757caf1a30"
     },
     {
       "id": "Charm-137",
@@ -7276,7 +9151,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "82b922a65a0a6b84dae94adf19a989bd"
+      "modelGuid": "82b922a65a0a6b84dae94adf19a989bd",
+      "material": "Overview",
+      "meshGuid": "8b23623b8d67f134d9029e168fb5e462"
     },
     {
       "id": "Charm-138",
@@ -7292,7 +9169,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "6d2cef015b6b77141b5f26da2df91e07"
+      "modelGuid": "6d2cef015b6b77141b5f26da2df91e07",
+      "material": "Overview",
+      "meshGuid": "efb941ec2bfc79243a6b33cb44b2a468"
     },
     {
       "id": "Charm-139",
@@ -7308,7 +9187,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "a9fbebd639bc5784c9b554aa14a66db5"
+      "modelGuid": "a9fbebd639bc5784c9b554aa14a66db5",
+      "material": "Overview",
+      "meshGuid": "7435eff844f07564cad7f447afbad8cf"
     },
     {
       "id": "Charm-140",
@@ -7324,7 +9205,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "5c0b1bf0b04822246bf706ca488d3396"
+      "modelGuid": "5c0b1bf0b04822246bf706ca488d3396",
+      "material": "Overview",
+      "meshGuid": "19cfda76099d9964aab348678906814f"
     },
     {
       "id": "Charm-141",
@@ -7340,7 +9223,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "e36b9a53f246d6e4199853feac4df841"
+      "modelGuid": "e36b9a53f246d6e4199853feac4df841",
+      "material": "Overview",
+      "meshGuid": "b8aff012597b1094baec0cc52ad17b1e"
     },
     {
       "id": "Charm-142",
@@ -7356,7 +9241,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "25022ba9c42d24641a023639906a670f"
+      "modelGuid": "25022ba9c42d24641a023639906a670f",
+      "material": "Overview",
+      "meshGuid": "11b73f4622f8e8845a50cfb932752148"
     },
     {
       "id": "Charm-143",
@@ -7372,7 +9259,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "3cf7b96da70aea942bcb833f96b0fc63"
+      "modelGuid": "3cf7b96da70aea942bcb833f96b0fc63",
+      "material": "Overview",
+      "meshGuid": "876cf10ae5b3ef5418c86cdab93042b3"
     },
     {
       "id": "Charm-144",
@@ -7388,7 +9277,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "6926b9afbb50b7b4287615e4d4eb21fb"
+      "modelGuid": "6926b9afbb50b7b4287615e4d4eb21fb",
+      "material": "Overview",
+      "meshGuid": "aa33491ec46d08e41aca8afb672877c5"
     },
     {
       "id": "Charm-145",
@@ -7404,7 +9295,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "7c4e4d552e09eab46af3afe122a5f815"
+      "modelGuid": "7c4e4d552e09eab46af3afe122a5f815",
+      "material": "Overview",
+      "meshGuid": "2bb64db3aa1a7b64c9e71008ae9508d2"
     },
     {
       "id": "Charm-146",
@@ -7420,7 +9313,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "58a9345d92924fe4b98b9da7b3e71140"
+      "modelGuid": "58a9345d92924fe4b98b9da7b3e71140",
+      "material": "Overview",
+      "meshGuid": "afa50ae020c41184a97a19ccadaad94c"
     },
     {
       "id": "Charm-147",
@@ -7436,7 +9331,9 @@
       "kind": "Utility",
       "slotName": "Charm",
       "playable": false,
-      "modelGuid": "4050ef94cf5a98848bdd495494272f4c"
+      "modelGuid": "4050ef94cf5a98848bdd495494272f4c",
+      "material": "Overview",
+      "meshGuid": "133cac1414048be41aac0bbb641b9f93"
     },
     {
       "id": "Supply-168",
@@ -7452,7 +9349,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "16b42cddfe4cc5e4ebda23576b249ebd"
+      "modelGuid": "16b42cddfe4cc5e4ebda23576b249ebd",
+      "material": "Overview",
+      "meshGuid": "4bc23e58a6a899c4bb305d4428d8d04e"
     },
     {
       "id": "Supply-169",
@@ -7468,7 +9367,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "ae25214a06dbd7347a26eb271b223c54"
+      "modelGuid": "ae25214a06dbd7347a26eb271b223c54",
+      "material": "Overview",
+      "meshGuid": "3478a5b571cabcd4988aacae0812c0c1"
     },
     {
       "id": "Supply-170",
@@ -7484,7 +9385,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "ea3b708d9a6057f46a96e53efdc341a6"
+      "modelGuid": "ea3b708d9a6057f46a96e53efdc341a6",
+      "material": "Overview",
+      "meshGuid": "ad62afc22acdab248906113f970a1522"
     },
     {
       "id": "Supply-171",
@@ -7500,7 +9403,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "7b236d90a3edff14ab7abe89ce4369c7"
+      "modelGuid": "7b236d90a3edff14ab7abe89ce4369c7",
+      "material": "Overview",
+      "meshGuid": "ddee457e38174024d86011508ccff78f"
     },
     {
       "id": "Supply-172",
@@ -7516,7 +9421,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "e70f21c5c71a0bb4aa144ff4f2c95391"
+      "modelGuid": "e70f21c5c71a0bb4aa144ff4f2c95391",
+      "material": "Overview",
+      "meshGuid": "6c1289e56379e5d41b6067e4adf05691"
     },
     {
       "id": "Supply-173",
@@ -7532,7 +9439,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "2d751d42779f52f46952f251cbc712d6"
+      "modelGuid": "2d751d42779f52f46952f251cbc712d6",
+      "material": "Overview",
+      "meshGuid": "b9355713de662e9479f2a22465f36dc6"
     },
     {
       "id": "Supply-174",
@@ -7548,7 +9457,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "341290f320ca55341b9a0031ff58afeb"
+      "modelGuid": "341290f320ca55341b9a0031ff58afeb",
+      "material": "Overview",
+      "meshGuid": "626c499940402f34e8c1387253c4509f"
     },
     {
       "id": "Supply-175",
@@ -7564,7 +9475,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "6637c542ef1471e4e996dbc44bb7891b"
+      "modelGuid": "6637c542ef1471e4e996dbc44bb7891b",
+      "material": "Overview",
+      "meshGuid": "58f2e9f80db3e1c4a8248725ab98dc6a"
     },
     {
       "id": "Supply-176",
@@ -7580,7 +9493,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "6f03444d247071241a366cd018e157ef"
+      "modelGuid": "6f03444d247071241a366cd018e157ef",
+      "material": "Overview",
+      "meshGuid": "de5851b4bc2913447a9354dc5c5575d7"
     },
     {
       "id": "Supply-177",
@@ -7596,7 +9511,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "bc6f6e99f09c8f346a417253c1a3ec76"
+      "modelGuid": "bc6f6e99f09c8f346a417253c1a3ec76",
+      "material": "Overview",
+      "meshGuid": "a4fb74212e1f81344a81659cc3309e00"
     },
     {
       "id": "Supply-178",
@@ -7612,7 +9529,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "c83096fb372a50542b675ad8bb405daf"
+      "modelGuid": "c83096fb372a50542b675ad8bb405daf",
+      "material": "Overview",
+      "meshGuid": "9c3c4b7e3e748794cb99f4585d401867"
     },
     {
       "id": "Supply-179",
@@ -7628,7 +9547,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "237bb89bd56e1324895d3b6a6cb1dd7a"
+      "modelGuid": "237bb89bd56e1324895d3b6a6cb1dd7a",
+      "material": "Overview",
+      "meshGuid": "a2b8472ec225f3f429f5c776303f5dd7"
     },
     {
       "id": "Supply-180",
@@ -7644,7 +9565,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "8e27e96e879e4e945b9348ec3eeebc4c"
+      "modelGuid": "8e27e96e879e4e945b9348ec3eeebc4c",
+      "material": "Overview",
+      "meshGuid": "bc953c3f9f356724f99f53e4d9eba4e9"
     },
     {
       "id": "Supply-181",
@@ -7660,7 +9583,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "c7632e2934463e0429dfff8a0a233ac6"
+      "modelGuid": "c7632e2934463e0429dfff8a0a233ac6",
+      "material": "Overview",
+      "meshGuid": "10f683e740c1f6e4eb28c9bb42cfc971"
     },
     {
       "id": "Supply-182",
@@ -7676,7 +9601,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "edc4734f3bd30fd459e25490215b39a0"
+      "modelGuid": "edc4734f3bd30fd459e25490215b39a0",
+      "material": "Overview",
+      "meshGuid": "74b17e3120ae90243a9549adcbd899e1"
     },
     {
       "id": "Supply-183",
@@ -7692,7 +9619,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "dd52018b53020444aa1ee08c21331d3e"
+      "modelGuid": "dd52018b53020444aa1ee08c21331d3e",
+      "material": "Overview",
+      "meshGuid": "ed1c707a4589a584ba917b360dc1d135"
     },
     {
       "id": "Supply-184",
@@ -7708,7 +9637,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "f65929c18b1570c41930e5460f0a6c98"
+      "modelGuid": "f65929c18b1570c41930e5460f0a6c98",
+      "material": "Overview",
+      "meshGuid": "dc4ef5d969954514e9c4211a10970c1f"
     },
     {
       "id": "Supply-185",
@@ -7724,7 +9655,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "33861c871a3db064e877e8bbe8b27be5"
+      "modelGuid": "33861c871a3db064e877e8bbe8b27be5",
+      "material": "Overview",
+      "meshGuid": "0030ccd2561d76246ac0886bb7f9a207"
     },
     {
       "id": "Supply-186",
@@ -7740,7 +9673,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "806b4cf5ec3568a40940727dbafa1e05"
+      "modelGuid": "806b4cf5ec3568a40940727dbafa1e05",
+      "material": "Overview",
+      "meshGuid": "fdef1e6f865cee644ab53207f4cc08de"
     },
     {
       "id": "Supply-187",
@@ -7756,7 +9691,9 @@
       "kind": "Utility",
       "slotName": "Supply",
       "playable": false,
-      "modelGuid": "b715a33819ddbbc4e878845818667f36"
+      "modelGuid": "b715a33819ddbbc4e878845818667f36",
+      "material": "Overview",
+      "meshGuid": "2c5bd9caec2409a4d835c70890e43e1d"
     }
   ],
   "enemies": [
@@ -11385,6 +13322,8 @@
     "Campaign/Hangar/MissionVariants.cs": "9bf7fdca3b3b9ccdaac8cbe8ef4b6fdbcedc1f38b18c7d44f37ae4de20432a69",
     "Campaign/Hangar/CampaignConditions.cs": "df77bc9a612a6c0d63e256415e63e6d71385d50a3511d90191c24b9576269813",
     "FrontierGear/BossPhases.cs": "af2a06fa47154fded76beb01157558242fc38bacb00b37815639b13ea0358f0a",
+    "Campaign/Hangar/FieldJobs.cs": "45877eec80c76d417585f0844217c1e8e153d25e76a88b8f0ca74e1cb420c96a",
+    "Campaign/Hangar/FieldDialogue.cs": "4281e0a636ec48a99fabdfdd4c69baad2f0ec422a9d95bb3b02169cf7ede2659",
     "FrontierGear/RoundLoot.cs": "5160e9d67b571f199dd8b27ed062fb6bc0bae4386bc25f17f57d36536f214163"
   }
 }

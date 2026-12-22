@@ -127,3 +127,43 @@ test('Arsenal geometry, mission targets and campaign sectors share one coordinat
         assert.ok(box.s.length === 3 && box.s.every(n => Number.isFinite(n) && n > 0));
     }
 });
+
+test('mission routes and localized handovers match FieldJobs', () => {
+    const {maps}=data;
+    assert.equal(maps.flatMap(m=>m.objectives).length,107);
+    assert.equal(maps.flatMap(m=>m.sideMissions.filter(s=>s.reply)).length,39);
+    assert.equal(maps[15].contact.name,'Borys');
+    assert.equal(maps[15].contact.nameEN,'Arsenal quartermaster');
+    assert.match(maps[15].sideMissions[0].reply.nameEN,/medical shipment/);
+    assert.match(maps[14].sideMissions[0].lateReply.nameEN,/Nobody is missing/);
+    assert.equal(maps[1].objectives[0].kind,'Jammer');
+    assert.equal(maps[2].objectives[0].kind,'Press');
+    const arsenal=JSON.parse(read(path.join(path.dirname(output),'Arsenal.json')));
+    const route=maps[15].objectives;
+    assert.deepEqual(route.map(o=>o.seconds),arsenal.jobs.map(j=>j.hold));
+    assert.deepEqual(route.filter(o=>o.onDeck).map(o=>o.id),[2,12]);
+    assert.deepEqual([route[12].lateral,route[12].depth], [arsenal.key[0],arsenal.key[2]]);
+});
+
+test('reject relinked IDs, unknown materials and incomplete routes', () => {
+    for(const mutate of [
+        d=>d.maps[0].bossId=2,
+        d=>d.maps[15].objectives[0].id=1,
+        d=>d.maps[15].objectives[0].kind='Unknown',
+        d=>d.maps[2].sideMissions[1].id=2,
+        d=>d.maps[5].sideMissions[0].reply.nameEN='',
+        d=>d.maps[7].sectorNames[1].id=1,
+        d=>d.enemies[2].stats[1].map=3,
+        d=>d.enemies[3].id=2,
+        d=>d.classes[1].weapon='Atlas',
+        d=>d.classes[1].role='Medic',
+        d=>d.weapons[5].material='Unknown',
+        d=>d.modules[0].id=d.weapons[1].id,
+        d=>d.materials.pop(),
+        d=>d.utilities[0].meshGuid=d.modules[1].meshGuid,
+    ]) {
+        const copy=structuredClone(data);
+        mutate(copy);
+        assert.throws(()=>validate(copy));
+    }
+});

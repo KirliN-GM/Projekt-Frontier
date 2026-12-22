@@ -1,0 +1,154 @@
+#include "FrontierGame.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "FrontierMenuSave.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "UnrealClient.h"
+
+// Drive the targets from the previous rendered frame. Never retain a target
+// reference through DeckAction, which can discard the entire layout.
+void AFrontierPilot::InspectDeck()
+{
+    using A = FrontierDeck::EAction;
+    using P = FrontierDeck::EPage;
+    if (MenuFrame < 0 || MenuFrame >= 307) return;
+    ++MenuFrame;
+    auto Check = [&](bool bOk, const TCHAR* Reason)
+    {
+        if (!bOk && MenuFrame >= 0)
+        {
+            UE_LOG(LogTemp,Error,TEXT("FRONTIER_MENU_TEST FAIL frame=%d page=%d reason=%s"),
+                MenuFrame, int32(Deck.Page), Reason);
+            MenuFrame = -1;
+        }
+        return bOk;
+    };
+    auto Click = [&](A Action, int32 Choice = INDEX_NONE)
+    {
+        const int32 Index = Deck.Targets.IndexOfByPredicate([&](const FrontierDeck::FTarget& T)
+        {
+            return T.Action == Action && (Choice == INDEX_NONE || Choice == T.Index);
+        });
+        if (!Check(Deck.bOpen && Deck.Targets.IsValidIndex(Index), TEXT("missing button"))) return;
+        const auto Target = Deck.Targets[Index];
+        const FVector2D Center = Target.Rect.GetCenter();
+        if (!Check(Center.X >= 0 && Center.X <= 1440 && Center.Y >= 0 && Center.Y <= 810
+            && Deck.Hit(Center) == Index, TEXT("button outside viewport or covered"))) return;
+        DeckAction(Target.Action, Target.Index);
+    };
+    auto Shot = [&](P Expected, const TCHAR* Name, bool bMenu = true)
+    {
+        if (!Check(Deck.Page == Expected && Deck.bOpen == bMenu && !Deck.bTravel
+            && (!bMenu || !Deck.Targets.IsEmpty()), Name)) return;
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_MENU_SHOT frame=%d %s"),MenuFrame,Name);
+        FScreenshotRequest::RequestScreenshot(false);
+    };
+    if (bShip)
+    {
+        if (MenuFrame == 8 && Check(bReady && RoleIndex == 3 && !Deck.bOpen && !Deck.bTravel, TEXT("ship transfer")))
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_MENU_TEST PASS"));
+            MenuFrame = -1;
+        }
+        return;
+    }
+    if (!Check(Preferences && bReady && !bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
+    switch (MenuFrame)
+    {
+    case 25: Shot(P::Home, TEXT("home")); break;
+    case 27: Click(A::Quit); break;
+    case 29:
+        if (Check(Deck.Page == P::Exit, TEXT("confirm quit"))) Click(A::Home);
+        break;
+    case 31: Click(A::Profile); break;
+    case 37: Click(A::Face, 8); break;
+    case 43:
+        if (Check(Preferences->Portrait == 8, TEXT("portrait"))) Shot(P::Profile, TEXT("profile"));
+        break;
+    case 49: Click(A::Home); break;
+    case 55: Click(A::Classes); break;
+    case 56: Click(A::Role, 0); break;
+    case 57: Shot(P::Classes, TEXT("recon")); break;
+    case 58: Click(A::Role, 1); break;
+    case 59: Shot(P::Classes, TEXT("assault")); break;
+    case 60: Click(A::Role, 2); break;
+    case 61: Shot(P::Classes, TEXT("medic")); break;
+    case 62: Click(A::Role, 3); break;
+    case 67:
+        if (Check(Deck.Role == 3, TEXT("pilot selection"))) Shot(P::Classes, TEXT("classes"));
+        break;
+    case 73: Click(A::Apply); break;
+    case 79:
+        if (Check(Preferences->Role == 3, TEXT("apply pilot"))) Click(A::Weapons);
+        break;
+    case 85: Shot(P::Weapons, TEXT("weapons")); break;
+    case 91: Click(A::Home); break;
+    case 97: Click(A::Maps); break;
+    case 103: Click(A::Browse, 13); break;
+    case 109: Click(A::Map, 16); break;
+    case 115:
+        if (Check(Deck.Destination == 16, TEXT("arsenal selection"))) Shot(P::Maps, TEXT("map16"));
+        break;
+    case 121: Click(A::Browse, 7); break;
+    case 127: Click(A::Browse, 1); break;
+    case 133: Click(A::Map, 2); break;
+    case 139:
+        if (Check(Deck.Destination == 2 && !Deck.Playable(Deck.Destination), TEXT("preview only")))
+            Shot(P::Maps, TEXT("map2"));
+        break;
+    case 141: DeckAction(A::Start); break;
+    case 142: Check(Deck.bOpen && !Deck.bTravel && Deck.Page == P::Maps && Preferences->Map == 16,
+                   TEXT("locked launch")); break;
+    case 145: Click(A::Browse,13); break;
+    case 151: Click(A::Map,16); break;
+    case 157: Click(A::Apply); break;
+    case 163:
+        if (Check(Preferences->Map == 16 && Deck.Page == P::Home, TEXT("apply map"))) Click(A::Options);
+        break;
+    case 169: Shot(P::Options, TEXT("options")); break;
+    case 170: Click(A::Language); break;
+    case 171: Click(A::Mute); break;
+    case 172: Click(A::Swap); break;
+    case 173: Click(A::Rate); break;
+    case 174:
+        if (Check(Preferences->bEnglish && Preferences->bMuted && bSwap && Preferences->FrameRate == 30,
+            TEXT("settings toggles"))) Shot(P::Options, TEXT("english"));
+        break;
+    case 175: Click(A::Controls); break;
+    case 181: Shot(P::Controls, TEXT("controls")); break;
+    case 187: Click(A::Home); break;
+    case 193:
+        if (Check(Deck.Destination == 16, TEXT("wrong departure"))) Click(A::Start);
+        break;
+    case 210:
+        if (Check(RoleIndex == 3 && !Deck.bPaused && GetCharacterMovement()->IsComponentTickEnabled(),
+            TEXT("launch"))) Shot(P::Home, TEXT("game"), false);
+        break;
+    case 219:
+        Deck.bPaused = true;
+        Deck.Role = RoleIndex;
+        Deck.Destination = 16;
+        SetDeckOpen(true);
+        break;
+    case 232:
+        if (Check(!GetCharacterMovement()->IsComponentTickEnabled(), TEXT("movement on pause")))
+            Shot(P::Home, TEXT("pause"));
+        break;
+    case 244: Click(A::Resume); break;
+    case 257: Shot(P::Home, TEXT("resume"), false); break;
+    case 270:
+        if (Check(!Deck.bOpen && !Deck.bTravel && RoleIndex == 3 && GetCharacterMovement()->IsComponentTickEnabled(),
+            TEXT("resume failed"))) SetDeckOpen(true);
+        break;
+    case 276: Click(A::Maps); break;
+    case 282: Click(A::Browse,1); break;
+    case 288: Click(A::Map,1); break;
+    case 294: Click(A::Apply); break;
+    case 300:
+        if (Check(Preferences->Map == 1 && Deck.Page == P::Home, TEXT("select ship"))) Click(A::Start);
+        break;
+    case 307: Check(false, TEXT("ship did not load")); break;
+    default: break;
+    }
+}
+#endif

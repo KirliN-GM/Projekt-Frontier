@@ -34,7 +34,7 @@ void AFrontierHUD::Arc(FVector Center, double Radius, double Start, double Sweep
 void AFrontierHUD::DrawHUD()
 {
     Super::DrawHUD();
-    const auto* P = Cast<AFrontierPilot>(GetOwningPawn());
+    auto* P = Cast<AFrontierPilot>(GetOwningPawn());
     if (!P || !Canvas || !GEngine) return;
     const float W = Canvas->SizeX, H = Canvas->SizeY;
     const float Scale = FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.60f,2.4f);
@@ -47,6 +47,7 @@ void AFrontierHUD::DrawHUD()
         Label(P->LoadError,20,20,Danger);
         return;
     }
+    if (P->Deck.bOpen) { DrawDeck(*P); return; }
     const auto& Data = P->Campaign;
     const auto& Duel = P->Duel;
     const auto& Kit = Data.Classes[P->RoleIndex];
@@ -111,6 +112,8 @@ void AFrontierHUD::DrawHUD()
     Label(FString::Printf(TEXT("C    %s"),*Kit.Ability),W-184*Scale,11*Scale,Paper);
     Label(Clock>0 ? FString::Printf(TEXT("%s   %.1f s"),P->PowerLeft>0 ? TEXT("Aktywna") : TEXT("Odnowienie"),Clock) : TEXT("Gotowa"),
           W-184*Scale,44*Scale,P->PowerLeft>0 ? Danger : Signal);
+    if (P->bCareerWriteError || P->bPractice)
+        Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,97*Scale,Danger);
     if (P->Life <= 0 || P->bCleared)
     {
         DrawRect(Panel,0,H*.39f,W,H*.22f);
@@ -119,19 +122,14 @@ void AFrontierHUD::DrawHUD()
         Label(TEXT("R   /   Dotknij, aby ponowić"),W*.32f,H*.52f,Paper);
         return;
     }
-#if PLATFORM_ANDROID || PLATFORM_IOS
-    Label(Kit.Ability,W*.43f,H*.32f,Signal);
-    Label(TEXT("Zamień"),W-94*Scale,64*Scale,Signal);
-    Label(P->bSwap ? TEXT("Obrót / ogień") : TEXT("Ruch"),W*.12f,H*.76f,Paper);
-    Label(P->bSwap ? TEXT("Ruch") : TEXT("Obrót / ogień"),W*.80f,H*.76f,Paper);
-    Label(TEXT("Skok"),W*.42f,H*.8f,Paper);
-    Label(TEXT("Unik"),W*.53f,H*.8f,Paper);
-#else
+    DrawControls(*P);
+#if !PLATFORM_ANDROID && !PLATFORM_IOS
     DrawRect(Panel,0,H-46*Scale,W,46*Scale);
     const bool bStart = P->CanChoose();
     Label(bStart ? TEXT("Klasa przy starcie    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan") :
          TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"),
          20*Scale,H-34*Scale,Paper,1.1f);
+    Label(TEXT("P    Menu"),W-300*Scale,H-34*Scale,Paper,1.1f);
     Label(P->bShip ? TEXT("M    Czerwony Arsenał") : TEXT("M    Statek Frontier"),W-186*Scale,H-34*Scale,Signal,1.1f);
 #endif
 }

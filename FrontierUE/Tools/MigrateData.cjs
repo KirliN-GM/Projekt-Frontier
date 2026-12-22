@@ -21,7 +21,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 
-const assets = path.resolve(__dirname, '../../Project Frontier/Assets');
+const assets = process.env.FRONTIER_UNITY_ASSETS || path.resolve(__dirname, '../../Project Frontier/Assets');
 const output = path.resolve(__dirname, '../Content/FrontierData/Campaign.json');
 const read = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 const f = Math.fround;
@@ -329,6 +329,81 @@ function drops(rules, chest, lib, balance) {
     };
 }
 
+// Check references while the Unity assets are available. Runtime consumes the
+// exported IDs only. Neither paths nor machine-specific metadata enter a save.
+function linkModels(items, load) {
+    const meta = name => match(load('FrontierGear/' + name + '.meta'), /^guid: ([a-f0-9]{32})$/m)[0];
+    const shader = meta('Forge.shader');
+    const materials = ['Options','Overview'].map(id => {
+        const mat = load('FrontierGear/' + id + '.mat');
+        const texture = meta(id + '.jpg');
+        guard(mat, 'm_Shader: {fileID: 4800000, guid: ' + shader);
+        guard(mat, 'm_Texture: {fileID: 2800000, guid: ' + texture);
+        return {id, guid:meta(id + '.mat'), texture};
+    });
+    for (const entry of [...items.weapons,...items.modules,...items.utilities]) {
+        const file = 'Models/' + entry.id;
+        const prefab = load('FrontierGear/' + file + '.prefab');
+        assert.equal(meta(file + '.prefab'),entry.modelGuid,'Incorrect prefab ' + entry.id);
+        const mesh = meta(file + '.asset');
+        guard(prefab,'m_Mesh: {fileID: 4300000, guid: ' + mesh);
+        const guid = match(prefab,/fileID: 2100000, guid: ([a-f0-9]{32})/)[0];
+        const material = materials.find(m => m.guid === guid);
+        assert.ok(material, 'Unknown material on ' + entry.id);
+        entry.material = material.id;
+        entry.meshGuid = mesh;
+    }
+    return materials;
+}
+
+// Steps use Unity's route index in the current map. Depth and lateral are
+// design coordinates, before ClearSite adjusts the position for collisions.
+function fieldRoutes(maps, jobs, dialogue) {
+    const cases = match(jobs,/var offer=MissionVariants.Get\(map,variant\);\s*switch\(map\)\{([\s\S]*?)\s*\}\s*MakeUI/)[0];
+    const roles = match(dialogue,/string Role\(int map\)=>map switch \{([\s\S]+?)\};/)[0];
+    const replies = match(jobs,/string Reply\(\)=>map switch \{([\s\S]+?)\};/)[0];
+    const row = (body,key) => label(match(body,new RegExp('^\\s*' + key + '=>T\\("([^"]+)","([^"]+)"\\)','m')));
+    const variantReply = key => match(replies,new RegExp('^\\s*'+key+'=>variant switch \\{([\\s\\S]*?)\\}', 'm'))[0];
+    guard(jobs,'float x=route.Count%2==0?7.45f:-7.45f;');
+    guard(jobs,'if(map>=6 && (map+sector)%4==2)x=-x;');
+    guard(jobs,'route.Add(Add(kind,sector*50-7,x,pl,en,panel,defend));');
+    for (const m of maps) {
+        const body = match(cases,new RegExp('case '+m.id+':([\\s\\S]*?)break;'))[0];
+        m.objectives = [];
+        for (const line of body.split('\n').map(l=>l.trim()).filter(l => /^(Task\(|route\.Add\()/.test(l))) {
+            const id = m.objectives.length;
+            let kind, depth, lateral, title, params = '';
+            if (line.startsWith('Task(')) {
+                const [type,sector,pl,en,rest] = match(line,/^Task\(K\.(\w+),(\d+),"([^"]+)","([^"]+)"(.*)\);$/);
+                kind=type; title=label([pl,en]); params=rest;
+                depth=Number(sector)*50-7;
+                lateral=(id%2===0 ? 7.45 : -7.45)*(m.id>=6 && (m.id+Number(sector))%4===2 ? -1 : 1);
+            } else if (line.startsWith('route.Add(Add(')) {
+                const [type,z,x,pl,en,rest] = match(line,/^route.Add\(Add\(K\.(\w+),([^,]+),([^,]+),"([^"]+)","([^"]+)"(.*)\)\);$/);
+                kind=type; title=label([pl,en]); params=rest;
+                depth=numeric(z); lateral=numeric(x);
+            } else {
+                assert.ok(m.id===2 || m.id===3);
+                kind=m.id===2 ? 'Jammer' : 'Press';
+                title=label(match(line,/pl="([^"]+)",en="([^"]+)"/));
+                if (m.id===2) [depth,lateral]=match(body,/var site=ClearSite\(([^,]+),([^)]+)\)/).map(numeric);
+                else { depth=numeric(match(line,/ColonyPath.Point\((\d+)\)/)[0]); lateral=0; }
+            }
+            const onDeck = params.endsWith(',onDeck:true');
+            const args = params.replace(/,onDeck:true$/,'').split(',').slice(1).map(numeric);
+            assert.ok(args.length<=2);
+            m.objectives.push({id,kind,...title,depth,lateral,onDeck,circuit:args[0]??0,seconds:args[1]??0});
+        }
+        if (m.id<4) continue;
+        m.contact = {name:match(body,/Aid\("([^"]+)",offer\)/)[0],...row(roles,m.id===10?'_':m.id)};
+        for (const offer of m.sideMissions) {
+            const key = offer.id===2 ? '_' : offer.id;
+            offer.reply = m.id>=15 ? row(variantReply(m.id),key) : row(replies,m.id===10?'_':m.id);
+            if(m.id===15) offer.lateReply={fromStep:11,...row(variantReply('15 when Step>=11'),key)};
+        }
+    }
+}
+
 function build(load = name => read(path.join(assets, name))) {
     const sourceHashes = {};
     function source(name) {
@@ -357,8 +432,10 @@ function build(load = name => read(path.join(assets, name))) {
         balance, stories:hangar('MissionVariants'), conditions:hangar('CampaignConditions'),
         phases:gear('BossPhases'), catalog, agent, enemies, count
     });
+    fieldRoutes(maps,hangar('FieldJobs'),hangar('FieldDialogue'));
+    const materials = linkModels(items,load);
     const data = {
-        schemaVersion:1, maps, classes, ...items, enemies,
+        schemaVersion:1, materials, maps, classes, ...items, enemies,
         gantry:{rise:field(gantry,'Rise'),half:field(gantry,'Half'),low:field(gantry,'Low'),high:field(gantry,'High'),
             galleryDepth:field(gantry,'GalleryDepth'),galleryEnd:field(gantry,'GalleryEnd')},
         xpWeights:{Standard:5,Veteran:7,Elite:9,Epic:17,Boss:0},
@@ -372,7 +449,78 @@ function build(load = name => read(path.join(assets, name))) {
     return data;
 }
 
+// IDs are used in saves. A reordered source array must not silently rebind a
+// numeric slot. The English labels below are migration sentinels, not save keys.
+function validateLinks(data) {
+    const {maps,classes,enemies,weapons,modules,utilities,categories,materials,loot} = data;
+    const ids = (rows, first=0) => rows.forEach((v,i)=>assert.equal(v.id,i+first,'ID at index '+i));
+    const localized = row => assert.ok(row.namePL?.trim() && row.nameEN?.trim(),'Missing translation');
+    const unique = (rows,key) => assert.equal(new Set(rows.map(v=>v[key])).size,rows.length,'Duplicate '+key);
+    const guid = value => assert.match(value,/^[0-9a-f]{32}$/);
+    ids(maps,1); ids(classes); ids(enemies); ids(categories); ids(loot.grades); ids(loot.materials);
+    assert.deepEqual(classes.map(p=>p.role),['Scout','Assault','Medic','Technician','Heavy']);
+    assert.deepEqual(classes.map(p=>p.weapon),['Horizon','Vektor','Mica','Atlas','Cyclone']);
+    assert.deepEqual(maps.map(m=>m.bossId),[20,2,2,11,10,10,20,20,2,11,20,20,20,20,20,20]);
+    assert.deepEqual(maps.map(m=>m.nameEN),'Frontier|Khepri|Nereida|Stratos|Eden-0|Borealis|Vulcan|Helix|Lumen|Nexus|Rusthaven|Bastion Helios|Ferrum Foundry|Night Arcade|Polar Station|Red Arsenal'.split('|'));
+    assert.deepEqual(enemies.map(m=>m.nameEN),'Reaper|Firefly|Crown Crab|Hermit|Black Widow|Sparkbug|Needletail|Maw|Leaper|Finwing|Hornback|Tyrant|Borer|Blister|Cinderclaw|Talonstrike|Assault Hound|Howler|Sandquill|Bastion|Mining Colossus|Rotor|Prism|Walking Mine|Enforcer|Sentry'.split('|'));
+    assert.deepEqual(loot.grades.map(m=>m.nameEN),'Common Uncommon Rare Epic Legendary Mythic'.split(' '));
+    assert.deepEqual(materials.map(m=>m.id),['Options','Overview']);
+    unique(materials,'guid');
+    for (const mat of materials) {guid(mat.guid);guid(mat.texture);}
+    const gear=[...weapons,...modules,...utilities];
+    unique(gear,'id'); unique(gear,'modelGuid'); unique(gear,'meshGuid');
+    for (const item of gear) {
+        assert.match(item.id,/^[\w-]+$/);
+        guid(item.modelGuid); guid(item.meshGuid);
+        assert.ok(materials.some(m=>m.id===item.material),'Unknown material on '+item.id);
+        assert.equal(categories[item.category]?.kind,item.kind,'Category '+item.id);
+        if (weapons.includes(item)) assert.ok(item.category<9);
+        else assert.equal(item.kind,modules.includes(item)?'Module':'Utility');
+    }
+    for (const p of classes) {
+        const w=weapons.find(w=>w.id===p.weapon);
+        assert.ok(w?.playable && p.allowedKinds.includes(w.kind),'Invalid starter '+p.weapon);
+        assert.deepEqual(p.allowedKinds,p.role==='Heavy' ? ['Heavy','Laser'] : [['Sniper'],['Rifle'],['SMG'],['Heavy']][p.id]);
+    }
+    for (const unit of enemies) unit.stats.forEach((row,i)=>assert.equal(row.map,i+1));
+    const types = new Set('Archive Scanner Console FuelPack Cell Mineral Valve Generator Beacon Case Medkit Sample Reactor Drone Ingot Shuttle CryoPod Furnace CommandKey Jammer Press'.split(' '));
+    function action(row) {
+        localized(row);
+        assert.ok(types.has(row.kind),'Unknown task type '+row.kind);
+        assert.ok(Number.isInteger(row.circuit) && row.circuit>=-3 && row.circuit<=4);
+        assert.ok(Number.isFinite(row.seconds) && row.seconds>=0 && (!row.seconds || !row.circuit));
+    }
+    const offers=maps.flatMap(m=>m.sideMissions);
+    unique(offers,'nameEN'); unique(offers,'namePL');
+    for (const m of maps) {
+        const boss=enemies[m.bossId];
+        assert.equal(boss.rank,3);
+        const stat=boss.stats[m.id-1];
+        assert.deepEqual([stat.hp,stat.armor],[m.hp,m.armor]);
+        assert.equal(m.bossXP,Math.floor(m.killXP*15/100));
+        ids(m.sectorNames,1); ids(m.sideMissions); ids(m.objectives);
+        m.sectorNames.forEach(localized);
+        size(m.objectives,Math.max(1,m.id-2),'objectives '+m.id);
+        for (const goal of m.objectives) {
+            action(goal);
+            assert.ok(goal.depth>0 && goal.depth<m.sectors*50 && Number.isFinite(goal.lateral));
+            if (goal.onDeck) assert.ok(m.bridgeSectors.includes(Math.floor(goal.depth/50)+1));
+        }
+        assert.equal(m.initialSideMission,m.id===2?1:0);
+        if (m.id>=4) {localized(m.contact);assert.ok(m.contact.name);}
+        for (const side of m.sideMissions) {
+            localized(side);
+            const convoy=m.id===2 && side.id===1;
+            size(side.actions,convoy?0:m.id===2 || m.id===3 || m.id>=8?2:1,'side actions '+m.id);
+            side.actions.forEach(action);
+            if (m.id>=4) {localized(side.reply);assert.ok(side.requestPL && side.requestEN);}
+            if (m.id===15) {localized(side.lateReply);assert.equal(side.lateReply.fromStep,11);}
+        }
+    }
+}
+
 function validate(data) {
+    validateLinks(data);
     const {maps, classes, enemies, weapons, modules, utilities, loot} = data;
     size(maps,16,'maps'); size(classes,5,'classes'); size(enemies,26,'enemies');
     size(weapons,53,'weapons'); size(modules,124,'modules'); size(utilities,63,'utilities');
