@@ -16,7 +16,7 @@ $flags = @('-game','-FrontierVerify','-unattended','-NoP4','-nullrhi','-NoSound'
 if (!(Test-Path -LiteralPath "$root\Binaries\Win64\UnrealEditor-Frontier.dll")) { throw 'Compile FrontierEditor first.' }
 function Invoke-FrontierCase([string]$Case, [string]$Map, [string]$Commands, [string[]]$Checks) {
     $log = "$root\Saved\QA-$Case.log"
-    $timing = if ($Case -eq 'Data') { @('-TestExit=Automation Test Queue Empty') } else { @('-benchmark','-fps=30','-seconds=8') }
+    $timing = if ($Case -in 'Data','Radio') { @('-TestExit=Automation Test Queue Empty') } else { @('-benchmark','-fps=30','-seconds=8') }
     & $editor $project $Map @flags @timing "-ExecCmds=$Commands" "-abslog=$log" *> "$root\Saved\QA-$Case.txt"
     if ($LASTEXITCODE) {throw "$Case failed with $LASTEXITCODE. See $log"}
     $report = [IO.File]::ReadAllText($log)
@@ -34,16 +34,19 @@ try {
     [Environment]::SetEnvironmentVariable('UE-LocalDataCachePath',"$root\Saved\Cache",'Process')
     $map = '/Game/Maps/RedArsenal'
     Invoke-FrontierCase Data $map 'Automation RunTests Frontier.Data;Quit' @(
+        'Result=\{Success\} Name=\{SquadRules\}',
         'Result=\{Success\} Name=\{PilotRig\}', 'Result=\{Success\} Name=\{Patrol\}', 'Result=\{Success\} Name=\{Range\}',
         'Result=\{Success\} Name=\{MenuSave\}', 'Result=\{Success\} Name=\{Career\}',
         'Result=\{Success\} Name=\{TwinSticks\}', 'Result=\{Success\} Name=\{Settlement\}',
         'Result=\{Success\} Name=\{Workshop\}', 'Result=\{Success\} Name=\{Builds\}', 'Result=\{Success\} Name=\{Radio\}',
         'Result=\{Success\} Name=\{UnitySnapshot\}', 'Result=\{Success\} Name=\{Stash\}',
         'Result=\{Success\} Name=\{CampaignAndArsenal\}', 'Result=\{Success\} Name=\{CommandantGeometry\}')
+    Invoke-FrontierCase Radio $map 'Automation RunTests Frontier.Audio.English;Quit' @(
+        'Result=\{Success\} Name=\{English\}')
     if ($DataOnly) { return }
     Invoke-FrontierCase Arena $map 'Input.+key B,Input.+key W,Input.+key SpaceBar,Input.+key C' @(
         'FRONTIER_COMMANDER parts=9 triangles=2260','FRONTIER_POWER class=4','ammo=0 reload=[1-4]',
-        'FRONTIER_FRAME n=210 .*ammo=[1-9]\d reload=0.00','boss=35[0-7]\d\d\.\d+ active=1 life=1[0-6]\d')
+        'FRONTIER_FRAME n=210 .*ammo=[1-9]\d reload=0.00','boss=27[0-6]\d\d\.\d+ active=1 life=1[0-6]\d')
     Invoke-FrontierCase Switch ($map+'?Pilot=3') 'Input.+key M' @(
         'FRONTIER_PILOT map=16 class=3', 'FRONTIER_FRAME n=120 map=1 role=3 x=1100.0')
     $keys = @('One','Two','Three','Four')

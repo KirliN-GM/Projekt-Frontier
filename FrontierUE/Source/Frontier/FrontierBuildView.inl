@@ -65,7 +65,7 @@
         Text(L(TEXT("TALENTY"),TEXT("TALENTS")),922,294,249,12,Ice);
         Text(L(TEXT("TERAZ"),TEXT("NOW")),1190,294,87,12,Ice,1);
         Text(New?L(TEXT("PODGLĄD"),TEXT("PREVIEW")):BuildName(Pick),1281,294,99,12,Aqua,1);
-        Box(896,287,1,254,Edge);
+        Box(896,287,1,223,Edge);
         const FString Names[]={L(TEXT("Zdrowie"),TEXT("Health")),L(TEXT("Pancerz (%)"),TEXT("Armor (%)")),
             L(TEXT("Obrażenia"),TEXT("Damage")),L(TEXT("Strzały / s"),TEXT("Shots / s")),
             L(TEXT("Przeładowanie (s)"),TEXT("Reload (s)")),L(TEXT("Szybkość (m/s)"),TEXT("Speed (m/s)"))};
@@ -73,7 +73,7 @@
         const float Proposed[]={Selected.HP,Selected.Armor,Selected.Hit,Selected.Rate,Selected.Reload,Selected.Speed};
         for (int32 N=0;N<6;++N)
         {
-            const float Pos=331+37*N;
+            const float Pos=322+34*N;
             const float Diff=(Proposed[N]-Current[N])*(N==4?-1.f:1.f);
             const auto Value=[N](float V){return N==0?FString::Printf(TEXT("%.0f"),V):FString::Printf(TEXT("%.2f"),V);};
             Text(Names[N],482,Pos,178,14,Ice,0,false);
@@ -88,6 +88,7 @@
                 Box(1302+27*Rank,Pos-6,23,12,PreviewOK && Rank<Next?(Next<Now?Gold:Aqua):Edge);
             Box(482,Pos+18,388,1,Edge); Box(922,Pos+18,458,1,Edge);
         }
+        if (PreviewOK) Text(Career.DescribeArmorSet(D.Role,Kit,EN),482,537,898,13,Aqua,0,false);
         FString Hint=New?L(TEXT("Zapis obejmuje obie bronie, moduły, pancerz i talenty."),TEXT("Saves both weapons, modules, armor and talents.")):
             L(TEXT("Każdy build używa posiadanych przedmiotów. Ulepszenia dotyczą wszystkich zestawów."),TEXT("Builds share owned items. Upgrades affect every build using that copy."));
         if (Kit.bSaved && !Valid) Hint=EN?FString::Printf(TEXT("Missing items %d    •    Blocked slots or talents %d. Replace or clear this build."),Kit.Missing,Kit.Locked):

@@ -9,13 +9,15 @@ class UProceduralMeshComponent;
 struct FFrontierCreature
 {
     static bool Available();
+    void Recoil(const FVector& Shot,float Damage,bool Plated,bool Broken,float Time);
     bool Draw(AActor& Owner,int32 Index,const FVector& Feet,float Yaw,float Time,
               float Height,float Windup,float Strike,float Hit,float Interval=.025f);
     void Hide(float Time,bool Dead);
 
 private:
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
-    FVector LastFeet=FVector::ZeroVector;
+    FVector LastFeet=FVector::ZeroVector,Blow=FVector::ZeroVector,Lean=FVector::ZeroVector;
     int32 Model=INDEX_NONE;
-    float Last=-1,Death=-1,Step=0,Walk=0;
+    float Last=-1,Death=-1,Step=0,Walk=0,HitAt=-1,Force=0;
+    bool Cold=false;
 };

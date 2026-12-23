@@ -1,5 +1,6 @@
 #include "FrontierCommander.h"
 #include "FrontierDuel.h"
+#include "FrontierReaction.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
@@ -178,10 +179,59 @@ void FFrontierCommander::Build(AActor& Owner,UStaticMesh* Cube,UMaterialInterfac
     }
 }
 
-void FFrontierCommander::Hide()
+void FFrontierCommander::RecoilFrom(const FVector& Shot,float Damage,bool Plated,bool Broken)
 {
+    Blow=Shot.GetSafeNormal2D();
+    Force=FrontierReaction::Force(Damage,Plated,Broken);
+    HitAge=0;
+}
+
+void FFrontierCommander::Hide(float Seconds)
+{
+    using namespace FrontierChassis;
     if (!bVisible) return;
+    if(Seconds>0 && Pieces.Num()==Count)
+    {
+        if(Collapse<0)
+        {
+            Collapse=0;
+            Down.Reset(Count);
+            for(const auto& Ref:Pieces)
+            {
+                const auto* Part=Ref.Get();
+                Down.Add(Part?Part->GetComponentTransform():FTransform::Identity);
+            }
+        }
+        Collapse+=Seconds;
+        const FrontierReaction::FDown Fall(Collapse,true);
+        if(Fall.Sink<1.f)
+        {
+            const FVector Travel=Blow.IsNearlyZero() ? -Down[Body].GetRotation().GetAxisX() : Blow;
+            const FVector Axis=FVector::CrossProduct(FVector::UpVector,Travel).GetSafeNormal();
+            const FVector Hip=Down[Body].GetLocation();
+            const float Fold=FrontierReaction::Smooth(Fall.T/.46f);
+            const double Roll=1.09*Fall.Drop-.072*Fall.Settle;
+            const FQuat Tilt(Axis,Roll);
+            const FVector Base=Hip+Travel*(64.*Fall.Drop)+FVector(0,0,-52.*Fold+9.*Fall.Settle-420.*Fall.Sink);
+            for(int32 I=0;I<Pieces.Num();++I)
+            {
+                auto* Part=Pieces[I].Get();
+                if(!Part)continue;
+                const bool Leg=I>=LeftHip;
+                const bool Barrel=I==Gun || I==Drum;
+                const double Angle=Barrel ? .56*Fold : I==Shield ? -.45*Fall.Drop : I==Head ? .39*Fold : 0.;
+                const FVector Local=Down[I].GetLocation()-Hip;
+                const FQuat Turn=Leg ? FQuat(Axis,Roll*.36) : Tilt;
+                FVector At=Base+Turn.RotateVector(Local);
+                if(Leg && (I==LeftKnee || I==RightKnee)) At+=FVector(0,0,45.*Fold);
+                const FQuat Pose=Turn*Down[I].GetRotation()*FRotator(-FMath::RadiansToDegrees(Angle),0,0).Quaternion();
+                Part->SetWorldLocationAndRotation(At,Pose);
+            }
+            return;
+        }
+    }
     for (const auto& Ref : Pieces) if (auto* Part=Ref.Get()) Part->SetVisibility(false);
+    Down.Reset();
     bVisible = false;
 }
 
@@ -193,6 +243,9 @@ void FFrontierCommander::Update(const FVector& Feet,const FVector& Facing,const 
     const float Health = Duel.HP+Duel.Armor;
     if (Dt==0 || !bVisible)
     {
+        Collapse=-1;
+        HitAge=1;
+        Blow=FVector::ZeroVector;
         Previous = Feet;
         Clock = Cycle = Stride = Recoil = Flinch = 0;
         LastHealth = Health;
@@ -227,7 +280,10 @@ void FFrontierCommander::Update(const FVector& Feet,const FVector& Facing,const 
     const float Swing = FMath::Sin(Cycle)*Stride;
     const float Breathe = FMath::Sin(Clock*3.7f);
     const float Pitch = Stride*2*FMath::Sin(Cycle*2)-Warn*11+Snap*10-Flinch*6;
-    const float Roll = Swing*3;
+    const FVector LocalHit=FRotator(0,Heading,0).UnrotateVector(Blow);
+    const float Absorb=Force*FrontierReaction::Kick(HitAge);
+    HitAge+=Dt;
+    const float Roll = Swing*3-float(LocalHit.Y)*Absorb*5.f;
 
     // FoeRig.Tick uses Unity X pitch, Y yaw and Z roll. Convert at the joint boundary.
     FTransform Pose[Count];
@@ -235,7 +291,7 @@ void FFrontierCommander::Update(const FVector& Feet,const FVector& Facing,const 
                               -.13*Warn+.17*Snap-.07*Flinch);
     const FQuat Rotation = FRotator(0,Heading,0).Quaternion();
     Pose[Body] = FTransform(Rotation*FRotator(-Pitch,4*Swing,-Roll).Quaternion(),
-        Feet+Rotation.RotateVector((Pivots[Body]+Offset)*Scale));
+        Feet+Rotation.RotateVector((Pivots[Body]+Offset)*Scale)+Blow*(5.5*Absorb));
     auto Joint = [&](int32 I,double X,double Y,double Z,FVector Shift=FVector::ZeroVector)
     {
         const int32 Parent = Parents[I];
@@ -245,7 +301,7 @@ void FFrontierCommander::Update(const FVector& Feet,const FVector& Facing,const 
     Joint(Head,-2*Breathe-10*Warn+13*Snap,3*FMath::Sin(Clock*2),-.42*Roll);
     Joint(Gun,-Pitch*.6+4*Warn-9*Snap,0,0,P(0,0,-.14*Snap));
     Joint(Drum,0,0,Clock*185+Snap*400);
-    Joint(Shield,11*Swing+3*Breathe-31*Warn+21*Snap,-24*Warn+35*Snap,-13*Warn+8*Snap);
+    Joint(Shield,11*Swing+3*Breathe-31*Warn+21*Snap+8*Absorb,-24*Warn+35*Snap,-13*Warn+8*Snap-9*Absorb);
     for (int S : {-1,1})
     {
         const float Step = -S*Swing;

@@ -10,16 +10,16 @@
         const auto Hue=Count>0?Tints[FMath::Clamp(Loot[P->OutcomeFirst].Grade,0,5)]:Gold;
         const FLinearColor Metal(.075f,.13f,.19f),Carbon(.011f,.027f,.052f);
         Block(0,0,Total,H/Scale,FLinearColor(.001f,.003f,.006f,.62f));
-        Block(Mid-415,Top,830,520,Panel);
-        Block(Mid-415,Top,830,3,Signal);
-        Text(EN?TEXT("EXTRACTED"):TEXT("EWAKUACJA UDANA"),Mid-382,Top+44,504,24,Paper);
-        Text(FString::Printf(TEXT("%02d   /   %s"),P->MapId,*(EN?Arena.NameEN:Arena.Name)),Mid+124,Top+44,260,14,Signal,1);
+        Block(Mid-415,Top,830,520,HudPanelTint);
+        Block(Mid-415,Top,830,3,HudSignalTint);
+        Text(EN?TEXT("EXTRACTED"):TEXT("EWAKUACJA UDANA"),Mid-382,Top+44,504,24,HudPaperTint);
+        Text(FString::Printf(TEXT("%02d   /   %s"),P->MapId,*(EN?Arena.NameEN:Arena.Name)),Mid+124,Top+44,260,14,HudSignalTint,1);
         Block(Mid-384,Top+82,768,1,Track);
         if (Saved)
         {
             Text(FString::Printf(TEXT("+%d XP      +%d %s      +%d %s      +%d premium"),
                 P->SumXP,P->SumCredits,EN?TEXT("credits"):TEXT("kred."),P->SumMats,EN?TEXT("salvage"):TEXT("mat."),P->SumPremium),
-                Mid-375,Top+114,750,17,Paper,.5f);
+                Mid-375,Top+114,750,17,HudPaperTint,.5f);
             const float Cx=Mid-240, Cy=Top+284;
             if (P->bChest)
             {
@@ -72,7 +72,7 @@
                 const float X0=Mid-78+22*(1-Fade);
                 Block(X0,Y0,440,79,Carbon);
                 Block(X0,Y0,5,79*Fade,Tint);
-                Text(Gear.Label(EN),X0+20,Y0+24,397,17,Paper);
+                Text(Gear.Label(EN),X0+20,Y0+24,397,17,HudPaperTint);
                 Text(Gear.Rarity(EN),X0+20,Y0+54,213,14,Tint);
                 Text(Gear.bPending?(EN?FString(TEXT("IN TRANSIT")):FString(TEXT("W DOSTAWIE"))):Gear.Mount(EN),X0+242,Y0+54,175,12,Ice,1);
             }

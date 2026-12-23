@@ -4,6 +4,7 @@
 #include "FrontierColony.h"
 #include "FrontierMenuSave.h"
 #include "FrontierRigMesh.h"
+#include "FrontierImpact.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -150,6 +151,7 @@ namespace FrontierWeather
 
 struct FFrontierEnvironment
 {
+    FrontierImpact::FPool Impacts;
     FrontierWeather::FClock Clock;
     FrontierWeather::FVault Vault;
     TArray<FrontierWeather::FContainer> Props;
@@ -252,7 +254,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     auto* Root=NewObject<USceneComponent>(Site);
     Site->SetRootComponent(Root);
     Root->RegisterComponent();
-    FWorkshop W{Site,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"))};
+    FWorkshop W{Site,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"))};
     if(!W.Metal)return;
     UStaticMesh* Library[5]={};
     for(const FSite& Entry:Sites)
@@ -307,6 +309,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     S.Alarm=W.Flash(P.Feet(),{1.f,.047f,.012f},920);
     S.Blast=W.Flash(P.Feet(),FLinearColor::White,770);
     auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
+    S.Impacts.Init(*Site,W.Metal,Glow);
     if(P.Cube && Glow)
     {
         auto* Snow=NewObject<UInstancedStaticMeshComponent>(Site);
@@ -418,6 +421,7 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
         else Say(En?TEXT("Bounty expired"):TEXT("Upłynął czas zlecenia"));
     }
     S.Atmosphere(Here,P.Preferences->Quality);
+    S.Impacts.Advance(Seconds,P.Preferences->Quality);
     if(S.BurstAge<.42f && S.Blast.IsValid())
     {
         S.BurstAge+=Seconds;
@@ -480,11 +484,90 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
     }
 }
 
+bool FFrontierWorld::Traces3D() const
+{
+    return State && State->Impacts.Ready();
+}
+
+void FFrontierWorld::Present(AFrontierPilot& P)
+{
+    if(State && P.View)State->Impacts.Render(FFrontierFrustum(*P.View),P.VisualMuzzle());
+}
+
+void FFrontierWorld::Contact(AFrontierPilot& P,const FVector& Point,const FVector& Direction,
+                             double Floor,float ArmorBefore,float ArmorAfter,bool Defeated,bool Boss,bool Bullet)
+{
+    if(!State)return;
+    auto& Fx=State->Impacts;
+    if(Bullet)Fx.Contact=true;
+    if(!P.View || FFrontierFrustum(*P.View).Outside(Point))return;
+    const bool Broken=ArmorBefore>0 && ArmorAfter<=0;
+    const bool Plated=ArmorBefore>0;
+    Fx.Spray(Point,Defeated ? Direction : -Direction,Floor+1.5,Plated,Defeated || Broken,
+        false,Boss?1.32f:1.f);
+    if(Broken && !Defeated)
+        Fx.Spray(Point,-Direction,Floor+1.5,false,false,false,.77f);
+    if(Defeated && Boss)
+        Explosion(P,Point,235.f,true);
+}
+
+void FFrontierWorld::BossHit(AFrontierPilot& P,const FVector& Point,const FVector& Direction,
+                            float Damage,float ArmorBefore,bool Bullet)
+{
+    const bool Plated=ArmorBefore>0;
+    const bool Broken=Plated && P.Duel.Armor<=0;
+    if(P.MapId==16)
+        P.Commander.RecoilFrom(Direction,Damage,Plated,Broken);
+    else if(P.Field.Agents.IsValidIndex(P.Field.Leader))
+        P.Field.Agents[P.Field.Leader].Figure.Recoil(Direction,Damage,Plated,Broken,P.Field.Timer);
+    Contact(P,Point,Direction,P.BossPosition().Z,ArmorBefore,P.Duel.Armor,P.Duel.HP<=0,true,Bullet);
+}
+
+void FFrontierWorld::ArmorHit(AFrontierPilot& P,const FVector& From)
+{
+    if(!State || !P.View)return;
+    const FVector Origin=P.Feet()+FVector(0,0,108);
+    const FVector Normal=(From-Origin).GetSafeNormal();
+    const FVector Point=Origin+Normal*41.;
+    if(FFrontierFrustum(*P.View).Outside(Point))return;
+    State->Impacts.Spray(Point,Normal,P.Feet().Z+2.,P.IncomingMultiplier()<1.f,false,false,.69f);
+}
+
+void FFrontierWorld::Explosion(AFrontierPilot& P,const FVector& Centre,float Radius,bool Cold)
+{
+    if(!State || !P.View || FFrontierFrustum(*P.View).Outside(Centre))return;
+    auto& S=*State;
+    const FLinearColor Hue=Cold?FLinearColor(.07f,.69f,1):FLinearColor(1,.31f,.04f);
+    // A volley may resolve nine cells at the same instant. Give the first
+    // visible impact the shared flash and fragments, then use sparks only.
+    if(S.BurstAge<=0)
+    {
+        S.Impacts.Spray(Centre,FVector::UpVector,Centre.Z-92.,Cold,false,false,1.22f);
+        return;
+    }
+    S.Impacts.Spray(Centre,FVector::UpVector,Centre.Z-92.,Cold,true,true,
+        FMath::Clamp(Radius/340.f,.66f,1.3f));
+    if(S.Bursts.Num()<6)S.Bursts.Add(FrontierWeather::FFragment{Centre,0,Radius,Hue});
+    if(S.Blast.IsValid())
+    {
+        S.Blast->SetWorldLocation(Centre);
+        S.Blast->SetLightColor(Hue);
+        S.Blast->SetIntensity(440);
+        S.BurstAge=0;
+    }
+}
+
 void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
 {
     using namespace FrontierWeather;
     if(!State || Damage<=0)return;
     auto& S=*State;
+    auto& Fx=S.Impacts;
+    const bool ActorHit=Fx.Contact;
+    Fx.Contact=false;
+    const FVector Muzzle=P.VisualMuzzle();
+    const FVector Ray=P.FiringDirection();
+    Fx.Shot(Muzzle,Point,P.RoleIndex);
     for(auto& Obj:S.Props)
     {
         if(Obj.HP<=0 || !Obj.Hull.IsValid())continue;
@@ -493,21 +576,23 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
         if(FMath::Abs(Gap.GetMax())>2)continue;
         Obj.HP-=Damage;
         P.PlayCue(TEXT("Hit"));
-        if(Obj.HP>0)return;
+        if(Obj.HP>0)
+        {
+            if(P.View && !FFrontierFrustum(*P.View).Outside(Point))
+                Fx.Spray(Point,-Ray,Obj.Hull->GetComponentLocation().Z-Specs[Obj.Kind].Height*.5,Obj.Kind==1,false,false);
+            return;
+        }
         const FVector Centre=Obj.Hull->GetComponentLocation();
         const int32 Radius=Specs[Obj.Kind].Radius;
-        const FLinearColor Hue=Obj.Kind==1?FLinearColor(.07f,.69f,1):FLinearColor(1,.31f,.04f);
         Obj.Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         if(Obj.Skin.IsValid())Obj.Skin->SetVisibility(false);
-        S.Bursts.Add(FFragment{Centre,0,float(Radius?Radius:125),Hue});
-        if(!Radius)return;
-        if(S.Blast.IsValid())
+        if(!Radius)
         {
-            S.Blast->SetWorldLocation(Centre);
-            S.Blast->SetLightColor(Hue);
-            S.Blast->SetIntensity(440);
-            S.BurstAge=0;
+            if(P.View && !FFrontierFrustum(*P.View).Outside(Centre))
+                Fx.Spray(Centre,Ray,Centre.Z-Specs[Obj.Kind].Height*.5,Obj.Kind==4,true,false,1.3f);
+            return;
         }
+        Explosion(P,Centre,float(Radius),Obj.Kind==1);
         P.PlayCue(Obj.Kind==1?TEXT("OrbBurst"):TEXT("Wave"));
         // Eight metres separate tanks. Other scenery takes exactly one hit.
         for(auto& Other:S.Props)
@@ -520,7 +605,8 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
             {
                 Other.Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 if(Other.Skin.IsValid()) Other.Skin->SetVisibility(false);
-                S.Bursts.Add(FFragment{At,0,125,Hue});
+                if(P.View && !FFrontierFrustum(*P.View).Outside(At))
+                    Fx.Spray(At,At-Centre,At.Z-Specs[Other.Kind].Height*.5,Obj.Kind==1,true,false,1.3f);
             }
         }
         auto Near=[&](FVector Feet){return FVector::Dist(Centre,Feet+FVector(0,0,100))<=Radius;};
@@ -528,7 +614,11 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
         {
             for(auto& Guard:P.Patrol.Guards)
                 if(Guard.Alive() && Guard.Post.Sector==P.SectorIndex() && Guard.Post.Sector!=4 && Near(Guard.Location))
+                {
+                    Guard.Figure.Recoil(Guard.Location-Centre,250,Guard.HP.Armor>0,
+                        Guard.HP.Armor>0 && Guard.HP.Armor<=250,P.Patrol.Time);
                     P.Patrol.HitGuard(P,&Guard,250);
+                }
             if(Near(P.Feet()))P.Patrol.Damage(P,250);
         }
         else
@@ -537,6 +627,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
             {
                 if(Foe.Boss || Foe.HP<=0 || !Near(Foe.Feet))continue;
                 Foe.HP-=250;
+                Foe.Figure.Recoil(Foe.Feet-Centre,250,false,false,P.Field.Timer);
                 Foe.Notice=5;
                 Foe.Flash=.1f;
                 if(Foe.HP<=0){P.NoteKill(Foe.Id); P.Field.Refresh=0;}
@@ -545,6 +636,20 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
         }
         return;
     }
+    if(ActorHit || !P.View || !Fx.Ready() || FFrontierFrustum(*P.View).Outside(Point))return;
+    // Range endpoints are not hits. Probe only the short, already clipped
+    // segment at the end of the actual ray for a solid and its surface normal.
+    const FVector Origin=P.GetActorLocation()+FVector(0,0,25);
+    const FVector Approach=(Point-Origin).GetSafeNormal();
+    if(Approach.IsNearlyZero())return;
+    FHitResult Hit;
+    if(!P.GetWorld()->LineTraceSingleByChannel(Hit,Point-Approach*6.,Point+Approach*1.,
+        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FrontierImpactNormal),false,&P)) ||
+        Hit.bStartPenetrating || FVector::DistSquared(Hit.ImpactPoint,Point)>.25)return;
+    Fx.Scorch(Hit,Damage);
+    const FVector N=Hit.ImpactNormal;
+    const FVector Reflection=Approach-2.*FVector::DotProduct(N,Approach)*N;
+    Fx.Spray(Hit.ImpactPoint+N,N+Reflection*.75,N.Z>.7?Point.Z:Point.Z-128.,P.RoleIndex==3,false,false);
 }
 
 void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
@@ -567,6 +672,7 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
         FLinearColor Spark=Burst.Color;
         Spark.A=1-T;
         Hud.Arc(Burst.Centre,Burst.Radius*Ease(T),0,2*PI,Spark);
+        if(Traces3D())continue;
         for(int32 I=0;I<16;++I)
         {
             const double A=I*(2*PI/16);

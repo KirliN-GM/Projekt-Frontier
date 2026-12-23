@@ -1,4 +1,5 @@
 #include "FrontierCreature.h"
+#include "FrontierReaction.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -40,6 +41,7 @@ namespace FrontierCreature
         TArray<FTransform3f> Poses;
         int32 Bones=0;
         float Base=0,Height=0;
+        float Upper[Capacity]={};
 
         bool Read(FReader& In)
         {
@@ -81,15 +83,23 @@ namespace FrontierCreature
             }
             float Top=-10000;
             Base=10000;
+            int32 Counts[Capacity]={};
             for(const auto& V:Bind)
             {
                 const float Z=Poses[V.Bone].TransformPosition(V.Pos).Z;
                 Base=FMath::Min(Base,Z);Top=FMath::Max(Top,Z);
+                Upper[V.Bone]+=Z;
+                ++Counts[V.Bone];
             }
             // Keep the lift of flying species. Some Hangar rigs start at the pelvis.
             Base=FMath::Min(Base,0.f);
             Height=Top-Base;
-            return Height>10.f;
+            if(Height<=10.f)return false;
+            // Bone layouts vary between humanoids, drones and beasts. Weight
+            // recoil by the rest height of each joint's geometry, keeping feet planted.
+            for(int32 I=0;I<Bones;++I) if(Counts[I]>0)
+                Upper[I]=FrontierReaction::Smooth(((Upper[I]/Counts[I]-Base)/Height-.12f)/.60f);
+            return true;
         }
     };
 
@@ -120,10 +130,14 @@ namespace FrontierCreature
         TArray<FVector> P,N;
         TArray<FColor> Colors;
         void Skin(UProceduralMeshComponent& Mesh,const FSkin& Rig,float Idle,float Phase,float Move,
-                  float Warn,float Snap,float Hit,float Fall,bool Create)
+                  float Warn,float Snap,float Hit,float Fall,bool Create,FVector3f Bend,bool Cold)
         {
             FTransform3f Joints[Capacity];
             FVector3f Inv[Capacity];
+            const float Angle=Bend.Size();
+            const FVector3f Axis=FVector3f::CrossProduct(FVector3f::UpVector,Bend).GetSafeNormal();
+            const FVector3f Hips(0,0,Rig.Base+Rig.Height*.34f);
+            float Flash[Capacity];
             auto Sample=[&](int32 Joint,int32 Start,float Clock)
             {
                 int32 I=FMath::FloorToInt(Clock);
@@ -140,7 +154,17 @@ namespace FrontierCreature
                 J.Blend(Sample(I,0,Idle),Sample(I,Loop,Phase),Move);
                 if(Warn>0)J.BlendWith(Rig.Poses[(Frames-3)*Rig.Bones+I],Warn);
                 if(Snap>0)J.BlendWith(Rig.Poses[(Frames-2)*Rig.Bones+I],Snap);
-                if(Fall>0)J.BlendWith(Rig.Poses[(Frames-1)*Rig.Bones+I],Fall);
+                // The knees give way before the shoulders. The final pose is
+                // exactly the baked death pose, including its ground contact.
+                const float Delay=Rig.Upper[I]-.5f;
+                if(Fall>0)J.BlendWith(Rig.Poses[(Frames-1)*Rig.Bones+I],Fall-.61f*Delay*Fall*(1.f-Fall));
+                if(Angle>.0005f && Rig.Upper[I]>0)
+                {
+                    const FQuat4f Tilt(Axis,Angle*Rig.Upper[I]);
+                    J.SetTranslation(Hips+Tilt.RotateVector(J.GetTranslation()-Hips));
+                    J.SetRotation(Tilt*J.GetRotation());
+                }
+                Flash[I]=Hit*(.2f+.8f*Rig.Upper[I]);
                 Inv[I]=FVector3f::OneVector/J.GetScale3D();
             }
             const int32 Num=Rig.Bind.Num();
@@ -158,9 +182,11 @@ namespace FrontierCreature
                 N[I]=FVector(Joint.TransformVectorNoScale(V.Normal*Inv[V.Bone]).GetSafeNormal());
                 const auto Tint=V.Paint;
                 const float Heat=V.Glow?Warn:.12f*Warn;
-                Colors[I]=FColor(uint8(FMath::Lerp(float(Tint.R),255.f,FMath::Max(Hit,Heat))),
-                                 uint8(FMath::Lerp(float(Tint.G),90.f,.68f*Hit)),
-                                 uint8(FMath::Lerp(float(Tint.B),52.f,FMath::Max(Hit,Heat))),255);
+                const float Spark=Flash[V.Bone];
+                const float Light=V.Glow ? 1.f-Fall : 1.f-.34f*Fall;
+                Colors[I]=FColor(uint8(FMath::Lerp(FMath::Lerp(float(Tint.R),255.f,Heat),Cold?76.f:255.f,Spark)*Light),
+                                 uint8(FMath::Lerp(float(Tint.G),Cold?215.f:112.f,Spark)*Light),
+                                 uint8(FMath::Lerp(FMath::Lerp(float(Tint.B),52.f,Heat),Cold?255.f:39.f,Spark)*Light),255);
             }
             const double Floor=FMath::Lerp(Rig.Base,Low,Fall);
             for(auto& V:P)V.Z-=Floor;
@@ -180,6 +206,14 @@ bool FFrontierCreature::Available()
 {
     return FrontierCreature::Get(0)!=nullptr &&
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"))!=nullptr;
+}
+
+void FFrontierCreature::Recoil(const FVector& Shot,float Damage,bool Plated,bool Broken,float Time)
+{
+    Blow=Shot.GetSafeNormal2D();
+    Force=FrontierReaction::Force(Damage,Plated,Broken);
+    HitAt=Time;
+    Cold=Plated;
 }
 
 bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float Yaw,float Time,
@@ -204,19 +238,28 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     }
     const float Scale=Height/Rig->Height;
     Part->SetWorldTransform(FTransform(FRotator(0,Yaw,0),Feet,FVector(Scale)));
-    if(!Create && Part->IsVisible() && Death<0 && Time-Last<Interval)return true;
+    if(!Create && Part->IsVisible() && Death<0 && Time-Last<Interval && HitAt<Last)return true;
     if(Create || !Part->IsVisible() || Death>=0)
     {
         LastFeet=Feet;
+        Lean=FVector::ZeroVector;
         Walk=0;Step=FMath::Fmod(FMath::Abs(float(Feet.X+Feet.Y))*.041f,24.f);
     }
     const float Dt=FMath::Clamp(Time-Last,.001f,.14f);
     const float Distance=FMath::Min(60.f,float(FVector::Dist2D(Feet,LastFeet)));
     Walk=FMath::FInterpTo(Walk,FMath::Clamp(Distance/(245.f*Dt),0.f,1.f),Dt,11.f);
     Step=FMath::Fmod(Step+Distance*21.f/FMath::Max(80.f,Height),24.f);
+    const FVector Travel=(Feet-LastFeet).GetSafeNormal2D()*Walk;
+    Lean=FMath::VInterpTo(Lean,Travel,Dt,7.f);
+    const float Age=Time-HitAt;
+    const float Impact=Force*FrontierReaction::Kick(Age)*(Index>=26?.072f:.185f);
+    const FVector Sway=Lean*((Index==21 || Index==22)?.145:.068)+Blow*Impact;
+    const FVector Local=Part->GetComponentQuat().UnrotateVector(Sway);
+    const float Spark=FMath::Max(Hit,.9f*(1.f-FrontierReaction::Smooth(Age/.13f)));
     Model=Index;Last=Time;LastFeet=Feet;Death=-1;
     FrontierCreature::Scratch().Skin(*Part,*Rig,Time*12+Index,Step,Walk,
-        FMath::Clamp(Windup,0.f,1.f),FMath::Clamp(Strike,0.f,1.f),FMath::Clamp(Hit,0.f,1.f),0,Create);
+        FMath::Clamp(Windup,0.f,1.f),FMath::Clamp(Strike,0.f,1.f),FMath::Clamp(Spark,0.f,1.f),0,Create,
+        FVector3f(Local),Cold && Age<.2f);
     if(!Part->IsRegistered())Part->RegisterComponent();
     Part->SetVisibility(true);
     return true;
@@ -230,14 +273,25 @@ void FFrontierCreature::Hide(float Time,bool Dead)
     {
         if(Death<0)Death=Time;
         const float Age=Time-Death;
-        const float Fold=FMath::SmoothStep(0.f,Model>=26?1.f:.64f,Age);
-        if(Fold<1)
+        const FrontierReaction::FDown Fall(Age,Model>=26);
+        if(Fall.Sink<1)
         {
-            if(Time-Last>=.028f)
+            const auto* Rig=FrontierCreature::Get(Model);
+            const double Height=Part->GetComponentScale().Z*Rig->Height;
+            const FVector Away=Death-HitAt<.31f?Blow:-Part->GetForwardVector();
+            const float Slide=FrontierReaction::Smooth(Fall.T/.77f);
+            const double Drift=.115*Slide+.024*Fall.Settle;
+            Part->SetWorldLocation(LastFeet+Away*(Height*Drift)+FVector(0,0,Height*(.032*Fall.Settle-1.08*Fall.Sink)));
+            // Leave a static wreck for a moment, then sink it out of the scene
+            // without re-skinning the entire mesh during the hold or cleanup.
+            if(Time-Last>=.028f && Last-Death<=(Model>=26?1.18f:.74f))
             {
                 Last=Time;
+                const FVector Local=Part->GetComponentQuat().UnrotateVector(Away);
+                const float Bend=.24f*(1.f-Fall.Drop)-.078f*Fall.Settle;
                 FrontierCreature::Scratch().Skin(*Part,*FrontierCreature::Get(Model),
-                    Time*12+Model,Step,Walk,0,0,1-FMath::Min(1.f,Age*8),Fold,false);
+                    Time*12+Model,Step,Walk,0,0,1-FMath::Min(1.f,Age*8),Fall.Drop,false,
+                    FVector3f(Local)*Bend,Cold);
             }
             return;
         }

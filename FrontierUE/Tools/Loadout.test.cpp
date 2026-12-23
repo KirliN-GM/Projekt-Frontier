@@ -9,7 +9,30 @@ int main()
     using namespace FrontierTraining;
     // Counts cross-checked against the campaign JSON in Profile.test.cjs.
     constexpr int Models[]={8,10,6,3,9,4,3,5,5,124,63};
-    constexpr int Expected[]={136,140,138,134,139};
+    constexpr int Expected[]={136,140,138,135,134};
+    static_assert(ChestPercent==100);
+    int Focus=0;
+    for (int Roll=0;Roll<100;++Roll) Focus+=Focused(Roll);
+    assert(Focus==70 && !Focused(-1) && !Focused(100));
+    for (int Kind=0;Kind<9;++Kind)
+    {
+        int Owners=0;
+        for (int Role=0;Role<5;++Role) Owners+=Fits(Role,Kind);
+        assert(Owners==int(Kind==2 || Kind==1 || Kind==0 || Kind==7 || Kind==5));
+    }
+    assert(LegacyFits(3,5) && LegacyFits(4,7) && !Fits(3,5) && !Fits(4,7));
+    assert(Fits(3,7) && Fits(4,5) && !LegacyFits(3,7));
+    for (int Role=-1;Role<=5;++Role)
+    for (int N=-1;N<=7;++N)
+    {
+        const auto B=SetBonus(Role,N);
+        const bool ValidCount=Role>=0 && Role<5 && N>=2 && N<=6;
+        const bool Support=Role==2 || Role==3;
+        assert(B.Health==(ValidCount?.05f:0.f));
+        assert(B.Incoming==(ValidCount && N>=4?.95f:1.f));
+        assert(B.Damage==(ValidCount && N==6?(Support?1.06f:1.12f):1.f));
+        assert(B.Cooldown==(ValidCount && N==6 && Support?.88f:1.f));
+    }
     int Decisions=0;
     for (int Role=0;Role<5;++Role)
     for (int Grade=0;Grade<6;++Grade)

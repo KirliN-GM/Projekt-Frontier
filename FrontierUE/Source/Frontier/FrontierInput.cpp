@@ -12,6 +12,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "Camera/CameraComponent.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "FrontierRoute.h"
+#endif
 
 void AFrontierPilot::Tick(float Seconds)
 {
@@ -37,25 +40,39 @@ void AFrontierPilot::Tick(float Seconds)
     }
 #endif
     MixMusic();
+    TickVoice();
     SmoothedFPS=FMath::FInterpTo(SmoothedFPS,1.f/Seconds,Seconds,4.f);
-    if (!Deck.bOpen || (Deck.Page!=FrontierDeck::EPage::Profile && Deck.Page!=FrontierDeck::EPage::Stash))
+    if (!Deck.bOpen || (Deck.Page!=FrontierDeck::EPage::Profile && Deck.Page!=FrontierDeck::EPage::Stash &&
+        Deck.Page!=FrontierDeck::EPage::Classes && Deck.Page!=FrontierDeck::EPage::Weapons &&
+        Deck.Page!=FrontierDeck::EPage::Home))
         SuitRig.ClosePreview();
     if (Shuttle) { Fly(*PC,Seconds); return; }
     if (Range.Active()) { Range.Tick(*this,*PC,Seconds); return; }
+#if WITH_DEV_AUTOMATION_TESTS
+    const bool WalkRoute=bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute"));
+    // HandleDeck skips key release processing in test worlds.
+    if (WalkRoute && Patrol.Panel<0) Deck.bSuppressFire=false;
+#endif
     if (!IsRushing() && bShip && Patrol.HandleConsole(*this,*PC,Seconds)) return;
     if (!IsRushing() && !bShip && !Deck.bOpen && !bCleared && Life>0 && Field.Console(*this,*PC,Seconds)) return;
     if (HandleDeck(*PC)) return;
 #if WITH_DEV_AUTOMATION_TESTS
     const bool TestArena=bCheckRun && bCheckpoint && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat"));
-    if (TestArena && Life<=0 && !bCleared)
+    if ((TestArena || WalkRoute) && Life<=0 && !bCleared)
     {
-        if (Deaths>=40) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT retry limit")); FPlatformMisc::RequestExit(false); return; }
+        if (Deaths>=(WalkRoute?100:40)) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT retry limit")); FPlatformMisc::RequestExit(false); return; }
         const auto Integrity=[&]() { return bShip?Patrol.Guards.Last().HP.Life+Patrol.Guards.Last().HP.Armor:Duel.HP+Duel.Armor; };
         const float Prev=Integrity();
+        const bool WasArena=bCheckpoint;
         Retry();
-        if (Life<=0 || !bCheckpoint || Integrity()!=Prev)
+        if (WalkRoute && TestRoute)
+        {
+            TestRoute->Restart();
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE respawn map=%d count=%d arena=%d pos=%s"),MapId,Deaths,int32(WasArena),*Feet().ToCompactString());
+        }
+        if (Life<=0 || bCheckpoint!=WasArena || (WasArena && Integrity()!=Prev))
         { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT invalid retry map=%d"),MapId); }
-        else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMBAT recovered map=%d count=%d boss=%.2f"),MapId,Deaths,Prev); }
+        else if (!WalkRoute) { UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMBAT recovered map=%d count=%d boss=%.2f"),MapId,Deaths,Prev); }
         return;
     }
 #endif
@@ -179,7 +196,8 @@ void AFrontierPilot::Tick(float Seconds)
     }
     else Pads.Clear();
 #if WITH_DEV_AUTOMATION_TESTS
-    if (TestArena)
+    if (WalkRoute) DriveRoute(Controls,bFire,bPower);
+    else if (TestArena)
     {
         // Use the ordinary character motor, weapon, armour, magazine and incoming attacks.
         // Steering and aim are assisted. Checks never write to career slots.
@@ -282,6 +300,7 @@ void AFrontierPilot::Tick(float Seconds)
         UpdatePose(Seconds,Frame);
         if (RoleIndex==4) RushEffects(Seconds);
     }
+    WorldFx.Present(*this);
 #if WITH_DEV_AUTOMATION_TESTS
     if (bCheckRun) InspectFrame();
 #endif

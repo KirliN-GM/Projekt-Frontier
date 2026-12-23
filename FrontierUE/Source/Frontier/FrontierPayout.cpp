@@ -22,7 +22,9 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
     Pads.Clear();
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->DisableMovement();
-    bChest=CanRecordCareer() && FMath::RandRange(0,99)<Campaign.ChestPercent;
+    // Drop and presentation are one transaction. Failed writes and isolated
+    // traversal tests must never display a chest that was not added to a save.
+    bChest=false;
     if (CanRecordCareer())
     {
         const auto& Map=Campaign.Maps[MapId-1];
@@ -40,8 +42,9 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
         const int32 Credits=Career->GetCredits(),Premium=Career->GetPremium();
         const int32 Count=Career->GetItems().Num();
         const TArray<int32> Materials=Career->GetMaterials();
-        if (Career->RecordEvacuation(RoleIndex,bChest,XP,Map.MainCredits+(bSide?Map.SideCredits:0),MapId,&Defeated,WorldFx.Supplies()))
+        if (Career->RecordEvacuation(RoleIndex,XP,Map.MainCredits+(bSide?Map.SideCredits:0),MapId,&Defeated,WorldFx.Supplies()))
         {
+            bChest=true;
             SumXP=XP;
             SumCredits=Career->GetCredits()-Credits;
             SumPremium=Career->GetPremium()-Premium;

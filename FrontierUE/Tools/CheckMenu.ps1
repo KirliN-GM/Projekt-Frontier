@@ -54,6 +54,7 @@ try {
     }
     if ($process.ExitCode -ne 0) { throw "Menu process failed with $($process.ExitCode). See $log" }
     $report = [IO.File]::ReadAllText($log)
+    if ($report -match 'Failed to compile Material|Failed to compile .*Shader') { throw "Shader failure. See $log" }
     if ($Scene -gt 0) {
         if ($report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_CREATURE missing') { throw "Engine error on $Scene. See $log" }
         if ($Measure) {

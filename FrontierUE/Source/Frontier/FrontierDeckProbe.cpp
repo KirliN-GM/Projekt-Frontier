@@ -12,7 +12,9 @@ void AFrontierPilot::InspectDeck()
     using A = FrontierDeck::EAction;
     using P = FrontierDeck::EPage;
     if (MenuFrame < 0 || MenuFrame >= 307) return;
+    if(MenuHold>0){--MenuHold;return;}
     ++MenuFrame;
+    if(MenuFrame==24 || MenuFrame==56 || MenuFrame==58 || MenuFrame==60 || MenuFrame==62)MenuHold=6;
     auto Check = [&](bool bOk, const TCHAR* Reason)
     {
         if (!bOk && MenuFrame >= 0)

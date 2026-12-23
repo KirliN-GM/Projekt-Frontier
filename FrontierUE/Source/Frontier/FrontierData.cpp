@@ -1,5 +1,6 @@
 #include "FrontierData.h"
 #include "FrontierBalance.h"
+#include "FrontierArmory.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -203,6 +204,8 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
         OutError = TEXT("Campaign.json ma niezgodną wersję, liczbę map, liczbę klas, katalog broni lub szansę na skrzynię.");
         return false;
     }
+    // Keep the Unity export intact. Every successful UE evacuation awards a chest.
+    Data.ChestPercent = FrontierStash::ChestPercent;
     TSet<FString> MaterialIds;
     for (int32 I=0; I<Materials->Num(); ++I)
     {
@@ -290,13 +293,19 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
     {
         const FJsonObject* Row = ObjectAt(*Classes, I);
         FFrontierClass& Pilot = Data.Classes.AddDefaulted_GetRef();
-        if (!Row || !ReadClass(*Row, I, Pilot))
+        if (!Row || !ReadClass(*Row, I, Pilot) || Pilot.Weapon!=FrontierStash::SourceWeapon(I))
         {
             OutError = FString::Printf(TEXT("Campaign.json ma błędne dane klasy %d."), I);
             return false;
         }
+        Pilot.Weapon=FrontierStash::Starters[I];
         const FJsonObject* Weapon = WeaponsById.FindRef(Pilot.Weapon);
-        if (!Weapon || !Number(*Weapon, TEXT("range"), Pilot.Range) || Pilot.Range <= 0.f
+        int32 Kind=-1, Level=-1;
+        bool Playable=false;
+        if (!Weapon || !Integer(*Weapon, TEXT("category"),Kind) || Kind!=FrontierStash::WeaponKinds[I]
+            || !Integer(*Weapon,TEXT("level"),Level) || Level!=1
+            || !Weapon->TryGetBoolField(TEXT("playable"),Playable) || !Playable
+            || !Number(*Weapon, TEXT("range"), Pilot.Range) || Pilot.Range <= 0.f
             || !Number(*Weapon, TEXT("reload"), Pilot.Reload) || Pilot.Reload <= 0.f
             || !Integer(*Weapon, TEXT("capacity"), Pilot.Capacity) || Pilot.Capacity <= 0)
         {
@@ -361,7 +370,7 @@ bool LoadMuzzles(FFrontierData& Data, FString& OutError)
         FString Weapon;
         auto& Kit = Data.Classes[I];
         if (!Row || !Integer(*Row,TEXT("id"),Id) || Id!=Kit.Id ||
-            !String(*Row,TEXT("weapon"),Weapon) || Weapon!=Kit.Weapon ||
+            !String(*Row,TEXT("weapon"),Weapon) || Weapon!=FrontierStash::SourceWeapon(I) ||
             !Vector(*Row,TEXT("muzzle"),Kit.Muzzle) || Kit.Muzzle.X <= 0 ||
             Kit.Muzzle.Z <= 0 || Kit.Muzzle.Size() > 350)
         {
@@ -470,7 +479,7 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     TestEqual(TEXT("Arsenal commander species"), Data.Maps[15].BossId, 20);
     TestEqual(TEXT("Arsenal boss XP"), Data.Maps[15].BossXP, 607);
     TestEqual(TEXT("Regent XP"), Data.Maps[0].BossXP, 45);
-    TestEqual(TEXT("Chest percent"), Data.ChestPercent, 80);
+    TestEqual(TEXT("Chest percent"), Data.ChestPercent, 100);
     TestEqual(TEXT("Polish names"), Data.Maps[15].Name, FString(TEXT("Czerwony Arsenał")));
     TestEqual(TEXT("English destination"), Data.Maps[15].NameEN, FString(TEXT("Red Arsenal")));
     TestEqual(TEXT("English boss"), Data.Maps[15].BossEN, FString(TEXT("Commandant")));
@@ -492,7 +501,7 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     }
     TestEqual(TEXT("English pilot"), Data.Classes[4].NameEN, FString(TEXT("Titan")));
     TestEqual(TEXT("English ability"), Data.Classes[4].AbilityEN, FString(TEXT("Night Shift")));
-    TestEqual(TEXT("Commandant solo durability"), Data.Maps[15].HP+Data.Maps[15].Armor, 35800.f);
+    TestEqual(TEXT("Commandant solo durability"), Data.Maps[15].HP+Data.Maps[15].Armor, 27700.f);
     TestEqual(TEXT("Regent solo durability"), Data.Maps[0].HP+Data.Maps[0].Armor, 12700.f);
     float PreviousPool=0;
     for (const auto& Entry : Data.Maps)
@@ -503,13 +512,14 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     TestTrue(TEXT("Cyclone muzzle (cm)"),Data.Classes[4].Muzzle.Equals(FVector(118,49,130.011),.01));
     TestEqual(TEXT("Heavy boost duration"),Data.Classes[4].Duration,6.f);
     TestEqual(TEXT("Medic recharge"),Data.Classes[2].Cooldown,26.f);
-    TestEqual(TEXT("Technician solo HP"),Data.Classes[3].HP,125.f);
+    TestEqual(TEXT("Technician solo HP"),Data.Classes[3].HP,140.f);
     TestTrue(TEXT("Medic heals 24% over eight seconds"),
         FMath::IsNearlyEqual(Data.Classes[2].Duration*FrontierBalance::MedicHealPerSecond,.24f));
     TestEqual(TEXT("Pilot weapon"), Data.Classes[4].Weapon, FString(TEXT("Cyclone")));
-    constexpr float Ranges[] = {46.f, 26.f, 19.f, 30.f, 30.f};
-    constexpr float Reloads[] = {3.2f, 2.f, 1.55f, 4.f, 4.15f};
-    constexpr int32 Capacities[] = {5, 30, 33, 100, 101};
+    TestEqual(TEXT("Technician laser"), Data.Classes[3].Weapon, FString(TEXT("Spectra")));
+    constexpr float Ranges[] = {46.f, 26.f, 19.f, 22.f, 30.f};
+    constexpr float Reloads[] = {3.2f, 2.f, 1.55f, 2.f, 4.15f};
+    constexpr int32 Capacities[] = {5, 30, 33, 52, 101};
     for (int32 I = 0; I < Data.Classes.Num(); ++I)
     {
         TestEqual(TEXT("Weapon range (m)"), Data.Classes[I].Range, Ranges[I]);

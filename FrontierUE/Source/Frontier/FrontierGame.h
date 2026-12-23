@@ -51,6 +51,7 @@ private:
     friend struct FFrontierField;
     friend struct FFrontierWorld;
     UPROPERTY() TObjectPtr<UTexture2D> GuideAtlas;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> RosterMaterial;
     void LoadGuide();
     void DrawDeck(AFrontierPilot& Pilot);
     void DrawControls(AFrontierPilot& Pilot);
@@ -86,6 +87,9 @@ private:
     int32 RadioEvent=0,RadioHeard=0;
     float RadioTime=0;
     void UpdateRadio(float Seconds);
+    TSharedPtr<struct FFrontierVoice> RadioVoice;
+    void SpeakEnglish();
+    void TickVoice();
     int32 OutcomePage=0;
     int32 MapId = 16;
     int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
@@ -130,7 +134,7 @@ private:
     FVector TraceAim() const;
     void SetupDeck();
 #if WITH_DEV_AUTOMATION_TESTS
-    int32 MenuFrame = 0;
+    int32 MenuFrame = 0, MenuHold = 0;
     bool bMenuProbe = false;
     void InspectDeck();
     int32 StickFrame = 0;
@@ -160,6 +164,8 @@ private:
     FVector RushHeading = FVector::ZeroVector, RushWall = FVector::ZeroVector;
     float RushTime = -1.f, ShockLeft = 0.f;
     void ClearPower();
+    float IncomingMultiplier() const;
+    bool CanSupport(const AFrontierPilot& Ally) const;
     void BuildDrone();
     bool CanChoose() const;
     int32 SectorIndex() const;
@@ -183,6 +189,8 @@ private:
     void InspectFlight(bool Pickup,float Elapsed,float Duration);
     int32 TestCaptures=0, TestBossFrames=0;
     bool bTestRetried=false;
+    TSharedPtr<struct FFrontierRoute> TestRoute;
+    void DriveRoute(FFrontierMotion::FInput& Controls, bool& Fire, bool& Power);
 #endif
     FVector MuzzleLocation() const;
     void UpdateDuel(float Seconds);

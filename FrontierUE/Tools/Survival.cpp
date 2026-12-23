@@ -47,7 +47,8 @@ struct Kit
 {
     int gun,capacity;
     float Hit,Rate,HP,Armor,Speed,Duration,Cooldown,reload,range;
-    float healing=.06f;
+    float healing=.03f;
+    int pieces=0;
     float dps() const { return FrontierBalance::Sustained(Hit,Rate,capacity,reload); }
 };
 struct Item
@@ -56,24 +57,24 @@ struct Item
     int ArmorType=-1,weapon=-1,grade=0,weight=0;
 };
 Map maps[Stages];
-Kit base[Roles];
+Kit base[2][Roles];
 std::vector<Weapon> catalog;
-int chestRate;
+int legacyChestRate;
 // Optional sensitivity analysis. These values never affect a standard replay.
 struct Trial { float healing=0,techHP=0,techArmor=0; } trial;
 void read()
 {
     int count=0;
-    CHECK(std::cin>>count>>chestRate);
-    CHECK(count>0 && count<=240 && chestRate==80);
+    CHECK(std::cin>>count>>legacyChestRate);
+    CHECK(count>0 && count<=240 && legacyChestRate==80);
     catalog.resize(count);
     for(auto& d:catalog) CHECK(std::cin>>d.category>>d.slot>>d.level>>d.capacity>>d.damage>>d.rate>>d.accuracy>>d.range>>d.reload);
-    for(int i=0;i<Roles;++i)
+    for(int variant=0;variant<2;++variant) for(int i=0;i<Roles;++i)
     {
-        auto& k=base[i];
+        auto& k=base[variant][i];
         CHECK(std::cin>>k.gun>>k.Hit>>k.Rate>>k.HP>>k.Armor>>k.Speed>>k.Duration>>k.Cooldown);
         const auto& d=catalog.at(k.gun);
-        CHECK(FrontierStash::Fits(i,d.category));
+        CHECK(variant?FrontierStash::Fits(i,d.category):FrontierStash::LegacyFits(i,d.category));
         k.capacity=d.capacity;k.reload=d.reload;k.range=d.range;
         CHECK(k.Hit>0 && k.Rate>0 && k.capacity>0 && k.HP>0);
     }
@@ -133,22 +134,35 @@ struct Career
     int shelf[6]={};
     bool armorNext=false;
     std::vector<Item> bag;
-    void start(int id)
+    bool tuned=false;
+    void start(int id,bool updated)
     {
-        role=id;
-        for(auto& k:base) bag.push_back({false,-1,k.gun});
+        role=id;tuned=updated;
+        for(auto& k:base[tuned]) bag.push_back({false,-1,k.gun});
+    }
+    bool fits(int category,int weight=-1) const
+    {
+        return tuned ? FrontierStash::Fits(role,category,weight) : FrontierStash::LegacyFits(role,category,weight);
     }
 
     // Only naturally earned talents and compatible, delivered items. No crafting,
     // respec, sidearms, lab buffs, transferred profiles or bought supplies.
-    Kit equipment(bool tuned) const
+    Kit equipment() const
     {
-        Kit k=base[role];
+        Kit k=base[tuned][role];
         if(tuned)
         {
             k.Hit=FrontierBalance::StarterHit(role,k.Hit);
             if(role==2) k.healing=FrontierBalance::MedicHealPerSecond;
             if(role==3) k.HP=FrontierBalance::TechnicianHP;
+        }
+        else
+        {
+            // Version 7 used Atlas for the Technician and allowed Titan to
+            // borrow it. Reproduce the previously measured starter damage.
+            constexpr float multiplier[]={3.10f,1.f,.91f,1.065f,1.52f};
+            k.Hit*=multiplier[role];
+            if(role==3) k.HP=125.f;
         }
         if(tuned && trial.healing>0)
         {
@@ -166,14 +180,14 @@ struct Career
             if(item.bPending) continue;
             if(item.ArmorType>=0)
             {
-                if(FrontierStash::Fits(role,-1,item.weight))
+                if(fits(-1,item.weight))
                 {
                     int& slot=armor[item.ArmorType]; slot=std::max(slot,item.grade);
                 }
                 continue;
             }
             const auto& d=catalog[item.weapon];
-            if(!FrontierStash::Fits(role,d.category)) continue;
+            if(!fits(d.category)) continue;
             if(d.category==FrontierStash::Module)
             {
                 CHECK(d.slot>0 && d.slot<16);
@@ -183,7 +197,7 @@ struct Career
             Kit next=k;
             const float speed=cadence(d)/cadence(starter);
             next.Rate*=speed;
-            next.Hit*=(power(d)/power(starter))/speed*(d.category==7?1.1f:1.f)*(1.f+.08f*item.grade);
+            next.Hit*=(power(d)/power(starter))/speed*(!tuned && d.category==7?1.1f:1.f)*(1.f+.08f*item.grade);
             next.gun=item.weapon;
             next.range=d.range;next.reload=d.reload;next.capacity=d.capacity;
             if(next.dps()>best.dps()) best=next;
@@ -197,6 +211,14 @@ struct Career
         }
         for(int n:sets)
         {
+            best.pieces=std::max(n,best.pieces);
+            if(tuned)
+            {
+                const auto bonus=FrontierStash::SetBonus(role,n);
+                health+=bonus.Health;incoming*=bonus.Incoming;
+                best.Hit*=bonus.Damage;best.Cooldown*=bonus.Cooldown;
+                continue;
+            }
             if(n>=2) health+=.05f;
             if(n>=4) incoming*=.95f;
             if(n>=6) best.Hit*=1.1f;
@@ -251,7 +273,11 @@ struct Career
             if(FrontierTraining::Rank(build,slot)<2 && FrontierTraining::CanLearn(level,build,slot))
                 build+=1<<(2*slot);
         CHECK(FrontierTraining::Valid(level,build));
-        if((r.chest=rng.pick(100)<chestRate)!=0)
+        const int chestRate=tuned ? FrontierStash::ChestPercent : legacyChestRate;
+        // Keep the paired RNG stream aligned with version 7. A modern clear
+        // always grants a chest, independent of this comparator-only draw.
+        const int alignmentRoll=rng.pick(100);
+        if((r.chest=chestRate==100 || alignmentRoll<chestRate)!=0)
         {
             colony.Credits+=100+rng.pick(901);
             if(rng.pick(100)<5) rng.pick(5);
@@ -259,23 +285,27 @@ struct Career
             const int bonus=FrontierStash::Bonus(15,threat);
             if(rng.pick(100)<40+bonus)
             {
-                const int type=rng.pick(6),weight=rng.pick(3);
+                const int type=rng.pick(6);
+                const int weight=tuned && FrontierStash::Focused(rng.pick(100)) ? FrontierStash::ArmorWeights[role] : rng.pick(3);
                 bag.push_back({true,type,-1,r.grade,weight});++r.armor;
-                r.fit+=int(FrontierStash::Fits(role,-1,weight));
+                r.fit+=int(fits(-1,weight));
             }
             auto draw=[&](bool module,int chance){
                 if(rng.pick(100)>=chance) return;
+                const bool focused=tuned && !module && FrontierStash::Focused(rng.pick(100));
                 std::vector<int> pool;
                 for(int i=0;i<int(catalog.size());++i)
                 {
                     const auto& d=catalog[i];
-                    if(d.level<=level && (d.category==FrontierStash::Module)==module) pool.push_back(i);
+                    if(d.level<=level && (d.category==FrontierStash::Module)==module &&
+                        (!focused || fits(d.category))) pool.push_back(i);
                 }
+                if(focused) CHECK(!pool.empty()); // Every specialty has a level 1 starter.
                 if(pool.empty()) return;
                 int pick=pool[rng.pick(int(pool.size()))];
                 bag.push_back({true,-1,pick,r.grade});
                 if(module) ++r.mods; else ++r.guns;
-                r.fit+=int(FrontierStash::Fits(role,catalog[pick].category));
+                r.fit+=int(fits(catalog[pick].category));
             };
             draw(false,30+bonus);
             if(m.id>=2) draw(true,8+(bonus*7+7)/15);
@@ -292,9 +322,10 @@ struct Pilot
     float skill,life=0,reload=0,delay=0,power=0,cooldown=0,rolling=0,ready=0,aim=0;
     Random rng;
     Row& row;
+    bool tuned;
 
-    Pilot(Kit kit,int id,float ability,uint32_t seed,Row& data)
-        : k(kit),role(id),skill(ability),rng{seed},row(data) { spawn(); }
+    Pilot(Kit kit,int id,float ability,uint32_t seed,Row& data,bool updated)
+        : k(kit),role(id),skill(ability),rng{seed},row(data),tuned(updated) { spawn(); }
     void spawn()
     {
         life=k.HP;ammo=k.capacity;reload=delay=power=cooldown=rolling=ready=0;
@@ -305,7 +336,7 @@ struct Pilot
     void hurt(float raw)
     {
         if(rolling>0 || life<=0) return;
-        const float resistance=power<=0 ? 1.f:role==4?.4f:role==3?.5f:role==1?.75f:1.f;
+        const float resistance=FrontierBalance::Defence(role,power>0,false);
         life-=raw*(1.f-.01f*k.Armor)*resistance;
     }
     void dodge()
@@ -336,11 +367,11 @@ struct Pilot
         float hit=0;
         while(delay<=0 && ammo>0)
         {
-            delay+=1.f/(k.Rate*(role==4 && power>0?1.5f:1.f));
+            delay+=1.f/(k.Rate*FrontierBalance::WeaponSpeed(role,power>0));
             ++row.fired;
             if(rng.chance((boss?.68f:.49f)+.27f*skill))
             {
-                hit+=k.Hit;++row.hits;
+                hit+=k.Hit*FrontierBalance::WeaponDamage(role,tuned && power>0);++row.hits;
             }
             if(--ammo==0) reload=k.reload;
             if(rng.chance(.18f/k.Rate)) aim=.1f+rng.unit()*.4f;
@@ -446,6 +477,15 @@ bool arena(const Map& m,Pilot& p,bool tuned)
 {
     float life=m.life,armor=m.armor;
     if(tuned) FrontierBalance::SoloBoss(m.id,life,armor);
+    else
+    {
+        const float pool=life+armor,budget=12700.f+1540.f*(m.id-1);
+        if(pool>budget)
+        {
+            life=static_cast<float>(static_cast<int>(budget*(life/pool)+.5f));
+            armor=budget-life;
+        }
+    }
     FFrontierDuel d;d.Reset(life,armor);d.bActive=true;
     int phase=1,index=0,frames=0;
     float wait=.75f,range=14,heading=0,hold=0;
@@ -470,7 +510,7 @@ bool arena(const Map& m,Pilot& p,bool tuned)
             if(d.Move!=FFrontierDuel::Idle && d.Remaining>0 && d.Remaining<=Dt*1.1f) p.dodge();
             d.bCloaked=p.hidden();
             d.Step(Dt,x,z);
-            p.hurt(tuned?d.DamageDue:d.DamageDue*1.825f);
+            p.hurt(tuned?FrontierBalance::BossDamage(m.id,d.DamageDue):d.DamageDue);
         }
         else
         {
@@ -493,6 +533,11 @@ bool arena(const Map& m,Pilot& p,bool tuned)
                 if(!p.hidden())
                 {
                     attack=Finals[m.id-1].Actions[Technique(phase,index)];
+                    if(tuned)
+                    {
+                        attack.Power=FrontierBalance::BossDamage(m.id,attack.Power);
+                        attack.Delay=FrontierBalance::BossWindup(m.id,attack.Delay);
+                    }
                     if(range>attack.Reach) range-=Dt*(m.id==1?3.44f:3.3f);
                     else if(wait<=0)
                     {
@@ -509,14 +554,14 @@ bool arena(const Map& m,Pilot& p,bool tuned)
             p.spawn();wait=.75f;range=14;heading=hold=0;winding=false;phase=1;index=0;
             const float savedLife=d.HP,savedArmor=d.Armor;
             d.Reset(life,armor);d.bActive=true;
-            if(m.id==1 || tuned){d.HP=savedLife;d.Armor=savedArmor;}
+            d.HP=savedLife;d.Armor=savedArmor;
         }
     }
     CHECK(d.HP==0 && d.Armor==0);return true;
 }
 void run(int sample,int role,bool tuned,float skill,uint32_t seed)
 {
-    Career career;career.start(role);
+    Career career;career.start(role,tuned);
     for(const auto& m:maps)
     {
         // Independent streams keep level rewards and encounters paired, even
@@ -525,8 +570,8 @@ void run(int sample,int role,bool tuned,float skill,uint32_t seed)
         Random loot{key^0x79E20A49u^(uint32_t(role)*0x9E3779B9u)},route{key^0xDFE521BAu};
         const bool side=route.chance(.35f+.45f*skill);
         Row row;
-        const auto kit=career.equipment(tuned);
-        Pilot p(kit,role,skill,key^0x3D792EE1u,row);
+        const auto kit=career.equipment();
+        Pilot p(kit,role,skill,key^0x3D792EE1u,row,tuned);
         std::vector<int> defeated;
         for(const auto& wave:m.groups) patrol(m,p,wave,defeated);
         if(side && m.id==2) patrol(m,p,{5,25},defeated);
@@ -540,6 +585,7 @@ void run(int sample,int role,bool tuned,float skill,uint32_t seed)
             <<kit.dps()<<','<<row.field<<','<<row.boss<<','<<row.bossTime<<','<<row.kills<<','<<row.fired<<','<<row.hits<<','
             <<row.chest<<','<<row.armor<<','<<row.guns<<','<<row.mods<<','<<row.fit<<','<<row.grade;
         for(int mat:row.mats) std::cout<<','<<mat;
+        std::cout<<','<<kit.pieces;
         std::cout<<'\n';
         if(!won) break;
     }

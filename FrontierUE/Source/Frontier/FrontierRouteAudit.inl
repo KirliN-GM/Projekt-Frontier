@@ -1,0 +1,80 @@
+        auto& Run=*TestRoute;
+        const auto Here=Feet();
+        const int32 Sector=SectorIndex();
+        if (CanRecordCareer() || Here.ContainsNaN() || bPractice || Sector<0 || Sector>=31 ||
+            FParse::Param(FCommandLine::Get(),TEXT("FrontierTraverse")))
+        {
+            UE_LOG(LogTemp,Error,TEXT("FRONTIER_ROUTE invalid test context map=%d"),MapId);
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        if (Run.HavePrevious)
+        {
+            const double Step=FVector::Dist2D(Here,Run.Previous);
+            Run.LongestStep=FMath::Max(Run.LongestStep,Step);
+            Run.Distance+=Step;
+            // The test runs at a fixed 30 Hz without jumping, dodging or dashing.
+            if (Step>50. || FMath::Abs(Here.Z-Run.Previous.Z)>80.)
+            {
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_ROUTE discontinuity map=%d from=%s to=%s"),
+                    MapId,*Run.Previous.ToCompactString(),*Here.ToCompactString());
+                FPlatformMisc::RequestExit(false);
+                return;
+            }
+        }
+        Run.HavePrevious=true;
+        Run.Previous=Here;
+        Run.Sectors|=1u<<Sector;
+        if (Sector!=Run.LastSector || FrameIndex%600==0)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE progress map=%d sector=%d frame=%d pos=%s target=%d job=%d life=%.1f deaths=%d boss=%.2f"),
+                MapId,Sector,FrameIndex,*Here.ToCompactString(),Run.Goal,JobIndex,Life,Deaths,
+                bShip?Patrol.Guards.Last().HP.Life+Patrol.Guards.Last().HP.Armor:Duel.HP+Duel.Armor);
+            Run.LastSector=Sector;
+        }
+        if (!bShip && JobIndex!=Run.LastJob)
+        {
+            if (JobIndex!=Run.LastJob+1 || !Campaign.Jobs.IsValidIndex(Run.LastJob))
+            {
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_ROUTE objective sequence map=%d"),MapId);
+                return;
+            }
+            const auto Place=Campaign.Jobs[Run.LastJob].Point;
+            const bool Device=Run.LastJob==0 && MapId<=3;
+            const bool Upper=MapId==16 && Place.Z>400.;
+            if ((Device && Field.Breakable>0) ||
+                (!Device && (FVector::Dist2D(Here,Place)>250.01 || FMath::Abs(Here.Z-Place.Z)>115.01)) ||
+                (FrontierEncounters::Circuits[MapId-1][Run.LastJob] && !Patrol.Solved(Run.LastJob)))
+            {
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_ROUTE invalid objective map=%d id=%d"),MapId,Run.LastJob);
+                return;
+            }
+            Run.DeckJobs+=int32(Upper);
+            ++Run.DetectedJobs;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE job map=%d id=%d pos=%s dist=%.1f deck=%d"),
+                MapId,JobIndex,*Here.ToCompactString(),FVector::Dist2D(Here,Place),int32(Upper));
+            Run.LastJob=JobIndex;
+        }
+        if (bCheckpoint && !Run.Crossed)
+        {
+            Run.Crossed=true;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE arena map=%d frame=%d pos=%s"),MapId,FrameIndex,*Here.ToCompactString());
+        }
+        if (bCleared && !Run.Done)
+        {
+            Run.Done=true;
+            const int32 Required=bShip?5:Campaign.Maps[MapId-1].Sectors.Num();
+            const bool Ready=bShip ? Patrol.Mission.Paid && Patrol.Mission.Main && Patrol.Mission.Side &&
+                Patrol.Mission.Cleared(4) && FVector::Dist2D(Here,FVector(FrontierShip::EvacNorth,FrontierShip::EvacEast,0))<=212.01 :
+                Duel.HP<=0 && JobIndex==Campaign.Jobs.Num() && Run.DetectedJobs==JobIndex && JobIndex>0 &&
+                FVector::Dist2D(Here,Campaign.Exit)<=250.01 && (MapId!=16 || Run.DeckJobs==2);
+            if (!Ready || Run.Respawns!=Deaths || !Run.Crossed || Run.Sectors!=((1u<<Required)-1u) ||
+                bChest || OutcomeFirst!=INDEX_NONE || Life<=0 || Run.Distance<10000.)
+            {
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_ROUTE incomplete map=%d ready=%d mask=%u required=%d deaths=%d respawns=%d"),
+                    MapId,int32(Ready),Run.Sectors,Required,Deaths,Run.Respawns);
+                return;
+            }
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE PASS map=%d role=%d frame=%d deaths=%d sectors=%d jobs=%d deck=%d distance_m=%.2f max_step_cm=%.2f plans=%d"),
+                MapId,RoleIndex,FrameIndex,Deaths,Required,bShip?2:JobIndex,Run.DeckJobs,Run.Distance*.01,Run.LongestStep,Run.Plans);
+        }

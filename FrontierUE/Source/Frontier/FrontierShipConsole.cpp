@@ -133,7 +133,16 @@ bool FFrontierPatrol::HandlePanel(AFrontierPilot& P,APlayerController& PC,float 
     int32 W=0,H=0;
     PC.GetViewportSize(W,H);
     const FrontierDeck::FLayout Layout(W,H);
-    auto Press=[&](FKey Key){ return PC.WasInputKeyJustPressed(Key); };
+    auto Press=[&](FKey Key)
+    {
+#if WITH_DEV_AUTOMATION_TESTS
+        // Route verification uses the player's open and single-step hint actions.
+        // Proximity, visibility, successful solution and close timer still apply.
+        if (P.bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute")))
+            return Key==(Panel<0?EKeys::Enter:EKeys::H);
+#endif
+        return PC.WasInputKeyJustPressed(Key);
+    };
     bool Touched=false;
     FVector2D Point(-1,-1);
     float X=0,Y=0;

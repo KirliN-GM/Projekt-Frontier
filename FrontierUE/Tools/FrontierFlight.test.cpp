@@ -1,11 +1,77 @@
 #include "../Source/Frontier/FrontierFlight.h"
 #include "../Source/Frontier/FrontierScore.h"
+#include "../Source/Frontier/FrontierLanding.inl"
 #include <cassert>
 #include <cstdio>
+#include <cstdint>
+#include <set>
+
+namespace
+{
+using V=FrontierLanding::FSitePoint;
+struct FBounds
+{
+    V Low,High;
+    FBounds(V A,V B,V C,V D):
+        Low(std::min({A.X,B.X,C.X,D.X}),std::min({A.Y,B.Y,C.Y,D.Y}),std::min({A.Z,B.Z,C.Z,D.Z})),
+        High(std::max({A.X,B.X,C.X,D.X}),std::max({A.Y,B.Y,C.Y,D.Y}),std::max({A.Z,B.Z,C.Z,D.Z})){}
+    double Distance(double X,double Y) const
+    {
+        return std::hypot(X-std::clamp(X,Low.X,High.X),Y-std::clamp(Y,Low.Y,High.Y));
+    }
+};
+struct FInspect
+{
+    int Map,Segments=0,Triangles=0,Signals=0;
+    std::uint64_t Hash=0;
+    void operator()(V A,V B,V C,V D,unsigned Paint)
+    {
+        ++Segments;
+        const bool Quad=(C-D).Length()>.00001;
+        assert((B-A).Cross(C-A).Length()>.00001);
+        assert(!Quad || (C-A).Cross(D-A).Length()>.00001);
+        Triangles+=Quad?2:1;
+        Signals+=int(Paint==FrontierLanding::Signal || Paint==FrontierLanding::PilotLight);
+        for (auto P:{A,B,C,D})
+        {
+            assert(std::isfinite(P.Length()) && P.Length()<11150.);
+            for (double Value:{P.X,P.Y,P.Z}) Hash=Hash*65599u+unsigned(int(std::round(Value)));
+        }
+        const FBounds Volume(A,B,C,D);
+        if (Volume.High.Z<-60.) return;
+        // All moving cameras, the open door, hydraulics, skids and pilot.
+        assert(Volume.Low.X>935 || Volume.High.X<-1240 || Volume.Low.Y>905 || Volume.High.Y<-905);
+        // The entire aircraft fits a 5.85 m horizontal radius at every pitch.
+        if (Volume.Distance(0,0)>2600. && Map>=3) return;
+        for (bool Pickup:{false,true})
+        for (int I=0;I<=180;++I)
+        {
+            const float Start=I<100?0.f:FrontierFlight::Sealed-3.55f;
+            if (!Pickup && I>=100) break;
+            const auto Pose=FrontierFlight::Sample(Map,Pickup,Start+.0355f*I);
+            if (Volume.High.Z<Pose.Height*100.-70. || Volume.Low.Z>Pose.Height*100.+535.) continue;
+            const double Gap=Volume.Distance(Pose.Forward*100.,Pose.Right*100.);
+            if (Gap<585.) std::fprintf(stderr,"map %d, t=%.3f near (%.1f,%.1f,%.1f) clearance %.1f\n",
+                Map,Start+.0355f*I,A.X,A.Y,A.Z,Gap);
+            assert(Gap>=585.);
+        }
+    }
+};
+}
 
 int main()
 {
     using namespace FrontierFlight;
+    std::set<std::uint64_t> Geometry;
+    for (int Mission=1;Mission<=16;++Mission)
+    {
+        FInspect Stage{Mission};
+        FrontierLanding::TLanding<FInspect>(Stage,Mission).Build();
+        assert(Stage.Signals>0 && Stage.Triangles>500 && Stage.Triangles<45000);
+        assert(Geometry.insert(Stage.Hash).second);
+        std::printf("Site %02d   %5d triangles   %4d light panels\n",Mission,Stage.Triangles,Stage.Signals);
+    }
+    std::puts("PASS: 16 distinct 3D sites and clear touchdown, departure and camera volumes");
     const auto Near=[](float A,float B){return std::abs(A-B)<.00001f;};
     assert(Near(Floor(Cabin),.92f) && Near(Floor(Pad),.03f));
     assert(Near(Floor(Foot()),.03f) && Near(Floor(Hinge),.92f));

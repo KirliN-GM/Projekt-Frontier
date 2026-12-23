@@ -15,6 +15,7 @@ void AFrontierPilot::UpdateRadio(float Seconds)
         RadioHeard|=1<<Id;
         RadioEvent=Id;
         RadioTime=Duration;
+        SpeakEnglish();
 #if WITH_DEV_AUTOMATION_TESTS
         if(bCheckRun) {UE_LOG(LogTemp,Display,TEXT("FRONTIER_RADIO map=%d cue=%d"),MapId,Id);}
 #endif

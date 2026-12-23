@@ -214,7 +214,7 @@ bool FFrontierRange::Build(AFrontierPilot& Pilot)
     UStaticMesh* Tracer=Beam.Bake(Material);
     if (!Tracer) return false;
     int32 Capacity=1;
-    if (Role!=4)
+    if (Role!=4 && Role!=3)
         for (const auto& W : Choices)
             Capacity=FMath::Max(Capacity,FMath::Clamp(FMath::CeilToInt(W.Reach/(2000.f*W.Interval))+2,8,128));
     for (int32 I=0;I<Capacity;++I)
@@ -373,7 +373,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
 {
     using namespace FrontierBay;
     const auto& Spec=Choices[Weapon];
-    const bool Laser=Role==4;
+    const bool Laser=Role==4 || Role==3;
     const float Speed=Role==0 ? 4000.f:2000.f;
     auto Sweep=[&](FPulse& P,float Length)
     {

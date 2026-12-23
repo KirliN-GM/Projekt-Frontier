@@ -2,10 +2,35 @@
 // This tests legal progression and finite, damaging loadouts, not survival or spatial AI.
 #include "../Source/Frontier/FrontierEncounterRules.h"
 #include "../Source/Frontier/FrontierBalance.h"
+
+constexpr bool SquadBalance()
+{
+    using namespace FrontierBalance;
+    for (int id=1;id<=16;++id)
+    {
+        float hp=70000.f,armor=24000.f;
+        SoloBoss(id,hp,armor);
+        if(hp+armor!=12700.f+1000.f*(id-1)) return false;
+        const float initial=hp;
+        SoloBoss(id,hp,armor);
+        if(hp!=initial) return false;
+    }
+    float hp=120.f,armor=80.f;
+    SoloBoss(16,hp,armor);
+    return hp==120.f && armor==80.f && BossWindup(12,1.f)==1.f &&
+        BossWindup(13,1.f)>1.f && BossDamage(13,10.f)<10.f && BossDamage(16,10.f)==6.f &&
+        InsideField(2,350.*350.,0.) && !InsideField(2,351.*351.,0.) && !InsideField(2,150.*150.,150.) &&
+        InsideField(3,600.*600.,0.) && !InsideField(3,601.*601.,0.) &&
+        Defence(3,true,true)==.5f && Defence(1,true,true)==.75f && Defence(0,false,true)==.75f &&
+        Heal(100.f,200.f,.5f)==103.f && Heal(0.f,120.f,1.f)==0.f && Heal(99.f,100.f,1.f)==100.f &&
+        WeaponDamage(0,true)==1.2f && WeaponDamage(1,true)==1.15f && WeaponSpeed(4,true)==1.5f;
+}
+static_assert(SquadBalance());
 #include "../Source/Frontier/FrontierRangeRules.h"
 #include "../Source/Frontier/FrontierShipRules.h"
 #include "../Source/Frontier/FrontierShipRegent.h"
 #include "../Source/Frontier/FrontierDuel.h"
+#include "../Source/Frontier/FrontierReaction.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
@@ -205,8 +230,36 @@ void field(const Map& m,Kit& gun)
     CHECK(std::abs(m.exit-position)<=2.5);
 }
 
+void reactions()
+{
+    using namespace FrontierReaction;
+    for(int q=-1;q<=4;++q)
+    {
+        CHECK(SparkBudget(q)>=36 && SparkBudget(q)<=144);
+        CHECK(MarkBudget(q)>=8 && MarkBudget(q)<=32);
+        CHECK(TraceBudget(q)>=3 && TraceBudget(q)<=6);
+    }
+    for(int frames:{20,24,30,45,60,90,120,144}) for(bool heavy:{false,true})
+    {
+        float drop=0,sink=0,peak=0,tilt=0,settle=0;
+        for(int frame=0;frame<frames*3;++frame)
+        {
+            const float t=float(frame)/frames;
+            const FDown fall(t,heavy);
+            CHECK(fall.Drop>=drop && fall.Drop<=1.f && fall.Sink>=sink && fall.Sink<=1.f);
+            CHECK(fall.Sink==0 || (fall.Drop==1 && fall.Settle==0));
+            CHECK(Kick(t)>=-.181f && Kick(t)<=1.f && (t<.29f || Kick(t)==0));
+            peak=std::max(peak,Kick(t));tilt=std::min(tilt,Kick(t));
+            settle=std::max(settle,fall.Settle);drop=fall.Drop;sink=fall.Sink;
+        }
+        CHECK(peak>.88f && tilt<-.105f && settle>.60f && drop==1 && sink==1);
+    }
+    std::cout<<"PASS impact budgets, recoil and two death sequences at 20 to 144 FPS.\n";
+}
+
 int main()
 {
+    reactions();
     Kit kits[5]{};
     for(int i=0;i<5;i++)
     {

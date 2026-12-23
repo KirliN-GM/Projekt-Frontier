@@ -260,7 +260,8 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
     Hull->RegisterComponent();
 
     constexpr uint32 RGB[]={0,0xFF6522,0x57FFC0,0x48DFFF,0xFF53D7,0xFFCE68,0xEBF6FF};
-    UMaterialInterface* Materials[UE_ARRAY_COUNT(RGB)]={Paint};
+    auto* Grain=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail"));
+    UMaterialInterface* Materials[UE_ARRAY_COUNT(RGB)]={Grain?Grain:Paint};
     const int32 Chunks=In.Int();
     if(Chunks<1||Chunks>512)return false;
     int32 Total=0;

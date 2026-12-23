@@ -1,7 +1,7 @@
 #include "FrontierCareer.h"
 #include "FrontierCargo.h"
 #include "FrontierTraining.h"
-#include "FrontierLoadoutRules.h"
+#include "FrontierArmory.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierData.h"
 #include "FrontierUnity.h"
@@ -18,7 +18,7 @@
 
 namespace FrontierStash
 {
-constexpr const TCHAR* Starters[] = {TEXT("Horizon"),TEXT("Vektor"),TEXT("Mica"),TEXT("Atlas"),TEXT("Cyclone")};
+constexpr const TCHAR* SetNames[] = {TEXT("Vega"),TEXT("Orion"),TEXT("Sirius"),TEXT("Nova"),TEXT("Helios"),TEXT("Eclipse")};
 
 struct FDefinition
 {
@@ -69,7 +69,12 @@ const TMap<FString,FDefinition>& Catalog()
                 Result.Add(D.Id,D);
             }
         }
-        for (const TCHAR* Id : Starters) if (!Result.Contains(Id)) return TMap<FString,FDefinition>{};
+        for (int32 Role=0;Role<UE_ARRAY_COUNT(Starters);++Role)
+        {
+            const auto* Starter=Result.Find(Starters[Role]);
+            if (!Starter || !Starter->bPlayable || Starter->Level!=1 || Starter->Kind!=WeaponKinds[Role])
+                return TMap<FString,FDefinition>{};
+        }
         return Result;
     }();
     return Definitions;
@@ -131,8 +136,7 @@ FString FFrontierItem::Label(bool bEnglish) const
     if (ArmorType < 0 || ArmorType >= 6 || Grade < 0 || Grade >= 6) return Id;
     static const TCHAR* NamesPL[] = {TEXT("Hełm"),TEXT("Napierśnik"),TEXT("Buty"),TEXT("Rękawice"),TEXT("Spodnie"),TEXT("Plecak")};
     static const TCHAR* NamesEN[] = {TEXT("Helmet"),TEXT("Chestplate"),TEXT("Boots"),TEXT("Gloves"),TEXT("Leggings"),TEXT("Backpack")};
-    static const TCHAR* Sets[] = {TEXT("Vega"),TEXT("Orion"),TEXT("Sirius"),TEXT("Nova"),TEXT("Helios"),TEXT("Eclipse")};
-    return FString::Printf(TEXT("%s %s"),bEnglish ? NamesEN[ArmorType] : NamesPL[ArmorType],Sets[Grade]);
+    return FString::Printf(TEXT("%s %s"),bEnglish ? NamesEN[ArmorType] : NamesPL[ArmorType],FrontierStash::SetNames[Grade]);
 }
 
 FString FFrontierItem::Type(bool bEnglish) const
@@ -247,8 +251,12 @@ bool UFrontierCareer::PrepareStash()
             Encounters.AddZeroed(16);
         }
     }
-    // Version 1 had no inventory. Upgrading in memory keeps the old on-disk generation intact.
-    if (Version == 1 || Revision == 0)
+    // SaveGameToMemory can omit fields identical to the class defaults. In a
+    // pre-v4 file without a Version tag, UE supplies today's version instead.
+    // Only the old empty shape can represent a v1 career without inventory.
+    const bool EmptyLegacy=Version==CurrentVersion && Revision>0 && Materials.IsEmpty() &&
+        Items.IsEmpty() && Shelves.IsEmpty() && Builds.IsEmpty() && UnitySnapshot.IsEmpty();
+    if (Version == 1 || Revision == 0 || EmptyLegacy)
     {
         if (!Items.IsEmpty() || !Materials.IsEmpty()) return false;
         Materials.Init(0,6);
@@ -267,12 +275,102 @@ bool UFrontierCareer::PrepareStash()
         FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),[](int32){});
     }
     for (auto& Item : Items) Item.RequiredLevel = Requirement(Item);
-    if (Version==2)
+    if (Version==2 || (Version==CurrentVersion && Builds.IsEmpty() && !UnitySnapshot.IsEmpty()))
     {
         FrontierUnity::FSnapshot Legacy;
         if (!UnitySnapshot.IsEmpty() && FrontierUnity::Read(UnitySnapshot,Legacy)) RestoreBuilds(Legacy);
-        Version=CurrentVersion;
     }
+    // Also check unversioned assignments. Migration is idempotent and strictly
+    // limited to legacy legal mounts, including inactive A/B/C presets.
+    if (Revision>0 && !MigrateWeapons()) return false;
+    Version=CurrentVersion;
+    return true;
+}
+
+// v2/v3 and Unity allowed heavy guns for technicians and lasers for Titans.
+// Retire only those assignments. Keep serials, upgrades, pending copies and
+// assignments to other classes intact, including in inactive saved presets.
+bool UFrontierCareer::MigrateWeapons()
+{
+    using namespace FrontierStash;
+    if (Tracks.Num()!=ClassCount || Items.Num()>32768 || !ValidBuilds()) return false;
+    for (const int32 Role:{3,4})
+    {
+        const int32 Bit=1<<Role;
+        int32 Main=-1,Side=-1,Starter=-1;
+        // Inspect only the active mounts and up to six saved serials. The
+        // common path does not allocate a set of every spare in a large bag.
+        TSet<FString> Retired,Assigned;
+        if (!Builds.IsEmpty()) for (int32 Slot=0;Slot<BuildsPerRole;++Slot)
+        {
+            const auto& Serials=Builds[Role*BuildsPerRole+Slot].Serials;
+            if (Serials.IsEmpty()) continue;
+            if (!Serials[0].IsEmpty()) Assigned.Add(Serials[0]);
+            if (!Serials[FFrontierBuildInfo::Side].IsEmpty()) Assigned.Add(Serials[FFrontierBuildInfo::Side]);
+        }
+        for (int32 N=0;N<Items.Num();++N)
+        {
+            const auto& Item=Items[N];
+            if (Item.ArmorType>=0) continue;
+            if (Starter<0 && !Item.bPending && Item.Grade==0 && Item.Id==Starters[Role]) Starter=N;
+            const bool Primary=Item.IsEquipped(Role),Reserve=Item.IsSecondary(Role);
+            if (!Primary && !Reserve && (Assigned.IsEmpty() || !Assigned.Contains(Item.InstanceId))) continue;
+            const auto* D=Catalog().Find(Item.Id);
+            if (!D) return false;
+            if (D->Kind>=Module) continue;
+            if (Primary || Reserve)
+            {
+                if (Item.bPending || (Primary && Reserve) || Item.RequiredLevel>Tracks[Role].Level ||
+                    (Primary && Main>=0) || (Reserve && Side>=0)) return false;
+                if (Primary) Main=N;
+                else Side=N;
+            }
+            if (!Fits(Role,D->Kind) && LegacyFits(Role,D->Kind)) Retired.Add(Item.InstanceId);
+        }
+        if (Retired.IsEmpty()) continue;
+        auto DefaultWeapon=[&]()
+        {
+            if (Starter<0 && Items.Num()<32768)
+            {
+                Starter=Items.Num();
+                auto& NewGun=Items.AddDefaulted_GetRef();
+                NewGun.Id=Starters[Role];
+                NewGun.InstanceId=FString::Printf(TEXT("starter-v4-%d"),Role);
+            }
+            return Starter;
+        };
+        if (Side>=0 && Retired.Contains(Items[Side].InstanceId))
+        {
+            Items[Side].SideMask&=~Bit;
+            Side=-1;
+        }
+        if (Main>=0 && Retired.Contains(Items[Main].InstanceId))
+        {
+            Items[Main].RoleMask&=~Bit;
+            const int32 Next=Side>=0?Side:DefaultWeapon();
+            if (Next>=0)
+            {
+                Items[Next].SideMask&=~Bit;
+                Items[Next].RoleMask|=Bit;
+            }
+        }
+        if (!Builds.IsEmpty()) for (int32 Slot=0;Slot<BuildsPerRole;++Slot)
+        {
+            auto& Serials=Builds[Role*BuildsPerRole+Slot].Serials;
+            if (Serials.IsEmpty()) continue;
+            auto& Other=Serials[FFrontierBuildInfo::Side];
+            if (Retired.Contains(Other)) Other.Reset();
+            if (!Retired.Contains(Serials[0])) continue;
+            if (!Other.IsEmpty()) { Serials[0]=Other; Other.Reset(); }
+            else
+            {
+                const int32 Next=DefaultWeapon();
+                // A completely full legacy bag falls back to the class default.
+                Serials[0]=Next>=0?Items[Next].InstanceId:FString();
+            }
+        }
+    }
+    IndexedRevision=IndexedBuilds=-1;
     return true;
 }
 
@@ -414,6 +512,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
         Dst.RequiredLevel = Requirement(Dst);
     }
     Draft->RestoreBuilds(Parsed);
+    if (!Draft->MigrateWeapons()) return false;
     if (!Draft->Store())
     {
         bReadOnly = Draft->bReadOnly;
@@ -438,11 +537,11 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     return true;
 }
 
-bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated,int32 Supplies)
+bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
 {
     using namespace FrontierStash;
-    // The boss drops one salvage unit even without a chest, and one fragment per victory.
-    if (Materials.Num() != 6) return false;
+    // Each successful extraction yields salvage, a fragment and a guaranteed chest.
+    if (Materials.Num() != 6 || !Tracks.IsValidIndex(Role)) return false;
     int32 Threat=8;
     const auto Salvage=[&]()
     {
@@ -473,7 +572,6 @@ bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest, const TAr
         ++Materials[5];
         Fragments = 0;
     }
-    if (!bChest) return true;
     const int32 Extra = FMath::RandRange(100,1000);
     const int32 Tokens = FMath::RandRange(0,99) < 5 ? FMath::RandRange(1,5) : 0;
     if (Credits > MAX_int32 - Extra || Premium > MAX_int32 - Tokens) return false;
@@ -496,17 +594,20 @@ bool UFrontierCareer::AwardLoot(int32 Level, int32 MapId, bool bChest, const TAr
     };
     if (FMath::RandRange(0,99) < 40 + Chance)
     {
-        const int32 Type = FMath::RandRange(0,5), Weight = FMath::RandRange(0,2);
+        const int32 Type = FMath::RandRange(0,5);
+        const int32 Weight = Focused(FMath::RandRange(0,99)) ? ArmorWeights[Role] : FMath::RandRange(0,2);
         Add(FString::Printf(TEXT("armor-%d-%d"),Type,Weight),Type,Weight);
     }
     const auto Draw = [&](bool bModule, int32 Percent)
     {
         if (FMath::RandRange(0,99) >= Percent) return;
+        const bool Targeted=!bModule && Focused(FMath::RandRange(0,99));
         TArray<const FDefinition*> Pool;
         for (const auto& Entry : Catalog())
         {
             const auto& D = Entry.Value;
-            if (D.Level <= Level && (bModule ? D.Kind == Module : D.bPlayable)) Pool.Add(&D);
+            if (D.Level<=Level && (bModule ? D.Kind==Module : D.bPlayable && (!Targeted || Fits(Role,D.Kind))))
+                Pool.Add(&D);
         }
         if (!Pool.IsEmpty()) Add(Pool[FMath::RandRange(0,Pool.Num()-1)]->Id);
     };
@@ -546,6 +647,46 @@ TArray<int32> UFrontierCareer::SortedItems(int32 Role, int32 Filter, int32 Sort,
         return L.Rank>R.Rank;
     });
     return Result;
+}
+
+FString UFrontierCareer::DescribeArmorSet(int32 Role,const FFrontierBuildInfo& Kit,bool English) const
+{
+    using namespace FrontierStash;
+    if (!Tracks.IsValidIndex(Role) || (Kit.bSaved && !Kit.Ready())) return {};
+    int32 Counts[6]={};
+    auto CountPiece=[&](int32 Index)
+    {
+        if (Items.IsValidIndex(Index) && Items[Index].ArmorType>=0) ++Counts[Items[Index].Grade];
+    };
+    if (Kit.bSaved) for (int32 Index:Kit.Equipment) CountPiece(Index);
+    else for (int32 N=0;N<6;++N) CountPiece(EquippedAt(Role,ArmorBase+N));
+
+    FString Summary;
+    int32 Most=0;
+    float Health=0.f;
+    for (int32 Grade=0;Grade<6;++Grade)
+    {
+        const int32 Count=Counts[Grade];
+        Most=FMath::Max(Most,Count);
+        if (Count<2) continue;
+        if (!Summary.IsEmpty()) Summary+=TEXT("   +   ");
+        Summary+=FString::Printf(TEXT("%s %d/6"),SetNames[Grade],Count);
+        Health+=SetBonus(Role,Count).Health;
+    }
+    if (Summary.IsEmpty()) Summary=English?TEXT("Matching armor"):TEXT("Elementy jednego zestawu");
+    const auto Pair=SetBonus(Role,2), Four=SetBonus(Role,4), Full=SetBonus(Role,6);
+    Summary+=Most<2?TEXT("   |   2/6   "):TEXT("   |   ");
+    Summary+=FString::Printf(TEXT("+%d%% HP"),FMath::RoundToInt(100.f*(Most<2?Pair.Health:Health)));
+    Summary+=Most<4?TEXT("   |   4/6   "):TEXT("   •   ");
+    Summary+=FString::Printf(TEXT("−%d%% %s"),FMath::RoundToInt(100.f*(1.f-Four.Incoming)),
+        English?TEXT("damage taken"):TEXT("otrzymywanych obrażeń"));
+    Summary+=Most<6?TEXT("   |   6/6   "):TEXT("   •   ");
+    Summary+=FString::Printf(TEXT("+%d%% %s"),FMath::RoundToInt(100.f*(Full.Damage-1.f)),
+        English?TEXT("damage"):TEXT("obrażeń"));
+    if (Full.Cooldown<1.f)
+        Summary+=FString::Printf(TEXT(", −%d%% %s"),FMath::RoundToInt(100.f*(1.f-Full.Cooldown)),
+            English?TEXT("cooldown"):TEXT("czasu odnowienia"));
+    return Summary;
 }
 
 void UFrontierCareer::ApplyLoadout(int32 Role, FFrontierClass& Pilot) const
@@ -614,15 +755,17 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
         Pilot.Range = D->Range;
         const float Speed = Cadence(*D)/Cadence(*Base);
         Pilot.Rate *= Speed * (Item.Fitting == 2 ? 1.09f : Item.Fitting == 3 ? 1.04f : 1.f);
-        Pilot.Hit *= (Power(*D)/Power(*Base))/Speed * (D->Kind == 7 ? 1.1f : 1.f);
+        Pilot.Hit *= (Power(*D)/Power(*Base))/Speed;
         Pilot.Hit *= (1.f+.08f*Item.Grade+.1f*Stars)*(1.f+.015f*Item.Rank)*
             (Item.Fitting == 1 ? 1.075f : Item.Fitting == 3 ? 1.04f : 1.f);
     }
     for (int32 Count : Sets)
     {
-        if (Count >= 2) Health += .05f;
-        if (Count >= 4) Incoming *= .95f;
-        if (Count >= 6) Pilot.Hit *= 1.1f;
+        const auto Effect=SetBonus(Role,Count);
+        Health += Effect.Health;
+        Incoming *= Effect.Incoming;
+        Pilot.Hit *= Effect.Damage;
+        Pilot.Cooldown *= Effect.Cooldown;
     }
     Pilot.HP *= Health;
     if (Incoming != 1.f) Pilot.Armor = 100.f-(100.f-Pilot.Armor)*Incoming;
@@ -687,6 +830,62 @@ bool FFrontierStashTest::RunTest(const FString&)
             {"id":"Cyclone","grade":2,"stars":0,"mainMask":0,"sideMask":0,"moduleMask":0},
             {"id":"Magazine-002","grade":0,"stars":0,"mainMask":0,"sideMask":0,"moduleMask":16}]}
     })json");
+    const FString Memory=TEXT("FrontierCareer_FrontierMenuTest");
+    // A real legacy generation may have omitted Version because its value
+    // matched the old class default. Reproduce the load with today's default.
+    auto* NoTag=UFrontierCareer::ReadSlot(Memory);
+    if (NoTag->Items.Num()!=5) return false;
+    NoTag->Revision=8;
+    NoTag->Items[3].Id=TEXT("Atlas");
+    NoTag->Items[3].Rank=5;
+    NoTag->Builds.SetNum(15);
+    auto& Parked=NoTag->Builds[11].Serials;
+    Parked.SetNum(FFrontierBuildInfo::Mounts);
+    Parked[0]=NoTag->Items[4].InstanceId;
+    TArray<uint8> Encoded;
+    if (!TestTrue(TEXT("Encode unversioned assignments in memory"),UGameplayStatics::SaveGameToMemory(NoTag,Encoded)))
+        return false;
+    auto* Upgraded=Cast<UFrontierCareer>(UGameplayStatics::LoadGameFromMemory(Encoded));
+    TestTrue(TEXT("Legacy mounts survive a missing version tag and migrate once"),
+        Upgraded && Upgraded->Version==UFrontierCareer::CurrentVersion &&
+        Upgraded->PrepareStash() && Upgraded->Valid() && Upgraded->Revision==8 &&
+        Upgraded->Items.Num()==6 && Upgraded->Items[3].Id==TEXT("Atlas") && Upgraded->Items[3].Rank==5 &&
+        !Upgraded->Items[3].RoleMask && Upgraded->EquippedAt(3,0)==5 && Upgraded->InspectBuild(3,2).bActive &&
+        Upgraded->PrepareStash() && Upgraded->Items.Num()==6 && Upgraded->InspectBuild(3,2).bActive);
+    auto* Converted=UFrontierCareer::ReadSlot(Memory);
+    const FString Shared=Fixture.Replace(TEXT("\"mainMask\":16"),TEXT("\"mainMask\":24"));
+    TestTrue(TEXT("Formerly shared Unity heavy stays with Titan and adds a single Technician laser"),
+        Converted->ImportUnity(Shared) && Converted->Items.Num()==6 &&
+        Converted->Items[0].RoleMask==16 && Converted->Items[5].Id==TEXT("Spectra") &&
+        Converted->EquippedAt(3,0)==5 && Converted->InspectBuild(3,0).bActive &&
+        Converted->PrepareStash() && Converted->Items.Num()==6);
+    auto* Sets=UFrontierCareer::ReadSlot(Memory);
+    for (int32 N=0;N<6;++N)
+    {
+        auto& Piece=Sets->Items.AddDefaulted_GetRef();
+        Piece.ArmorType=N;
+        Piece.Weight=2;
+        Piece.RoleMask=24;
+        Piece.Id=FString::Printf(TEXT("armor-%d-2"),N);
+        Piece.InstanceId=FString::Printf(TEXT("gear-%d"),N);
+    }
+    for (int32 Role:{3,4})
+    {
+        FFrontierClass Live;
+        Live.Id=Role; Live.Weapon=Starters[Role]; Live.Hit=100; Live.HP=100; Live.Cooldown=30;
+        auto Proposed=Live;
+        TestTrue(TEXT("Save armor set"),Sets->ChangeBuild(Role,0,UFrontierCareer::SaveBuild,Sets->Revision));
+        const auto Kit=Sets->InspectBuild(Role,0,&Proposed);
+        Sets->ApplyLoadout(Role,Live);
+        TestTrue(TEXT("A full heavy set affects support and damage builds differently"),
+            Kit.bActive && Kit.Armor==6 && FMath::IsNearlyEqual(Live.HP,105.f,.001f) &&
+            FMath::IsNearlyEqual(Live.Armor,13.55f,.001f) &&
+            FMath::IsNearlyEqual(Live.Hit,Role==3?106.f:112.f,.001f) &&
+            FMath::IsNearlyEqual(Live.Cooldown,Role==3?26.4f:30.f,.001f) &&
+            Live.Hit==Proposed.Hit && Live.Cooldown==Proposed.Cooldown &&
+            Sets->DescribeArmorSet(Role,Kit,true).Contains(TEXT("Vega 6/6")) &&
+            Sets->DescribeArmorSet(Role,Kit,true).Contains(TEXT("cooldown"))==(Role==3));
+    }
     auto* Pilot = UFrontierCareer::ReadSlot(Base);
     TestFalse(TEXT("Reject unknown models"), Pilot->ImportUnity(Fixture.Replace(TEXT("Cyclone"),TEXT("Unknown"))));
     TestTrue(TEXT("Failed import leaves account fresh"), Pilot->CanImportUnity() && Pilot->Items.Num()==5 &&
@@ -711,9 +910,9 @@ bool FFrontierStashTest::RunTest(const FString&)
         Reloaded->Tracks[0].Experience==5 && Reloaded->GetCredits()==30 && Reloaded->GetPremium()==2);
     TestFalse(TEXT("Class lock"), Reloaded->ToggleItem(0,0));
     TestFalse(TEXT("Level lock"), Reloaded->ToggleItem(4,2));
-    TestTrue(TEXT("Shared ownership"), Reloaded->ToggleItem(3,0) && Reloaded->Items[0].RoleMask == 24);
+    TestFalse(TEXT("Technician rejects heavy primary"), Reloaded->ToggleItem(3,0));
     TestTrue(TEXT("Replacing primary only affects selected role"), Reloaded->ToggleItem(4,1) &&
-        Reloaded->Items[0].RoleMask == 8 && Reloaded->Items[1].RoleMask == 16);
+        Reloaded->Items[0].RoleMask == 0 && Reloaded->Items[1].RoleMask == 16);
     TestTrue(TEXT("Stale writes roll back equipment"), !Pilot->ToggleItem(4,1) &&
         Pilot->Items.Num() == 5 && Pilot->Items[0].RoleMask == 16 && !Pilot->Items[1].RoleMask);
     auto* Fresh = UFrontierCareer::ReadSlot(Base);
@@ -737,16 +936,18 @@ bool FFrontierStashTest::RunTest(const FString&)
     TestFalse(TEXT("Primary cannot occupy two slots"),Fresh->ToggleSecondary(4,1));
     TestFalse(TEXT("Modules cannot be secondary"),Fresh->ToggleSecondary(4,3));
     TestFalse(TEXT("Locked secondary"),Fresh->ToggleSecondary(4,2));
-    TestTrue(TEXT("Sidearm one copy, two roles"),Fresh->ToggleSecondary(4,0) && Fresh->SecondaryAt(4)==0 && Fresh->Items[0].IsEquipped(3));
+    TestTrue(TEXT("Sidearm respects specialization"),Fresh->ToggleSecondary(4,0) && Fresh->SecondaryAt(4)==0 &&
+        !Fresh->Items[0].IsEquipped(3) && !Fresh->ToggleSecondary(3,0));
     TestTrue(TEXT("Filter counts secondary"),Fresh->SortedItems(4,4,0,false,false).Contains(0));
     TestTrue(TEXT("Promote sidearm"),Fresh->ToggleItem(4,0) && Fresh->SecondaryAt(4)==1 && Fresh->EquippedAt(4,0)==0);
     TestTrue(TEXT("Reverse swap"),Fresh->ToggleItem(4,1) && Fresh->ToggleSecondary(4,0) && Fresh->SecondaryAt(4)==INDEX_NONE);
-    TestTrue(TEXT("Chestless boss still delivers salvage and forges fifth fragment"),
-        Fresh->RecordEvacuation(4,false) && Fresh->GetFragments()==0 && Fresh->Materials.Num()==6 &&
-        Fresh->Materials[5] >= 1 && Fresh->Items.Num()==5 && Fresh->GetCredits()==30);
+    TestTrue(TEXT("Successful extraction always delivers a chest and forges fifth fragment"),
+        Fresh->RecordEvacuation(4) && Fresh->GetFragments()==0 && Fresh->Materials.Num()==6 &&
+        Fresh->Materials[5] >= 1 && Fresh->Items.Num()>=5 && Fresh->Items.Num()<=8 &&
+        Fresh->GetCredits()>=130 && Fresh->ForRole(4).Chests==1);
     auto* Check = UFrontierCareer::ReadSlot(Base);
-    TestTrue(TEXT("Protect copy IDs"), Check->Items.Num()==5);
-    if (Check->Items.Num()==5)
+    TestTrue(TEXT("Protect copy IDs"), Check->Items.Num()==Fresh->Items.Num());
+    if (Check->Items.Num()>=5)
     {
         Check->Items[1].InstanceId = Check->Items[0].InstanceId;
         TestFalse(TEXT("Duplicate ID rejected"), Check->Store());

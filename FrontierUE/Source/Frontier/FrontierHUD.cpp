@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierBalance.h"
 #include "FrontierStory.h"
 #include "FrontierRewards.h"
 #include "FrontierMenuSave.h"
@@ -16,10 +17,10 @@ namespace
         using FCanvasTextItem::FCanvasTextItem;
         using FCanvasTextItem::GetTextSize;
     };
-    const FLinearColor Signal(.09f,1.f,.72f);
+    const FLinearColor HudSignalTint(.09f,1.f,.72f);
     const FLinearColor Danger(1.f,.21f,.06f);
-    const FLinearColor Paper(.90f,.93f,.99f);
-    const FLinearColor Panel(.009f,.018f,.035f,.88f);
+    const FLinearColor HudPaperTint(.90f,.93f,.99f);
+    const FLinearColor HudPanelTint(.009f,.018f,.035f,.88f);
     FVector Yard(float X, float Z) { return FVector(100.f*Z,100.f*X,14); }
 }
 
@@ -82,12 +83,20 @@ void AFrontierHUD::DrawHUD()
     if (P->PowerLeft>0)
     {
         const FLinearColor Tints[] = {{.12f,.85f,1},{1,.34f,.09f},{.18f,1,.48f},{.26f,.58f,1},{1,.14f,.02f}};
-        Arc((P->RoleIndex==2 ? P->FieldAnchor : P->Feet())+FVector(0,0,9),P->RoleIndex==2 ? 350 : 78,0,2*PI,Tints[P->RoleIndex]);
+        const float Radius=P->RoleIndex==2 ? FrontierBalance::MedicRadius : P->RoleIndex==3 ? FrontierBalance::DroneRadius : 78.f;
+        Arc((P->RoleIndex==2 ? P->FieldAnchor : P->Feet())+FVector(0,0,9),Radius,0,2*PI,Tints[P->RoleIndex]);
     }
-    if (P->Flash > 0) GroundLine(P->VisualMuzzle(),P->ShotEnd,P->RoleIndex==4 && P->PowerLeft>0 ? Danger : Signal,3);
+    if (P->Flash > 0 && !P->WorldFx.Traces3D() && P->RoleIndex==3)
+    {
+        const FVector Muzzle=P->VisualMuzzle();
+        GroundLine(Muzzle,P->ShotEnd,FLinearColor(.07f,.47f,1.f,.4f),6*Scale);
+        GroundLine(Muzzle,P->ShotEnd,FLinearColor(.75f,.98f,1.f),2*Scale);
+    }
+    else if (P->Flash > 0 && !P->WorldFx.Traces3D())
+        GroundLine(P->VisualMuzzle(),P->ShotEnd,P->RoleIndex==4 && P->PowerLeft>0 ? Danger : HudSignalTint,3);
     if (P->bShip) P->Patrol.DrawWarnings(*P,*this);
     else P->Field.Draw(*P,*this);
-    const FLinearColor Alert = Duel.Transition > 0 ? (Duel.Phase == 2 ? Signal : FLinearColor(1,.1f,.85f)) : Danger;
+    const FLinearColor Alert = Duel.Transition > 0 ? (Duel.Phase == 2 ? HudSignalTint : FLinearColor(1,.1f,.85f)) : Danger;
     for (int32 I = 0; I < Duel.TellCount; ++I)
     {
         const auto& T = Duel.Tells[I];
@@ -137,13 +146,13 @@ void AFrontierHUD::DrawHUD()
                 const FVector2D Start=FVector2D(Aim.X,Aim.Y)+Axis*5*Scale;
                 const FVector2D End=Start+Axis*8*Scale;
                 DrawLine(Start.X,Start.Y,End.X,End.Y,FLinearColor::Black,4*Scale);
-                DrawLine(Start.X,Start.Y,End.X,End.Y,Paper,2*Scale);
+                DrawLine(Start.X,Start.Y,End.X,End.Y,HudPaperTint,2*Scale);
             }
-            DrawRect(Signal,Aim.X-1.5*Scale,Aim.Y-1.5*Scale,3*Scale,3*Scale);
+            DrawRect(HudSignalTint,Aim.X-1.5*Scale,Aim.Y-1.5*Scale,3*Scale,3*Scale);
         }
     }
     for (int32 Sign : {-1,1})
-        DrawLine(Tip.X,Tip.Y,Tip.X+Scale*(-12*Dir.X+Sign*7*Dir.Y),Tip.Y+Scale*(-12*Dir.Y-Sign*7*Dir.X),Signal,3);
+        DrawLine(Tip.X,Tip.Y,Tip.X+Scale*(-12*Dir.X+Sign*7*Dir.Y),Tip.Y+Scale*(-12*Dir.Y-Sign*7*Dir.X),HudSignalTint,3);
 
     // Fixed-width gauges on the left, mission in the centre and touch targets on the right.
     const bool EN=P->Preferences->bEnglish;
@@ -152,7 +161,7 @@ void AFrontierHUD::DrawHUD()
     const float Total=W/Scale;
     const FLinearColor Ice(.64f,.78f,.87f), Gold(1,.64f,.15f), Track(.065f,.115f,.16f);
     const float HP=FMath::Clamp(P->Life/FMath::Max(1.f,Kit.HP),0.f,1.f);
-    const FLinearColor Health=HP<=.25f?Danger:Signal;
+    const FLinearColor Health=HP<=.25f?Danger:HudSignalTint;
     auto Block=[&](float x,float y,float w,float h,FLinearColor Color)
     {
         if(w>0) DrawRect(Color,x*Scale,y*Scale,w*Scale,h*Scale);
@@ -169,51 +178,51 @@ void AFrontierHUD::DrawHUD()
         Item.Position={FMath::RoundToDouble(x*Scale+Align*(w*Scale-Size.X*Fit)),FMath::RoundToDouble(y*Scale-Size.Y*Fit*.5)};
         Canvas->DrawItem(Item);
     };
-    Block(16,16,312,80,Panel);
+    Block(16,16,312,80,HudPanelTint);
     Block(16,16,3,80,Health);
     Block(29,27,45,58,FLinearColor(.03f,.085f,.115f));
     Text(EN?TEXT("LVL"):TEXT("POZ."),30,40,43,9,Ice,.5f);
-    Text(FString::FromInt(Stats.Level),30,63,43,18,Paper,.5f);
+    Text(FString::FromInt(Stats.Level),30,63,43,18,HudPaperTint,.5f);
     auto Gauge=[&](float y,const TCHAR* Name,const FString& Values,float Fraction,FLinearColor Color)
     {
         Text(Name,86,y,38,10,Color);
-        Text(Values,126,y,188,10,Paper,1);
+        Text(Values,126,y,188,10,HudPaperTint,1);
         Block(86,y+10,228,7,Track);
         Block(86,y+10,228*FMath::Clamp(Fraction,0.f,1.f),7,Color);
     };
     Gauge(32,TEXT("HP"),FString::Printf(TEXT("%d / %d"),FMath::Max(0,FMath::CeilToInt(P->Life)),FMath::CeilToInt(Kit.HP)),HP,Health);
     Gauge(65,TEXT("EXP"),Next>0?FString::Printf(TEXT("%d / %d"),Stats.Experience,Next):TEXT("MAX"),
           Next>0?float(Stats.Experience)/Next:1.f,Gold);
-    Block(336,16,Total-670,68,Panel);
-    Block(336,16,3,68,Signal);
+    Block(336,16,Total-670,68,HudPanelTint);
+    Block(336,16,3,68,HudSignalTint);
     Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
          Sector+1,*Arena.Sectors[Sector]),354,35,Total-706,11,Ice);
-    Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,Total-706,14,Paper);
+    Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,Total-706,14,HudPaperTint);
     if (!P->bShip && !P->bCheckpoint && P->Field.Optional.Num())
     {
         const auto& F=P->Field;
         const FString Side=P->MapId==2?F.SideLabel(EN):EN?Arena.SideEN:Arena.Side;
         const FString Progress=F.SideDone()?(EN?TEXT("DONE"):TEXT("GOTOWE")):
             FString::Printf(TEXT("%d/%d   %.0f m"),F.Progress,F.Optional.Num(),FVector::Dist(P->Feet(),F.Optional[F.Progress])*.01);
-        Block(336,86,Total-670,32,Panel);
+        Block(336,86,Total-670,32,HudPanelTint);
         Text(Side,354,102,Total-835,11,Gold);
-        Text(Progress,Total-474,102,121,11,F.SideDone()?Signal:Gold,1);
+        Text(Progress,Total-474,102,121,11,F.SideDone()?HudSignalTint:Gold,1);
     }
     // Keep the centre clear for the reticle, especially in the two close views.
-    Block(16,102,312,46,Panel);
-    Text(FString::Printf(TEXT("%s   /   %s"),*(EN?Kit.NameEN:Kit.Name),*Kit.Weapon),29,116,184,10,Paper);
+    Block(16,102,312,46,HudPanelTint);
+    Text(FString::Printf(TEXT("%s   /   %s"),*(EN?Kit.NameEN:Kit.Name),*Kit.Weapon),29,116,184,10,HudPaperTint);
     Text(P->Reload>0 ? FString::Printf(TEXT("%.1f s"),P->Reload) : FString::Printf(TEXT("%d / %d"),P->Ammo,Kit.Capacity),
-         217,116,97,11,P->Reload>0?Gold:Signal,1);
+         217,116,97,11,P->Reload>0?Gold:HudSignalTint,1);
     const float Clock=P->PowerLeft>0?P->PowerLeft:P->PowerCooldown;
     const FString Ability=EN?Kit.AbilityEN:Kit.Ability;
     const FString Status=Clock>0?FString::Printf(TEXT("%s  %.1f s"),*Ability,Clock):Ability;
     Text(Status,29,135,182,10,P->PowerLeft>0?Gold:Ice);
     Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),P->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
-        Text(FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS),Total-140,103,116,12,Signal,1);
+        Text(FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS),Total-140,103,116,12,HudSignalTint,1);
     if (P->SecondaryIndex!=INDEX_NONE && P->Life>0 && !P->bCleared)
     {
-        Block(16,153,312,44,Panel);
+        Block(16,153,312,44,HudPanelTint);
         Block(16,153,3,44,Gold);
         Text(FString::Printf(TEXT("X   /   %s   %s"),P->Magazines.Second?TEXT("I"):TEXT("II"),*P->Holstered.Weapon),29,175,216,13,Gold);
         Text(FString::Printf(TEXT("%d / %d"),P->Magazines.Other,P->Holstered.Capacity),245,175,69,11,Ice,1);
@@ -225,7 +234,7 @@ void AFrontierHUD::DrawHUD()
     if (P->Life<=0)
     {
         const float Left=Total*.5f-318, Top=H/Scale*.5f-145;
-        Block(Left,Top,636,290,Panel);
+        Block(Left,Top,636,290,HudPanelTint);
         Block(Left,Top,636,4,Danger);
         Text(EN?TEXT("PILOT DOWN"):TEXT("POLEGŁEŚ"),Left+20,Top+46,596,23,Danger,.5f);
         Text(EN?TEXT("Return to the checkpoint"):TEXT("Powrót do punktu kontrolnego"),Left+25,Top+130,586,17,Ice,.5f);
@@ -252,22 +261,22 @@ void AFrontierHUD::DrawHUD()
         FrontierStory::Split(Message,TopLine,BottomLine);
         // Offset towards movement so the right-hand jump/fire buttons stay clear.
         const float X=Total*.5f-357,Y=H/Scale-152;
-        const auto Accent=P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:Signal;
+        const auto Accent=P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:HudSignalTint;
         Block(X,Y,584,81,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
         Block(X,Y,3,81,Accent);
         Text(Speaker.ToUpper(),X+16,Y+16,395,11,Accent);
         Text(FString::Printf(TEXT("COM   /   %02d"),Arena.Id),X+435,Y+16,132,10,Ice,1);
-        Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?49:39),550,13,Paper);
-        if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+61,550,13,Paper);
+        Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?49:39),550,13,HudPaperTint);
+        if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+61,550,13,HudPaperTint);
     }
     DrawControls(*P);
 #if !PLATFORM_ANDROID && !PLATFORM_IOS
-    DrawRect(Panel,0,H-46*Scale,W,46*Scale);
+    DrawRect(HudPanelTint,0,H-46*Scale,W,46*Scale);
     const bool bStart = P->CanChoose();
     Label(bStart ? TEXT("Klasa przy starcie    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan") :
          TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"),
-         20*Scale,H-34*Scale,Paper,1.1f);
-    Label(TEXT("V   Widok     P   Pauza"),W-371*Scale,H-34*Scale,Paper,1.1f);
-    if (P->bShip || P->MapId==16) Label(P->bShip ? TEXT("M    Czerwony Arsenał") : TEXT("M    Statek Frontier"),W-186*Scale,H-34*Scale,Signal,1.1f);
+         20*Scale,H-34*Scale,HudPaperTint,1.1f);
+    Label(TEXT("V   Widok     P   Pauza"),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
+    if (P->bShip || P->MapId==16) Label(P->bShip ? TEXT("M    Czerwony Arsenał") : TEXT("M    Statek Frontier"),W-186*Scale,H-34*Scale,HudSignalTint,1.1f);
 #endif
 }

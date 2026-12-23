@@ -1,4 +1,5 @@
 #include "FrontierField.h"
+#include "FrontierBalance.h"
 #include "FrontierGame.h"
 #include "FrontierColony.h"
 #include "FrontierCareer.h"
@@ -233,10 +234,13 @@ void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
     if (!Victim)
     {
         Breakable=FMath::Max(0.f,Breakable-DamageValue);
+        P.WorldFx.Contact(P,End,Ray,P.Campaign.Jobs[0].Point.Z,0,0,Breakable<=0,false);
         P.PlayCue(TEXT("Hit"));
         return;
     }
     Victim->HP-=DamageValue;
+    Victim->Figure.Recoil(Ray,DamageValue,false,false,Timer);
+    P.WorldFx.Contact(P,End,Ray,Victim->Feet.Z,0,0,Victim->HP<=0,false);
     Victim->Notice=5;
     Victim->LastContact=P.Feet();
     Victim->Memory=2.2f;
@@ -252,7 +256,7 @@ void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
 void FFrontierField::Damage(AFrontierPilot& P,float Amount)
 {
     if (P.Life<=0 || P.WorldFx.Shielded() || P.PilotMotion.Dodging() || P.IsRushing() || Amount<=0) return;
-    const float Defence=P.PowerLeft<=0?1.f:P.RoleIndex==4?.4f:P.RoleIndex==3?.5f:P.RoleIndex==1?.75f:1.f;
+    const float Defence=P.IncomingMultiplier();
     P.Life-=Amount*(1.f-.01f*P.Campaign.Classes[P.RoleIndex].Armor)*Defence;
     P.Hurt=.26f;
     P.PlayCue(TEXT("Hurt"));
@@ -291,8 +295,14 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     }
     else if (M.Kind==Blast)
     {
+        const FFrontierFrustum Camera(*P.View);
         for (const FVector& Mark:A.Pattern)
+        {
             if (FVector::Dist2D(Mark,Player)<Radius+36 && FMath::Abs(Player.Z-Mark.Z)<145) Connected=true;
+            FVector Ground;
+            if(!Camera.Outside(Mark) && FrontierArena::Place(P,Ground,Mark))
+                P.WorldFx.Explosion(P,Ground+FVector(0,0,92),Radius,false);
+        }
     }
     else if (M.Kind==Dash)
     {
@@ -308,12 +318,17 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
             (M.Kind!=Cut || FVector::DotProduct(Delta.GetSafeNormal2D(),Axis)>=FMath::Cos(FMath::DegreesToRadians(M.Width)));
         if (M.Kind==Bomb && !A.Boss)
         {
+            P.WorldFx.Explosion(P,A.Feet+FVector(0,0,84),float(M.Reach*100.),false);
             A.HP=0;
             P.NoteKill(A.Id);
         }
     }
     if (Connected && (M.Kind==Blast || !FrontierArena::Blocked(P,A.Start+FVector(0,0,112),Player+FVector(0,0,112))))
+    {
+        const float Before=P.Life;
         Damage(P,M.Power);
+        if(P.Life<Before)P.WorldFx.ArmorHit(P,A.Start+FVector(0,0,112));
+    }
     if (A.Boss || FVector::Dist2D(Player,A.Feet)<900) P.PlayCue(TEXT("OrbCast"));
     if (M.Echo && A.Repeat==0)
     {
@@ -386,6 +401,11 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
     const auto& R=Species[A.Id];
     const auto& Config=Finals[P.MapId-1];
     FAttack M=A.Boss?Config.Actions[Technique(A.Phase,A.Step)]:R.Attacks[A.Step%2];
+    if (A.Boss)
+    {
+        M.Power=FrontierBalance::BossDamage(P.MapId,M.Power);
+        M.Delay=FrontierBalance::BossWindup(P.MapId,M.Delay);
+    }
     if (!A.Boss && (A.Home.Z>220 || FMath::Abs(Delta.Z)>140 || Range>M.Reach*100.) &&
         (R.Attacks[(A.Step+1)%2].Kind==Shot || R.Attacks[(A.Step+1)%2].Kind==Blast)) M=R.Attacks[(A.Step+1)%2];
     A.Delay-=Dt;
@@ -532,7 +552,9 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         const FVector Target=Here+FVector(0,0,106);
         if (FVector::DistSquared(Target,FMath::ClosestPointOnSegment(Target,S.Position,End))<FMath::Square(67.))
         {
+            const float Before=P.Life;
             Damage(P,S.Damage);
+            if(P.Life<Before)P.WorldFx.ArmorHit(P,Target-S.Velocity);
             Shots.RemoveAtSwap(I);
             if (P.Life<=0) return;
         }
@@ -602,7 +624,7 @@ void FFrontierField::Render(AFrontierPilot& P)
     {
         if (!A.Visible || A.HP<=0 || (!A.Boss && !A.Action && Frustum.Outside(A.Feet)))
         {
-            A.Figure.Hide(Timer,A.HP<=0);
+            A.Figure.Hide(Timer,A.HP<=0 && !Frustum.Outside(A.Feet));
             continue;
         }
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;

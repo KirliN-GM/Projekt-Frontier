@@ -72,6 +72,7 @@ void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
 {
     CloseAccountEditor();
     if (MusicPlayer) MusicPlayer->Stop();
+    RadioVoice.Reset();
     if (RestoreGraphics) RestoreGraphics();
     SuitRig.ClosePreview();
     Super::EndPlay(Reason);

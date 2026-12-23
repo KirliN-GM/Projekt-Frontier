@@ -7,6 +7,7 @@
 #include "FrontierTraining.h"
 #include "FrontierEncounterRules.h"
 #include "CanvasItem.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
@@ -133,41 +134,45 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     {
         Image(TEXT("FrontierFaces"),x,y,Width,Width,6,6,Id);
     };
-    // Full-bleed Unity artwork. Keep the operator's face inside the centre column on wide screens.
     const TCHAR* Art[]={TEXT("menuArt"),TEXT("assault"),TEXT("medic"),TEXT("tech"),TEXT("heavyArt")};
-    const float BgWidth=FMath::Max(1440.f,W/S);
+    const float BgWidth=W/S;
     Box(-X/S,-Y/S,W/S,H/S,Night);
-    if (D.Role==2 || D.Role==3)
+    const bool Roster=bHome || D.Page==P::Classes || D.Page==P::Weapons;
+    Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,D.Role,.54f);
+    if (Roster)
     {
-        // Medic and technician use multi-view model sheets. Only show the textured front view.
-        Image(TEXT("heavyArt"),-X/S,84,BgWidth,631,2,1,1,.41f);
-        Box(-X/S,84,BgWidth,631,FLinearColor(.001f,.008f,.019f,.55f));
-        const float Mid=658, Height=bHome?490.f:535.f, Top=bHome?105.f:132.f;
-        const float Width=Height*(D.Role==2?.505f:.49f);
-        const float Left=Mid-Width*.5f;
-        Box(Left-30,Top-7,Width+60,Height+14,Panel);
-        Image(Art[D.Role],Left,Top,Width,Height,4,1,D.Role==2?0:1,0);
-        for(int32 N=0;N<27;N++)
+        const float Height=bHome?547.f:622.f, Width=.75f*Height;
+        const float Mid=bHome?657.f:653.f, Left=Mid-Width*.5f, Top=bHome?91.f:83.f;
+        if(!RosterMaterial)
         {
-            FLinearColor C=Night;
-            C.A=FMath::Square(1-N/27.f);
-            Box(Left+N,Top,1.1f,Height,C);
-            Box(Left+Width-1-N,Top,1.1f,Height,C);
+            auto* Ink=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Roster.M_Roster"));
+            if(Ink) RosterMaterial=UMaterialInstanceDynamic::Create(Ink,this);
         }
-        for (const int Sign : {-1,1})
+        // Soft contact shadow projected on the floor, out of the costume capture.
+        for(int32 I2=0;I2<23;++I2)
         {
-            const float X0=Mid+Sign*(Width/2+17);
-            Box(X0,Top+1,2,25,Aqua);
-            Box(X0,Top+Height-26,2,25,Aqua);
-            Box(X0-(Sign>0?24:0),Top+1,26,2,Aqua);
-            Box(X0-(Sign>0?24:0),Top+Height-3,26,2,Aqua);
-            for (int32 N=1;N<20;N++)
-                Box(X0-(Sign>0 && N%5==0?7:0),Top+N*Height/20,N%5==0?9:3,1,Edge);
+            const float F=I2/23.f;
+          const float Ground=Top+Height*(D.Role==4?.844f:D.Role==0?.866f:.878f);
+          for(int Layer=0;Layer<7;++Layer)
+          {
+              const float Half=Height*(.07f+.021f*Layer)*FMath::Sqrt(1.f-F*F);
+              for (float Sign:{-1.f,1.f}) Box(Mid-Half-7,Ground+Sign*I2,2*Half,1.08f,
+                  FLinearColor(.001f,.003f,.005f,.115f*(1.f-F)));
+          }
         }
+        UTexture* Body=Pilot.SuitRig.Preview(Pilot,D.Role,D.PreviewYaw);
+        if(Body && RosterMaterial)
+        {
+            RosterMaterial->SetTextureParameterValue(TEXT("Operator"),Body);
+            DrawMaterial(RosterMaterial,X+Left*S,Y+Top*S,Width*S,Height*S,0,0,1,1);
+        }
+        else Image(Art[D.Role],Left,Top,Width,Height,D.Role==2||D.Role==3?4:1,1,D.Role==3?1:0);
+        if(!bHome) Hit(A::Rotate,0,Left,Top+26,Width,Height-62);
     }
-    else
+    else if (RosterMaterial)
     {
-        Image(Art[D.Role],-X/S,84,BgWidth,631,1,1,0,D.Role==1?.13f:.07f);
+        RosterMaterial->SetTextureParameterValue(TEXT("Operator"),nullptr);
+        RosterMaterial=nullptr;
     }
     if (!bHome && D.Page!=P::Classes && D.Page!=P::Weapons) Box(-X/S,-Y/S,W/S,H/S,FLinearColor(.001f,.005f,.012f,.76f));
     // Gradients darken only the navigation and the two edges of the photograph.
@@ -640,9 +645,15 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Row(L(TEXT("Zdrowie"),TEXT("Health")),FString::Printf(TEXT("%.0f"),PilotClass.HP),Origin,247,Span);
             Row(L(TEXT("Pancerz"),TEXT("Armor")),FString::Printf(TEXT("%.0f%%"),PilotClass.Armor),Origin,302,Span);
             Row(L(TEXT("Ruch"),TEXT("Speed")),FString::Printf(TEXT("%.1f m/s"),PilotClass.Speed),Origin,357,Span);
-            Row(L(TEXT("Uzbrojenie"),TEXT("Weapon")),PilotClass.Weapon,Origin,412,Span);
-            Text(L(TEXT("ZDOLNOŚĆ SPECJALNA"),TEXT("SPECIAL ABILITY")),Origin,476,Span,13,Aqua);
-            Text(Skill,Origin,509,Span,18,White);
+            const TCHAR* NamesPL[]={TEXT("Karabin snajperski"),TEXT("Karabin szturmowy"),TEXT("Pistolet maszynowy"),TEXT("Laser"),TEXT("Broń ciężka")};
+            const TCHAR* NamesEN[]={TEXT("Sniper rifle"),TEXT("Assault rifle"),TEXT("Submachine gun"),TEXT("Laser"),TEXT("Heavy weapon")};
+            Row(L(TEXT("Broń"),TEXT("Weapon")),EN?NamesEN[D.Role]:NamesPL[D.Role],Origin,412,Span);
+            const bool Support=D.Role==2 || D.Role==3;
+            const TCHAR* InfoPL[]={TEXT("Podczas kamuflażu zadajesz o 20% więcej obrażeń"),TEXT("Podczas szturmu obrażenia rosną o 15%"),TEXT("Leczysz też sojuszników w promieniu 3,5 m"),TEXT("Sojusznicy do 6 m otrzymują o 25% mniej obrażeń"),TEXT("Podczas szarży strzelasz o 50% szybciej")};
+            const TCHAR* InfoEN[]={TEXT("Cloak  ·  +20% damage"),TEXT("Assault  ·  +15% damage"),TEXT("Also heals teammates within 3.5 m"),TEXT("Allies within 6 m take 25% less damage"),TEXT("Charge  ·  +50% fire rate")};
+            Text(Support?L(TEXT("WSPARCIE"),TEXT("SUPPORT")):L(TEXT("OBRAŻENIA"),TEXT("DAMAGE")),Origin,457,Span,13,Aqua);
+            Text(EN?InfoEN[D.Role]:InfoPL[D.Role],Origin,515,Span,14,White);
+            Text(Skill,Origin,485,Span,16,White);
             Text(FString::Printf(TEXT("%s %.1f s     /     %s %.1f s"),*L(TEXT("Czas"),TEXT("Duration")),PilotClass.Duration,
                 *L(TEXT("Odnowienie"),TEXT("Cooldown")),PilotClass.Cooldown),Origin,546,Span,14,Ice,0,false);
             Button(A::Apply,L(TEXT("WYBIERZ KLASĘ"),TEXT("SELECT CLASS")),959,589,421,64,true);

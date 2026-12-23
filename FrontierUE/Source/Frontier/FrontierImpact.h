@@ -1,0 +1,252 @@
+#pragma once
+
+#include "FrontierFrustum.h"
+#include "FrontierReaction.h"
+#include "FrontierRigMesh.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "GameFramework/Actor.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+// Transient geometry owned by this sortie. The four batches never collide, cast
+// shadows or influence the navmesh. No components or materials per shot.
+namespace FrontierImpact
+{
+    enum ELayer { Hot, Ion, Plate, Char, Layers };
+    struct FBatch
+    {
+        TWeakObjectPtr<UInstancedStaticMeshComponent> Mesh;
+        TArray<FTransform> Transforms;
+        void Init(AActor& Owner,UStaticMesh* Shape,UMaterialInterface* Material,FLinearColor Hue)
+        {
+            if(!Shape) return;
+            auto* Skin=NewObject<UInstancedStaticMeshComponent>(&Owner,NAME_None,RF_Transient);
+            Skin->SetMobility(EComponentMobility::Movable);
+            Skin->SetStaticMesh(Shape);
+            Skin->SetCastShadow(false);
+            Skin->SetCanEverAffectNavigation(false);
+            Skin->SetGenerateOverlapEvents(false);
+            Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(Material)
+            {
+                auto* Glow=UMaterialInstanceDynamic::Create(Material,Skin);
+                Glow->SetVectorParameterValue(TEXT("Color"),Hue);
+                Skin->SetMaterial(0,Glow);
+            }
+            Skin->SetVisibility(false);
+            Skin->RegisterComponent();
+            Mesh=Skin;
+        }
+        void Upload()
+        {
+            auto* Comp=Mesh.Get();
+            if(!Comp)return;
+            const int32 Count=Transforms.Num();
+            if(Comp->IsVisible()!=(Count>0)) Comp->SetVisibility(Count>0);
+            if(!Count)return;
+            // Grow to the peak count once. Hidden slots stay inside the current
+            // bounds rather than stretching the batch back to the world origin.
+            const FVector Pivot=Transforms[0].GetLocation();
+            for(int32 I=Count;I<Comp->GetInstanceCount();++I)
+                Transforms.Emplace(FQuat::Identity,Pivot,FVector::ZeroVector);
+            if(Comp->GetInstanceCount()<Count)
+            {
+                Comp->ClearInstances();
+                Comp->AddInstances(Transforms,false,false,false);
+            }
+            else Comp->BatchUpdateInstancesTransforms(0,Transforms,false,true,true);
+        }
+    };
+
+    struct FSpark
+    {
+        FVector Point,Velocity,Axis;
+        float Age,Life,Size,Spin;
+        double Floor;
+        ELayer Layer;
+        bool Bounced;
+    };
+    struct FTrace
+    {
+        FVector Start,End;
+        float Age,Life,Width;
+        bool Beam;
+    };
+    struct FMark
+    {
+        TWeakObjectPtr<UPrimitiveComponent> Surface;
+        FVector Point,Normal;
+        float Age,Radius,Roll;
+    };
+    struct FPool
+    {
+        FBatch Batch[Layers];
+        TArray<FSpark> Sparks;
+        TArray<FTrace> Traces;
+        TArray<FMark> Marks;
+        // Never consume the RNG of a mission, AI, reward roll or weapon.
+        FRandomStream Stream{0x17ACA42};
+        int32 Detail=0;
+        bool Contact=false;
+
+        void Init(AActor& Owner,UMaterialInterface* Metal,UMaterialInterface* Glow)
+        {
+            if(!Metal || !Glow)return;
+            FrontierRigMesh::FBuilder Streak,Chip,Mark;
+            Streak.Tube({-50,0,0},{50,0,0},4,50,0xFFFFFF,5);
+            Chip.Box({0,0,0},{100,73,24},0x495A6C);
+            Chip.Box({-12,0,14},{76,73,5},0x9BAABE);
+            Mark.Tube({-.1,0,0},{.1,0,0},50,48,0x11151C,8);
+            Mark.Tube({.1,0,0},{.18,0,0},28,24,0x040505,6);
+            auto* Tail=Streak.Bake(Glow);
+            Batch[Hot].Init(Owner,Tail,Glow,{5.5f,1.58f,.27f});
+            Batch[Ion].Init(Owner,Tail,Glow,{.13f,2.38f,5.1f});
+            Batch[Plate].Init(Owner,Chip.Bake(Metal),nullptr,FLinearColor::White);
+            Batch[Char].Init(Owner,Mark.Bake(Metal),nullptr,FLinearColor::White);
+            Sparks.Reserve(FrontierReaction::SparkBudget(3));
+            Traces.Reserve(FrontierReaction::TraceBudget(3));
+            Marks.Reserve(FrontierReaction::MarkBudget(3));
+        }
+        bool Ready() const { return Batch[Hot].Mesh.IsValid() && Batch[Ion].Mesh.IsValid(); }
+
+        void Advance(float Dt,int32 Quality)
+        {
+            Detail=FrontierReaction::Quality(Quality);
+            for(int32 I=Sparks.Num()-1;I>=0;--I)
+            {
+                auto& S=Sparks[I];
+                S.Age+=Dt;
+                if(S.Age>=S.Life || I>=FrontierReaction::SparkBudget(Detail))
+                {
+                    Sparks.RemoveAtSwap(I,1,EAllowShrinking::No);
+                    continue;
+                }
+                S.Point+=S.Velocity*Dt;
+                S.Point.Z-=.5*FrontierReaction::Gravity*Dt*Dt;
+                S.Velocity.Z-=FrontierReaction::Gravity*Dt;
+                if(S.Point.Z<S.Floor && S.Velocity.Z<0)
+                {
+                    if(S.Bounced || S.Layer!=Plate) { Sparks.RemoveAtSwap(I,1,EAllowShrinking::No); continue; }
+                    S.Point.Z=S.Floor;
+                    S.Velocity*=.55;
+                    S.Velocity.Z*=-.63;
+                    S.Bounced=true;
+                }
+            }
+            for(int32 I=Marks.Num()-1;I>=0;--I)
+            {
+                auto& M=Marks[I];
+                M.Age+=Dt;
+                // Colony meshes use separate invisible collision hulls.
+                if(M.Age>9 || !M.Surface.IsValid() ||
+                   M.Surface->GetCollisionEnabled()==ECollisionEnabled::NoCollision || I>=FrontierReaction::MarkBudget(Detail))
+                    Marks.RemoveAtSwap(I,1,EAllowShrinking::No);
+            }
+            for(int32 I=Traces.Num()-1;I>=0;--I)
+            {
+                auto& T=Traces[I];
+                T.Age+=Dt;
+                if(T.Age>=T.Life || I>=FrontierReaction::TraceBudget(Detail))
+                    Traces.RemoveAt(I,1,EAllowShrinking::No);
+            }
+        }
+        void Shot(FVector Start,FVector End,int32 Role)
+        {
+            if(!Ready() || FVector::DistSquared(Start,End)<16)return;
+            if(Traces.Num()>=FrontierReaction::TraceBudget(Detail))
+                Traces.RemoveAt(0,1,EAllowShrinking::No);
+            Traces.Add(FTrace{Start,End,0,Role==3?.068f:.074f,Role==3?3.8f:Role==0?3.5f:Role==4?3.1f:2.6f,Role==3});
+        }
+        void Scorch(const FHitResult& Hit,float Power)
+        {
+            auto* Skin=Hit.GetComponent();
+            if(!Ready() || !Skin || Hit.ImpactNormal.IsNearlyZero())return;
+            if(Marks.Num()>=FrontierReaction::MarkBudget(Detail))
+            {
+                int32 Oldest=0;
+                for(int32 I=1;I<Marks.Num();++I) if(Marks[I].Age>Marks[Oldest].Age)Oldest=I;
+                Marks.RemoveAtSwap(Oldest,1,EAllowShrinking::No);
+            }
+            const auto& T=Skin->GetComponentTransform();
+            Marks.Add(FMark{Skin,T.InverseTransformPosition(Hit.ImpactPoint),
+                T.InverseTransformVectorNoScale(Hit.ImpactNormal),0.f,
+                3.f+3.4f*FrontierReaction::Unit(Power/70.f),float(Stream.FRandRange(0.f,6.28f))});
+        }
+
+        // Contact normals point out of the struck surface. At a rupture, hot
+        // fragments break away in all directions with a bias along the blow.
+        void Spray(FVector Point,FVector Normal,double Floor,bool Cold,bool Rupture,bool Blast,float Strength=1.f)
+        {
+            if(!Ready())return;
+            const int32 Count=Blast ? 18+9*Detail : Rupture ? 9+4*Detail : 3+Detail;
+            const int32 Limit=FrontierReaction::SparkBudget(Detail);
+            Normal=Normal.GetSafeNormal();
+            for(int32 I=0;I<Count;++I)
+            {
+                if(Sparks.Num()>=Limit)
+                {
+                    if(!Blast && !Rupture) break;
+                    Sparks.RemoveAtSwap(Stream.RandRange(0,Sparks.Num()-1),1,EAllowShrinking::No);
+                }
+                const bool Shard=(Rupture || Blast) && I%3==0;
+                const FVector Scatter=Stream.VRand();
+                const FVector Bias=Blast ? FVector::UpVector*.54 : Normal*(Rupture?.4:1.28);
+                FVector Motion=(Scatter+Bias).GetSafeNormal();
+                if(Shard || Blast) Motion.Z=FMath::Abs(Motion.Z)*.82+.13;
+                const float Speed=Strength*Stream.FRandRange(Blast?300.f:165.f,Blast?880.f:560.f);
+                const float Duration=Shard ? 1.16f : Stream.FRandRange(.13f,.29f)*(Blast?2.16f:1.f);
+                const float Size=Strength*Stream.FRandRange(Shard?6.f:1.5f,Shard?15.f:3.2f)*(Blast?1.64f:1.f);
+                const auto Tint=Shard ? Plate : Cold && (!Rupture || I%4!=0) ? Ion : Hot;
+                Sparks.Add(FSpark{Point+Motion*(Blast?22.:5.),Motion*(Shard?.67*Speed:Speed),Stream.VRand(),
+                    0.f,Duration,Size,float(Stream.FRandRange(-17.f,17.f)),Floor,Tint,false});
+            }
+        }
+        void Render(const FFrontierFrustum& Camera,const FVector& Muzzle)
+        {
+            if(!Ready())return;
+            for(auto& Layer:Batch)Layer.Transforms.Reset();
+            for(const auto& T:Traces)
+            {
+                const double Age=T.Age/T.Life;
+                const FVector Start=T.Age==0 || T.Beam ? Muzzle : T.Start;
+                const FVector Axis=T.End-Start;
+                const double Length=Axis.Size();
+                if(Length<4)continue;
+                const auto Turn=Axis.Rotation().Quaternion();
+                const double Width=T.Width*(1.-Age*Age);
+                const double Tail=T.Beam?0.:Age*Age;
+                Batch[T.Beam?Ion:Hot].Transforms.Emplace(Turn,Start+Axis*(.5+.5*Tail),
+                    FVector(Length*(1.-Tail),Width,Width)*.01);
+                if(Age<.56)
+                {
+                    const double D=Width*(1.-Age);
+                    Batch[T.Beam?Ion:Hot].Transforms.Emplace(Turn,Start+Axis*(9./Length),FVector(.18,D*.038,D*.038));
+                }
+            }
+            for(const auto& S:Sparks)
+            {
+                if(Camera.Outside(S.Point)) continue;
+                const double T=S.Age/S.Life;
+                const double Size=.01*S.Size*(1.-T*T);
+                if(S.Layer==Plate)
+                    Batch[Plate].Transforms.Emplace(FQuat(S.Axis,S.Spin*S.Age),S.Point,FVector(Size));
+                else
+                {
+                    const double Stretch=FMath::Clamp(.00044*S.Velocity.Size(),.065,.51)*(1.-T*T);
+                    Batch[S.Layer].Transforms.Emplace(S.Velocity.Rotation().Quaternion(),S.Point,FVector(Stretch,Size,Size));
+                }
+            }
+            for(const auto& M:Marks)
+            {
+                if(!M.Surface.IsValid())continue;
+                const auto& Parent=M.Surface->GetComponentTransform();
+                const FVector At=Parent.TransformPosition(M.Point);
+                if(Camera.Outside(At))continue;
+                const auto N=Parent.TransformVectorNoScale(M.Normal).GetSafeNormal();
+                const double Size=M.Radius*.02*(1.-FrontierReaction::Smooth((M.Age-7.f)*.5f));
+                const FQuat Angle=FQuat(N,M.Roll)*N.Rotation().Quaternion();
+                Batch[Char].Transforms.Emplace(Angle,At+N*.42,FVector(1.,Size,Size*.81));
+            }
+            for(auto& Layer:Batch)Layer.Upload();
+        }
+    };
+}

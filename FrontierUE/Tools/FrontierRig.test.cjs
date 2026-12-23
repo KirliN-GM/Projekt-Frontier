@@ -67,7 +67,7 @@ test('each barrel terminates at the grip-relative socket and has finite normals'
 
 test('first-person weapon profiles leave space around the reticle at every pitch',()=>{
     for (const [,m] of parse(catalog)) {
-        const roles = ({0:[2],1:[1],2:[0],5:[3,4],7:[4]})[m.kind];
+        const roles = ({0:[2],1:[1],2:[0],5:[4],7:[3]})[m.kind];
         for (const role of roles) {
             const heavy=role===4;
             const front=heavy ? (m.kind===7?71.9:36) : [76,53,36,56][role];
@@ -82,7 +82,7 @@ test('first-person weapon profiles leave space around the reticle at every pitch
                 for(const deg of [-26,0,6]){
                     const t=deg*Math.PI/180;
                     const ahead=(heavy?50:41)+x*Math.cos(t)-z*Math.sin(t)-3;
-                    const right=(heavy?33:21)+y-4;
+                    const right=(heavy?45:21)+y-4;
                     assert(ahead>10 && right/Math.max(ahead+6,1)>.05);
                 }
             }

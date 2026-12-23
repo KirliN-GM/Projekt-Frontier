@@ -107,6 +107,7 @@ public:
     static constexpr int32 BuildsPerRole=3;
     enum EBuildOperation : int32 { SaveBuild=1, EquipBuild, ClearBuild, ResetTalents };
     FFrontierBuildInfo InspectBuild(int32 Role,int32 Slot,FFrontierClass* Preview=nullptr) const;
+    FString DescribeArmorSet(int32 Role,const FFrontierBuildInfo& Kit,bool English) const;
     bool ChangeBuild(int32 Role,int32 Slot,int32 Operation,int64 Expected);
     bool InBuild(int32 Index) const;
     bool Favorite(int32 Index);
@@ -135,7 +136,7 @@ public:
     bool RecordDeath(int32 RoleIndex);
     bool RecordObjective(int32 RoleIndex);
     bool RecordBoss(int32 RoleIndex,int32 Mission=0);
-    bool RecordEvacuation(int32 RoleIndex, bool bChest, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16,
+    bool RecordEvacuation(int32 RoleIndex, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16,
         const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
 
 private:
@@ -150,7 +151,7 @@ private:
     friend class FFrontierCareerTest;
     friend class FFrontierStashTest;
     friend class FFrontierImportCheck;
-    static constexpr int32 CurrentVersion = 3;
+    static constexpr int32 CurrentVersion = 4;
     static constexpr int32 ClassCount = 5;
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
     UPROPERTY(SaveGame) int64 Revision = 0;
@@ -171,7 +172,7 @@ private:
 
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
-    bool Record(int32 ClassId, EEvent Event, bool bChest = false, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16, const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
+    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16, const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;
@@ -186,8 +187,9 @@ private:
     void CalculateLoadout(int32 Role,FFrontierClass& Pilot,int32 Preview,const FFrontierItem* InspectItem=nullptr,
         const FFrontierBuildInfo* Kit=nullptr) const;
     bool PrepareStash();
+    bool MigrateWeapons();
     bool ValidStash() const;
-    bool AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated,int32 Supplies);
+    bool AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies);
     static UFrontierCareer* ReadSlot(const FString& Base);
     bool Store();
 };

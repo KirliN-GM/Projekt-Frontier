@@ -16,8 +16,8 @@ const data=[],mapRows=[];
 function send(...values){assert(values.every(Number.isFinite));data.push(values.join(' '))}
 assert.equal(campaign.classes.length,5);assert.equal(campaign.maps.length,16);
 for(const [i,c] of campaign.classes.entries()){
-    const gun=campaign.weapons.find(g=>g.id===c.weapon);
-    assert.equal(c.id,i);assert(c.allowedKinds.includes(gun.kind)&&gun.playable);
+    const gun=campaign.weapons.find(g=>g.id===(i===3?'Spectra':c.weapon));
+    assert.equal(c.id,i);assert.equal(gun.category,[2,1,0,7,5][i]);assert(gun.playable);
     send(c.id,c.hit,c.rate,gun.capacity,gun.reload);
 }
 for(const [i,m] of campaign.maps.entries()){

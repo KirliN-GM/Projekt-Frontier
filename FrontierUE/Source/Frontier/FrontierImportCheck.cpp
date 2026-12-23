@@ -79,20 +79,42 @@ bool FFrontierImportCheck::RunTest(const FString&)
             Data.Experience == Expected.Experience && Data.Talents == Expected.Talents);
     }
     const auto& Items = Saved->GetItems();
-    if (!TestTrue(TEXT("Every item imported exactly once"), Items.Num() == Source.Items.Num())) return false;
+    // At most one new starter per re-specialized class. Every source copy
+    // retains its exact export index, even if its old mount became illegal.
+    if (!TestTrue(TEXT("All source items retained"), Items.Num()>=Source.Items.Num() &&
+        Items.Num()<=Source.Items.Num()+2)) return false;
     bool bMatch = true;
-    for (int32 Index = 0; Index < Items.Num(); ++Index)
+    for (int32 Index = 0; Index < Source.Items.Num(); ++Index)
     {
         const auto& Item = Items[Index];
         const auto& Original = Source.Items[Index];
         const FString Id = Original.ArmorType < 0 ? Original.Id :
             FString::Printf(TEXT("armor-%d-%d"), Original.ArmorType, Original.Weight);
+        int32 Main=Original.MainMask|Original.ModuleMask,Side=Original.SideMask;
+        if (Item.Slot()==0) for (int32 Role:{3,4})
+        {
+            const int32 Bit=1<<Role;
+            if (!Item.FitsClass(Role)) { Main&=~Bit; Side&=~Bit; }
+            else if (Original.SideMask & Bit)
+            {
+                if (Saved->EquippedAt(Role,0)==Index) { Main|=Bit; Side&=~Bit; }
+            }
+            else if (!Item.bPending && !Item.Grade && Item.Id==(Role==3?TEXT("Spectra"):TEXT("Cyclone")) &&
+                Saved->EquippedAt(Role,0)==Index) Main|=Bit;
+        }
         bMatch &= Item.InstanceId == FString::Printf(TEXT("unity-%d"), Index) && Item.Id == Id &&
             Item.ArmorType == Original.ArmorType && Item.Weight == Original.Weight &&
             Item.Grade == Original.Grade && Item.Stars == Original.Stars &&
-            Item.RoleMask == (Original.MainMask | Original.ModuleMask) && Item.SideMask == Original.SideMask &&
+            Item.RoleMask==Main && Item.SideMask==Side &&
             Item.Rank == Original.Rank && Item.Livery == Original.Livery &&
             Item.Fitting == Original.Fitting && Item.bFavorite == Original.bFavorite;
+    }
+    for (int32 Index=Source.Items.Num();Index<Items.Num();++Index)
+    {
+        const auto& Item=Items[Index];
+        bMatch &= !Item.Grade && !Item.bPending &&
+            ((Item.Id==TEXT("Spectra") && Item.InstanceId==TEXT("starter-v4-3")) ||
+             (Item.Id==TEXT("Cyclone") && Item.InstanceId==TEXT("starter-v4-4")));
     }
     TestTrue(TEXT("Weapons, armor, modules, upgrades and active kits"), bMatch);
     if (!HasAnyErrors())

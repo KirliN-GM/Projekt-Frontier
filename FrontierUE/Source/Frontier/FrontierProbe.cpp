@@ -1,6 +1,7 @@
 #include "FrontierGame.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "FrontierRoute.h"
 #include "UnrealClient.h"
 #include "FrontierMenuSave.h"
 #include "Camera/CameraComponent.h"
@@ -33,6 +34,11 @@ void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
 void AFrontierPilot::InspectFrame()
 {
     ++FrameIndex;
+    if (TestRoute)
+    {
+#include "FrontierRouteAudit.inl"
+        return;
+    }
     const bool Visual=FParse::Param(FCommandLine::Get(),TEXT("FrontierVisual"));
     if (Visual)
     {

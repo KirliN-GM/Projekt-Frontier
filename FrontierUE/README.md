@@ -4,7 +4,9 @@
 
 **Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym samym katalogu. Widok edytora pokazuje poziom `RedArsenal`. Dopiero **Play** wyświetla menu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego.
 
-**Etap 7** • [Kestrel 07, odprawy i testy w Unreal Engine](Docs/Etap-07.md) · [Buildy klas](Docs/Buildy.md) · [1000 kampanii, przeżywalność i łupy](Docs/Przezywalnosc.md)
+**Etap 8** • [Klasy, doki i radio](Docs/Etap-08.md) · [Pancerze i zestawy](Docs/Buildy.md) · [1000 kampanii](Docs/Przezywalnosc.md) · [Trasy w UE](Docs/Trasy-UE.md)
+
+**Etap 7** • [Kestrel 07, odprawy i testy w Unreal Engine](Docs/Etap-07.md)
 
 **Etap 6** • [Baza, warsztat, bestiariusz i wydarzenia](Docs/Etap-06.md) · [Karty 16 bossów](Docs/Bossowie.png)
 

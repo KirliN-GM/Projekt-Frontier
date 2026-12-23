@@ -5,7 +5,31 @@
 namespace FrontierBalance
 {
     constexpr float MedicHealPerSecond=.03f; // fraction of maximum HP while inside the field
-    constexpr float TechnicianHP=125.f;
+    constexpr float TechnicianHP=140.f;
+    constexpr float MedicRadius=350.f, DroneRadius=600.f; // cm
+
+    constexpr float WeaponDamage(int Role,bool Active)
+    {
+        return !Active ? 1.f : Role==0 ? 1.20f : Role==1 ? 1.15f : 1.f;
+    }
+    constexpr float WeaponSpeed(int Role,bool Active) {return Active && Role==4 ? 1.5f : 1.f;}
+    constexpr float Defence(int Role,bool Active,bool Protected)
+    {
+        // Strongest shield wins, never multiply overlapping fields.
+        const float Personal=!Active ? 1.f : Role==4 ? .4f : Role==3 ? .5f : Role==1 ? .75f : 1.f;
+        return Protected && Personal>.75f ? .75f : Personal;
+    }
+    constexpr bool InsideField(int Role,double DistanceSq,double Height)
+    {
+        const double Radius=Role==2 ? MedicRadius : Role==3 ? DroneRadius : 0.;
+        return Radius>0 && DistanceSq>=0 && DistanceSq<=Radius*Radius && Height>=-145. && Height<=145.;
+    }
+    constexpr float Heal(float Life,float MaxHP,float Seconds)
+    {
+        if (Life<=0 || Life>=MaxHP || Seconds<=0) return Life;
+        const float NewLife=Life+MaxHP*MedicHealPerSecond*Seconds;
+        return NewLife<MaxHP ? NewLife : MaxHP;
+    }
 
     // Reload starts at the last shot, not a full shot interval later.
     constexpr float Sustained(float Hit,float Rate,int Capacity,float Reload)
@@ -18,7 +42,7 @@ namespace FrontierBalance
     // do not normalize the bonus from a better magazine or a faster reload away.
     constexpr float StarterHit(int Role,float Base)
     {
-        constexpr float Weight[5]={3.10f,1.f,.91f,1.065f,1.52f};
+        constexpr float Weight[5]={3.10f,1.f,.91f,.97f,1.64f};
         return Role>=0 && Role<5 ? Base*Weight[Role] : Base;
     }
 
@@ -27,9 +51,20 @@ namespace FrontierBalance
     constexpr void SoloBoss(int Map,float& Life,float& Armor)
     {
         const float Pool=Life+Armor;
-        const float Budget=12700.f+1540.f*(Map-1);
+        const float Budget=12700.f+1000.f*(Map-1);
         if (Map<1 || Map>16 || Pool<=Budget) return;
         Life=static_cast<float>(static_cast<int>(Budget*(Life/Pool)+.5f));
         Armor=Budget-Life;
+    }
+
+    // The last three colony arenas have longer, more readable warning windows.
+    // Commandant attacks use a separate projectile system and one damage scale.
+    constexpr float BossWindup(int Map,float Delay)
+    {
+        return Map>=13 && Map<=15 ? Delay+.10f : Delay;
+    }
+    constexpr float BossDamage(int Map,float Power)
+    {
+        return Map==16 ? Power*.60f : Map>=13 && Map<=15 ? Power*.95f : Power;
     }
 }

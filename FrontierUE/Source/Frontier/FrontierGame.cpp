@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierBalance.h"
 #include "FrontierFlight.h"
 #include "FrontierColony.h"
 #include "FrontierMenuSave.h"
@@ -23,7 +24,7 @@
 namespace
 {
     constexpr float HalfHeight = 98.f;
-    constexpr float Reach = 250.f;
+    constexpr float FrontierInteractionRange = 250.f;
 
 
 }
@@ -296,7 +297,7 @@ void AFrontierPilot::Advance(float Seconds)
         const FVector Delta = Job.Point - Feet();
         const bool Device=MapId<=3 && JobIndex==0;
         if (Device && Field.Breakable>0) return;
-        if (!Device && (Delta.Size2D() > Reach || FMath::Abs(Delta.Z) > 115))
+        if (!Device && (Delta.Size2D() > FrontierInteractionRange || FMath::Abs(Delta.Z) > 115))
         {
             Hold = 0;
             return;
@@ -345,7 +346,8 @@ FVector AFrontierPilot::TraceAim() const
 void AFrontierPilot::Shoot(float Seconds, bool bFire)
 {
     const FFrontierClass& Kit = Campaign.Classes[RoleIndex];
-    const float Rate = Kit.Rate * (PowerLeft>0 && RoleIndex==4 ? 1.5f : 1.f);
+    const float Rate=Kit.Rate*FrontierBalance::WeaponSpeed(RoleIndex,PowerLeft>0);
+    const float Damage=Kit.Hit*FrontierBalance::WeaponDamage(RoleIndex,PowerLeft>0);
     GunDelay = bFire && GunDelay == 0 ? 0.f : GunDelay - Seconds;
     if (Reload > 0)
     {
@@ -373,18 +375,20 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
         const FVector Relative=Origin-BossPosition();
         const double HitAt=FrontierFlight::BossHit(Relative.X,Relative.Y,Relative.Z,Ray.X,Ray.Y,Ray.Z,
             FVector::DotProduct(ShotEnd-Origin,Ray));
-        if (bShip) Patrol.Fire(*this,Origin,ShotEnd,Kit.Hit);
-        else if (!bCheckpoint) Field.Fire(*this,Origin,ShotEnd,Kit.Hit);
+        if (bShip) Patrol.Fire(*this,Origin,ShotEnd,Damage);
+        else if (!bCheckpoint) Field.Fire(*this,Origin,ShotEnd,Damage);
         else if (Duel.bActive && HitAt>=0.)
         {
             ShotEnd=Origin+Ray*HitAt;
             const bool WasAlive=Duel.HP>0;
-            Duel.Hit(Kit.Hit);
+            const float ArmorBefore=Duel.Armor;
+            Duel.Hit(Damage);
+            if(WasAlive)WorldFx.BossHit(*this,ShotEnd,Ray,Damage,ArmorBefore);
             if (WasAlive && Duel.HP<=0 && CanRecordCareer())
                 bCareerWriteError |= !Career->RecordBoss(RoleIndex,MapId);
         }
         Gait.Fired = true;
-        WorldFx.Impact(*this,ShotEnd,Kit.Hit);
+        WorldFx.Impact(*this,ShotEnd,Damage);
         if (Life<=0) return;
         Flash = .052f;
         if (CueDelay <= 0) { PlayCue(TEXT("Pulse")); CueDelay = .085f; }
@@ -395,10 +399,10 @@ void AFrontierPilot::UpdateDuel(float Seconds)
 {
     if (Duel.HP <= 0)
     {
-        if (MapId==16) Commander.Hide();
+        if (MapId==16) Commander.Hide(Seconds);
         Objective->SetVisibility(true);
         Objective->SetWorldLocation(Campaign.Exit+FVector(0,0,100));
-        if (FVector::Dist2D(Feet(),Campaign.Exit) <= Reach)
+        if (FVector::Dist2D(Feet(),Campaign.Exit) <= FrontierInteractionRange)
         {
             SettleMission(Defeated.Num(),Field.SideDone());
         }
@@ -408,12 +412,27 @@ void AFrontierPilot::UpdateDuel(float Seconds)
     if (!Duel.bActive || MapId!=16) return;
     const FVector Here = Feet();
     Duel.bCloaked = RoleIndex==0 && PowerLeft>0;
+    // Keep only the threatened cells until the duel confirms detonation.
+    // Barrage replaces the first pattern with an echo during the same Step.
+    FFrontierDuel::FTell Cells[9];
+    const bool EchoBefore=Duel.bEcho;
+    const int32 Pending=Duel.TellCount && Duel.Tells[0].Kind==FFrontierDuel::Circle &&
+        Duel.Remaining<=Seconds+.00001f ? Duel.TellCount : 0;
+    for(int32 I=0;I<Pending;++I)Cells[I]=Duel.Tells[I];
     Duel.Step(Seconds,Here.Y*.01f,Here.X*.01f);
+    if(Pending && (Duel.Move==FFrontierDuel::Idle || Duel.bEcho!=EchoBefore))
+        for(int32 I=0;I<Pending;++I)
+        {
+            const auto& Cell=Cells[I];
+            if(Cell.Z>=550 && Cell.Z<620 && FMath::Abs(Cell.X)<21)
+                WorldFx.Explosion(*this,FVector(Cell.Z*100.,Cell.X*100.,92),Cell.Radius*100.f,EchoBefore);
+        }
     Commander.Update(BossPosition(),Here-BossPosition(),Duel,Seconds);
     if (Duel.DamageDue > 0 && !WorldFx.Shielded() && !PilotMotion.Dodging() && !IsRushing())
     {
-        const float Defence = PowerLeft<=0 ? 1.f : RoleIndex==4 ? .4f : RoleIndex==3 ? .5f : RoleIndex==1 ? .75f : 1.f;
-        Life -= Duel.DamageDue*(1.f-Campaign.Classes[RoleIndex].Armor*.01f)*Defence;
+        const float Defence=IncomingMultiplier();
+        Life -= FrontierBalance::BossDamage(MapId,Duel.DamageDue)*(1.f-Campaign.Classes[RoleIndex].Armor*.01f)*Defence;
+        WorldFx.ArmorHit(*this,BossPosition()+FVector(0,0,180));
         Hurt = .28f;
         PlayCue(TEXT("Hurt"));
         if (Life <= 0)

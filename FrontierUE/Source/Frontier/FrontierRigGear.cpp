@@ -3,6 +3,7 @@
 #include "FrontierAvatarTitan.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
+#include "FrontierArmory.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -141,10 +142,10 @@ UStaticMesh* WeaponProfile(const FString& Id,int32 Role,const FVector& Tip,bool&
     if (!Material) Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Originals/M_Forge.M_Forge"));
     FBuilder Mesh;
     Source.Sculpt(Mesh,Role,Tip);
-    Optical=Role==4 && Source.Kind==7;
+    Optical=Source.Kind==7;
     // Length relative to each starter in RigWeapons.bin. The rotary yoke is
     // fixed, so its balance affects the recoil and cant, never its handle.
-    constexpr double Stock[]={142.8,113.22,71.4,136.68,125.46};
+    constexpr double Stock[]={142.8,113.22,71.4,122.4,125.46};
     Balance=FMath::Clamp((Source.Dimensions.X-Stock[Role])*.065,-2.6,2.6);
     return Mesh.Bake(Material);
 }
@@ -193,6 +194,15 @@ void Cartridge(FBuilder& B,int32 Role,bool Laser,const FFinish& Weapon)
                 B.Tube(FVector(3.9,Y,7.1),FVector(6.4,Y,7.1),.65,.18,Copper,8);
             }
         }
+        return;
+    }
+    if (Laser)
+    {
+        // Replace the box magazine with an energy cell on the technician's
+        // grip. Its vertical axis follows the existing non-rotary reload.
+        B.Tube(FVector(0,3.5,-4.7),FVector(0,3.5,9),3.3,3.3,Joint,12);
+        for (const double Z:{-4.7,-1.,3.,7.})
+            B.Tube(FVector(0,3.5,Z),FVector(0,3.5,Z+1.5),3.6,3.6,Z<0 && Z>-4.?Neon:Edge,12);
         return;
     }
     const double Width=Role==3?6.5:Role==2?4.6:5.4;
@@ -535,7 +545,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         return true;
     };
     BarrelTip=Loadout.Muzzle-Socket;
-    if (Loadout.Weapon!=Pilot.BaseClasses[Role].Weapon)
+    if (Loadout.Weapon!=FrontierStash::SourceWeapon(Role))
     {
         bReplacement=Store(WeaponProfile(Loadout.Weapon,Role,BarrelTip,bOptical,Balance),Gun);
         if (!bReplacement)
@@ -562,7 +572,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
             if (I==Gun) Mount(B,Kit,Role,BarrelTip,bReplacement);
             else if (I==Rotor)
             {
-                if (bOptical) Iris(B);
+                if (bOptical && Role==4) Iris(B);
             }
             else if (I==Magazine)
             {
@@ -695,12 +705,13 @@ bool FFrontierRigGeometryTest::RunTest(const FString&)
         AddError(TEXT("Missing RigWeapons.bin"));
         return false;
     }
-    const TCHAR* Guns[]={TEXT("Polaris"),TEXT("Lynx"),TEXT("Quark"),TEXT("Hydra"),TEXT("Spectra")};
+    const TCHAR* Guns[]={TEXT("Polaris"),TEXT("Lynx"),TEXT("Quark"),TEXT("Spectra"),TEXT("Hydra")};
     const FVector Tips[]={FVector(76,0,10.7),FVector(53,0,10.7),FVector(36,0,10.7),FVector(56,0,10.7),FVector(78.2,0,-18)};
     for (int32 I=0;I<5;++I)
     {
         FProfile Profile;
         if (!TestTrue(Guns[I],Profile.Read(Bytes,Guns[I]))) return false;
+        TestEqual(TEXT("Specialized weapon model"),Profile.Kind,FrontierStash::WeaponKinds[I]);
         FBuilder B;
         Profile.Sculpt(B,I,Tips[I]);
         TestEqual(TEXT("Profile topology"),B.Mesh.Triangles().Num(),Profile.Indices/3);

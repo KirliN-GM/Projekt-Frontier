@@ -19,6 +19,7 @@ struct FFrontierAvatarPreview
     double Born=0., LastCapture=-1.;
     float PreviousYaw=0.f;
     int32 Role=INDEX_NONE;
+    bool Cutout=false;
     bool bInvalid=false;
 };
 
@@ -97,12 +98,12 @@ namespace FrontierAvatar
         Part->RegisterComponent();
     }
 
-    USceneCaptureComponent2D* StudioCamera(AActor& Actor,int32 Role)
+    USceneCaptureComponent2D* StudioCamera(AActor& Actor,int32 Role,bool Cutout)
     {
-        Booth(Actor);
+        if (!Cutout) Booth(Actor);
         Light(Actor,FVector(195,-136,265),FColor(255,235,215),5.2f);
         Light(Actor,FVector(163,154,100),FColor(144,196,255),3.7f);
-        Light(Actor,FVector(-110,38,235),FColor(56,224,255),7.3f);
+        Light(Actor,FVector(-110,38,235),Role==1 || Role==4?FColor(255,154,65):FColor(56,224,255),7.3f);
         const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
         auto* Capture=Fixed<USceneCaptureComponent2D>(Actor,FVector(Lens.Distance,0,Lens.Height));
         Capture->SetRelativeRotation(FRotator(Lens.Pitch,180,0));
@@ -110,7 +111,7 @@ namespace FrontierAvatar
         Capture->bCaptureEveryFrame=false;
         Capture->bCaptureOnMovement=false;
         Capture->PrimitiveRenderMode=ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
-        Capture->CaptureSource=ESceneCaptureSource::SCS_FinalColorLDR;
+        Capture->CaptureSource=Cutout ? ESceneCaptureSource::SCS_SceneColorHDR:ESceneCaptureSource::SCS_FinalColorLDR;
         Capture->ShowFlags.SetAtmosphere(false);
         Capture->ShowFlags.SetFog(false);
         Capture->ShowFlags.SetMotionBlur(false);
@@ -135,9 +136,9 @@ namespace FrontierAvatar
             Capture->ShowOnlyComponent(Part);
         }
         auto* Frame=NewObject<UTextureRenderTarget2D>(Capture,NAME_None,RF_Transient);
-        Frame->RenderTargetFormat=RTF_RGBA8_SRGB;
-        Frame->TargetGamma=2.2f;
-        Frame->ClearColor=FLinearColor(.006f,.018f,.033f,1.f);
+        Frame->RenderTargetFormat=Cutout?RTF_RGBA16f:RTF_RGBA8_SRGB;
+        Frame->TargetGamma=Cutout?1.f:2.2f;
+        Frame->ClearColor=Cutout?FLinearColor(0,0,0,1):FLinearColor(.006f,.018f,.033f,1.f);
         Frame->InitAutoFormat(Lens.Width,Lens.PixelsHigh);
         Frame->UpdateResourceImmediate(true);
         Capture->TextureTarget=Frame;
@@ -150,13 +151,16 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
 {
     if (!FApp::CanEverRender() || !Pilot.Career || !Pilot.Campaign.Classes.IsValidIndex(Role)
         || !Pilot.BaseClasses.IsValidIndex(Role) || !Pilot.GetWorld()) return nullptr;
-    if (Studio && (Studio->Role!=Role || (!Studio->bInvalid && (!Studio->Actor.IsValid() || !Studio->Camera.IsValid()))))
+    using Page=FrontierDeck::EPage;
+    const bool Cutout=Pilot.Deck.Page==Page::Classes || Pilot.Deck.Page==Page::Weapons || Pilot.Deck.Page==Page::Home;
+    if (Studio && (Studio->Role!=Role || Studio->Cutout!=Cutout || (!Studio->bInvalid && (!Studio->Actor.IsValid() || !Studio->Camera.IsValid()))))
         ClosePreview();
     const double Now=FPlatformTime::Seconds();
     if (!Studio)
     {
         Studio=MakeShared<FFrontierAvatarPreview>();
         Studio->Role=Role;
+        Studio->Cutout=Cutout;
         Studio->Born=Now;
         Studio->bInvalid=true;
         const FString Path=FString::Printf(TEXT("/Game/Frontier/Pilots/BP_Operator%d.BP_Operator%d_C"),Role,Role);
@@ -176,20 +180,27 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
             { return Piece->ComponentHasTag(TEXT("weapon")); });
         if (!Match) return nullptr;
         Studio->Dress.BindModel(Pilot,*Actor,Role,(*Match)->GetRelativeLocation());
-        Studio->Camera=FrontierAvatar::StudioCamera(*Actor,Role);
+        Studio->Camera=FrontierAvatar::StudioCamera(*Actor,Role,Cutout);
         Studio->bInvalid=false;
     }
     if (Studio->bInvalid) return nullptr;
     auto* Capture=Studio->Camera.Get();
     const bool Dragging=!FMath::IsNearlyEqual(YawDegrees,Studio->PreviousYaw,.02f);
-    if (Dragging || Now-Studio->LastCapture>=1./24.)
+    if (Dragging || Now-Studio->Born<.12 || Now-Studio->LastCapture>=1./30.)
     {
         const FRotator Rotation(0,YawDegrees-32.f,0);
         const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
         const FVector Centre=Rotation.RotateVector(FVector(Lens.CentreX,Lens.CentreY,0));
         Studio->Actor->SetActorLocationAndRotation(FrontierAvatar::Origin-Centre,Rotation,false,nullptr,ETeleportType::TeleportPhysics);
-        Studio->Dress.Solve(Pilot,FFrontierGait{},0,Now-Studio->Born,0,0,0,0,false,true);
-        Capture->CaptureSceneDeferred();
+        double Clock=Now-Studio->Born;
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Pilot.bMenuProbe && Cutout) Clock=Role==2?1.86:Role==3?5.95:Role==4?5.68:0.;
+#endif
+        Studio->Dress.Solve(Pilot,FFrontierGait{},0,Clock,0,0,0,0,false,true);
+        // The automated roster changes class every two frames. Capture the first
+        // pose immediately so there is no stale silhouette from the previous class.
+        if (Studio->LastCapture<0.) Capture->CaptureScene();
+        else Capture->CaptureSceneDeferred();
         Studio->PreviousYaw=YawDegrees;
         Studio->LastCapture=Now;
     }

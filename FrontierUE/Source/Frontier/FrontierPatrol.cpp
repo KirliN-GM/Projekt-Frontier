@@ -249,7 +249,11 @@ void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,
     }
     if (!Victim) return;
     End=Origin+Direction*Limit;
+    const float ArmorBefore=Victim->HP.Armor;
     HitGuard(P,Victim,Power);
+    Victim->Figure.Recoil(Direction,Power,ArmorBefore>0,ArmorBefore>0 && Victim->HP.Armor<=0,Time);
+    P.WorldFx.Contact(P,End,Direction,Victim->Location.Z,ArmorBefore,Victim->HP.Armor,
+        !Victim->Alive(),Victim->Post.Sector==4);
 }
 
 void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
@@ -295,7 +299,11 @@ void FFrontierPatrol::Rush(AFrontierPilot& P,const FVector& Start,const FVector&
         if (!G.Alive() || G.Post.Sector!=Sector) continue;
         const auto& K=FrontierWatch::Kit(G.Post.Id);
         if (!P.RushContact(Index,Start,End,G.Location,K.Radius,K.Rank,bWave)) continue;
+        const float ArmorBefore=G.HP.Armor;
         HitGuard(P,&G,Power);
+        G.Figure.Recoil(G.Location-Start,Power,ArmorBefore>0,ArmorBefore>0 && G.HP.Armor<=0,Time);
+        P.WorldFx.Contact(P,G.Location+FVector(0,0,K.Height*.52),G.Location-Start,G.Location.Z,
+            ArmorBefore,G.HP.Armor,!G.Alive(),G.Post.Sector==4,false);
         G.Tell=G.Burst=0;
         G.Stun=K.Rank==3?.34f:K.Weight==2?.78f:1.05f;
     }
@@ -397,7 +405,7 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
 void FFrontierPatrol::Damage(AFrontierPilot& P,float Power)
 {
     if (P.Life<=0 || P.WorldFx.Shielded() || Truce>0 || P.IsRushing() || P.PilotMotion.Dodging() || (P.RoleIndex==0 && P.PowerLeft>0)) return;
-    const float Resist=P.PowerLeft<=0 ? 1.f:P.RoleIndex==4 ? .4f:P.RoleIndex==3 ? .5f:P.RoleIndex==1 ? .75f:1.f;
+    const float Resist=P.IncomingMultiplier();
     P.Life-=Power*Resist*(1.f-P.Campaign.Classes[P.RoleIndex].Armor*.01f);
     if (P.Hurt<=0) P.PlayCue(TEXT("Hurt"));
     P.Hurt=.28f;
@@ -444,7 +452,9 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
         if (Along>0 && Along<=K.Reach+60 && FVector::DistSquared(Mount+Ray*Along,Player)<Radius*Radius
             && Sees(P,Mount,Player) && !P.PilotMotion.Dodging())
         {
+            const float Before=P.Life;
             Damage(P,K.Power);
+            if(P.Life<Before)P.WorldFx.ArmorHit(P,Mount);
         }
         return;
     }
@@ -526,7 +536,7 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
 void FFrontierPatrol::Draw(AFrontierPilot& P,FGuard& G,int32 Index) const
 {
     const bool Show=G.Alive() && G.Post.Sector==Current;
-    if(!Show)G.Figure.Hide(Time,!G.Alive() && G.Post.Sector==Current);
+    if(!Show)G.Figure.Hide(Time,!G.Alive() && G.Post.Sector==Current && !FFrontierFrustum(*P.View).Outside(G.Location));
     const auto& K=FrontierWatch::Kit(G.Post.Id);
     const bool Crown=G.Post.Sector==4;
     const float Warn=Crown?(Regent.Delay>0?1-Regent.Delay/FMath::Max(.01f,Regent.Period):0):

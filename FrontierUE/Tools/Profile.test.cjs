@@ -17,10 +17,14 @@ test('Gear models, levels, mounts and class ownership',()=>{
         assert.equal(i.slot===0,i.category<9);
         assert.equal(i.playable,[2,1,0,5,7].includes(i.category));
     }
-    for (const [j,id] of ['Horizon','Vektor','Mica','Atlas','Cyclone'].entries()){
+    const kinds=[2,1,0,7,5], starters=['Horizon','Vektor','Mica','Spectra','Cyclone'];
+    assert(read('Source/Frontier/FrontierLoadoutRules.h').includes('WeaponKinds[] = {'+kinds.join(',')+'}'));
+    assert(read('Source/Frontier/FrontierArmory.h').includes('Starters[] = {'+starters.map(id=>'TEXT("'+id+'")').join(',')+'}'));
+    for(const gun of data.weapons) assert.equal(kinds.filter(kind=>kind===gun.category).length,Number(gun.playable));
+    for (const [j,id] of starters.entries()){
         const item=data.weapons.find(i=>i.id===id);
         assert.equal(item.level,1);
-        assert((j===4?[5,7]:[[2],[1],[0],[5]][j]).includes(item.category));
+        assert.equal(item.category,kinds[j]);
     }
 });
 test('Every Unity talent has both names and the correct unlock schedule',()=>{

@@ -1,4 +1,5 @@
 #include "FrontierFlight.h"
+#include "FrontierLanding.inl"
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
 #include "Camera/CameraComponent.h"
@@ -22,6 +23,10 @@
 namespace FrontierFlight
 {
     enum EPart { Hull, Motors, Skids, Ramp, Sleeves, Pistons, Dock, Left, Right, Guide, Count };
+    FLinearColor SurfaceColor(uint32 RGB)
+    {
+        return FLinearColor::FromSRGBColor(FColor(uint8(RGB>>16),uint8(RGB>>8),uint8(RGB)));
+    }
     struct FReader
     {
         TArray<uint8> Data;
@@ -79,16 +84,63 @@ namespace FrontierFlight
             const bool Flip=FVector::DotProduct(FVector::CrossProduct(P[B]-P[A],P[C]-P[A]),N[A])>0.;
             I.Add(A); I.Add(Flip?C:B); I.Add(Flip?B:C);
         }
-        void Stars(int32 Map)
+        // Retain the Unity pad, railings, markings, inner airlock and moving
+        // pressure doors. Clear the orbital arrays and tall service towers
+        // from the skyline on planetary missions. Work on whole faces.
+        void LocalFinish(int32 Map,bool Platform)
+        {
+            const auto& Site=FrontierLanding::Profiles[Map-1];
+            if (Platform && Map!=1 && I.Num()%6==0)
+            {
+                int32 Write=0;
+                for (int32 ReadAt=0;ReadAt<I.Num();ReadAt+=6)
+                {
+                    FVector Centre=FVector::ZeroVector;
+                    double Top=-6000.;
+                    for (int32 K=0;K<6;++K)
+                    {
+                        const FVector& V=P[I[ReadAt+K]];
+                        Centre+=V/6.;
+                        Top=FMath::Max(Top,V.Z);
+                    }
+                    const double Across=FMath::Abs(Centre.Y);
+                    if (Across>2180. || (Centre.X>-1040. && (Across>1007. || (Across>846. && Top>134.)))) continue;
+                    for (int32 K=0;K<6;++K) I[Write++]=I[ReadAt+K];
+                }
+                I.SetNum(Write,EAllowShrinking::No);
+            }
+            const FColor Panel=SurfaceColor(Site.Panel).ToFColor(false);
+            const FColor Rib=(SurfaceColor(Site.Panel)*.50f).ToFColor(false);
+            const FColor Trim=SurfaceColor(Site.Trim).ToFColor(false);
+            const FColor Visor=(SurfaceColor(Site.Lamp)*.19f).ToFColor(false);
+            const FColor Lamp=(SurfaceColor(Site.Lamp)*2.45f).ToFColor(false);
+            const FColor Beacon=(SurfaceColor(Site.Beacon)*2.45f).ToFColor(false);
+            const FColor Plate=SurfaceColor(0x5B7392).ToFColor(false), Blue=SurfaceColor(0x384966).ToFColor(false);
+            const FColor Hazard=SurfaceColor(0xF3A12E).ToFColor(false), Copper=SurfaceColor(0xDC793B).ToFColor(false);
+            const FColor Glass=SurfaceColor(0x1E638C).ToFColor(false), Amber=(SurfaceColor(0xFF9A2F)*2.45f).ToFColor(false);
+            for (auto& Hue:Colors)
+            {
+                if (Hue==Plate) Hue=Panel;
+                else if (Hue==Blue) Hue=Rib;
+                else if (Hue==Hazard || Hue==Copper) Hue=Trim;
+                else if (Hue==Glass) Hue=Visor;
+                else if (Hue==Amber) Hue=Beacon;
+                else if (Hue.B==255 && Hue.G>235 && Hue.R<160) Hue=Lamp;
+            }
+        }
+        void SkyDome(int32 Map)
         {
             // The dock shader in Unity draws its own sky. Replace that pass with one
             // interior dome including a limb, atmosphere and fixed stars per mission.
             FRandomStream Seed(3701+Map);
             const FVector LocalSun=FVector(-.32,.19,.91).GetSafeNormal();
             const FVector Planet=FVector(1.,-.66,-.48).GetSafeNormal();
-            const FLinearColor Tints[]={{.13f,.46f,.81f},{.88f,.34f,.08f},{.07f,.67f,.55f},
-                                       {.49f,.31f,.85f},{.64f,.17f,.11f},{.19f,.6f,.87f}};
-            const auto Shade=Tints[(Map-1)%6];
+            const auto& Site=FrontierLanding::Profiles[Map-1];
+            const auto Shade=SurfaceColor(Site.Horizon);
+            const auto Zenith=SurfaceColor(Site.Zenith);
+            const bool Space=Map==1 || Map==8;
+            const bool Daylight=Map==2 || Map==4 || Map==5 || Map==6 || Map==11 || Map==15;
+            const FVector Sun=FVector(.85,-.54,.48).GetSafeNormal();
             constexpr int32 M=144,Rows=80;
             for (int32 R=0;R<=Rows;++R)
             for (int32 J=0;J<=M;++J)
@@ -100,8 +152,25 @@ namespace FrontierFlight
                 const float Light=FMath::Clamp(float(D.Dot(LocalSun))+.46f,.08f,1.f);
                 const float Band=.65f+.16f*FMath::Sin(44.f*float(D.Z+.14*D.Y))+.10f*Seed.FRand();
                 const float Rim=Glint*Light;
-                const auto Tint=FLinearColor(.002f,.004f,.014f)+Shade*(Rim+(Limb>0?Light*Band:0.f))+
+                auto Tint=FLinearColor(.002f,.004f,.014f)+Shade*(Rim+(Limb>0?Light*Band:0.f))+
                     FLinearColor(.28f,.42f,.52f)*(Rim*Rim);
+                if (!Space)
+                {
+                    const float Horizon=FMath::Clamp(1.f-1.08f*float(FMath::Abs(D.Z)),0.f,1.f);
+                    Tint=Zenith+(Shade-Zenith)*(Horizon*Horizon);
+                    if (Daylight)
+                    {
+                        const float Solar=FMath::Max(0.f,float(D.Dot(Sun)));
+                        const float Cloud=FMath::Sin(float(24.*D.Z+4.*D.X+2.*FMath::Sin(D.Y*7.)));
+                        Tint+=FLinearColor(1.f,.82f,.62f)*(FMath::Pow(Solar,42.f)*.54f+FMath::Pow(Solar,980.f));
+                        Tint+=FLinearColor(.73f,.81f,.86f)*(.18f*Horizon*FMath::Max(0.f,Cloud-.33f));
+                    }
+                    if (Map==6)
+                    {
+                        const float Ribbon=FMath::Abs(float(D.Z-.62-.18*FMath::Sin(3.*U)));
+                        Tint+=FLinearColor(.055f,.57f,.36f)*FMath::Exp(-16.f*Ribbon);
+                    }
+                }
                 P.Add(D*11600.);N.Add(-D);Colors.Add(Tint.ToFColor(false));
                 if (R && J)
                 {
@@ -109,6 +178,7 @@ namespace FrontierFlight
                     Face(K,K-1,K-M-1);Face(K-1,K-M-2,K-M-1);
                 }
             }
+            if (!Space) return;
             for (int32 J=0;J<2600;++J)
             {
                 const FVector D=Seed.VRand();
@@ -139,6 +209,37 @@ namespace FrontierFlight
             }
         }
     };
+    // Each environment uses four draw batches irrespective of the number of
+    // columns, windows, pipes or spillways. World-space shaders need no UVs.
+    struct FLandingBatches
+    {
+        FShuttleGeometry Metal,Stone,Strip,Marker;
+        void operator()(FrontierLanding::FSitePoint A,FrontierLanding::FSitePoint B,FrontierLanding::FSitePoint C,
+            FrontierLanding::FSitePoint D,uint32 Paint)
+        {
+            using namespace FrontierLanding;
+            auto& Batch=Paint==Signal?Strip:Paint==PilotLight?Marker:
+                Paint==Gunmetal || Paint==Iron || Paint==Steel || Paint==Ivory || Paint==Brass?Metal:Stone;
+            const auto Convert=[](FSitePoint V){return FVector(V.X,V.Y,V.Z);};
+            const FVector Start=Convert(A),Edge=Convert(B),Far=Convert(C),Last=Convert(D);
+            const FVector Normal=FVector::CrossProduct(Edge-Start,Far-Start).GetSafeNormal();
+            const FColor Tint=SurfaceColor(Paint).ToFColor(false);
+            const int32 K=Batch.P.Num();
+            auto Push=[&](FVector Point)
+            {
+                Batch.P.Add(Point);
+                Batch.N.Add(Normal);
+                Batch.Colors.Add(Tint);
+            };
+            Push(Start); Push(Edge); Push(Far);
+            Batch.Face(K,K+1,K+2);
+            if (!Last.Equals(Far,.0001))
+            {
+                Push(Last);
+                Batch.Face(K,K+2,K+3);
+            }
+        }
+    };
     bool SkipButton(float X,float Y,float W,float H)
     {
         const float S=FMath::Min(W/1280.f,H/720.f);
@@ -149,7 +250,7 @@ namespace FrontierFlight
 struct FFrontierShuttle
 {
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Parts;
-    TWeakObjectPtr<UPointLightComponent> Fill,Wash;
+    TWeakObjectPtr<UPointLightComponent> Fill,Wash,Port,Starboard;
     TWeakObjectPtr<UAudioComponent> Voice;
     FVector Ground;
     FTransform OldView,OldSuit;
@@ -172,12 +273,18 @@ struct FFrontierShuttle
     bool Stage(AFrontierPilot& Pilot,int32 Map)
     {
         using namespace FrontierFlight;
+        if (Map<1 || Map>int32(UE_ARRAY_COUNT(FrontierLanding::Profiles))) return false;
+        const auto& Site=FrontierLanding::Profiles[Map-1];
         FReader In;
         if (!FFileHelper::LoadFileToArray(In.Data,*(FPaths::ProjectContentDir()/TEXT("FrontierData/Kestrel.bin"))) ||
             !In.Fits(8) || In.Next<int32>()!=0x3154534B || In.Next<int32>()!=Count) return false;
         auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
         auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
+        auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
+        auto* Stone=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail"));
         if (!Armor || !Glow) return false;
+        if (!Metal) Metal=Armor;
+        if (!Stone) Stone=Armor;
         // The off-map stage has its own hull, sky and illumination. No nearby roofs,
         // moving platforms, doors, target volumes or gameplay cameras are altered.
         Ground=Pilot.GetActorLocation()+FVector(0,0,24500);
@@ -185,11 +292,12 @@ struct FFrontierShuttle
         {
             FShuttleGeometry Shape;
             if (!Shape.Read(In)) return false;
-            Shape.Bake(Part(Pilot,J<Dock),Armor);
+            if (J>=Dock) Shape.LocalFinish(Map,J==Dock);
+            Shape.Bake(Part(Pilot,J<Dock),J==Dock?Metal:Armor);
         }
         if (In.Cursor!=In.Data.Num()) return false;
         FShuttleGeometry Sky;
-        Sky.Stars(Map); Sky.Bake(Part(Pilot,false),Armor);
+        Sky.SkyDome(Map); Sky.Bake(Part(Pilot,false),Armor);
         FShuttleGeometry Cone;
         Cone.Exhaust();
         for (int32 J=0;J<4;++J)
@@ -199,6 +307,24 @@ struct FFrontierShuttle
             Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.65f,.49f,.085f));
             Cone.Bake(Nozzle,Mat);
         }
+        // The animated hull, door, dome and four nozzles use fixed indices.
+        // Append all local scenery only after their transforms are allocated.
+        FLandingBatches Yard;
+        FrontierLanding::TLanding<FLandingBatches>(Yard,Map).Build();
+        if (!Yard.Metal.I.IsEmpty()) Yard.Metal.Bake(Part(Pilot,false),Metal);
+        if (!Yard.Stone.I.IsEmpty()) Yard.Stone.Bake(Part(Pilot,false),Stone);
+        auto Illuminate=[&](FShuttleGeometry& Geometry,uint32 Tint)
+        {
+            if (Geometry.I.IsEmpty()) return;
+            auto* Surface=Part(Pilot,false);
+            auto* Emission=UMaterialInstanceDynamic::Create(Glow,Surface);
+            Emission->SetVectorParameterValue(TEXT("Color"),SurfaceColor(Tint)*.47f);
+            Geometry.Bake(Surface,Emission);
+        };
+        Illuminate(Yard.Strip,Site.Lamp);
+        Illuminate(Yard.Marker,Site.Beacon);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_LANDING map=%d triangles=%d batches=%d"),Map,
+            (Yard.Metal.I.Num()+Yard.Stone.I.Num()+Yard.Strip.I.Num()+Yard.Marker.I.Num())/3,Parts.Num()-Count-5);
         auto Light=[&](FVector Point,FLinearColor Color,float Radius,float Power)
         {
             auto* Lamp=NewObject<UPointLightComponent>(&Pilot,NAME_None,RF_Transient);
@@ -211,7 +337,10 @@ struct FFrontierShuttle
             Lamp->RegisterComponent();
             return Lamp;
         };
-        Fill=Light(FVector(-590,180,720),FLinearColor(.84f,.92f,1.f),2200,22000);
+        const auto Ambient=FLinearColor(.77f,.82f,.9f)+SurfaceColor(Site.Horizon)*.27f;
+        Fill=Light(FVector(-590,180,720),Ambient,2200,20800);
+        Port=Light(FVector(-305,-918*FrontierFlight::Side(Map),476),SurfaceColor(Site.Lamp),1790,7200);
+        Starboard=Light(FVector(761,994*FrontierFlight::Side(Map),610),SurfaceColor(Site.Beacon),2170,10600);
         Wash=Light(FVector(0,0,90),FLinearColor(1.f,.31f,.07f),710,0);
         return true;
     }
@@ -220,6 +349,8 @@ struct FFrontierShuttle
         if (Voice.IsValid()) Voice->Stop();
         if (Fill.IsValid()) Fill->DestroyComponent();
         if (Wash.IsValid()) Wash->DestroyComponent();
+        if (Port.IsValid()) Port->DestroyComponent();
+        if (Starboard.IsValid()) Starboard->DestroyComponent();
         for (const auto& Item:Parts) if (Item.IsValid()) Item->DestroyComponent();
         Parts.Reset();
     }
