@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierInspection.h"
 #include "FrontierBalance.h"
 #include "FrontierGlyphs.h"
 #include "FrontierStory.h"
@@ -137,6 +138,12 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     const TCHAR* Art[]={TEXT("menuArt"),TEXT("assault"),TEXT("medic"),TEXT("tech"),TEXT("heavyArt")};
     const float BgWidth=W/S;
     Box(-X/S,-Y/S,W/S,H/S,Night);
+    const auto GradeColor=[&](int32 Grade)
+    {
+        const FLinearColor Tints[]={Ice,FLinearColor(.24f,1,.47f),FLinearColor(.24f,.56f,1),FLinearColor(.77f,.35f,1),Gold,FLinearColor(1.f,.26f,.13f)};
+        return Tints[FMath::Clamp(Grade,0,5)];
+    };
+#include "FrontierInspectionView.inl"
     const bool Roster=bHome || D.Page==P::Classes || D.Page==P::Weapons;
     Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,D.Role,.54f);
     if (Roster)
@@ -312,11 +319,6 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else Button(A::Stash,L(TEXT("MAGAZYN"),TEXT("STORAGE")),723,474,415,68,true);
         return;
     }
-    const auto GradeColor=[&](int32 Grade)
-    {
-        const FLinearColor Tints[]={Ice,FLinearColor(.24f,1,.47f),FLinearColor(.24f,.56f,1),FLinearColor(.77f,.35f,1),Gold,FLinearColor(1.f,.26f,.13f)};
-        return Tints[FMath::Clamp(Grade,0,5)];
-    };
     auto Studio=[&](float x,float y,float Width)
     {
         const float Height=Width*4.f/3.f;
@@ -561,10 +563,13 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         FString Who;
         for (const auto& Eligible:Data.Classes) if (Pick.FitsClass(Eligible.Id))
             Who+=(Who.IsEmpty()?FString():FString(TEXT("  ·  ")))+(EN?Eligible.NameEN:Eligible.Name);
-        Text(Who.IsEmpty()?L(TEXT("Model rezerwowy • brak przypisanej klasy"),TEXT("Reserve model • no class assigned")):Who,922,222,460,14,Wrong?RedInk:Aqua);
+        const bool HasModel=Pick.Slot()==0;
+        if (HasModel)
+            Button(A::InspectWeapon,L(TEXT("PODGLĄD 3D"),TEXT("INSPECT 3D")),1230,205,153,49,false,true);
+        Text(Who.IsEmpty()?L(TEXT("Model rezerwowy • brak przypisanej klasy"),TEXT("Reserve model • no class assigned")):Who,922,222,HasModel?296:460,14,Wrong?RedInk:Aqua);
         const int32 ActiveSlot=Career.EquippedAt(D.Role,Pick.Slot());
         const FString Against=ActiveSlot>=0?Career.GetItems()[ActiveSlot].Label(EN):Pick.Slot()==0?PilotClass.Weapon:L(TEXT("Pusty slot"),TEXT("Empty slot"));
-        Text((UsingSide?L(TEXT("Zestaw I   /   "),TEXT("Loadout I   /   ")):L(TEXT("Założone   /   "),TEXT("Equipped   /   ")))+Against,922,254,460,13,Ice,0,false);
+        Text((UsingSide?L(TEXT("Zestaw I   /   "),TEXT("Loadout I   /   ")):L(TEXT("Założone   /   "),TEXT("Equipped   /   ")))+Against,922,254,HasModel?296:460,13,Ice,0,false);
         Text(L(TEXT("PARAMETR"),TEXT("STAT")),922,292,185,12,Ice);
         Text(L(TEXT("TERAZ"),TEXT("NOW")),1110,292,98,12,Ice,1);
         Text(Primary?L(TEXT("AKTYWNA"),TEXT("ACTIVE")):Equipped?L(TEXT("PO ZDJĘCIU"),TEXT("REMOVED")):L(TEXT("PO ZAŁOŻENIU"),TEXT("EQUIPPED")),1212,292,171,12,Aqua,1);
@@ -638,7 +643,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Row(L(TEXT("Magazynek"),TEXT("Magazine")),FString::FromInt(PilotClass.Capacity),Origin,413,Span);
             Row(L(TEXT("Przeładowanie"),TEXT("Reload")),FString::Printf(TEXT("%.1f s"),PilotClass.Reload),Origin,473,Span);
             Row(L(TEXT("Zasięg"),TEXT("Range")),FString::Printf(TEXT("%.1f m"),PilotClass.Range),Origin,533,Span);
-            Button(A::Stash,L(TEXT("EKWIPUNEK KLASY"),TEXT("CLASS INVENTORY")),959,589,421,64);
+            Button(A::InspectWeapon,L(TEXT("KATALOG 3D"),TEXT("3D CATALOG")),959,589,180,64,true);
+            Button(A::Stash,L(TEXT("EKWIPUNEK KLASY"),TEXT("CLASS INVENTORY")),1149,589,231,64);
         }
         else
         {

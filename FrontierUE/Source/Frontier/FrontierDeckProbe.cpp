@@ -1,6 +1,10 @@
 #include "FrontierGame.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "FrontierArsenal.h"
+#include "FrontierInspection.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "FrontierMenuSave.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
@@ -55,6 +59,57 @@ void AFrontierPilot::InspectDeck()
         return;
     }
     if (!Check(Preferences && bReady && !bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
+    if (FParse::Param(FCommandLine::Get(),TEXT("ArmoryProbe")))
+    {
+        // Optional isolated capture run. The normal deck test still yields the
+        // same 25 files in its original order, including all five operators.
+        auto CaptureWeapon=[&](int32 Kind,int32 Grade,bool Catalog)
+        {
+            if (!Check(Deck.Page==P::Inspection && Deck.Inspector && Deck.Inspector->Ready(),TEXT("weapon capture"))) return;
+            const auto& Inspector=*Deck.Inspector;
+            const auto& Model=Inspector.Entries[Inspector.Index];
+            if (!Check((Kind<0 || Model.Kind==Kind) && Inspector.Grade==Grade && Inspector.bCatalog==Catalog,TEXT("model or grade"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_INSPECTION_SHOT model=%s kind=%d grade=%d zoom=%.2f yaw=%.1f catalog=%d"),
+                *Model.Id,Model.Kind,Inspector.Grade,Inspector.Zoom,Inspector.Yaw,Catalog);
+            FScreenshotRequest::RequestScreenshot(false);
+        };
+        if (MenuFrame==3) Click(A::Weapons);
+        if (MenuFrame==5) Click(A::InspectWeapon);
+        if (MenuFrame==7) Check(Deck.Inspector && Deck.Inspector->Entries.Num()==UE_ARRAY_COUNT(FrontierArsenal::Designs),TEXT("complete arsenal"));
+        if (MenuFrame>=8 && MenuFrame<62)
+        {
+            const int32 Kind=(MenuFrame-8)/6;
+            const int32 Grades[]={1,3,4,0,2,5,4,3,5};
+            switch ((MenuFrame-8)%6)
+            {
+                case 0: Click(A::InspectKind,Kind); break;
+                case 1: Click(A::InspectGrade,Grades[Kind]); break;
+                case 5: CaptureWeapon(Kind,Grades[Kind],true); break;
+                default: break;
+            }
+        }
+        if (MenuFrame==62) Click(A::InspectStep,1);
+        if (MenuFrame==63) Click(A::InspectZoom,1);
+        if (MenuFrame>=64 && MenuFrame<=68) Click(A::InspectOrbit,30);
+        if (MenuFrame==70)
+        {
+            if (Check(Deck.Inspector && Deck.Inspector->Zoom>1 && Deck.Inspector->Yaw>160,TEXT("weapon orbit and zoom")))
+                CaptureWeapon(8,5,true);
+        }
+        if (MenuFrame==71) Click(A::InspectReset);
+        if (MenuFrame==72) Click(A::Home);
+        if (MenuFrame==73 && Check(!Deck.Inspector && Deck.Page==P::Weapons,TEXT("armory closed"))) Click(A::Stash);
+        if (MenuFrame==75) Click(A::InspectWeapon);
+        if (MenuFrame==76) DeckAction(A::InspectGrade,5);
+        if (MenuFrame==79) CaptureWeapon(-1,0,false);
+        if (MenuFrame==80) Click(A::Home);
+        if (MenuFrame==82 && Check(!Deck.Inspector && Deck.Page==P::Stash,TEXT("back to inventory")))
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_INSPECTION PASS"));
+            MenuFrame=-1;
+        }
+        return;
+    }
     switch (MenuFrame)
     {
     case 3: Click(A::Base); break;
@@ -106,6 +161,11 @@ void AFrontierPilot::InspectDeck()
         if (Check(Preferences->Role == 3, TEXT("apply pilot"))) Click(A::Weapons);
         break;
     case 85: Shot(P::Weapons, TEXT("weapons")); break;
+    case 86: Click(A::InspectWeapon); break;
+    case 87: Click(A::InspectKind,6); break;
+    case 88: Click(A::InspectGrade,4); break;
+    case 89: Check(Deck.Inspector && Deck.Inspector->Ready() && Deck.Inspector->Grade==4,TEXT("3D catalog")); break;
+    case 90: Click(A::Home); break;
     case 91: Click(A::Home); break;
     case 92: Click(A::Stash); break;
     case 93: Click(A::Bench); break;

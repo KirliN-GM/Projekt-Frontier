@@ -4,12 +4,12 @@
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
 #include "FrontierArmory.h"
+#include "FrontierArms.h"
+#include "FrontierAvatarMotion.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
-#include "Misc/FileHelper.h"
-#include "Misc/Paths.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -57,97 +57,39 @@ struct FEquipment
     }
 };
 
-// FGP1 stores source profiles normalized to barrel tip, axis and source height.
-// Read a bounded catalog, never build a path from a player-controlled item ID.
-struct FProfile
+// A single build supplies the same geometry for the workbench, crew and field.
+// Moving parts are separated at their real animation pivots, not rescaled in place.
+UStaticMesh* BakeArmPart(const FrontierArms::Mesh& Surface,unsigned Start,unsigned End,
+    const FVector& Pivot,UMaterialInterface* Material)
 {
-    const uint8* Data = nullptr;
-    int32 Vertices = 0, Indices = 0, Kind = 0;
-    FVector Dimensions = FVector::ZeroVector;
-    static int32 Word(const uint8* P) { return P[0]+256*P[1]; }
-    static double Unit(const uint8* P) { return Word(P)/65535.; }
-    static double Signed(const uint8* P) { return int16(Word(P))/32767.; }
-
-    bool Read(const TArray<uint8>& Bytes, const FString& Id)
+    if (!Material || End<=Start || End>Surface.indices.size()) return nullptr;
+    FBuilder B(Pivot);
+    const auto& V=Surface.vertices;
+    TArray<FVertexInstanceID> Map;
+    Map.Init(FVertexInstanceID(INDEX_NONE),int32(V.size()));
+    auto Index=[&](unsigned I)
     {
-        if (Bytes.Num()<8 || FMemory::Memcmp(Bytes.GetData(),"FGP1",4)!=0) return false;
-        int32 Cursor=8;
-        const int32 Size=Word(Bytes.GetData()+4);
-        if (Size<1 || Size>512 || Word(Bytes.GetData()+6)) return false;
-        for (int32 I=0;I<Size;++I)
+        const unsigned J=Surface.indices[I];
+        auto& Key=Map[int32(J)];
+        if (Key==FVertexInstanceID(INDEX_NONE))
         {
-            if (Bytes.Num()-Cursor<32) return false;
-            const uint8* Row=Bytes.GetData()+Cursor;
-            if (Row[19]!=0) return false;
-            Vertices=Word(Row+20);
-            Indices=Word(Row+22);
-            Kind=Word(Row+24);
-            Dimensions=FVector(Word(Row+30),Word(Row+26),Word(Row+28))*.01;
-            Cursor+=32;
-            const int32 Length=Vertices*16+Indices*2;
-            if (Vertices<3 || Vertices>=8192 || Indices<3 || Indices>=49152 || Indices%3 ||
-                Bytes.Num()-Cursor<Length || Dimensions.GetMin()<=0.) return false;
-            if (Id.Equals(ANSI_TO_TCHAR(reinterpret_cast<const ANSICHAR*>(Row)),ESearchCase::CaseSensitive))
-            {
-                Data=Bytes.GetData()+Cursor;
-                for (int32 J=0;J<Indices;++J) if (Word(Data+Vertices*16+2*J)>=Vertices) return false;
-                return true;
-            }
-            Cursor+=Length;
+            const auto& A=V[J];
+            Key=B.V(FVector(A.x,A.y,A.z),FVector(A.nx,A.ny,A.nz),A.rgb);
         }
-        return false;
-    }
+        return Key;
+    };
+    for (unsigned I=Start;I<End;I+=3)
+        B.Face(Index(I),Index(I+1),Index(I+2));
+    B.FitEquipmentUVs();
+    return B.Bake(Material);
+}
 
-    void Sculpt(FBuilder& B,int32 Role,const FVector& Tip) const
-    {
-        // FieldWeapon.Profile. Preserve the sockets used for firing and recoil.
-        const bool Titan=Role==4;
-        const double Front=Titan ? (Kind==7 ? 71.9 : 36.) : Tip.X;
-        const double Rear=Titan ? -20.5 : Role==2 ? -12.5 : -19.1;
-        const double Width=Titan ? 30. : Role==3 ? 16.6 : 9.6;
-        const double Height=FMath::Min(Titan?28.:21.4,Dimensions.Z*(Titan?1.12:.91));
-        const FVector InverseScale=Dimensions/FVector(Front-Rear,Width,Height);
-        TArray<FVertexInstanceID> Ids;
-        Ids.Reserve(Vertices);
-        B.Attr.GetVertexInstanceUVs().SetNumChannels(2);
-        for (int32 I=0;I<Vertices;++I)
-        {
-            const uint8* V=Data+16*I;
-            const FVector P(Front-Unit(V)*(Front-Rear),Signed(V+2)*Width*.5,Tip.Z+Signed(V+4)*Height);
-            const FVector N=FVector(Signed(V+6),Signed(V+8),Signed(V+10))*InverseScale;
-            const auto Id=B.V(P,N.GetSafeNormal(SMALL_NUMBER,FVector::UpVector),0xFFFFFF);
-            B.Attr.GetVertexInstanceUVs()[Id]=FVector2f(float(Unit(V+12)),float(Unit(V+14)));
-            B.Attr.GetVertexInstanceUVs().Set(Id,1,FVector2f(float((P.X+.43*P.Y)/37.),float((P.Z-.73*P.Y)/37.)));
-            Ids.Add(Id);
-        }
-        for (int32 I=0;I<Indices;I+=3)
-        {
-            const uint8* Face=Data+16*Vertices+2*I;
-            B.Face(Ids[Word(Face)],Ids[Word(Face+2)],Ids[Word(Face+4)]);
-        }
-    }
-};
-
-UStaticMesh* WeaponProfile(const FString& Id,int32 Role,const FVector& Tip,bool& Optical,double& Balance)
+UStaticMesh* InspectionMesh(const FString& Id,int32 Kind,int32 Grade,int32 Livery,int32 Stars)
 {
-    static const TArray<uint8> Profiles=[]()
-    {
-        TArray<uint8> Bytes;
-        FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(FPaths::ProjectContentDir(),TEXT("FrontierData/RigWeapons.bin")));
-        return Bytes;
-    }();
-    FProfile Source;
-    if (!Source.Read(Profiles,Id)) return nullptr;
-    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldWeapon.M_FieldWeapon"));
-    if (!Material) Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Originals/M_Forge.M_Forge"));
-    FBuilder Mesh;
-    Source.Sculpt(Mesh,Role,Tip);
-    Optical=Source.Kind==7;
-    // Length relative to each starter in RigWeapons.bin. The rotary yoke is
-    // fixed, so its balance affects the recoil and cant, never its handle.
-    constexpr double Stock[]={142.8,113.22,71.4,122.4,125.46};
-    Balance=FMath::Clamp((Source.Dimensions.X-Stock[Role])*.065,-2.6,2.6);
-    return Mesh.Bake(Material);
+    const auto Surface=FrontierArms::Build(TCHAR_TO_UTF8(*Id),Kind,Grade,true,Livery,Stars);
+    auto* Plate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
+    if (!Plate) Plate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+    return BakeArmPart(Surface,0,unsigned(Surface.indices.size()),FVector::ZeroVector,Plate);
 }
 
 // Break the heavy mesh only where Unity changed its full-weight joint.
@@ -398,60 +340,6 @@ void Armor(FBuilder& B,int32 Bone,const FEquipment& Kit,bool Heavy)
     }
 }
 
-void Mount(FBuilder& B,const FEquipment& Kit,int32 Role,const FVector& Tip,bool Modified)
-{
-    const bool Heavy=Role==4;
-    if (Modified)
-    {
-        if (Heavy)
-        {
-            B.Box(FVector::ZeroVector,FVector(5,19,4),Joint);
-            B.Box(FVector(10,-22,4),FVector(29,4,4),Steel,FRotator(13,-52,0));
-            B.Box(FVector(19.4,-36,9),FVector(5,17,5),Joint);
-            for (int32 S:{-1,1}) B.Box(FVector(0,S*9,-7),FVector(6,4,14),Steel);
-            B.Box(FVector(2,0,-18),FVector(16,30,15),Iron);
-            B.Tube(FVector(23,0,-18),FVector(32,0,-18),16.6,16.3,Joint,14);
-            B.Tube(FVector(27,0,-18),FVector(28.6,0,-18),17,17,Neon,14);
-        }
-        else
-        {
-            B.Box(FVector::ZeroVector,FVector(5,4,14),Joint);
-            B.Box(FVector(10,0,6),FVector(30,7,6),Iron);
-            B.Box(FVector(19,0,3),FVector(14,8,5),Joint);
-            B.Box(FVector(8,0,4.4),FVector(9,7.5,4),Iron,FRotator(8,0,0));
-            B.Tube(Tip-FVector(4,0,0),Tip,2.4,2.7,Joint);
-            B.Tube(Tip-FVector(.3,0,0),Tip+FVector(.2,0,0),1.4,1.4,Neon);
-            if (Role==0)
-            {
-                B.Box(FVector(4,0,17),FVector(15,3,6),Joint);
-                B.Tube(FVector(-11,0,20.4),FVector(20,0,20.4),3.7,3.8,Iron,12);
-                B.Tube(FVector(-12,0,20.4),FVector(-11,0,20.4),2.6,2.6,Lens,12);
-            }
-        }
-    }
-    if (!Kit.Weapon.On()) return;
-    const FFinish& F=Kit.Weapon;
-    for (int32 S:{-1,1})
-        B.Box(FVector(Heavy?10.:6.,S*(Heavy?17.:5.2),Heavy?-17.:11.),FVector(Heavy?10.:12.,.9,3.4),F.Color());
-    for (int32 J=0;J<FMath::Clamp(F.Stars,0,5);++J)
-        B.Box(FVector((Heavy?11.:-1.)+J*1.5,0,Heavy?1.9:17.7),FVector(.82,Heavy?5.4:3.2,1.2),F.Trim());
-}
-
-void Iris(FBuilder& B)
-{
-    for (int32 J=0;J<6;++J)
-    {
-        const FQuat Q=FRotator(0,0,J*60.).Quaternion();
-        const FVector V=Q.RotateVector(FVector(0,0,9.1));
-        B.Tube(V+FVector(1,0,0),V+FVector(44,0,0),3.8,4.2,Steel);
-        B.Tube(V+FVector(35,0,0),V+FVector(48.3,0,0),4.4,3.5,Joint);
-        B.Tube(V+FVector(48.3,0,0),V+FVector(48.6,0,0),2.4,2.4,Neon);
-        B.Box(Q.RotateVector(FVector(22,0,13)),FVector(33,1.9,1.3),Neon,Q.Rotator());
-    }
-    B.Tube(FVector(0,0,0),FVector(43,0,0),6,6,Iron);
-    B.Tube(FVector(43,0,0),FVector(46,0,0),5,4.5,Neon);
-}
-
 void Configure(UPrimitiveComponent& Piece,AActor& Owner)
 {
     Piece.SetupAttachment(Owner.GetRootComponent());
@@ -545,18 +433,33 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         return true;
     };
     BarrelTip=Loadout.Muzzle-Socket;
-    if (Loadout.Weapon!=FrontierStash::SourceWeapon(Role))
-    {
-        bReplacement=Store(WeaponProfile(Loadout.Weapon,Role,BarrelTip,bOptical,Balance),Gun);
-        if (!bReplacement)
-        {
-            bOptical=false;
-            UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG missing catalog profile %s"),*Loadout.Weapon);
-        }
-    }
     auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
     auto* Plate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
     if (!Plate) Plate=Material;
+    const auto& Finish=Kit.Weapon;
+    const int32 Kind=FrontierStash::WeaponKinds[Role];
+    const auto Parts=FrontierArms::Build(TCHAR_TO_UTF8(*Loadout.Weapon),Kind,FMath::Max(0,Finish.Grade),
+        !PLATFORM_ANDROID && !PLATFORM_IOS,Finish.Livery,Finish.Stars);
+    const bool Minigun=Role==4;
+    bOptical=Kind==7;
+    const auto AtRest=FrontierAvatarMotion::Reload(Role,bOptical,0.,0.);
+    UStaticMesh* Main=BakeArmPart(Parts,0,Parts.rotorStart,FVector::ZeroVector,Plate);
+    UStaticMesh* Barrel=Minigun ? BakeArmPart(Parts,Parts.rotorStart,Parts.feedStart,FVector(29.6,0,-18),Plate):nullptr;
+    UStaticMesh* MagazineMesh=BakeArmPart(Parts,Parts.feedStart,unsigned(Parts.indices.size()),
+        FVector(AtRest.X,AtRest.Y,AtRest.Z),Plate);
+    if (Main && MagazineMesh && (!Minigun || Barrel))
+    {
+        bReplacement=Store(Main,Gun);
+        if (Barrel) Store(Barrel,Rotor);
+        Store(MagazineMesh,Magazine);
+        Store(MagazineMesh,Spent);
+        Balance=FMath::Clamp((Parts.tip-BarrelTip.X)*.108,-1.7,1.7);
+        BarrelTip=FVector(Parts.tip,0,Minigun?-18.:10.7);
+    }
+    else
+    {
+        UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG missing catalog profile %s"),*Loadout.Weapon);
+    }
     if (Material)
     {
         bSegmented=Role==4 || !Skin.IsValid();
@@ -569,13 +472,10 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         {
             if (I==Spent) continue;
             FBuilder B;
-            if (I==Gun) Mount(B,Kit,Role,BarrelTip,bReplacement);
-            else if (I==Rotor)
+            if (I==Gun || I==Rotor) continue;
+            if (I==Magazine)
             {
-                if (bOptical && Role==4) Iris(B);
-            }
-            else if (I==Magazine)
-            {
+                if (bReplacement) continue;
                 Cartridge(B,Role,bOptical,Kit.Weapon);
                 B.FitEquipmentUVs();
                 auto* Feed=B.Bake(Plate);
@@ -640,7 +540,7 @@ void FFrontierRig::ShowModel(bool BodyVisible,bool GunVisible) const
         const FName Key=Entry.Key;
         const bool Part=Fallback && (!bSegmented || Key==TEXT("body") || Key==TEXT("head"));
         Show(Entry.Value.Get(),Key==TEXT("weapon") ? GunVisible && !bReplacement :
-            Key==TEXT("rotor") ? GunVisible && !bOptical : BodyVisible && Part);
+            Key==TEXT("rotor") ? GunVisible && !bReplacement : BodyVisible && Part);
     }
     for (const auto& Layer:Layers)
     {
@@ -699,29 +599,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierRigGeometryTest,"Frontier.Data.PilotRi
 bool FFrontierRigGeometryTest::RunTest(const FString&)
 {
     using namespace FrontierRig;
-    TArray<uint8> Bytes;
-    if (!FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(FPaths::ProjectContentDir(),TEXT("FrontierData/RigWeapons.bin"))))
+    for (const auto& Entry:FrontierArsenal::Designs)
     {
-        AddError(TEXT("Missing RigWeapons.bin"));
-        return false;
+        const auto M=FrontierArms::Build(Entry.Id,Entry.Kind,Entry.Grade,true);
+        TestTrue(ANSI_TO_TCHAR(Entry.Id),M.rotorStart>600 && M.feedStart>=M.rotorStart && M.feedStart<=M.indices.size());
+        TestTrue(TEXT("Separate rotary joint"),(M.rotorStart<M.feedStart)==(Entry.Kind==5));
+        if (FrontierStash::PlayableKind(Entry.Kind))
+            TestTrue(TEXT("Separate magazine, box or capacitor"),M.feedStart<M.indices.size());
     }
-    const TCHAR* Guns[]={TEXT("Polaris"),TEXT("Lynx"),TEXT("Quark"),TEXT("Spectra"),TEXT("Hydra")};
-    const FVector Tips[]={FVector(76,0,10.7),FVector(53,0,10.7),FVector(36,0,10.7),FVector(56,0,10.7),FVector(78.2,0,-18)};
-    for (int32 I=0;I<5;++I)
-    {
-        FProfile Profile;
-        if (!TestTrue(Guns[I],Profile.Read(Bytes,Guns[I]))) return false;
-        TestEqual(TEXT("Specialized weapon model"),Profile.Kind,FrontierStash::WeaponKinds[I]);
-        FBuilder B;
-        Profile.Sculpt(B,I,Tips[I]);
-        TestEqual(TEXT("Profile topology"),B.Mesh.Triangles().Num(),Profile.Indices/3);
-        TestTrue(TEXT("Detail UVs independent of atlas"),B.Attr.GetVertexInstanceUVs().GetNumChannels()==2);
-        TestTrue(TEXT("Non-empty weapon"),B.Mesh.Triangles().Num()>100);
-    }
-    FProfile Invalid;
-    TestFalse(TEXT("Unknown weapon"),Invalid.Read(Bytes,TEXT("NotAWeapon")));
-    Bytes.SetNum(12);
-    TestFalse(TEXT("Truncated header"),Invalid.Read(Bytes,TEXT("Vektor")));
+    TestTrue(TEXT("Unknown weapon"),FrontierArms::Build("Invalid",0,0).indices.empty());
+    TestTrue(TEXT("Mismatch"),FrontierArms::Build("Horizon",0,1).indices.empty());
     FEquipment Kit(*NewObject<UFrontierCareer>(),4,TEXT("Cyclone"));
     for (int32 Slot=0;Slot<6;++Slot)
     {

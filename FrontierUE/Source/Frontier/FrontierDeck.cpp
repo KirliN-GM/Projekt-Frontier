@@ -1,4 +1,5 @@
 #include "FrontierDeck.h"
+#include "FrontierInspection.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
 #include "FrontierUnity.h"
@@ -110,8 +111,13 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (Deck.Page == P::Maps && Action != A::Map && Action != A::Browse && Action != A::Apply && Action != A::Start && Action != A::Briefing)
             Deck.Destination = Pref.Map;
         if ((Deck.Page == P::Classes || Deck.Page == P::Weapons) && Action != A::Role && Action!=A::Stash && Action!=A::Profile &&
-            Action != A::Classes && Action != A::Weapons && Action != A::Apply && Action != A::Start)
+            Action != A::Classes && Action != A::Weapons && Action != A::Apply && Action != A::Start && Action != A::InspectWeapon)
             Deck.Role = Pref.Role;
+    }
+    if (Action==A::Home && Deck.Page==P::Inspection)
+    {
+        Deck.Go(Deck.Inspector && Deck.Inspector->bFromStash?P::Stash:P::Weapons);
+        return;
     }
     if (Action==A::Home && Deck.Page==P::Builds)
     {
@@ -160,6 +166,42 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     }
     switch (Action)
     {
+    case A::InspectWeapon:
+        if ((Deck.Page==P::Stash || Deck.Page==P::Weapons) && Campaign.Classes.IsValidIndex(Deck.Role))
+        {
+            auto Inspector=MakeShared<FrontierDeck::FInspection>();
+            if (Inspector->Open(*Career,Deck.Page==P::Stash,Deck.bCollection,Deck.Item,
+                Deck.Page==P::Stash?Deck.CatalogGrade:0,Campaign.Classes[Deck.Role].Weapon))
+            {
+                Deck.Inspector=Inspector;
+                Deck.Go(P::Inspection);
+            }
+        }
+        break;
+    case A::InspectKind: case A::InspectGrade: case A::InspectStep: case A::InspectZoom:
+    case A::InspectReset: case A::InspectPan: case A::InspectOrbit:
+        if (Deck.Page==P::Inspection && Deck.Inspector)
+        {
+            auto& Inspector=*Deck.Inspector;
+            if (Action==A::InspectKind) Inspector.Select(Inspector.FirstOfKind(Choice));
+            if (Action==A::InspectGrade && Inspector.bCatalog) Inspector.Grade=FMath::Clamp(Choice,0,5);
+            if (Action==A::InspectStep)
+            {
+                const int32 Count=Inspector.Entries.Num();
+                Inspector.Select((Inspector.Index+Count+(Choice>0?1:-1))%Count);
+            }
+            if (Action==A::InspectReset) Inspector.ResetView();
+            if (Action==A::InspectPan) Inspector.bPan=!Inspector.bPan;
+            if (Action==A::InspectOrbit) Inspector.Yaw=FMath::UnwindDegrees(Inspector.Yaw+Choice);
+            if (Action==A::InspectZoom)
+            {
+                const float Before=Inspector.Zoom;
+                Inspector.Zoom=FMath::Clamp(Before+(Choice>0?.25f:-.25f),.75f,3.f);
+                Inspector.Offset*=Inspector.Zoom/Before;
+                if (Inspector.Zoom<=1.f) { Inspector.Offset=FVector2D::ZeroVector; Inspector.bPan=false; }
+            }
+        }
+        break;
     case A::Inbound: case A::Outbound:
         if (Deck.Page==P::Storage)
         {
@@ -546,6 +588,11 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     };
     auto DragAt=[&](FVector2D Pos)
     {
+        if (Deck.Drag==A::InspectOrbit)
+        {
+            if (Deck.Inspector) Deck.Inspector->Drag(Pos);
+            return;
+        }
         if (Deck.Drag==A::Rotate)
         {
             Deck.PreviewYaw=FMath::UnwindDegrees(Deck.PreviewYaw+float(Pos.X-Deck.DragX)*.66f);
@@ -561,7 +608,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         else
         {
             const bool Fx=Deck.Drag==A::Effects;
-            const bool Spin=Deck.Drag==A::Rotate;
+            const bool Spin=Deck.Drag==A::Rotate || Deck.Drag==A::InspectOrbit;
             Deck.Drag=A::None;
             if (!Spin) SaveChoices();
             if (Fx) PlayCue(TEXT("Uplink"));
@@ -586,7 +633,13 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         {
             Deck.bKeyboard=false;
             const int32 T=Deck.Hit(Point);
-            if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::Rotate && Deck.Targets[T].Index==0)
+            if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::InspectOrbit && !Deck.Targets[T].Index && Deck.Inspector)
+            {
+                Deck.bDragTouch=bTap;
+                Deck.Drag=A::InspectOrbit;
+                Deck.Inspector->Previous=Point;
+            }
+            else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::Rotate && Deck.Targets[T].Index==0)
             {
                 Deck.bDragTouch=bTap;
                 Deck.Drag=A::Rotate;
@@ -602,6 +655,16 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
             else Invoke(T);
             return true;
         }
+    }
+    if (Deck.Page==P::Inspection && Deck.Inspector)
+    {
+        const float Wheel=PC.GetInputAnalogKeyState(EKeys::MouseWheelAxis);
+        if (Wheel!=0) DeckAction(A::InspectZoom,Wheel>0?1:-1);
+        if (PC.WasInputKeyJustPressed(EKeys::PageUp)) DeckAction(A::InspectStep,-1);
+        if (PC.WasInputKeyJustPressed(EKeys::PageDown)) DeckAction(A::InspectStep,1);
+        if (PC.WasInputKeyJustPressed(EKeys::Q)) DeckAction(A::InspectOrbit,-30);
+        if (PC.WasInputKeyJustPressed(EKeys::E)) DeckAction(A::InspectOrbit,30);
+        if (PC.WasInputKeyJustPressed(EKeys::R)) DeckAction(A::InspectReset);
     }
     if (Deck.bKeyboard && Deck.Targets.IsValidIndex(Deck.Focus))
     {

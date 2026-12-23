@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<title>Frontier · Armory</title>
+<style>
+:root{color-scheme:dark;--base:#0d1217;--line:#ffffff1a;--dull:#92a3af;--accent:#8dedd4;--grade:#eee;--mono:Consolas,'Courier New',monospace;font:15px/1.35 'Segoe UI',Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;height:100dvh;background:var(--base);color:#eaf1f5;display:grid;grid-template-rows:70px minmax(0,1fr)}
+header,main,.bar,.identity,.hero-controls,.item,.tabs,footer,.split{display:flex;align-items:center}
+header{padding:0 3vw;justify-content:space-between;border-bottom:1px solid var(--line);background:#10161b}
+.logo{font:800 21px Arial;letter-spacing:5px}.identity svg{height:29px;width:40px;margin-right:12px;fill:var(--accent)}
+.mono,.item small,footer span,label{font:12px/1.35 var(--mono);letter-spacing:1.6px;text-transform:uppercase;color:var(--dull)}
+.identity .mono{margin-left:22px;border-left:1px solid #536470;padding:2px 0 2px 20px}
+input,select,button{font:inherit;color:inherit;background:transparent;border:none;border-radius:4px}button,select{cursor:pointer}button{padding:8px 12px}
+button:disabled,select:disabled{opacity:.34;cursor:default}button:hover:enabled,select:hover{background:#ffffff10;color:white}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+header button{display:flex;align-items:center;gap:12px;font-weight:600;background:#a0f2d9;color:#0f2623;padding:10px 19px}
+header button:hover:enabled{background:white;color:#101619}
+main{align-items:stretch;min-height:0}aside{width:clamp(296px,28vw,380px);display:flex;flex-direction:column;background:#11181e;border-right:1px solid var(--line)}
+.filter{padding:22px 22px 13px}.split{justify-content:space-between}.count{font:13px var(--mono);color:var(--accent)}
+h2{font-size:19px;font-weight:600;letter-spacing:.3px;margin:0}
+.tabs{gap:4px;margin:16px 0 12px}.tabs button{flex:1;background:#202a32;color:#b9c9d2;font-size:13px;font-weight:500;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:#364751;color:white;box-shadow:inset 0 -2px var(--accent)}
+input,select{background:#0b1115;border:1px solid var(--line);padding:10px 9px;width:100%;font-size:14px}
+input{padding-left:34px;background:#0b1115}input::placeholder{color:#8798a6}
+.search{display:block;position:relative}.search svg{position:absolute;width:18px;height:18px;left:11px;top:11px;stroke:var(--dull);fill:none;stroke-width:1.6}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.list{overflow:auto;min-height:0;scrollbar-color:#354049 transparent;padding:0 10px 18px}
+.item{border-bottom:1px solid var(--line);border-radius:0;text-align:left;width:100%;gap:13px;min-height:67px;padding:8px 14px}
+.item img{width:31%;max-width:110px;aspect-ratio:176/82;object-fit:contain;filter:drop-shadow(0 3px 4px #0007)}
+.item b{font-size:15px;font-weight:600}.item small{font-size:11px;letter-spacing:.5px;display:block;padding-top:3px}
+.item[aria-current=true]{background:linear-gradient(90deg,#2c424a,#1c292f);box-shadow:inset 3px 0 var(--accent)}
+.gradeDot{display:inline-block;width:7px;height:7px;transform:rotate(45deg);background:var(--grade);margin:0 5px 1px 2px}
+.fresh{margin-left:auto;font:11px var(--mono);letter-spacing:1px;color:var(--accent)}
+article{flex:1;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+background:radial-gradient(ellipse at 48% 46%,#47555f 0%,#2d3840 33%,#192229 61%,#0d1217 91%);position:relative}
+article:before{content:'';position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(90deg,#acced109 1px,transparent 1px),linear-gradient(#acced109 1px,transparent 1px);background-size:45px 45px;mask-image:linear-gradient(0deg,#0002,#000,#0003)}
+.heading{padding:clamp(22px,4vh,52px) 4vw 0;z-index:1}.heading .mono{color:#b8cacf}
+h1{font:700 clamp(38px,5.6vw,92px)/1.07 'Arial',sans-serif;letter-spacing:-.05em;overflow-wrap:anywhere;margin:4px 0 10px}
+.grade{color:var(--grade);font-weight:600;letter-spacing:.4px}.access{color:#b8c9d4;font-size:14px;margin-left:12px;padding-left:14px;border-left:1px solid #74828b}
+#finishes{display:inline-flex;gap:6px;vertical-align:middle;margin-left:16px}
+#finishes button{padding:0;width:25px;height:20px;position:relative}
+#finishes button:before{content:'';position:absolute;inset:5px 1px;border-radius:2px;background:var(--finish);opacity:.66}
+#finishes button[aria-pressed=true]:before,#finishes button:hover:before{inset:2px 1px;opacity:1}
+#finishes button[aria-pressed=true]{box-shadow:0 2px var(--finish)}
+.nav{gap:7px}.nav button,.hero-controls button{border:1px solid #ffffff24;background:#141d24a8;display:flex;gap:9px;justify-content:center;align-items:center;height:39px}
+.nav button{width:39px;padding:0}.hero-controls button[aria-pressed=true]{background:#8dedd423;color:var(--accent);border-color:#8dedd475}
+.scene{position:relative;min-height:0}.scene:before{content:'';position:absolute;bottom:4%;left:18%;width:64%;height:13%;background:radial-gradient(ellipse,#0008,transparent 67%);filter:blur(8px)}
+canvas{cursor:grab;position:absolute;inset:0;width:100%;height:100%;touch-action:none;filter:drop-shadow(0 12px 10px #0007)}canvas:active{cursor:grabbing}
+.hero-controls{position:relative;justify-content:center;gap:7px;margin:14px 0 24px}.note{font-size:13px;color:#bbcad4;text-align:center;padding:0 15px}
+footer{padding:23px 4vw;gap:4vw;border-top:1px solid var(--line);position:relative;background:#0b111680}footer span{display:block;font-size:11px;margin-bottom:4px}
+footer strong{font:500 19px var(--mono)}footer .mono{margin-left:auto;font-size:11px;text-align:right;max-width:200px}
+#status{position:absolute;inset:35% 12% auto;text-align:center;color:#cadde8;pointer-events:none}
+@media(min-width:1600px){.item{min-height:81px}.item b{font-size:17px}}
+@media(max-width:1020px){.note,footer .mono{display:none}.heading{padding:22px 24px 0}footer{padding:17px 24px;justify-content:space-between}}
+@media(max-width:780px){
+body{grid-template-rows:55px minmax(0,1fr)}.identity .mono{display:none}.logo{font-size:16px;letter-spacing:3px}.identity svg{width:29px}
+header button{padding:7px 12px;font-size:13px}main{display:grid;grid-template-rows:minmax(0,56%) minmax(0,44%)}article{grid-row:1}aside{width:100%;border:0;border-top:1px solid var(--line)}
+.filter{padding:10px 13px;display:grid;grid-template-columns:1fr 1fr;gap:7px}.filter>.split{display:none}.tabs,.filters{margin:0}.filters{grid-column:span 2}
+.tabs button{font-size:12px;padding:10px 0}input,select{font-size:13px;padding-block:8px}.search svg{top:9px}.heading{padding:13px 18px 0}
+h1{font-size:clamp(28px,6.8vw,42px);margin:4px 0}.mono{font-size:10px}.grade,.access{font-size:13px}.nav button{width:33px;height:33px}
+#finishes{display:none}
+.item{min-height:58px}.item img{max-width:86px}footer{display:none}.hero-controls{margin:5px 0 11px}.hero-controls button{height:35px;font-size:13px;padding:6px 10px}
+}
+@media(max-height:560px){body{grid-template-rows:48px minmax(0,1fr)}header button{padding-block:5px}footer,.filter>.split{display:none}.heading{padding-top:10px}h1{font-size:28px}.hero-controls{margin:4px 0 9px}.filter{padding:8px}.tabs{margin-top:0}}
+</style>
+</head>
+<body>
+<header>
+<div class="identity"><svg viewBox="0 0 43 34" aria-hidden="true"><path d="M7 2h34l-6 7H13l-2 5h20l-6 7H9L5 32H0L7 2Z"/><path d="M17 25h6l-6 7h-5Z"/></svg><strong class="logo">FRONTIER</strong><span class="mono">Armory</span></div>
+<button id="download" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Save GLB</button>
+</header>
+<main>
+<aside aria-label="Weapon catalog">
+<div class="filter">
+<div class="split"><h2>Weapon catalog</h2><span class="count" id="count"></span></div>
+<div class="tabs" role="group" aria-label="Collection">
+<button data-show="all" aria-pressed="true">All</button><button data-show="new" aria-pressed="false">New</button><button data-show="active" aria-pressed="false">In use</button>
+</div>
+<label class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="query" type="search" placeholder="Search weapons" aria-label="Search weapons"></label>
+<div class="filters">
+<select id="type" aria-label="Weapon type"><option value="">All types</option></select>
+<select id="rarity" aria-label="Rarity"><option value="">Featured</option></select>
+</div>
+</div>
+<div id="list" class="list"></div>
+</aside>
+<article>
+<div class="heading">
+<div class="split">
+<span class="mono" id="serial"></span>
+<div class="bar nav">
+<button id="prev" title="Previous weapon" aria-label="Previous weapon"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<button id="next" title="Next weapon" aria-label="Next weapon"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+</div>
+<h1 id="name" aria-live="polite"></h1>
+<span class="grade"><i class="gradeDot"></i><span id="finish"></span></span><span class="access" id="role"></span><span id="finishes" role="group" aria-label="Preview rarity"></span>
+</div>
+<div class="scene">
+<canvas id="canvas" tabindex="0" aria-label="3D weapon viewer. Drag to rotate. Scroll to zoom. Left and right arrow keys switch weapons."></canvas>
+<div id="status" role="status"></div>
+</div>
+<div class="hero-controls">
+<button id="orbit" aria-pressed="false" title="Toggle automatic rotation"><svg viewBox="0 0 24 24"><path d="M16 17c4-1 6-3 6-5 0-3-4-5-10-5S2 9 2 12c0 2 3 4 8 5m-4-4 4 4-4 3"/></svg>Rotate</button>
+<button id="side" title="Side view">Profile</button>
+<button id="minus" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="plus" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="reset" title="Reset view">Reset</button>
+<span class="note">Drag to inspect · Scroll to zoom</span>
+</div>
+<footer>
+<div><span>Triangles</span><strong id="tri"></strong></div>
+<div><span>Vertices</span><strong id="vert"></strong></div>
+<div><span>Mesh parts</span><strong id="parts"></strong></div>
+<div class="mono">Rarity preview<br>Game rarity varies by drop</div>
+</footer>
+</article>
+</main>
+<script>
+/*ARMS_SURFACE*/
+</script>
+<script>
+'use strict';
+const assets=/*ARMS_CATALOG*/;
+const $=id=>document.getElementById(id);
+const tint=['#dce3e8','#78e68e','#6cbaff','#d49aff','#ffc352','#ff717f'];
+const roles=['Scout','Assault','Medic','Technician','Titan'];
+const types=['SMG','Rifle','Sniper','Shotgun','Pistol','Heavy','Launcher','Laser','Plasma'];
+const grades=['Common','Uncommon','Rare','Epic','Legendary','Mythic'];
+for(const name of types)$('type').add(new Option(name,name));
+const full=assets.every(d=>d.allGrades);
+for(const [i,name] of grades.entries()){
+    $('rarity').add(new Option(name,name));
+    if(!full)continue;
+    const b=document.createElement('button');
+    b.title=name;b.setAttribute('aria-label',name);b.style.setProperty('--finish',tint[i]);
+    b.onclick=()=>{$('rarity').value=name;filter()};
+    $('finishes').append(b);
+}
+if(!full)$('rarity').options[0].text='All rarities';
+const finishFor=d=>full&&$('rarity').value?grades.indexOf($('rarity').value):d.grade;
+const canvas=$('canvas'),gl=canvas.getContext('webgl2',{alpha:true,antialias:true});
+function initGL(){
+    const program=gl.createProgram();
+    function attach(type,src){
+        const shader=gl.createShader(type);
+        gl.shaderSource(shader,'#version 300 es\nprecision highp float;\n'+src);gl.compileShader(shader);
+        if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(program,shader);
+    }
+    attach(gl.VERTEX_SHADER,
+        'layout(location=0) in vec3 p; layout(location=1) in vec3 normal; layout(location=2) in vec4 base;'+
+        'uniform mat3 R; uniform vec3 center, scale; out vec3 n,col;'+
+        'void main(){n=R*normal;col=base.rgb;gl_Position=vec4((R*(p-center))*scale,1.);}');
+    attach(gl.FRAGMENT_SHADER,
+        'in vec3 n,col;out vec4 pixel;void main(){vec3 a=normalize(n);'+
+        'float key=max(0.,dot(a,vec3(-.46,.76,.46)));float edge=pow(max(0.,dot(a,vec3(.84,.51,-.17))),4.);'+
+        'float spec=.36*pow(max(0.,dot(a,vec3(-.27,.45,.85))),24.)+.22*pow(max(0.,dot(a,vec3(.47,.38,.79))),44.);'+
+        'vec3 c=col*(.55+.24*a.y+vec3(1.09,1.03,.97)*key)+.165*edge*vec3(.5,.78,1.06)+spec;'+
+        'pixel=vec4(1.055*pow(max(c,vec3(.0002)),vec3(1./2.4))-.055,1.);}');
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+    const loc=name=>gl.getUniformLocation(program,name),R=loc('R'),S=loc('scale'),C=loc('center');
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+    for(let i=0;i<3;i++){
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i,i===2?4:3,i===2?gl.UNSIGNED_SHORT:gl.FLOAT,i===2,32,12*i);
+    }
+    let previous=null;
+    return (mesh,w,h,yaw,pitch,zoom)=>{
+        if(previous!==mesh){
+            previous=mesh;
+            gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
+        }
+        const {rotation,scale,center}=ArmSurface.camera(mesh,w,h,yaw,pitch,zoom);
+        gl.uniformMatrix3fv(R,false,rotation);
+        gl.uniform3f(S,2*scale/w,2*scale/h,-1/Math.hypot(...mesh.extent));
+        gl.uniform3fv(C,center);gl.viewport(0,0,w,h);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_INT,0);
+    };
+}
+const renderer=gl?initGL():null,ctx=gl?null:canvas.getContext('2d');
+let selected,visible,scope='all',bytes,mesh,revision=0,yaw=.44,pitch=.29,zoom=1,spin=false,frame=0,last=0;
+let cache=null;
+function draw(now){
+    frame=0;
+    if(!mesh||!canvas.clientWidth||!canvas.clientHeight)return;
+    if(spin)yaw+=Math.min(.08,(now-last)/1000)*.5;
+    last=now;
+    const density=gl?Math.min(2,window.devicePixelRatio||1):Math.min(1,1100/canvas.clientWidth);
+    const w=Math.round(canvas.clientWidth*density),h=Math.round(canvas.clientHeight*density);
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+    if(gl)renderer(mesh,w,h,yaw,pitch,zoom);
+    else ctx.putImageData(new ImageData(ArmSurface.raster(mesh,w,h,yaw,pitch,zoom),w,h),0,0);
+    if(spin)redraw();
+}
+function redraw(){if(!frame)frame=requestAnimationFrame(draw)}
+function auto(on){spin=on;$('orbit').setAttribute('aria-pressed',String(on));redraw()}
+function reset(profile=false){yaw=profile?0:.44;pitch=profile?0:.29;zoom=1;auto(false)}
+function magnify(k){zoom=Math.max(.55,Math.min(3.2,zoom*k));redraw()}
+$('reset').onclick=()=>reset();$('side').onclick=()=>reset(true);$('orbit').onclick=()=>auto(!spin);
+$('plus').onclick=()=>magnify(1.2);$('minus').onclick=()=>magnify(1/1.2);
+new ResizeObserver(redraw).observe(canvas);
+let drag=null;
+canvas.onpointerdown=e=>{if(drag)return;drag=[e.pointerId,e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);auto(false)};
+canvas.onpointermove=e=>{
+    if(!drag||drag[0]!==e.pointerId)return;
+    yaw-=(e.clientX-drag[1])*.009;pitch=Math.max(-1.55,Math.min(1.55,pitch+(e.clientY-drag[2])*.009));
+    drag=[e.pointerId,e.clientX,e.clientY];redraw();
+};
+canvas.onlostpointercapture=()=>{drag=null};
+canvas.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.0012))};
+canvas.ondblclick=()=>reset();
+async function choose(d,scroll=true){
+    if(!d)return;
+    const tag=++revision,grade=finishFor(d);
+    selected=d;mesh=null;bytes=null;$('download').disabled=true;$('status').textContent='Loading…';canvas.style.visibility='hidden';
+    for(const button of $('list').querySelectorAll('button')){
+        const match=button.dataset.id===d.id;
+        button.setAttribute('aria-current',String(match));
+        if(match&&scroll)button.scrollIntoView({block:'nearest'});
+    }
+    $('name').textContent=d.id;
+    $('serial').textContent=d.type+'   /   '+String(visible.indexOf(d)+1).padStart(2,'0')+' of '+visible.length;
+    $('finish').textContent=grades[grade];
+    for(const b of $('finishes').children)b.setAttribute('aria-pressed',String(b.title===grades[grade]));
+    $('role').textContent=d.role<0?'Reserve · No assigned class':roles[d.role]+' class';
+    document.querySelector('article').style.setProperty('--grade',tint[grade]);
+    $('tri').textContent=$('vert').textContent=$('parts').textContent='–';
+    try{
+        if(cache?.id!==d.id){
+            const compressed=Uint8Array.from(atob(d.payload),c=>c.charCodeAt(0));
+            const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+            const data=new Uint8Array(await new Response(stream).arrayBuffer());
+            if(tag!==revision)return;
+            cache={id:d.id,data};
+        }
+        bytes=ArmSurface.unpack(cache.data,grade);mesh=ArmSurface.read(bytes);
+        $('tri').textContent=(mesh.indices.length/3).toLocaleString('en');$('vert').textContent=(mesh.vertices.length/8).toLocaleString('en');
+        $('parts').textContent=mesh.doc.meshes.length;
+        $('status').textContent='';canvas.style.visibility='visible';$('download').disabled=false;
+        redraw();
+    }catch(e){if(tag===revision)$('status').textContent='Cannot load the mesh. Use a current browser with gzip stream support.';console.error(e)}
+}
+function filter(){
+    const word=$('query').value.trim().toLowerCase();
+    visible=assets.filter(d=>(scope==='all'||(scope==='new'?d.fresh:d.role>=0))&&
+        (!$('type').value||$('type').value===d.type)&&(full||!$('rarity').value||$('rarity').value===d.rarity)&&d.id.toLowerCase().includes(word));
+    $('count').textContent=visible.length+' / '+assets.length;
+    $('list').replaceChildren();$('prev').disabled=$('next').disabled=visible.length<2;
+    for(const d of visible){
+        const button=document.createElement('button');
+        const grade=finishFor(d);
+        button.className='item';button.dataset.id=d.id;button.style.setProperty('--grade',tint[grade]);
+        button.innerHTML='<img alt="" src="'+d.preview[grade]+'"><span><b>'+d.id+'</b><small><i class="gradeDot"></i>'+grades[grade]+' · '+d.type+'</small></span>'+(d.fresh?'<span class="fresh">NEW</span>':'');
+        button.onclick=()=>choose(d,false);
+        $('list').append(button);
+    }
+    if(!visible.length){
+        $('list').innerHTML='<p style="padding:0 15px">No matches. <button id="clear" style="color:var(--accent)">Clear filters</button></p>';
+        $('clear').onclick=()=>{$('query').value=$('type').value=$('rarity').value='';document.querySelector('[data-show=all]').click()};
+        return;
+    }
+    choose(visible.includes(selected)?selected:visible[0]);
+}
+function step(n){choose(visible[(visible.indexOf(selected)+n+visible.length)%visible.length])}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('query').oninput=filter;$('type').onchange=filter;$('rarity').onchange=filter;
+for(const b of document.querySelectorAll('[data-show]'))b.onclick=()=>{
+    scope=b.dataset.show;
+    for(const opt of document.querySelectorAll('[data-show]'))opt.setAttribute('aria-pressed',String(opt===b));
+    filter();
+};
+document.addEventListener('keydown',e=>{
+    if(e.target.matches('input,select')||e.ctrlKey||e.altKey||e.metaKey)return;
+    if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);
+});
+$('download').onclick=()=>{
+    if(!bytes)return;
+    const a=document.createElement('a');a.download=selected.id+'-'+mesh.doc.nodes[0].extras.rarity+'.glb';
+    a.href=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+selected=assets.find(d=>d.id==='Axiom');filter();
+</script>
+</body>
+</html>

@@ -27,6 +27,52 @@ test('Gear models, levels, mounts and class ownership',()=>{
         assert.equal(item.category,kinds[j]);
     }
 });
+test('Native UE weapon designs extend all categories without remapping a save ID',()=>{
+    const table=read('Source/Frontier/FrontierArsenal.h');
+    const designs=[...table.matchAll(/\{"([A-Za-z0-9-]+)",\s*(\d+),\s*(\d+),\s*(\d+),\s*(true|false)/g)]
+        .map(([,id,kind,style,grade,added])=>({id,kind:+kind,style:+style,grade:+grade,added:added==='true'}));
+    assert.equal(designs.length,89);
+    const items=[...designs,...data.modules,...data.utilities];
+    assert.equal(new Set(items.map(w=>w.id.toLowerCase())).size,276);
+    const original=new Map(data.weapons.map(w=>[w.id,w]));
+    for(const d of designs) {
+        assert(d.grade>=0 && d.grade<6);
+        if(d.added) assert(!original.has(d.id));
+        else assert.equal(original.get(d.id)?.category,d.kind,d.id);
+    }
+    for(let kind=0;kind<9;++kind){
+        const group=designs.filter(w=>w.kind===kind);
+        assert.equal(group.filter(w=>w.added).length,4);
+        assert.deepEqual(group.map(w=>w.style).sort((a,b)=>a-b),Array.from(group.keys()));
+        assert.equal(new Set(group.map(w=>w.grade)).size,6);
+    }
+});
+test('New active designs stay within 10% of same-grade sustained starter damage',()=>{
+    const table=read('Source/Frontier/FrontierArsenal.h');
+    const rows=[...table.matchAll(/\{"([A-Za-z0-9-]+)",\s*(\d+),\s*\d+,\s*\d+,\s*true,\s*\{([^}]+)\}\}/g)];
+    assert.equal(rows.length,36);
+    // Independent check of CalculateLoadout + FrontierBalance::Sustained.
+    // Same pilot, level and grade, no mods or skills. Their shared damage factors cancel.
+    const cadence=w=>Math.max(.55,Math.min(1.35,Math.sqrt(w.rate/6)));
+    const power=w=>Math.max(.9,Math.min(1.14,1+(w.damage*w.rate-132)/760));
+    const shotsPerSecond=(w,rate)=>w.capacity/(w.reload+(w.capacity-1)/rate);
+    const active=['Horizon','Vektor','Mica','Spectra','Cyclone'];
+    const counts=active.map(()=>0);
+    for (const [,id,kind,values] of rows){
+        const [capacity,damage,rate,,reload]=values.split(',').map(Number.parseFloat);
+        const gun={capacity,damage,rate,reload};
+        const role=[2,1,0,7,5].indexOf(+kind);
+        if (role<0) continue;
+        const base=data.weapons.find(w=>w.id===active[role]);
+        const speed=cadence(gun)/cadence(base);
+        const pilot=data.classes[role];
+        const steady=shotsPerSecond(gun,pilot.rate*speed)/shotsPerSecond(base,pilot.rate);
+        const ratio=steady*power(gun)/power(base)/speed;
+        assert(ratio>=.9 && ratio<=1.1,id+' sustained damage ratio '+ratio);
+        ++counts[role];
+    }
+    assert.deepEqual(counts,[4,4,4,4,4]);
+});
 test('Every Unity talent has both names and the correct unlock schedule',()=>{
     const source=fs.readFileSync(path.join(unity,'Campaign/Hangar/PilotTalents.cs'),'utf8');
     const names=[...source.matchAll(/new\("([^"]+)","([^"]+)",Effect\.(\w+),(\d+)\)/g)];

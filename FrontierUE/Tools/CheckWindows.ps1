@@ -1,6 +1,6 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
-param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[int[]]$Maps=(1..16))
+param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16))
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Package){$Package=Join-Path $root 'Builds\Windows'}
@@ -19,6 +19,36 @@ $common=@('-unattended','-nosplash','-NoSound','-benchmark','-fps=30','-windowed
     '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol',
     '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True',
     ('-UserDir="'+$Output+'"'))
+if (($Route -and $Armory) -or ($FieldArms -and ($Route -or $Armory))){ throw 'Select one test mode' }
+if ($FieldArms) {
+    $expected='Horizon','Vektor','Mica','Spectra','Cyclone'
+    for ($pilot=0;$pilot -lt 5;$pilot++) {
+        $id=$pilot+1
+        $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
+        $log=Join-Path $Output "ArmField-$pilot.log"
+        $flags=@("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
+            '-FrontierVerify','-FrontierVisual','-seconds=12','-ResX=1280','-ResY=720','-NoVSync',('-abslog="'+$log+'"'))+$common
+        if($DX11){$flags+='-dx11'}
+        $begin=Get-Date
+        $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
+        if (!$run.WaitForExit(150000)){ $run.Kill(); throw "Camera timeout $pilot" }
+        $report=[IO.File]::ReadAllText($log)
+        if ($run.ExitCode -ne 0 -or (Get-Item $log).LastWriteTime -lt $begin -or
+            $report -notmatch "FRONTIER_RIG class=$pilot .*gun=$($expected[$pilot]) profile=1" -or
+            !$report.Contains("FRONTIER_CAMERA PASS map=$id role=$pilot") -or
+            $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_RIG missing'){
+            throw "Failed field check for class $pilot. Check $log"
+        }
+        foreach ($camera in 'Top','Shoulder','Eyes'){
+            $png=Join-Path $Output "Saved\Screenshots\Windows\Map$id-$camera.png"
+            if (!(Test-Path -LiteralPath $png) -or (Get-Item $png).LastWriteTime -lt $begin -or (Get-Item $png).Length -lt 4096){
+                throw "Missing field shot $png"
+            }
+        }
+        Write-Output "PASS map=$id class=$pilot gun=$($expected[$pilot]) all cameras"
+    }
+    return
+}
 if ($Route) {
     # Cooked meshes need a graphics device, even when running without a window.
     # Skip drawing the world, not the RHI or the mission/character simulation.
@@ -53,6 +83,11 @@ if ($Route) {
     return
 }
 $flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-seconds=12','-ResX=1280','-ResY=720',('-abslog="'+$log+'"'))+$common
+if($Armory){
+    $log=Join-Path $Output $(if ($DX11){'Armory11.log'}else{'Armory.log'})
+    $flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-ArmoryProbe','-seconds=6',
+        '-ResX=1920','-ResY=1080',('-abslog="'+$log+'"'))+$common
+}
 if($DX11){$flags+='-dx11'}
 $begin=Get-Date
 $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
@@ -63,6 +98,34 @@ if($run.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Item $log).La
 $txt=[IO.File]::ReadAllText($log)
 if($txt -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_MENU_TEST FAIL|Failed to compile Material|Failed to find shader') {
     throw "Windows content error. Check $log"
+}
+if ($txt.Contains('FRONTIER_RIG missing catalog profile')){throw "Failed to bind the new weapon. Check $log"}
+if ($Armory) {
+    $labels=[regex]::Matches($txt,'FRONTIER_INSPECTION_SHOT model=(\w+) kind=(\d+) grade=(\d+) zoom=([0-9.]+) yaw=([0-9.]+) catalog=(\d+)')
+    $shots=@(Get-ChildItem (Join-Path $Output 'Saved\Screenshots\Windows') -Filter 'ScreenShot*.png' -File |
+        Where-Object {$_.LastWriteTime -ge $begin -and $_.Length -gt 0} | Sort-Object Name)
+    if (!$txt.Contains('FRONTIER_INSPECTION PASS') -or $labels.Count -ne 11 -or $shots.Count -ne 11){
+        throw "Expected 11 weapon checks and screenshots. Check $log"
+    }
+    Add-Type -AssemblyName System.Drawing
+    for ($i=0;$i -lt 11;$i++){
+        if ($i -lt 9 -and [int]$labels[$i].Groups[2].Value -ne $i){throw "Missing family $i"}
+        $bmp=[System.Drawing.Bitmap]::new($shots[$i].FullName)
+        try {
+            if ($bmp.Width -ne 1920 -or $bmp.Height -ne 1080){throw 'Expected 1920 x 1080'}
+            $bright=0
+            for($y=272;$y -lt 838;$y+=8){
+                for($x=230;$x -lt 1690;$x+=8){
+                    $c=$bmp.GetPixel($x,$y)
+                    if ($c.R+$c.G+$c.B -gt 330){$bright++}
+                }
+            }
+            if($bright -lt 90){throw "Empty weapon capture $($shots[$i].Name)"}
+            Write-Output "$($labels[$i].Value) $($shots[$i].Name) highlights=$bright"
+        } finally { $bmp.Dispose() }
+    }
+    Write-Output "PASS armory. 9 families, 6 grades, orbit, zoom and owned copy"
+    return
 }
 foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_MENU_TEST PASS','FRONTIER_CREATURE rigs=42','FRONTIER_MENU_SHOT frame=61 medic','FRONTIER_MENU_SHOT frame=67 classes'){
     if(!$txt.Contains($token)){throw "Missing $token in $log"}

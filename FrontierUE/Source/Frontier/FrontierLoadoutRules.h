@@ -21,6 +21,11 @@ constexpr int ArmorWeights[] = {1,0,1,2,2};
 // Both weapon mounts share a single category per role. Modules and armor
 // remain shareable. Keep the old rule strictly for reading legacy saves.
 constexpr int WeaponKinds[] = {2,1,0,7,5};
+constexpr bool PlayableKind(int Kind)
+{
+    for (int Active : WeaponKinds) if (Kind==Active) return true;
+    return false;
+}
 constexpr bool Fits(int Role,int Kind,int Weight=-1)
 {
     if (Role<0 || Role>=5) return false;

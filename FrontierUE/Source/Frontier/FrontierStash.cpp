@@ -2,6 +2,7 @@
 #include "FrontierCargo.h"
 #include "FrontierTraining.h"
 #include "FrontierArmory.h"
+#include "FrontierArsenal.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierData.h"
 #include "FrontierUnity.h"
@@ -45,7 +46,8 @@ struct FDefinition
     }
 };
 
-// Resolve copies against the same cooked catalog used by campaign export, never against save-supplied stats.
+// The Unity import and native UE designs share one lookup for stash, drops,
+// loadouts and save validation. A saved item never supplies its own stats.
 const TMap<FString,FDefinition>& Catalog()
 {
     static const auto Definitions = []()
@@ -68,6 +70,30 @@ const TMap<FString,FDefinition>& Catalog()
                     Result.Contains(D.Id)) return TMap<FString,FDefinition>{};
                 Result.Add(D.Id,D);
             }
+        }
+        for (const auto& Model : FrontierArsenal::Designs)
+        {
+            const FString Id=ANSI_TO_TCHAR(Model.Id);
+            if (!Model.IsNew)
+            {
+                const auto* Imported=Result.Find(Id);
+                if (!Imported || Imported->Kind!=Model.Kind || Imported->bPlayable!=PlayableKind(Model.Kind))
+                    return TMap<FString,FDefinition>{};
+                continue;
+            }
+            if (Result.Contains(Id)) return TMap<FString,FDefinition>{};
+            FDefinition D;
+            D.Id=Id;
+            D.Kind=Model.Kind;
+            D.bPlayable=PlayableKind(Model.Kind);
+            D.Level=1; // Item grade supplies its level gate, just like the imported weapons.
+            D.Capacity=Model.Stats.Capacity;
+            D.Damage=Model.Stats.Damage;
+            D.Rate=Model.Stats.Rate;
+            D.Range=Model.Stats.Range;
+            D.Reload=Model.Stats.Reload;
+            D.Accuracy=Model.Stats.Accuracy;
+            Result.Add(Id,D);
         }
         for (int32 Role=0;Role<UE_ARRAY_COUNT(Starters);++Role)
         {
@@ -803,12 +829,29 @@ bool FFrontierStashTest::RunTest(const FString&)
     TestTrue(TEXT("Map 16 boss probabilities and Mythic gate"), Counts[0] == 1900 &&
         Counts[1] == 5318 && Counts[2] == 1700 && Counts[3] == 780 && Counts[4] == 302 && Counts[5] == 0);
     TestTrue(TEXT("Level and map gates"), Tier(9999,16,6,8) == 1 && Tier(0,1,100,8) == 1);
-    TestEqual(TEXT("Catalog size"), Catalog().Num(),240);
+    TestEqual(TEXT("Catalog size"), Catalog().Num(),276);
+    int32 PlayableCount=0;
+    for (const auto& Model : FrontierArsenal::Designs)
+    {
+        const auto* D=Catalog().Find(ANSI_TO_TCHAR(Model.Id));
+        TestTrue(TEXT("Registered model and category"),D && D->Kind==Model.Kind &&
+            D->Slot==0 && D->bPlayable==PlayableKind(Model.Kind));
+        if (D && D->bPlayable) ++PlayableCount;
+    }
+    TestEqual(TEXT("Only active weapon categories enter chests"),PlayableCount,53);
     for (int32 G=0;G<6;++G)
     {
-        TestEqual(TEXT("Complete gear and armor catalog"),UFrontierCareer::Library(G).Num(),258);
+        TestEqual(TEXT("Complete gear and armor catalog"),UFrontierCareer::Library(G).Num(),294);
         for (const auto& Entry:UFrontierCareer::Library(G))
+        {
             TestTrue(TEXT("Catalog is never owned"),Entry.InstanceId.IsEmpty() && Entry.Grade==G);
+            if (Entry.Slot()!=0) continue;
+            const auto* Model=FrontierArsenal::Find(TCHAR_TO_UTF8(*Entry.Id));
+            TestTrue(TEXT("Weapon has a 3D design and grade gate"),Model && Entry.RequiredLevel==Levels[G]);
+            if (!Model) continue;
+            for (int32 R=0;R<5;++R)
+                TestEqual(TEXT("Weapon class restriction"),Entry.FitsClass(R),Model->Kind==WeaponKinds[R]);
+        }
     }
     const FString Base = FString(TEXT("FrontierStashQA_")) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString A = Base + TEXT("_A"), B = Base + TEXT("_B");

@@ -1,4 +1,5 @@
 #include "../Source/Frontier/FrontierLoadoutRules.h"
+#include "../Source/Frontier/FrontierArsenal.h"
 #include "../Source/Frontier/FrontierTraining.h"
 #include <cassert>
 #include <cstdio>
@@ -7,9 +8,25 @@ int main()
 {
     using namespace FrontierStash;
     using namespace FrontierTraining;
-    // Counts cross-checked against the campaign JSON in Profile.test.cjs.
+    // Imported counts are cross-checked against Campaign.json by Profile.test.cjs.
     constexpr int Models[]={8,10,6,3,9,4,3,5,5,124,63};
-    constexpr int Expected[]={136,140,138,135,134};
+    constexpr int Expected[]={140,144,142,139,138};
+    int Added[9]={}, Originals[9]={}, Active=0, Total=0;
+    for (const auto& Row : FrontierArsenal::Designs)
+    {
+        assert(Row.Kind>=0 && Row.Kind<9 && Row.Grade>=0 && Row.Grade<6);
+        assert(Row.Id && Row.Id[0] && FrontierArsenal::Find(Row.Id)==&Row);
+        Active+=PlayableKind(Row.Kind);
+        ++Total;
+        if (!Row.IsNew) { ++Originals[Row.Kind]; continue; }
+        ++Added[Row.Kind];
+        const auto& S=Row.Stats;
+        assert(S.Capacity>0 && S.Damage>0 && S.Rate>0 && S.Range>0 && S.Reload>0);
+        assert(S.Accuracy>0 && S.Accuracy<=100);
+    }
+    assert(!FrontierArsenal::Find(nullptr) && !FrontierArsenal::Find("Vekt") &&
+        !FrontierArsenal::Find("Vektor2") && !FrontierArsenal::Find(""));
+    assert(Total==89 && Active==53);
     static_assert(ChestPercent==100);
     int Focus=0;
     for (int Roll=0;Roll<100;++Roll) Focus+=Focused(Roll);
@@ -19,6 +36,8 @@ int main()
         int Owners=0;
         for (int Role=0;Role<5;++Role) Owners+=Fits(Role,Kind);
         assert(Owners==int(Kind==2 || Kind==1 || Kind==0 || Kind==7 || Kind==5));
+        assert(PlayableKind(Kind)==bool(Owners));
+        assert(Originals[Kind]==Models[Kind] && Added[Kind]==4);
     }
     assert(LegacyFits(3,5) && LegacyFits(4,7) && !Fits(3,5) && !Fits(4,7));
     assert(Fits(3,7) && Fits(4,5) && !LegacyFits(3,7));
@@ -40,8 +59,9 @@ int main()
         int Allowed=0;
         for (int Kind=0;Kind<11;++Kind)
         {
-            if (Fits(Role,Kind)) Allowed+=Models[Kind];
-            Decisions+=Models[Kind];
+            const int Count=Models[Kind]+(Kind<9?Added[Kind]:0);
+            if (Fits(Role,Kind)) Allowed+=Count;
+            Decisions+=Count;
         }
         for (int Weight=0;Weight<3;++Weight)
         {
@@ -51,7 +71,7 @@ int main()
         assert(Allowed==Expected[Role]);
         assert(!Fits(-1,Module) && !Fits(5,Module) && !Fits(Role,Utility));
     }
-    assert(Decisions==7740);
+    assert(Decisions==8820);
     for (int Primary=1;Primary<=150;++Primary)
     for (int Side=1;Side<=150;++Side)
     {
@@ -98,5 +118,6 @@ int main()
             ++Transitions;
         }
     }
-    std::printf("Loadout %d combinations, 16000000 loot rolls, %d legal upgrades\n",Decisions,Transitions);
+    std::printf("Loadout %d models, %d playable, %d combinations, 16000000 loot rolls, %d legal upgrades\n",
+        Total,Active,Decisions,Transitions);
 }

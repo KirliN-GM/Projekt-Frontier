@@ -6,12 +6,14 @@ class AActor;
 class AFrontierPilot;
 class UPoseableMeshComponent;
 class UStaticMeshComponent;
+class UStaticMesh;
 class UTexture;
 struct FFrontierAvatarPreview;
 struct FFrontierGait;
 
 namespace FrontierRig
 {
+    UStaticMesh* InspectionMesh(const FString& Id,int32 Kind,int32 Grade,int32 Livery,int32 Stars);
     // Match Unity FrontierRig, not Interchange's depth-first index ordering.
     enum EJoint
     {
