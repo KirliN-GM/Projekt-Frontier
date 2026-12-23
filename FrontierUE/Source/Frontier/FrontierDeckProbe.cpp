@@ -191,8 +191,13 @@ void AFrontierPilot::InspectDeck()
             Shot(P::Maps, TEXT("map2"));
         break;
     case 141: Click(A::Apply); break;
-    case 142: if (Check(Deck.bOpen && !Deck.bTravel && Deck.Page==P::Home && Preferences->Map==2,
-                  TEXT("persist colony selection"))) Click(A::Maps); break;
+    case 142:
+        if (Check(Deck.bOpen && !Deck.bTravel && Deck.Page==P::Home && Preferences->Map==2,
+                  TEXT("persist colony selection")))
+        {
+            Click(A::Maps);
+        }
+        break;
     case 145: Click(A::Browse,13); break;
     case 151: Click(A::Map,16); break;
     case 157: Click(A::Apply); break;
