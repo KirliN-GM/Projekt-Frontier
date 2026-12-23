@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/StaticMesh.h"
+#include "MeshUVChannelInfo.h"
 #include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
@@ -108,11 +109,46 @@ namespace FrontierRigMesh
             }
         }
 
+        // Cooked builds cannot ask the editor to compute streaming metadata for
+        // transient meshes. Measure local centimetres per UV before the fast build
+        // discards the CPU geometry. Equipment can have separate atlas/detail UVs.
+        FMeshUVChannelInfo StreamingUVs()
+        {
+            const auto UV=Attr.GetVertexInstanceUVs();
+            const auto Points=Attr.GetVertexPositions();
+            const int32 Channels=FMath::Min(int32(UV.GetNumChannels()),int32(MAX_TEXCOORDS));
+            double Surface[MAX_TEXCOORDS]{}, Mapped[MAX_TEXCOORDS]{};
+            for (const FTriangleID Triangle:Mesh.Triangles().GetElementIDs())
+            {
+                const auto Vtx=Mesh.GetTriangleVertexInstances(Triangle);
+                const auto A=Points[Mesh.GetVertexInstanceVertex(Vtx[0])];
+                const auto B=Points[Mesh.GetVertexInstanceVertex(Vtx[1])];
+                const auto C=Points[Mesh.GetVertexInstanceVertex(Vtx[2])];
+                const double Area=FVector3f::CrossProduct(B-A,C-A).Size();
+                if (Area<=SMALL_NUMBER) continue;
+                for (int32 I=0;I<Channels;++I)
+                {
+                    const auto P=UV.Get(Vtx[0],I);
+                    const auto U=UV.Get(Vtx[1],I)-P, W=UV.Get(Vtx[2],I)-P;
+                    const double Footprint=FMath::Abs(U.X*W.Y-U.Y*W.X);
+                    if (Footprint<=SMALL_NUMBER) continue;
+                    Surface[I]+=Area;
+                    Mapped[I]+=Footprint;
+                }
+            }
+            FMeshUVChannelInfo Info(0.f);
+            for (int32 I=0;I<Channels;++I)
+                Info.LocalUVDensities[I]=Mapped[I]>0. ? float(FMath::Sqrt(Surface[I]/Mapped[I])) : 1.f;
+            return Info;
+        }
+
         UStaticMesh* Bake(UMaterialInterface* Material)
         {
             if (!Material || Mesh.Triangles().Num()==0) return nullptr;
             auto* Shape = NewObject<UStaticMesh>(GetTransientPackage(),NAME_None,RF_Transient);
-            Shape->GetStaticMaterials().Add(FStaticMaterial(Material,TEXT("Armor")));
+            FStaticMaterial Slot(Material,TEXT("Armor"));
+            Slot.UVChannelData=StreamingUVs();
+            Shape->GetStaticMaterials().Add(MoveTemp(Slot));
             UStaticMesh::FBuildMeshDescriptionsParams Params;
             Params.bFastBuild = true;
             Params.bCommitMeshDescription = false;

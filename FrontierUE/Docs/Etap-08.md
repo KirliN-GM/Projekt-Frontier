@@ -50,3 +50,17 @@ Tryb **Route** porusza postacią po mapie, celuje automatycznie i ponawia prób�
 Mapy główne to MapOne i RedArsenal. Poziomy kolonii wczytują własną geometrię z FrontierData. Wersję na Windows można przygotować w UE z menu **Platformy → Utwórz pakiet projektu → Windows**, z konfiguracją **Development** i katalogiem docelowym **Builds**. Po spakowaniu uruchom `Tools\CheckWindows.ps1`, aby sprawdzić interfejs bez edytora. Gotową grę uruchamia `Builds\Windows\Frontier.exe`. Zachowaj całą zawartość katalogu Windows.
 
 Pomiar tras i 192 klatki z 16 map powstały na module sprzed zmiany nazw czterech stałych w kodzie HUD i interakcji. Zmiana usuwa kolizje nazw przy łącznej kompilacji plików w pakiecie Windows. Nie wpływa na wartości parametrów ani zasady walki.
+
+## Sprawdzenie samodzielnej gry
+
+Pierwszy start na DirectX 12 ujawnił brak postaci przy szybkim wyborze klas. Silnik czekał na przygotowanie potoku graficznego i pomijał model w pierwszym ujęciu. Gra na Windows zgłasza teraz geometrię od razu. Siatki tworzone podczas gry otrzymują też informacje o gęstości tekstur dla każdego kanału UV. Pozwala to wczytywać odpowiednią rozdzielczość materiałów po spakowaniu gry.
+
+Test menu zapisuje 25 klatek i sprawdza widoczność pięciu sylwetek w rozdzielczości 1280 × 720. Analiza koloru pancerza i butów odróżnia same tła i zawieszoną broń od obecnych modeli. Po zmianie kostiumów lub kadrowania trzeba ponownie sprawdzić progi testu. Ruchy postaci należy dodatkowo ocenić w czasie rzeczywistym.
+
+```powershell
+.\Tools\CheckWindows.ps1
+.\Tools\CheckWindows.ps1 -DX11
+.\Tools\CheckWindows.ps1 -Route
+```
+
+Wariant `-Route` sprawdza grę z pakietu Windows. Może przyjąć też wybrane numery map, np. `-Maps 1,16`. Uruchamia DirectX 11 poza ekranem z wyłączonym rysowaniem świata. Wersja z przetworzonymi zasobami wymaga urządzenia graficznego do tworzenia siatek. Użycie `-nullrhi` w tym konkretnym pakiecie przerywa inicjalizację. Każda próba ma oddzielny dziennik w `Saved\WindowsQA`. Testy uruchamiają się z wyłączonym dźwiękiem i osobnym katalogiem użytkownika.
