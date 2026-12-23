@@ -2,15 +2,66 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "UnrealClient.h"
+#include "FrontierMenuSave.h"
+#include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
+namespace
+{
+    void CaptureScene(int32 Id,const TCHAR* Caption)
+    {
+        const auto File=FString::Printf(TEXT("Map%d-%s.png"),Id,Caption);
+        FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/File,false,false);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_VIEW %s"),*File);
+    }
+}
+void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
+{
+    if (!FParse::Param(FCommandLine::Get(),TEXT("FrontierVisual"))) return;
+    const float Times[]={1.65f,3.52f,4.90f,Duration-(Pickup?1.6f:.5f)};
+    const int32 Index=TestCaptures-(Pickup?4:0);
+    if(Index>=0 && Index<4 && Elapsed>=Times[Index])
+    {
+        CaptureScene(MapId,*FString::Printf(TEXT("%s%d"),Pickup?TEXT("Pickup"):TEXT("Drop"),Index));
+        ++TestCaptures;
+    }
+}
 // Only enabled by the verification script, never by normal gameplay.
 void AFrontierPilot::InspectFrame()
 {
     ++FrameIndex;
+    const bool Visual=FParse::Param(FCommandLine::Get(),TEXT("FrontierVisual"));
+    if (Visual)
+    {
+        if (FrameIndex==20 || FrameIndex==40 || FrameIndex==60)
+        {
+            const int32 Expected=FrameIndex/20-1;
+            if(Preferences->ViewMode!=Expected || !FMath::IsFinite(View->FieldOfView) ||
+                View->GetComponentTransform().ContainsNaN() || (Expected==2 && !bEyes))
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_CAMERA invalid mode=%d"),Expected);
+            CaptureScene(MapId,Expected==0?TEXT("Top"):Expected==1?TEXT("Shoulder"):TEXT("Eyes"));
+        }
+        if (FrameIndex==21 || FrameIndex==41 || FrameIndex==61)
+        {
+            CycleCamera();
+            if (FrameIndex==61 && Preferences->ViewMode==0)
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_CAMERA PASS map=%d role=%d"),MapId,RoleIndex);
+        }
+        if (FrameIndex<70) return;
+        if (bCheckpoint && TestBossFrames<20)
+        {
+            ++TestBossFrames;
+            if (TestBossFrames==1) CycleCamera();
+            const auto Enemy=bShip?Patrol.Guards.Last().Location:BossPosition();
+            SetActorRotation(FRotator(0.,(Enemy-Feet()).Rotation().Yaw,0.));
+            if (TestBossFrames==18) CaptureScene(MapId,TEXT("Boss"));
+            if (TestBossFrames==20) { CycleCamera(); CycleCamera(); }
+            return;
+        }
+    }
     if (FrameIndex>=30 && FParse::Param(FCommandLine::Get(),TEXT("FrontierTraverse")))
     {
 #include "FrontierTraverse.inl"

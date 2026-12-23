@@ -213,9 +213,13 @@ int32 UFrontierCareer::EquippedAt(int32 Role,int32 Slot) const
     if (IndexedRevision!=Revision)
     {
         for (auto& List:Worn) List.Reset();
+        for (auto& Sidearm:Sidearms) Sidearm=INDEX_NONE;
         for (int32 Index=0;Index<Items.Num();++Index)
             for (int32 R=0;R<ClassCount;++R)
+            {
                 if (Items[Index].IsEquipped(R)) Worn[R].Add(Index);
+                if (Items[Index].IsSecondary(R)) Sidearms[R]=Index;
+            }
         IndexedRevision=Revision;
     }
     for (int32 Index:Worn[Role]) if (Items[Index].Slot()==Slot) return Index;
@@ -263,6 +267,12 @@ bool UFrontierCareer::PrepareStash()
         FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),[](int32){});
     }
     for (auto& Item : Items) Item.RequiredLevel = Requirement(Item);
+    if (Version==2)
+    {
+        FrontierUnity::FSnapshot Legacy;
+        if (!UnitySnapshot.IsEmpty() && FrontierUnity::Read(UnitySnapshot,Legacy)) RestoreBuilds(Legacy);
+        Version=CurrentVersion;
+    }
     return true;
 }
 
@@ -307,8 +317,9 @@ bool UFrontierCareer::CanEquip(int32 Role, int32 Index) const
 
 int32 UFrontierCareer::SecondaryAt(int32 Role) const
 {
-    return Tracks.IsValidIndex(Role)?Items.IndexOfByPredicate([Role](const FFrontierItem& I)
-        {return I.IsSecondary(Role);}):INDEX_NONE;
+    if (!Tracks.IsValidIndex(Role)) return INDEX_NONE;
+    EquippedAt(Role,INDEX_NONE);
+    return Sidearms[Role];
 }
 
 bool UFrontierCareer::ToggleSecondary(int32 Role,int32 Index)
@@ -402,6 +413,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
         Dst.Livery = Src.Livery;
         Dst.RequiredLevel = Requirement(Dst);
     }
+    Draft->RestoreBuilds(Parsed);
     if (!Draft->Store())
     {
         bReadOnly = Draft->bReadOnly;
@@ -416,6 +428,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     bArmorNext=Draft->bArmorNext;
     Items = MoveTemp(Draft->Items);
     Tracks = MoveTemp(Draft->Tracks);
+    Builds = MoveTemp(Draft->Builds);
     Encounters=MoveTemp(Draft->Encounters);
     SiteLevels=MoveTemp(Draft->SiteLevels);
     Studies=MoveTemp(Draft->Studies);
@@ -548,13 +561,14 @@ bool UFrontierCareer::PreviewLoadout(int32 Role,int32 Item,FFrontierClass& Base)
     return true;
 }
 
-void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 Preview,const FFrontierItem* InspectItem) const
+void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 Preview,const FFrontierItem* InspectItem,
+    const FFrontierBuildInfo* Kit) const
 {
     using namespace FrontierStash;
     if (!Tracks.IsValidIndex(Role) || Role != Pilot.Id) return;
     const FDefinition* Base = Catalog().Find(Starters[Role]);
     if (!Base) return;
-    FrontierBase::Apply(Pilot,Role,Tracks[Role].Talents,GetColony());
+    FrontierBase::Apply(Pilot,Role,Kit?Kit->Talents:Tracks[Role].Talents,GetColony());
     // Normalize against the class's baked starting DPS; magazine/reload changes
     // are already simulated by UE, and must not also be baked into the cadence.
     const auto Cadence = [](const FDefinition& D) { return FMath::Clamp(FMath::Sqrt(D.Rate/6.f),.55f,1.35f); };
@@ -565,7 +579,8 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
     EquippedAt(Role,INDEX_NONE);
     const int32 SlotPreview=InspectItem?InspectItem->Slot():Items.IsValidIndex(Preview)?SlotOf(Items[Preview]):INDEX_NONE;
     TArray<int32,TInlineAllocator<24>> Selected;
-    for (int32 Index:Worn[Role])
+    if (Kit) Selected.Append(Kit->Equipment);
+    else for (int32 Index:Worn[Role])
         if (SlotPreview==INDEX_NONE || SlotOf(Items[Index])!=SlotPreview) Selected.Add(Index);
     if (InspectItem) Selected.Add(INDEX_NONE);
     else if (SlotPreview!=INDEX_NONE && !Items[Preview].IsEquipped(Role))
@@ -666,9 +681,9 @@ bool FFrontierStashTest::RunTest(const FString&)
             {"level":1,"experience":0},{"level":1,"experience":0},{"level":1,"experience":0}],
             "stock":{"credits":30,"premium":2,"materials":[7,0,0,0,0,0],"armor":[0,1,0,0,0,0],
                 "antimatterFragments":4,"outfits":[{"type":3,"weight":2,"roles":16,"grade":1,"stars":0}]}},
-        "gear":{"active":0,"role":4,"items":[
+        "gear":{"active":0,"role":4,"activePresets":[0,0,0,0,1],"items":[
             {"id":"Cyclone","grade":1,"stars":0,"mainMask":16,"sideMask":0,"moduleMask":0},
-            {"id":"Cyclone","grade":1,"stars":0,"mainMask":0,"sideMask":0,"moduleMask":0},
+            {"id":"Cyclone","grade":1,"stars":0,"mainMask":512,"sideMask":0,"moduleMask":0},
             {"id":"Cyclone","grade":2,"stars":0,"mainMask":0,"sideMask":0,"moduleMask":0},
             {"id":"Magazine-002","grade":0,"stars":0,"mainMask":0,"sideMask":0,"moduleMask":16}]}
     })json");
@@ -680,6 +695,15 @@ bool FFrontierStashTest::RunTest(const FString&)
     TestTrue(TEXT("Import once and return settings"), Pilot->ImportUnity(Fixture,&Next) && Next.View == 2 && Next.bSwap);
     auto* Reloaded = UFrontierCareer::ReadSlot(Base);
     TestFalse(TEXT("Reject second import"), Reloaded->ImportUnity(Fixture));
+    TestTrue(TEXT("Parked Unity A and active B both reference the right physical copy"),
+        Reloaded->InspectBuild(4,0).MainIndex==1 && Reloaded->InspectBuild(4,1).MainIndex==0 &&
+        Reloaded->InspectBuild(4,1).bActive && !Reloaded->InspectBuild(4,2).bSaved);
+    auto* Old=UFrontierCareer::ReadSlot(Base);
+    Old->Version=2;
+    Old->Builds.Reset();
+    TestTrue(TEXT("Recover Unity presets from a v2 career without writing it"),
+        Old->PrepareStash() && Old->InspectBuild(4,0).MainIndex==1 && Old->InspectBuild(4,1).bActive &&
+        Old->Revision==1 && Old->Valid());
     TestTrue(TEXT("Identity survives reload"), Reloaded->Items.Num()==5 && Pilot->Items.Num()==5 &&
         Reloaded->Items[0].InstanceId == Pilot->Items[0].InstanceId &&
         Reloaded->Items[0].InstanceId != Reloaded->Items[1].InstanceId && Reloaded->UnitySnapshot == Fixture);

@@ -176,8 +176,14 @@ namespace FrontierCreature
     }
 }
 
+bool FFrontierCreature::Available()
+{
+    return FrontierCreature::Get(0)!=nullptr &&
+        LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"))!=nullptr;
+}
+
 bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float Yaw,float Time,
-                             float Height,float Windup,float Strike,float Hit)
+                             float Height,float Windup,float Strike,float Hit,float Interval)
 {
     const auto* Rig=FrontierCreature::Get(Index);
     if(!Rig)return false;
@@ -198,7 +204,7 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     }
     const float Scale=Height/Rig->Height;
     Part->SetWorldTransform(FTransform(FRotator(0,Yaw,0),Feet,FVector(Scale)));
-    if(!Create && Part->IsVisible() && Death<0 && Time-Last<.025f)return true;
+    if(!Create && Part->IsVisible() && Death<0 && Time-Last<Interval)return true;
     if(Create || !Part->IsVisible() || Death>=0)
     {
         LastFeet=Feet;

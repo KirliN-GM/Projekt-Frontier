@@ -2,7 +2,10 @@
 # -Traversal exercises the mission state machine with assisted travel, puzzle
 # completion and accelerated damage. Use separate playtests for routing and balance.
 [CmdletBinding()]
-param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9", [int[]] $Maps = (1..16), [switch] $Traversal)
+param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9", [int[]] $Maps = (1..16), [switch] $Traversal, [switch] $Combat)
+# -Combat only assists reaching the arena. From the checkpoint onward aim and
+# steering are automated, firing and damage use the real weapon and attack code.
+if ($Combat) { $Traversal=$true }
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'Frontier.uproject'
@@ -26,10 +29,12 @@ foreach ($id in $Maps) {
     $hostLevel=if($id -eq 1){'MapOne'}else{'RedArsenal'}
     $pilot=($id-1)%5
     $url="/Game/Maps/${hostLevel}?Pilot=${pilot}?Mission=${id}?Launch"
-    $log="$root\Saved\Mission-$id.log"
+    $kind=if ($Combat){'Fight'}elseif($Traversal){'Traverse'}else{'Mission'}
+    $log="$root\Saved\$kind-$id.log"
     $started=Get-Date
     $argsQA=if ($Traversal){@('-FrontierTraverse','-seconds=50')}else{@('-seconds=6','-ExecCmds=Input.+key W,Input.+key SpaceBar,Input.+key C')}
-    & $editor $project $url @flags @argsQA '-benchmark' '-fps=30' "-abslog=$log" *> "$root\Saved\Mission-$id.txt"
+    if ($Combat){$argsQA=@('-FrontierTraverse','-FrontierCombat','-seconds=630')}
+    & $editor $project $url @flags @argsQA '-benchmark' '-fps=30' "-abslog=$log" *> "$root\Saved\$kind-$id.txt"
     $code=$LASTEXITCODE
     if (!(Test-Path -LiteralPath $log) -or (Get-Item -LiteralPath $log).LastWriteTime -lt $started) {
         $failed+=$id
@@ -39,7 +44,19 @@ foreach ($id in $Maps) {
     $report = [IO.File]::ReadAllText($log)
     $success=$report.Contains("FRONTIER_PILOT map=$id class=$pilot ") -and ($report -notmatch '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_CREATURE missing')
     $success=$success -and $report.Contains('FRONTIER_CREATURE rigs=42 frames=51')
-    if ($Traversal){$success=$success -and $report.Contains("FRONTIER_TRAVERSE PASS map=$id ")}
+    if ($Traversal){
+        foreach ($needle in @("FRONTIER_TRAVERSE PASS map=$id ","FRONTIER_FLIGHT END map=$id pickup=0","FRONTIER_FLIGHT END map=$id pickup=1")) {
+            if (!$report.Contains($needle)) { $success=$false; Write-Output "Missing $needle" }
+        }
+        if ([regex]::Matches($report,"FRONTIER_FLIGHT END map=$id pickup=").Count -ne 2) { $success=$false }
+        if ($Combat) {
+            $pass=[regex]::Match($report,"FRONTIER_COMBAT PASS map=$id role=$pilot frame=(\d+) deaths=(\d+)")
+            $retries=[regex]::Matches($report,"FRONTIER_COMBAT recovered map=$id count=").Count
+            $success=$success -and $pass.Success -and ($retries -eq [int]$pass.Groups[2].Value)
+            if ($pass.Success) {Write-Output $pass.Value}
+        }
+        elseif ($id -ne 1) { $success=$success -and $report.Contains("FRONTIER_RETRY PASS map=$id") }
+    }
     else {$success=$success -and $report.Contains("FRONTIER_FRAME n=120 map=$id role=$pilot ") -and $report.Contains("FRONTIER_POWER class=$pilot ")}
     if ($code -or !$success){$failed+=$id; Write-Output "FAIL $id exit=$code"} else { Write-Output "PASS map=$id pilot=$pilot" }
 }

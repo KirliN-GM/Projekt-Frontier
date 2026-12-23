@@ -139,7 +139,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         Ankle[I]=FVector(Depth+Gait.Air*(24.*S*Gait.Lead-9.)-Tuck*20.,
             S*(Lateral+(Heavy ? 6.8-3.4*Walk : 0.)+2.8*Gait.Air),Floor+Lift
             +Gait.Air*(18.+8.*S*Gait.Lead)+36.*Tuck);
-        const bool Contact=!Portrait && Seconds>0 && Ground>.6 && Pilot.GetCharacterMovement()->IsMovingOnGround();
+        const bool Contact=!Portrait && !Pilot.Shuttle && Seconds>0 && Ground>.6 && Pilot.GetCharacterMovement()->IsMovingOnGround();
         const double FootTime=FMath::Fmod(double(Gait.Phase)+I*.5,1.);
         const bool Hold=Contact && Walk>.02 && FootTime<Gait.ContactEnd() && Lift<4.5;
         const FVector Heading=FRotator(0,Yaw,0).Vector();
@@ -160,7 +160,20 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
             }
         }
         Planted[I]=Hold;
-        if (Contact)
+        if (!Portrait && Pilot.Shuttle)
+        {
+            // The cutscene suit is away from its capsule. Use the actual ramp at
+            // heel and toe instead of a physics query at the player's spawn.
+            const double A=Pilot.RampRise(Depth+FrontierRigIK::Heel);
+            const double B=Pilot.RampRise(Depth+FrontierRigIK::Toe);
+            const double Grade=(B-A)/(FrontierRigIK::Toe-FrontierRigIK::Heel);
+            const FVector Normal=FVector(-Grade,0,1).GetSafeNormal();
+            Boot[I]=FQuat::FindBetweenNormals(FVector::UpVector,Normal)*Boot[I];
+            Ankle[I].Z+=A-Grade*FrontierRigIK::Heel+Floor*(1./Normal.Z-1.);
+            FootOffset[I]=0.f;
+            FootNormal[I]=FVector::UpVector;
+        }
+        else if (Contact)
         {
             const FVector P=Pilot.Feet()+Pilot.GetActorQuat().RotateVector(FVector(Ankle[I].X,Ankle[I].Y,0));
             const FVector AlongWorld=Pilot.GetActorQuat().RotateVector(Heading);
@@ -242,7 +255,9 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         // Keep the gun in camera space through vertical aim, including the
         // automatic wall fallback. Tilt during reload is a rotation at the grip.
         const FQuat Eyes=Pilot.View->GetRelativeRotation().Quaternion();
-        const FVector Grip(Heavy?50.:41.,Heavy?33.:21.,Heavy?-17.:-29.);
+        // The tall Cyclone receiver used to cover the crosshair. This offset
+        // changes only the first-person rig, never the physical muzzle or aim.
+        const FVector Grip(Heavy?50.:41.,Heavy?45.:21.,Heavy?-31.:-29.);
         const FVector Pocket=Heavy?FVector(61.,18.6,-5.6):FVector(51.4,8.3,-11.5);
         const FVector Hold=FMath::Lerp(Grip,Pocket,Feed.Hold)+FVector(-2.2*Kick,Drive*Swing,.6*Breath);
         // Keep solving the hidden hierarchy so switching view never reveals stale arms.

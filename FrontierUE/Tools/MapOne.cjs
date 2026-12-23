@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const assets=path.resolve(__dirname,'../../Project Frontier/Assets');
+const assets=process.env.FRONTIER_UNITY_ASSETS || path.resolve(__dirname, '../../Project Frontier/Assets');
 const source = path.join(assets,'Scenes/Mapa_2_Hangar.unity');
 const files = fs.readFileSync(source,'utf8').replace(/\r/g,'').split(/^--- /m).slice(1);
 const field = (x,k)=>x?.match(new RegExp('^ +'+k+': (.*)$','m'))?.[1];

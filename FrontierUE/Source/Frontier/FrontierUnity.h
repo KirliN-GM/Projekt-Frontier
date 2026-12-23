@@ -11,6 +11,7 @@ namespace FrontierUnity
     struct FTrack
     {
         int32 Level = 1, Experience = 0, Talents = 0;
+        int32 ActiveBuild = 0;
     };
 
     struct FItem
@@ -18,6 +19,7 @@ namespace FrontierUnity
         FString Id;
         int32 ArmorType = -1, Weight = 0, Grade = 0, Stars = 0;
         int32 MainMask = 0, SideMask = 0, ModuleMask = 0;
+        int32 ParkedMain = 0, ParkedSide = 0;
         int32 Rank = 0, Fitting = 0, Livery = 0;
         bool bFavorite = false, bPending = false;
     };

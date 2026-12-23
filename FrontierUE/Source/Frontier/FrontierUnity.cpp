@@ -162,7 +162,9 @@ namespace
         }
         Item.bPending = bPending;
         if (bPending && (Item.MainMask | Item.SideMask | Item.ModuleMask)) return false;
-        // The entire original snapshot retains presets. Only the active masks are equipped now.
+        // Unity parks A/B/C on bits 5..19 of the exact same copy.
+        Item.ParkedMain = (Item.MainMask | Item.ModuleMask) & ~Equipped;
+        Item.ParkedSide = Item.SideMask & ~Equipped;
         Item.MainMask &= Equipped;
         Item.SideMask &= Equipped;
         Item.ModuleMask &= Equipped;
@@ -192,6 +194,15 @@ namespace
             !Stock.TryGetArrayField(TEXT("armor"), Armor) || Armor->Num() != 6) return false;
 
         int32 Active = 0;
+        const FRows* Cursor = nullptr;
+        if (Gear.TryGetArrayField(TEXT("activePresets"), Cursor) && Cursor && Cursor->Num()==5)
+        {
+            for (int32 I=0;I<5;++I)
+            {
+                int32 Preset=0;
+                if (Number((*Cursor)[I],Preset,0,2)) Target.Classes[I].ActiveBuild=Preset;
+            }
+        }
         if (!Int(Gear, TEXT("role"), Target.Role, 4) || !Append(Gear, false, false, Target) ||
             !Int(Gear, TEXT("active"), Active, Target.Items.Num() - 1) ||
             !(Target.Items[Active].MainMask & (1 << Target.Role))) return false;
@@ -278,7 +289,7 @@ bool FFrontierUnityTest::RunTest(const FString&)
         Saved.Classes[2].Experience == 1 && Saved.Classes[3].Level == 100 && Saved.bSwap && Saved.bEnglish &&
         Saved.EdenModule == 1 && Saved.View == 2 && Saved.Credits == 47 && Saved.Premium == 2);
     TestTrue(TEXT("one equipped, one armor, one pending"), Saved.Items.Num() == 3 &&
-        Saved.Items[0].MainMask == 16 && Saved.Items[0].Rank == 3 && Saved.Items[0].bFavorite &&
+        Saved.Items[0].MainMask == 16 && Saved.Items[0].ParkedMain==512 && Saved.Items[0].Rank == 3 && Saved.Items[0].bFavorite &&
         Saved.Items[1].ArmorType == 3 && Saved.Items[1].Weight == 2 && Saved.Items[2].bPending);
     TestTrue(TEXT("Legacy documents retain default options"), Saved.Quality == -1 && Saved.Volume == 100 &&
         !Saved.bMusicMuted && Saved.Nick.IsEmpty() && Saved.InboxRead == 0);

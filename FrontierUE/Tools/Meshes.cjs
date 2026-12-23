@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 
-const assets = path.resolve(__dirname, '../../Project Frontier/Assets');
+const assets = process.env.FRONTIER_UNITY_ASSETS || path.resolve(__dirname, '../../Project Frontier/Assets');
 const output = path.resolve(__dirname, '../Saved/Meshes');
 const models = [
     ['Recon', 'Scout', 'ScoutViews'],

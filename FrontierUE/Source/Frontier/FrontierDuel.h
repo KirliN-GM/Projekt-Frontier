@@ -212,7 +212,9 @@ private:
             Cursor = (Choice + I + 1) % (Phase + 3);
             Move = Candidate;
             Beat = 0;
-            Force = Data.Power * (1 + .055f * 15) * (1 + .04f * (Phase - 1));
+            // These are the Commandant's own attack values, not the Regent's
+            // starting stats. Only phase escalation modifies the card damage.
+            Force = Data.Power * (1 + .04f * (Phase - 1));
             Remaining = Data.Delay * (1 - .09f * (Phase - 1));
             Axis = Offset * (1 / Range);
             Aim = Player;

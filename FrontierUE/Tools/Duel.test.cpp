@@ -44,7 +44,7 @@ constexpr bool Suppression()
     D.Step(1.2f, 0, 563);
     if (D.ShotCount < 1 || D.DamageDue != 0) return false;
     D.Step(1.55f, 0, 563);
-    if (!Close(D.DamageDue, 18.25f)) return false;
+    if (!Close(D.DamageDue, 10.f)) return false;
     D.Step(.025f, 0, 563);
     return D.DamageDue == 0;
 }
@@ -63,7 +63,7 @@ constexpr bool Lockdown()
     auto Escape = D;
     Escape.Step(1.8f, -3, 565);
     D.Step(1.8f, 0, 565);
-    return Escape.DamageDue == 0 && Close(D.DamageDue, 19 * 1.825f * 1.04f);
+    return Escape.DamageDue == 0 && Close(D.DamageDue, 19 * 1.04f);
 }
 
 constexpr bool Barrage()
@@ -73,7 +73,7 @@ constexpr bool Barrage()
     if (D.Phase != 3 || D.Move != Duel::Barrage || D.TellCount != 7 || D.bEcho) return false;
     auto Still = D;
     Still.Step(3, 0, 565);
-    if (!Close(Still.DamageDue, 2 * 12 * 1.825f * 1.08f)) return false;
+    if (!Close(Still.DamageDue, 2 * 12 * 1.08f)) return false;
     D.Step(1.55f, 0, 562);
     if (!D.bEcho || D.TellCount != 6 || D.DamageDue != 0 || !Close(D.Tells[3].Z, 565)) return false;
     D.Step(1.2f, -3, 565);
@@ -91,9 +91,9 @@ constexpr int Sequence(float Dt)
         if (D.Move == Duel::Battery && D.TellCount == 9) Seen |= 1;
         if (D.Move == Duel::Breach && D.TellCount == 1 && D.Tells[0].Kind == Duel::Lane) Seen |= 2;
         if (D.Move == Duel::Shield && D.TellCount == 1 && D.Tells[0].HalfAngle == 72) Seen |= 4;
-        if (Close(D.DamageDue, 23 * 1.825f)) Seen |= 8;
-        if (Close(D.DamageDue, 26 * 1.825f)) Seen |= 16;
-        if (Close(D.DamageDue, 25 * 1.825f)) Seen |= 32;
+        if (Close(D.DamageDue, 23.f)) Seen |= 8;
+        if (Close(D.DamageDue, 26.f)) Seen |= 16;
+        if (Close(D.DamageDue, 25.f)) Seen |= 32;
         if (Seen == 63) break;
     }
     return Seen;

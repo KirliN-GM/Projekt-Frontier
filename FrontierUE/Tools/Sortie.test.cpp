@@ -1,6 +1,7 @@
 // Deterministic mission regression. Assumes perfect aim and uninterrupted avoidance.
 // This tests legal progression and finite, damaging loadouts, not survival or spatial AI.
 #include "../Source/Frontier/FrontierEncounterRules.h"
+#include "../Source/Frontier/FrontierBalance.h"
 #include "../Source/Frontier/FrontierRangeRules.h"
 #include "../Source/Frontier/FrontierShipRules.h"
 #include "../Source/Frontier/FrontierShipRegent.h"
@@ -212,6 +213,9 @@ int main()
         auto& k=kits[i];
         CHECK(std::cin>>k.id>>k.hit>>k.rate>>k.capacity>>k.reload);
         CHECK(k.id==i&&k.hit>0&&k.rate>0&&k.capacity>0&&k.reload>0);
+        k.hit=FrontierBalance::StarterHit(i,k.hit);
+        const float dps=FrontierBalance::Sustained(k.hit,k.rate,k.capacity,k.reload);
+        CHECK(dps>=160 && dps<=175);
     }
     for(mapId=1;mapId<=16;mapId++)
     {
@@ -219,6 +223,7 @@ int main()
         CHECK(std::cin>>id>>m.sectors>>m.boss>>m.hp>>m.armor>>m.budget>>m.gate>>m.spawn>>m.exit>>njobs>>nposts);
         CHECK(id==mapId&&m.sectors==Finals[id-1].Sectors&&m.boss==Finals[id-1].Boss);
         CHECK(njobs>=1&&njobs<=14&&nposts>=0&&nposts<100&&m.hp>0&&m.armor>0);
+        FrontierBalance::SoloBoss(id,m.hp,m.armor);
         m.jobs.resize(njobs);m.posts.resize(nposts);
         for(auto& j:m.jobs)CHECK(std::cin>>j.code>>j.hold>>j.x);
         for(auto& p:m.posts)CHECK(std::cin>>p.x>>p.z);

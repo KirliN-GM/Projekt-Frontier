@@ -1,0 +1,575 @@
+// Paired campaign Monte Carlo, C++17. Driven by Survival.cjs with the actual
+// campaign catalogue and level posts. No editor process, network or player saves.
+// This is an encounter model, not an engine replay. Exposures and input errors
+// are assumptions. See Docs/Przezywalnosc.md for how to interpret the output.
+#include "../Source/Frontier/FrontierBalance.h"
+#include "../Source/Frontier/FrontierDuel.h"
+#include "../Source/Frontier/FrontierEncounterRules.h"
+#include "../Source/Frontier/FrontierRangeRules.h"
+#include "../Source/Frontier/FrontierBaseRules.h"
+#include "../Source/Frontier/FrontierTraining.h"
+#include "../Source/Frontier/FrontierLoadoutRules.h"
+#include "../Source/Frontier/FrontierCargo.h"
+#include "../Source/Frontier/FrontierMotion.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <iomanip>
+#include <vector>
+
+using namespace FrontierEncounters;
+#define CHECK(X) do { if(!(X)){std::cerr<<"Survival line "<<__LINE__<<" failed "<<#X<<'\n';std::exit(1);} } while(0)
+constexpr int Roles=5, Stages=16;
+constexpr float Dt=.05f;
+struct Random
+{
+    uint32_t state;
+    uint32_t next(){state^=state<<13;state^=state>>17;state^=state<<5;return state;}
+    int pick(int n){return int((uint64_t(next())*n)>>32);}
+    float unit(){return float(next()>>8)/16777216.f;}
+    bool chance(float p){return unit()<p;}
+};
+struct Map
+{
+    int id,killXP,bossXP,xp,side,credits,weight=0;
+    float life,armor;
+    std::vector<std::vector<int>> groups;
+};
+struct Weapon
+{
+    int category,slot,level,capacity;
+    float damage,rate,accuracy,range,reload;
+};
+struct Kit
+{
+    int gun,capacity;
+    float Hit,Rate,HP,Armor,Speed,Duration,Cooldown,reload,range;
+    float healing=.06f;
+    float dps() const { return FrontierBalance::Sustained(Hit,Rate,capacity,reload); }
+};
+struct Item
+{
+    bool bPending=true;
+    int ArmorType=-1,weapon=-1,grade=0,weight=0;
+};
+Map maps[Stages];
+Kit base[Roles];
+std::vector<Weapon> catalog;
+int chestRate;
+// Optional sensitivity analysis. These values never affect a standard replay.
+struct Trial { float healing=0,techHP=0,techArmor=0; } trial;
+void read()
+{
+    int count=0;
+    CHECK(std::cin>>count>>chestRate);
+    CHECK(count>0 && count<=240 && chestRate==80);
+    catalog.resize(count);
+    for(auto& d:catalog) CHECK(std::cin>>d.category>>d.slot>>d.level>>d.capacity>>d.damage>>d.rate>>d.accuracy>>d.range>>d.reload);
+    for(int i=0;i<Roles;++i)
+    {
+        auto& k=base[i];
+        CHECK(std::cin>>k.gun>>k.Hit>>k.Rate>>k.HP>>k.Armor>>k.Speed>>k.Duration>>k.Cooldown);
+        const auto& d=catalog.at(k.gun);
+        CHECK(FrontierStash::Fits(i,d.category));
+        k.capacity=d.capacity;k.reload=d.reload;k.range=d.range;
+        CHECK(k.Hit>0 && k.Rate>0 && k.capacity>0 && k.HP>0);
+    }
+    for(int id=1;id<=Stages;++id)
+    {
+        auto& m=maps[id-1];
+        int n;
+        CHECK(std::cin>>m.id>>m.life>>m.armor>>m.killXP>>m.bossXP>>m.xp>>m.side>>m.credits>>n);
+        CHECK(m.id==id && m.life+m.armor==Levels[Finals[id-1].Boss][id-1].Integrity);
+        m.groups.resize(Finals[id-1].Sectors-1);
+        FPopulation pop(id);
+        if(id==1)
+        {
+            CHECK(n==0);
+            for(auto p:FrontierRangeRules::Posts)
+                if(p.Sector<4) m.groups.at(p.Sector).push_back(p.Id);
+        }
+        else
+        {
+            int canyon=0;
+            for(int i=0;i<n;++i)
+            {
+                int s,above;CHECK(std::cin>>s>>above);
+                m.groups.at(s).push_back(above);
+            }
+            int section=0;
+            for(auto& wave:m.groups)
+            {
+                int index=0;
+                for(auto& type:wave)
+                {
+                    const int desired=id==2?Canyon[std::min(canyon++,27)][0]:Preferred(id,section+1,index,int(wave.size()));
+                    type=pop.Select(desired,id>=12 && type>0);
+                    ++index;
+                }
+                ++section;
+            }
+        }
+        for(const auto& wave:m.groups) for(int type:wave)
+        {
+            CHECK(type>=0 && type<26 && Species[type].Rank<3);
+            m.weight+=Species[type].XP;
+        }
+    }
+}
+
+struct Row
+{
+    int field=0,boss=0,chest=0,armor=0,guns=0,mods=0,fit=0,grade=-1,fired=0,hits=0,kills=0;
+    double bossTime=0;
+    int mats[6]={};
+};
+struct Career
+{
+    int role=0,level=1,xp=0,build=0;
+    FrontierBase::FState colony;
+    int shelf[6]={};
+    bool armorNext=false;
+    std::vector<Item> bag;
+    void start(int id)
+    {
+        role=id;
+        for(auto& k:base) bag.push_back({false,-1,k.gun});
+    }
+
+    // Only naturally earned talents and compatible, delivered items. No crafting,
+    // respec, sidearms, lab buffs, transferred profiles or bought supplies.
+    Kit equipment(bool tuned) const
+    {
+        Kit k=base[role];
+        if(tuned)
+        {
+            k.Hit=FrontierBalance::StarterHit(role,k.Hit);
+            if(role==2) k.healing=FrontierBalance::MedicHealPerSecond;
+            if(role==3) k.HP=FrontierBalance::TechnicianHP;
+        }
+        if(tuned && trial.healing>0)
+        {
+            if(role==2) k.healing=trial.healing;
+            if(role==3){k.HP=trial.techHP;k.Armor=trial.techArmor;}
+        }
+        FrontierBase::Apply(k,role,build,colony);
+        int armor[6]={-1,-1,-1,-1,-1,-1},mods[16]={};
+        const auto& starter=catalog[k.gun];
+        const auto cadence=[](const Weapon& d){return std::clamp(std::sqrt(d.rate/6.f),.55f,1.35f);};
+        const auto power=[](const Weapon& d){return std::clamp(1.f+(d.damage*d.rate-132.f)/760.f,.9f,1.14f);};
+        Kit best=k;
+        for(const auto& item:bag)
+        {
+            if(item.bPending) continue;
+            if(item.ArmorType>=0)
+            {
+                if(FrontierStash::Fits(role,-1,item.weight))
+                {
+                    int& slot=armor[item.ArmorType]; slot=std::max(slot,item.grade);
+                }
+                continue;
+            }
+            const auto& d=catalog[item.weapon];
+            if(!FrontierStash::Fits(role,d.category)) continue;
+            if(d.category==FrontierStash::Module)
+            {
+                CHECK(d.slot>0 && d.slot<16);
+                mods[d.slot]=std::max(mods[d.slot],5+item.grade);
+                continue;
+            }
+            Kit next=k;
+            const float speed=cadence(d)/cadence(starter);
+            next.Rate*=speed;
+            next.Hit*=(power(d)/power(starter))/speed*(d.category==7?1.1f:1.f)*(1.f+.08f*item.grade);
+            next.gun=item.weapon;
+            next.range=d.range;next.reload=d.reload;next.capacity=d.capacity;
+            if(next.dps()>best.dps()) best=next;
+        }
+        float incoming=1,interval=1,health=1,accuracy=catalog[best.gun].accuracy;
+        const int mass=FrontierStash::ArmorWeights[role]==1?-1:FrontierStash::ArmorWeights[role]==2?1:0;
+        int sets[6]={};
+        for(int grade:armor) if(grade>=0)
+        {
+            ++sets[grade];incoming-=.01f*(1.f+.5f*(mass+grade));interval+=.01f*mass;
+        }
+        for(int n:sets)
+        {
+            if(n>=2) health+=.05f;
+            if(n>=4) incoming*=.95f;
+            if(n>=6) best.Hit*=1.1f;
+        }
+        best.HP*=health;best.Armor=100.f-(100.f-best.Armor)*incoming;best.reload*=interval;
+        const float initial=best.range;
+        for(int slot=1;slot<16;++slot)
+        {
+            const float scale=.01f*mods[slot];
+            switch(slot)
+            {
+            case 2:best.range*=1+scale;break;
+            case 3:best.capacity+=int(std::ceil(best.capacity*scale*2));break;
+            case 4:case 8:best.reload*=1-scale;break;
+            case 5:case 9:best.Hit*=1+scale;break;
+            case 10:best.Rate*=1+scale;break;
+            default:accuracy+=(100-accuracy)*scale*2;best.range*=1+.5f*scale;break;
+            }
+        }
+        best.Hit*=1.f+.35f*(best.range/initial-1.f)+.005f*(accuracy-catalog[best.gun].accuracy);
+        CHECK(best.HP>0 && best.Armor>=0 && best.Armor<100 && best.dps()>0);
+        return best;
+    }
+
+    void payout(const Map& m,bool side,const std::vector<int>& defeated,Random& rng,Row& r)
+    {
+        int threat=8,earned=0;
+        const auto salvage=[&](){
+            int roll=rng.pick(10000);
+            ++r.mats[roll<5400?0:roll<7900?1:roll<8900?2:roll<9600?3:roll<9890?4:5];
+        };
+        salvage();
+        for(int id: defeated)
+        {
+            const auto& a=Species[id];threat+=a.Threat;earned+=a.XP;
+            if(m.id==1 || rng.pick(100)<a.Material) salvage();
+        }
+        const int budget=m.weight+(m.id==1?Species[20].XP:0)+(m.id==2 && side?Species[5].XP+Species[25].XP:0);
+        CHECK(earned==budget);
+        if(m.id%5==0) ++r.mats[5];
+        for(int i=0;i<6;++i) colony.Stock[i]+=r.mats[i];
+        colony.Credits+=m.credits;
+        xp+=m.xp+m.bossXP+XP(m.killXP-m.bossXP,budget,earned)+(side?m.side:0);
+        while(level<100)
+        {
+            int cost=int(std::nearbyint(100.*std::pow(1.08,level-1)));
+            if(xp<cost) break;
+            xp-=cost;++level;
+        }
+        constexpr int order[]={0,3,0,3,1,4,1,4,2,5,2,5};
+        for(int slot:order)
+            if(FrontierTraining::Rank(build,slot)<2 && FrontierTraining::CanLearn(level,build,slot))
+                build+=1<<(2*slot);
+        CHECK(FrontierTraining::Valid(level,build));
+        if((r.chest=rng.pick(100)<chestRate)!=0)
+        {
+            colony.Credits+=100+rng.pick(901);
+            if(rng.pick(100)<5) rng.pick(5);
+            r.grade=FrontierStash::Tier(rng.pick(10000),m.id,level,threat);
+            const int bonus=FrontierStash::Bonus(15,threat);
+            if(rng.pick(100)<40+bonus)
+            {
+                const int type=rng.pick(6),weight=rng.pick(3);
+                bag.push_back({true,type,-1,r.grade,weight});++r.armor;
+                r.fit+=int(FrontierStash::Fits(role,-1,weight));
+            }
+            auto draw=[&](bool module,int chance){
+                if(rng.pick(100)>=chance) return;
+                std::vector<int> pool;
+                for(int i=0;i<int(catalog.size());++i)
+                {
+                    const auto& d=catalog[i];
+                    if(d.level<=level && (d.category==FrontierStash::Module)==module) pool.push_back(i);
+                }
+                if(pool.empty()) return;
+                int pick=pool[rng.pick(int(pool.size()))];
+                bag.push_back({true,-1,pick,r.grade});
+                if(module) ++r.mods; else ++r.guns;
+                r.fit+=int(FrontierStash::Fits(role,catalog[pick].category));
+            };
+            draw(false,30+bonus);
+            if(m.id>=2) draw(true,8+(bonus*7+7)/15);
+        }
+        if(!colony.Levels[1]) FrontierBase::Build(colony,1,0);
+        FrontierCargo::Settle(bag,int(bag.size()),shelf,colony.Stock,armorNext,FrontierBase::Capacity(colony.Levels[1]),[](int){});
+    }
+};
+
+struct Pilot
+{
+    Kit k;
+    int role,ammo=0;
+    float skill,life=0,reload=0,delay=0,power=0,cooldown=0,rolling=0,ready=0,aim=0;
+    Random rng;
+    Row& row;
+
+    Pilot(Kit kit,int id,float ability,uint32_t seed,Row& data)
+        : k(kit),role(id),skill(ability),rng{seed},row(data) { spawn(); }
+    void spawn()
+    {
+        life=k.HP;ammo=k.capacity;reload=delay=power=cooldown=rolling=ready=0;
+        acquire();
+    }
+    void acquire(){aim=.12f+.25f*(1.f-skill)+.28f*rng.unit();}
+    bool hidden() const {return role==0 && power>0;}
+    void hurt(float raw)
+    {
+        if(rolling>0 || life<=0) return;
+        const float resistance=power<=0 ? 1.f:role==4?.4f:role==3?.5f:role==1?.75f:1.f;
+        life-=raw*(1.f-.01f*k.Armor)*resistance;
+    }
+    void dodge()
+    {
+        if(ready<=0 && rng.chance(.42f+.5f*skill))
+        {
+            rolling=FFrontierMotion::DodgeSeconds;
+            ready=FFrontierMotion::RecoverySeconds;
+        }
+    }
+    float tick(bool boss,bool fighting=true)
+    {
+        ready-=Dt;rolling-=Dt;power-=Dt;cooldown-=Dt;aim-=Dt;
+        if(fighting && cooldown<=0 && rolling<=0 && (role!=2 || life<k.HP*.8f) && rng.chance(Dt*(.55f+skill)))
+        {
+            power=k.Duration;cooldown=k.Cooldown;
+        }
+        // Time actually inside the medic's 3.5 m zone during strafing.
+        if(role==2 && power>0 && rng.chance(.13f+.21f*skill)) life=std::min(k.HP,life+k.HP*k.healing*Dt);
+        if(reload>0)
+        {
+            reload-=Dt;
+            if(reload<=0) ammo=k.capacity;
+            delay=0;return 0;
+        }
+        delay-=Dt;
+        if(aim>0 || rolling>0 || !fighting){delay=std::max(0.f,delay);return 0;}
+        float hit=0;
+        while(delay<=0 && ammo>0)
+        {
+            delay+=1.f/(k.Rate*(role==4 && power>0?1.5f:1.f));
+            ++row.fired;
+            if(rng.chance((boss?.68f:.49f)+.27f*skill))
+            {
+                hit+=k.Hit;++row.hits;
+            }
+            if(--ammo==0) reload=k.reload;
+            if(rng.chance(.18f/k.Rate)) aim=.1f+rng.unit()*.4f;
+        }
+        return hit;
+    }
+    // A telegraph is harder to evade for slower pilots, a wide AoE, overlapping
+    // patterns and short warnings. A successful dodge also stops the player's gun.
+    void strike(FAttack a,bool boss,bool ship)
+    {
+        if(hidden() || rolling>0) return;
+        const float speed=k.Speed*(role==1 && power>0?1.35f:1.f);
+        const float crowd=a.Kind==Shot?.013f*std::min(8,a.Count-1):a.Kind==Blast?.04f:(a.Kind==Cut?.03f:0.f);
+        const float error=.19f-.17f*skill+.035f*(5.f-speed)+crowd+.09f*(.92f-a.Delay);
+        if(!rng.chance(std::clamp(error,.015f,.48f))) return;
+        if(boss || rng.chance(.46f)) dodge();
+        if(ship && !boss) {hurt(a.Power);return;}
+        int impacts=1;
+        if(a.Kind==Shot)
+        {
+            // Identical directions in a zero-spread volley share an impact line.
+            if(a.Width==0) impacts=a.Count;
+            else if(a.Width<=5 && a.Count>1 && rng.chance(.25f)) ++impacts;
+        }
+        else if(a.Kind!=Dash)
+            for(int n=1;n<a.Count;++n) impacts+=int(rng.chance(.5f-.32f*skill));
+        hurt(a.Power*impacts);
+    }
+};
+struct Contact
+{
+    int id,step=0;
+    float health,range,wait;
+    bool winding=false;
+    FAttack attack{};
+    Contact(int type,int idMap,Random& rng)
+        :id(type),health(Levels[type][idMap-1].Integrity),range(8+7*rng.unit()),wait(.75f+float(type%5)*.24f){}
+    void tick(Pilot& p,int idMap)
+    {
+        if(health<=0) return;
+        wait-=Dt;
+        if(winding)
+        {
+            if(wait>0) return;
+            p.strike(attack,false,idMap==1);
+            if(attack.Kind==Bomb && idMap!=1) health=0;
+            winding=false;++step;
+            wait=idMap==1?(id==19?2.95f:id==22?3.8f:id==23?2.f:id==25?2.45f:2.1f):
+                1.55f+float(id%4)*.21f+(attack.Kind==Shot?0:(attack.Count-1)*attack.Interval);
+            return;
+        }
+        if(p.hidden()) return;
+        const auto& unit=Species[id];
+        attack=unit.Attacks[step%2];
+        const auto& other=unit.Attacks[(step+1)%2];
+        if(idMap==1)
+        {
+            constexpr float powers[]={13,10,4,22,4,5,5};
+            attack={Shot,unit.Attacks[0].Reach,0,1,.68f+.11f*float(id%3),powers[id-19],0,0,0,0};
+        }
+        else if(range>attack.Reach && (other.Kind==Shot || other.Kind==Blast)) attack=other;
+        if(range>attack.Reach) range-=Levels[id][idMap-1].Speed*Dt;
+        else if(wait<=0){wait=std::max(.36f,attack.Delay);winding=true;}
+    }
+};
+void patrol(const Map& m,Pilot& p,const std::vector<int>& ids,std::vector<int>& defeated)
+{
+    // One to three patrol members in sight of a player in a corridor. No
+    // extra healing between groups. Defeated enemies do not respawn on death.
+    for(size_t begin=0;begin<ids.size();)
+    {
+        std::vector<Contact> visible;
+        const size_t end=std::min(ids.size(),begin+1+p.rng.pick(3));
+        for(;begin<end;++begin) visible.emplace_back(ids[begin],m.id,p.rng);
+        p.acquire();
+        int elapsed=0;
+        while(!visible.empty())
+        {
+            CHECK(++elapsed<20000);
+            auto& target=visible.front();
+            target.health-=p.tick(false);
+            for(auto& c:visible)
+            {
+                if(p.life<=0) break;
+                c.tick(p,m.id);
+            }
+            if(target.health<=0) p.acquire();
+            visible.erase(std::remove_if(visible.begin(),visible.end(),[&](const Contact& c){
+                if(c.health>0) return false;
+                defeated.push_back(c.id);return true;
+            }),visible.end());
+            if(p.life<=0)
+            {
+                ++p.row.field;p.spawn();
+                for(auto& c:visible){c.range=12;c.winding=false;c.wait=1;c.step=0;}
+            }
+        }
+        for(int i=0;i<32;++i) p.tick(false,false);
+    }
+}
+
+bool arena(const Map& m,Pilot& p,bool tuned)
+{
+    float life=m.life,armor=m.armor;
+    if(tuned) FrontierBalance::SoloBoss(m.id,life,armor);
+    FFrontierDuel d;d.Reset(life,armor);d.bActive=true;
+    int phase=1,index=0,frames=0;
+    float wait=.75f,range=14,heading=0,hold=0;
+    bool winding=false;
+    FAttack attack{};
+    p.acquire();
+    while(d.bActive)
+    {
+        CHECK(++frames<500000);
+        p.row.bossTime+=Dt;
+        d.Hit(p.tick(true));
+        if(!d.bActive) break;
+        if(m.id==16)
+        {
+            // Actual Commandant attacks, evasion, projectiles and collision tests.
+            // Movement policy circles the centre of the yard, sometimes pausing
+            // to reacquire the target. No perfect knowledge of future attacks.
+            if(hold<=0 && p.rng.chance(Dt*(.4f-.25f*p.skill))) hold=.35f+1.15f*p.rng.unit();
+            hold-=Dt;
+            if(hold<=0 || p.rolling>0) heading+=p.k.Speed*Dt/10.f;
+            const float x=10*std::sin(heading),z=575.f+10*std::cos(heading);
+            if(d.Move!=FFrontierDuel::Idle && d.Remaining>0 && d.Remaining<=Dt*1.1f) p.dodge();
+            d.bCloaked=p.hidden();
+            d.Step(Dt,x,z);
+            p.hurt(tuned?d.DamageDue:d.DamageDue*1.825f);
+        }
+        else
+        {
+            wait-=Dt;
+            if(winding)
+            {
+                if(wait<=0)
+                {
+                    p.strike(attack,true,m.id==1);
+                    wait=m.id==1?1.16f-.19f*(phase-1):1.15f-.17f*phase;
+                    if(attack.Kind!=Dash && attack.Kind!=Shot) wait+=attack.Interval*(attack.Count-1);
+                    winding=false;++index;
+                    range=std::min(p.k.range,range+2.5f+6.f*p.rng.unit());
+                }
+            }
+            else
+            {
+                const int next=PhaseFor((d.HP+d.Armor)/(life+armor));
+                if(next!=phase){phase=next;index=0;wait=1.05f;}
+                if(!p.hidden())
+                {
+                    attack=Finals[m.id-1].Actions[Technique(phase,index)];
+                    if(range>attack.Reach) range-=Dt*(m.id==1?3.44f:3.3f);
+                    else if(wait<=0)
+                    {
+                        if(m.id==1){attack.Power*=1.f+.04f*(phase-1);attack.Delay*=1.f-.09f*(phase-1);}
+                        wait=std::max(.36f,attack.Delay);winding=true;
+                    }
+                }
+            }
+        }
+        if(p.life<=0)
+        {
+            ++p.row.boss;
+            if(p.row.boss>=12) return false;
+            p.spawn();wait=.75f;range=14;heading=hold=0;winding=false;phase=1;index=0;
+            const float savedLife=d.HP,savedArmor=d.Armor;
+            d.Reset(life,armor);d.bActive=true;
+            if(m.id==1 || tuned){d.HP=savedLife;d.Armor=savedArmor;}
+        }
+    }
+    CHECK(d.HP==0 && d.Armor==0);return true;
+}
+void run(int sample,int role,bool tuned,float skill,uint32_t seed)
+{
+    Career career;career.start(role);
+    for(const auto& m:maps)
+    {
+        // Independent streams keep level rewards and encounters paired, even
+        // when a balance change alters the number of bullets fired.
+        const uint32_t key=seed^uint32_t(m.id*45139);
+        Random loot{key^0x79E20A49u^(uint32_t(role)*0x9E3779B9u)},route{key^0xDFE521BAu};
+        const bool side=route.chance(.35f+.45f*skill);
+        Row row;
+        const auto kit=career.equipment(tuned);
+        Pilot p(kit,role,skill,key^0x3D792EE1u,row);
+        std::vector<int> defeated;
+        for(const auto& wave:m.groups) patrol(m,p,wave,defeated);
+        if(side && m.id==2) patrol(m,p,{5,25},defeated);
+        row.kills=int(defeated.size());
+        // The game awards rolls after evacuation. Use the same species order
+        // for both variants so a self-detonation cannot perturb subsequent rolls.
+        std::sort(defeated.begin(),defeated.end());
+        const bool won=arena(m,p,tuned);
+        if(won) career.payout(m,side,defeated,loot,row);
+        std::cout<<int(tuned)<<','<<sample<<','<<role<<','<<skill<<','<<m.id<<','<<int(won)<<','<<career.level<<','
+            <<kit.dps()<<','<<row.field<<','<<row.boss<<','<<row.bossTime<<','<<row.kills<<','<<row.fired<<','<<row.hits<<','
+            <<row.chest<<','<<row.armor<<','<<row.guns<<','<<row.mods<<','<<row.fit<<','<<row.grade;
+        for(int mat:row.mats) std::cout<<','<<mat;
+        std::cout<<'\n';
+        if(!won) break;
+    }
+}
+int main(int argc,char** argv)
+{
+    if(argc>1)
+    {
+        CHECK(argc==4);
+        trial.healing=float(std::atof(argv[1]));trial.techHP=float(std::atof(argv[2]));
+        trial.techArmor=float(std::atof(argv[3]));
+        CHECK(trial.healing>0 && trial.healing<=.1f && trial.techHP>0 && trial.techHP<300 &&
+              trial.techArmor>=0 && trial.techArmor<100);
+    }
+    std::ios::sync_with_stdio(false);std::cin.tie(nullptr);
+    std::cout<<std::fixed<<std::setprecision(3);
+    int samples;uint32_t seed;
+    CHECK(std::cin>>samples>>seed);
+    CHECK(samples>0 && samples<=1000 && seed!=0);
+    read();
+    Random rng{seed};
+    for(int sample=0;sample<samples;++sample)
+    {
+        const float skill=.12f+.82f*(sample+rng.unit())/samples;
+        const uint32_t stream=rng.next();
+        for(int role=0;role<Roles;++role)
+        {
+            if(trial.healing>0 && role!=2 && role!=3) continue;
+            if(!trial.healing) run(sample,role,false,skill,stream);
+            run(sample,role,true,skill,stream);
+        }
+    }
+}

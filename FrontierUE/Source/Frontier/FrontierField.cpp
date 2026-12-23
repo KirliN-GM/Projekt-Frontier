@@ -4,6 +4,8 @@
 #include "FrontierCareer.h"
 #include "FrontierMenuSave.h"
 #include "FrontierFlight.h"
+#include "FrontierTactics.h"
+#include "FrontierFrustum.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -138,6 +140,7 @@ void FFrontierField::Start(AFrontierPilot& P)
             const int32 Id=Roster.Select(Pick,P.MapId>=12 && Posts[I].Z>220);
             auto& A=Agents.AddDefaulted_GetRef();
             A.Id=Id; A.Sector=Sector;
+            A.Lane=FrontierTactics::Lane(I,Sector);
             A.Home=A.Feet=Posts[I];
             A.HP=Levels[Id][P.MapId-1].Integrity;
             Weight+=Species[Id].XP;
@@ -198,6 +201,7 @@ void FFrontierField::Retry(AFrontierPilot& P)
         A.Phase=1;
         A.Action=A.Visible=false;
         A.Wind=A.Flash=A.Notice=A.Kick=0;
+        A.Memory=A.CoverTime=A.Radio=A.ThinkDebt=A.CoverCooldown=0;
         A.Pattern.Reset();
     }
     Refresh=0;
@@ -234,6 +238,8 @@ void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
     }
     Victim->HP-=DamageValue;
     Victim->Notice=5;
+    Victim->LastContact=P.Feet();
+    Victim->Memory=2.2f;
     Victim->Flash=.1f;
     if (Victim->HP<=0)
     {
@@ -343,7 +349,28 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
     const bool Hidden=P.PowerLeft>0 && P.RoleIndex==0;
     const bool Seen=!Hidden && (A.Boss || Range<(A.Notice>0?2600:1550)) &&
         !FrontierArena::Blocked(P,A.Feet+FVector(0,0,120),Player+FVector(0,0,120));
-    if (Seen && !A.Boss) P.Spot(A.Id);
+    A.Memory-=Dt;
+    A.Radio-=Dt;
+    A.CoverTime-=Dt;
+    A.CoverCooldown-=Dt;
+    if (Seen && !A.Boss)
+    {
+        P.Spot(A.Id);
+        A.LastContact=Player;
+        A.Memory=2.15f;
+        if (A.Radio<=0.f)
+        {
+            A.Radio=1.6f;
+            for (auto& Friend:Agents)
+            {
+                if (&Friend==&A || Friend.Memory>.2f || !Friend.Visible ||
+                    !FrontierTactics::CanRelay(A.Sector,Friend.Sector,Friend.HP>0,Friend.Boss,
+                        FVector::DistSquared2D(A.Feet,Friend.Feet),Friend.Feet.Z-A.Feet.Z)) continue;
+                Friend.LastContact=Player;
+                Friend.Memory=1.75f;
+            }
+        }
+    }
     if (A.Boss)
     {
         const int32 Current=PhaseFor((P.Duel.HP+P.Duel.Armor)/FMath::Max(1.f,P.Duel.MaxHP+P.Duel.MaxArmor));
@@ -363,8 +390,30 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
         (R.Attacks[(A.Step+1)%2].Kind==Shot || R.Attacks[(A.Step+1)%2].Kind==Blast)) M=R.Attacks[(A.Step+1)%2];
     A.Delay-=Dt;
     const bool Ranged=M.Kind==Shot || M.Kind==Blast;
+    const FVector Offset(0,0,81);
+    const FVector Axis=Delta.GetSafeNormal2D(), Side(-Axis.Y*A.Lane,Axis.X*A.Lane,0);
+    if (A.CoverCooldown<=0 && FrontierTactics::Cover(Ranged,A.Boss,A.Flash,A.Delay,Seen))
+    {
+        // Only commit to reachable hard cover. Never warp or move through geometry.
+        A.CoverCooldown=3.5f;
+        for (double Angle:{1.,-1.})
+        {
+            const FVector Candidate=A.Feet+Side*(Angle*195.)-Axis*86.;
+            FVector Safe;
+            if (Candidate.X>=P.Campaign.Gate.X-65 || !FrontierArena::Place(P,Safe,Candidate) ||
+                FrontierArena::Blocked(P,A.Feet+Offset,Safe+Offset)) continue;
+            if (FrontierArena::Blocked(P,Safe+Offset,Player+Offset))
+            { A.Shelter=Safe; A.CoverTime=1.15f; break; }
+        }
+    }
     if (Seen && A.Delay<=0 && Range<=M.Reach*100. && (Ranged || FMath::Abs(Delta.Z)<145))
     {
+        if (!A.Boss)
+        {
+            int32 Busy=0;
+            for(const auto& Other:Agents) if(Other.Visible && Other.Action && Other.HP>0) ++Busy;
+            if(Busy>=FrontierTactics::Limit(P.MapId)) { A.Delay=.22f; return; }
+        }
         A.Action=true;
         A.Move=M;
         A.Start=A.Feet;
@@ -394,22 +443,40 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
     }
     const double Drift=A.Boss?0:170.;
     const FVector Patrol=A.Home+FVector(Drift*FMath::Sin(Timer*.69+A.Id),Drift*.55*FMath::Cos(Timer+A.Sector),0);
-    const FVector Toward=Seen?Delta:Patrol-A.Feet;
-    if (Seen && Range<FMath::Max(94.,M.Reach*(Ranged?48.:70.)))
+    const bool Investigate=!Seen && !A.Boss && A.Memory>0;
+    FVector Toward=Seen?Delta:(Investigate?A.LastContact:Patrol)-A.Feet;
+    double Stride=Seen?1.:Investigate?.73:.34;
+    if (A.CoverTime>0 && A.Delay>0) Toward=A.Shelter-A.Feet;
+    else if (Seen && Range<FMath::Max(94.,M.Reach*(Ranged?48.:70.)))
     {
-        A.Heading=Delta.Rotation().Yaw;
-        return;
+        A.Heading=FMath::FixedTurn(A.Heading,float(Delta.Rotation().Yaw),Dt*330.f);
+        if (!Ranged || A.Boss || A.Delay<.24) return;
+        // Alternate flanks after each shot and back off if the player closes in.
+        Toward=Side*((A.Step&1)?190.:-190.)-Axis*(Range<410.?245.:0.);
+        Stride=.52;
     }
-    if (!Seen && (A.Boss || Toward.Size2D()<26)) return;
+    if ((!Seen && A.Boss) || Toward.Size2D()<26) return;
     const double Speed=A.Boss?330.:Levels[A.Id][P.MapId-1].Speed*100.;
     const auto Direction=Toward.GetSafeNormal2D();
-    A.Heading=FMath::FixedTurn(A.Heading,float(Direction.Rotation().Yaw),Dt*300.f);
-    FVector Next=A.Feet+Direction*FMath::Min(Toward.Size2D(),Speed*Dt*(Seen?1.:.34));
-    if (A.Boss) Next.X=FMath::Max(P.Campaign.Gate.X+160.,Next.X);
-    if (!A.Boss && Next.X>=P.Campaign.Gate.X-65) return;
-    const FVector Offset(0,0,81);
-    if (!FrontierArena::Blocked(P,A.Feet+Offset,Next+Offset+Direction*38.) && FrontierArena::Place(P,Next,Next))
-        A.Feet=Next;
+    A.Heading=FMath::FixedTurn(A.Heading,float((Seen?Delta:Direction).Rotation().Yaw),Dt*300.f);
+    const double Step=FMath::Min(Toward.Size2D(),Speed*Dt*Stride);
+    for(double Angle:{0.,55.*A.Lane,-55.*A.Lane,92.*A.Lane})
+    {
+        const auto Along=Angle==0?Direction:FRotator(0,Angle,0).RotateVector(Direction);
+        FVector Next=A.Feet+Along*Step;
+        if (A.Boss) Next.X=FMath::Max(P.Campaign.Gate.X+160.,Next.X);
+        else if (Next.X>=P.Campaign.Gate.X-65) continue;
+        bool Crowded=false;
+        if (!A.Boss && (Seen || Investigate))
+            for(const auto& Other:Agents)
+            {
+                if (&A==&Other || !Other.Visible || Other.HP<=0 || FMath::Abs(Other.Feet.Z-Next.Z)>125.) continue;
+                const double Gap=FVector::DistSquared2D(Next,Other.Feet);
+                if (Gap<99.*99. && Gap<FVector::DistSquared2D(A.Feet,Other.Feet)) {Crowded=true;break;}
+            }
+        if (Crowded || FrontierArena::Blocked(P,A.Feet+Offset,Next+Offset+Along*38.)) continue;
+        if (FrontierArena::Place(P,Next,Next)) { A.Feet=Next; break; }
+    }
 }
 
 void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
@@ -439,8 +506,12 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         const bool Show=A.HP>0 && (A.Boss?P.bCheckpoint:!P.bCheckpoint && FVector::DistSquared2D(A.Feet,Here)<FMath::Square(FMath::Max(4650.,P.Campaign.Classes[P.RoleIndex].Range*100.+150.)));
         if (Show!=A.Visible) Refresh=0;
         A.Visible=Show;
-        if (!Show) continue;
-        Think(P,A,Dt);
+        if (!Show) { A.ThinkDebt=0; continue; }
+        A.ThinkDebt+=Dt;
+        if (A.ThinkDebt<FrontierTactics::Sleep(FVector::DistSquared2D(A.Feet,Here),
+            A.Action || A.Boss || A.Notice>0 || A.Flash>0 || A.Memory>0)) continue;
+        Think(P,A,FMath::Min(A.ThinkDebt,.14f));
+        A.ThinkDebt=0;
         if (A.Boss)
         {
             const double Width=P.MapId==2?1020.:1980.;
@@ -524,11 +595,12 @@ void FFrontierField::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
 
 void FFrontierField::Render(AFrontierPilot& P)
 {
+    const FFrontierFrustum Frustum(*P.View);
     // The convoy and emergency silhouettes share material batches.
     TArray<FTransform> Instances[10];
     for (auto& A:Agents)
     {
-        if (!A.Visible || A.HP<=0)
+        if (!A.Visible || A.HP<=0 || (!A.Boss && !A.Action && Frustum.Outside(A.Feet)))
         {
             A.Figure.Hide(Timer,A.HP<=0);
             continue;
@@ -537,7 +609,8 @@ void FFrontierField::Render(AFrontierPilot& P)
         const float Height=A.Boss?355.f:A.Id==12?82.f:A.Id==23?115.f:134.f+Rank*30.f;
         const float Warn=A.Action?1.f-A.Wind/FMath::Max(.36f,A.Move.Delay):0.f;
         if(A.Figure.Draw(P,A.Boss?25+P.MapId:A.Id,A.Feet,A.Heading,Timer,Height,
-                         Warn,A.Kick/.265f,A.Flash/.1f))continue;
+                         Warn,A.Kick/.265f,A.Flash/.1f,FrontierTactics::UpdateInterval(
+                             FVector::DistSquared2D(A.Feet,P.Feet()),A.Boss,A.Action || A.Kick>0,A.Flash>0)))continue;
         // A missing cooked asset must not leave the player fighting invisible enemies.
         const float Size=A.Boss?1.98f:.87f+.09f*Rank;
         const float Swing=FMath::Sin(Timer*7+A.Id);

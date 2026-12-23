@@ -23,7 +23,7 @@ bool UFrontierCareer::ExchangeCargo(int32 Incoming,int32 Outgoing,int64 Expected
     {
         if (!Items.IsValidIndex(Outgoing)) return false;
         auto& Hold=Items[Outgoing];
-        if (Hold.bPending || Hold.bFavorite || Hold.RoleMask || Hold.SideMask) return false;
+        if (Hold.bPending || Hold.bFavorite || Hold.RoleMask || Hold.SideMask || InBuild(Outgoing)) return false;
         Hold.bPending=true;
     }
     Items[Incoming].bPending=false;

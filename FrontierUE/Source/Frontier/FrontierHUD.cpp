@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierStory.h"
 #include "FrontierRewards.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
@@ -57,6 +58,7 @@ void AFrontierHUD::DrawHUD()
         Label(P->LoadError,20,20,Danger);
         return;
     }
+    if (P->Shuttle) { DrawFlight(*P); return; }
     if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }
     if (P->bShip && P->Patrol.DrawConsole(*P,*this,*Canvas)) return;
     if (!P->bShip && P->Patrol.DrawGround(*P,*this,*Canvas,P->Preferences->bEnglish)) return;
@@ -116,7 +118,7 @@ void AFrontierHUD::DrawHUD()
     const FVector Relative = P->GetActorTransform().InverseTransformPosition(Target);
     const FVector2D Dir = FVector2D(Relative.Y,-Relative.X).GetSafeNormal();
     const bool CloseView=P->Preferences->ViewMode!=0;
-    const FVector2D Tip(W*.5 + 100*Scale*Dir.X,(CloseView?200*Scale:H*.5) + 100*Scale*Dir.Y);
+    const FVector2D Tip(W*.5 + 100*Scale*Dir.X,(CloseView?240*Scale:H*.5) + 100*Scale*Dir.Y);
     if (CloseView && P->Life>0 && !P->PilotMotion.Dodging() && !P->bCleared)
     {
         FVector Aim=Project(P->Flash>0?P->ShotEnd:P->AimEnd);
@@ -232,6 +234,32 @@ void AFrontierHUD::DrawHUD()
         return;
     }
     P->WorldFx.Draw(*P,*this);
+    if (P->RadioTime>0 && P->RadioEvent && !P->bCleared)
+    {
+        const auto& Radio=FrontierStory::Chapters[Arena.Id-1];
+        const FrontierStory::FVoice* Voice=&Radio.Sender;
+        if (P->RadioEvent==FrontierStory::Answer) Voice=&Radio.Pilot;
+        if (P->RadioEvent==FrontierStory::Receipt) Voice=&Radio.Rescue;
+        if (P->RadioEvent==FrontierStory::Clear) Voice=&Radio.Exit;
+        FString Message=FrontierStory::Say(*Voice,EN),Speaker=Voice->Name;
+        if (P->RadioEvent==FrontierStory::Request) Message=EN?Arena.RequestEN:Arena.Request;
+        if (P->RadioEvent==FrontierStory::Boss)
+        {
+            Speaker=TEXT("Kestrel 07");
+            Message=(EN?Arena.BossEN:Arena.Boss)+(EN?TEXT(" on my scope. Keep the pad clear."):TEXT(" na radarze. Zostawcie wolne lądowisko."));
+        }
+        FString TopLine,BottomLine;
+        FrontierStory::Split(Message,TopLine,BottomLine);
+        // Offset towards movement so the right-hand jump/fire buttons stay clear.
+        const float X=Total*.5f-357,Y=H/Scale-152;
+        const auto Accent=P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:Signal;
+        Block(X,Y,584,81,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
+        Block(X,Y,3,81,Accent);
+        Text(Speaker.ToUpper(),X+16,Y+16,395,11,Accent);
+        Text(FString::Printf(TEXT("COM   /   %02d"),Arena.Id),X+435,Y+16,132,10,Ice,1);
+        Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?49:39),550,13,Paper);
+        if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+61,550,13,Paper);
+    }
     DrawControls(*P);
 #if !PLATFORM_ANDROID && !PLATFORM_IOS
     DrawRect(Panel,0,H-46*Scale,W,46*Scale);

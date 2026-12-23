@@ -37,6 +37,10 @@ int main()
         }
     }
     A=Item{}; B=Item{};
+    const auto Reserved=[](int){ return true; };
+    assert(Evaluate(Bag,2,0,Fuse,0,20,100,0,100,false,Reserved).Reason==Spare);
+    assert(Evaluate(Bag,2,0,Recycle,0,20,100,0,100,false,Reserved).Reason==InPreset);
+    assert(Evaluate(Bag,2,0,Improve,0,20,100,0,100,false,Reserved).Available());
     for(int R=0;R<20;++R) for (int L=0;L<=20;++L)
     {
         A.Rank=R;

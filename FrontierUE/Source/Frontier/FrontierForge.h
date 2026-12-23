@@ -5,7 +5,7 @@
 namespace FrontierForge
 {
 enum ERecipe { Improve, Fit, Paint, Fuse, Recycle };
-enum EReason { Ready, Invalid, Facility, Stock, Same, Maximum, Grade, Spare, Favorite, Worn, Starter, Level, Unsupported, Full };
+enum EReason { Ready, Invalid, Facility, Stock, Same, Maximum, Grade, Spare, Favorite, Worn, Starter, Level, Unsupported, Full, InPreset };
 struct FQuote
 {
     EReason Reason=Invalid;
@@ -19,8 +19,10 @@ bool SpareFor(const Item& Pick,const Item& Other)
         && Other.Grade==Pick.Grade && Other.Stars==Pick.Stars && !Other.RoleMask && !Other.SideMask
         && !Other.bFavorite && !Other.Rank && !Other.Fitting && !Other.Livery;
 }
-template<class Items>
-FQuote Evaluate(const Items& Bag,int Count,int Index,int Op,int Target,int Armory,long long Total,int SameGrade,int PilotLevel,bool IsStarter)
+struct FNoPresets { constexpr bool operator()(int) const { return false; } };
+template<class Items,class Protected=FNoPresets>
+FQuote Evaluate(const Items& Bag,int Count,int Index,int Op,int Target,int Armory,long long Total,int SameGrade,int PilotLevel,bool IsStarter,
+    Protected InBuild={})
 {
     FQuote Q;
     if (Index<0 || Index>=Count || Op<Improve || Op>Recycle) return Q;
@@ -36,7 +38,7 @@ FQuote Evaluate(const Items& Bag,int Count,int Index,int Op,int Target,int Armor
         else
         {
             Q.Reason=Spare;
-            for (int I=0;I<Count;++I) if (I!=Index && SpareFor(Pick,Bag[I]))
+            for (int I=0;I<Count;++I) if (I!=Index && SpareFor(Pick,Bag[I]) && !InBuild(I))
             {
                 Q.Reason=Ready;
                 Q.Donor=I;
@@ -51,6 +53,7 @@ FQuote Evaluate(const Items& Bag,int Count,int Index,int Op,int Target,int Armor
         Q.Units=(Pick.Grade>=3?3:2)+(Pick.Stars>1?Pick.Stars-1:0);
         if (Pick.bFavorite) Q.Reason=Favorite;
         else if (Pick.RoleMask || Pick.SideMask) Q.Reason=Worn;
+        else if (InBuild(Index)) Q.Reason=InPreset;
         else if (Pick.RequiredLevel>PilotLevel) Q.Reason=Level;
         else if (SameGrade>INT_MAX-Q.Units) Q.Reason=Full;
         else

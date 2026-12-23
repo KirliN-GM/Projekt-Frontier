@@ -108,6 +108,7 @@ struct FProfile
         const FVector InverseScale=Dimensions/FVector(Front-Rear,Width,Height);
         TArray<FVertexInstanceID> Ids;
         Ids.Reserve(Vertices);
+        B.Attr.GetVertexInstanceUVs().SetNumChannels(2);
         for (int32 I=0;I<Vertices;++I)
         {
             const uint8* V=Data+16*I;
@@ -115,6 +116,7 @@ struct FProfile
             const FVector N=FVector(Signed(V+6),Signed(V+8),Signed(V+10))*InverseScale;
             const auto Id=B.V(P,N.GetSafeNormal(SMALL_NUMBER,FVector::UpVector),0xFFFFFF);
             B.Attr.GetVertexInstanceUVs()[Id]=FVector2f(float(Unit(V+12)),float(Unit(V+14)));
+            B.Attr.GetVertexInstanceUVs().Set(Id,1,FVector2f(float((P.X+.43*P.Y)/37.),float((P.Z-.73*P.Y)/37.)));
             Ids.Add(Id);
         }
         for (int32 I=0;I<Indices;I+=3)
@@ -135,7 +137,8 @@ UStaticMesh* WeaponProfile(const FString& Id,int32 Role,const FVector& Tip,bool&
     }();
     FProfile Source;
     if (!Source.Read(Profiles,Id)) return nullptr;
-    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Originals/M_Forge.M_Forge"));
+    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldWeapon.M_FieldWeapon"));
+    if (!Material) Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Originals/M_Forge.M_Forge"));
     FBuilder Mesh;
     Source.Sculpt(Mesh,Role,Tip);
     Optical=Role==4 && Source.Kind==7;
@@ -542,6 +545,8 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         }
     }
     auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+    auto* Plate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
+    if (!Plate) Plate=Material;
     if (Material)
     {
         bSegmented=Role==4 || !Skin.IsValid();
@@ -562,7 +567,8 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
             else if (I==Magazine)
             {
                 Cartridge(B,Role,bOptical,Kit.Weapon);
-                auto* Feed=B.Bake(Material);
+                B.FitEquipmentUVs();
+                auto* Feed=B.Bake(Plate);
                 Store(Feed,Magazine);
                 Store(Feed,Spent);
                 continue;
@@ -580,6 +586,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                         Store(BareTitan[I].Get(),I);
                         continue;
                     }
+                    if (!Bare) B.FitEquipmentUVs();
                     if (!Heavy) Heavy=MakeUnique<FrontierAvatarTitan::FSculpt>();
                     HeavySurface(B,Heavy->Parts[I]);
                     if (Bare)
@@ -591,7 +598,8 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                 else if (bSegmented && I>=ThighL)
                     Limb(B,I>=ThighR ? I-SideStride:I,I>=ThighR?1:-1,false);
             }
-            if (B.Mesh.Triangles().Num()>0 && !Store(B.Bake(Material),I))
+            if (Role!=4 || I>=Bones) B.FitEquipmentUVs();
+            if (B.Mesh.Triangles().Num()>0 && !Store(B.Bake(Plate),I))
             {
                 if (I==Rotor) bOptical=false;
                 UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG geometry failed at joint %d"),I);
@@ -696,6 +704,7 @@ bool FFrontierRigGeometryTest::RunTest(const FString&)
         FBuilder B;
         Profile.Sculpt(B,I,Tips[I]);
         TestEqual(TEXT("Profile topology"),B.Mesh.Triangles().Num(),Profile.Indices/3);
+        TestTrue(TEXT("Detail UVs independent of atlas"),B.Attr.GetVertexInstanceUVs().GetNumChannels()==2);
         TestTrue(TEXT("Non-empty weapon"),B.Mesh.Triangles().Num()>100);
     }
     FProfile Invalid;

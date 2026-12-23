@@ -12,6 +12,9 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     const auto& Pads=Pilot.Pads;
     const float S=Layout.Scale;
     const bool EN=Pilot.Preferences->bEnglish;
+    // Targets sit near the horizon in shoulder and first-person views. Keep the
+    // same reach and hit areas, but let enemies show through unpressed controls.
+    const bool CloseView=Pilot.Preferences->ViewMode!=0;
     const FLinearColor Aqua(.14f,.95f,.89f), White(.91f,.98f,1.f), Amber(1.f,.63f,.19f);
     const FLinearColor Back(.003f,.012f,.026f,.84f);
     static const FName AtlasName(TEXT("TouchControls"));
@@ -57,13 +60,13 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         const bool Active=Pads.Held(I==0?Key::Left:Key::Right);
         const FVector2D Center=Layout.Hat[I];
         const FVector2D Thumb=Center+Pads.Stick[I]*(96*S);
-        Tile(Center,288,0,0,300,Active?.94f:.74f);
+        Tile(Center,288,0,0,300,Active?.94f:(CloseView?.48f:.74f));
         if (Active)
         {
             Ring(Center,146,Movement?Aqua:Amber,1);
             DrawLine(Center.X,Center.Y,Thumb.X,Thumb.Y,Movement?Aqua:Amber,6*S);
         }
-        Tile(Thumb,120,600,Movement?0:172,160,1);
+        Tile(Thumb,120,600,Movement?0:172,160,CloseView && !Active?.58f:1.f);
         Caption(Center+FVector2D(0,164*S),
             Movement?(EN?TEXT("MOVE"):TEXT("RUCH")):!Pilot.Preferences->bAutoFire?(EN?TEXT("AIM"):TEXT("CELUJ")):(Pilot.Preferences->ViewMode==0?(EN?TEXT("TURN / FIRE"):TEXT("OBRÓT / OGIEŃ")):(EN?TEXT("AIM / FIRE"):TEXT("CEL / OGIEŃ"))),
             Active?(Movement?Aqua:Amber):White,1.34f,true);
@@ -72,7 +75,8 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
                     const FString& Str,float Timer,float Total)
     {
         const bool Active=Pads.Held(K);
-        Tile(Center,Side,X,Y,Size,Timer>0?.68f:.96f);
+        const float Opacity=CloseView && !Active ? (Timer>0?.30f:.43f) : (Timer>0?.68f:.96f);
+        Tile(Center,Side,X,Y,Size,Opacity);
         if (Timer>0) Ring(Center,Side*.47f,Amber,FMath::Clamp(Timer/FMath::Max(Total,.01f),0.f,1.f));
         else if (Active) Ring(Center,Side*.48f,Aqua,1);
         Caption(Center+FVector2D(0,Side*.22f*S),Timer>0?FString::Printf(TEXT("%.1f s"),Timer):Str,
@@ -80,7 +84,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     };
     const auto Trigger=Layout.Trigger;
     const bool Shooting=Pads.Held(Key::Fire);
-    Tile(Trigger,166,0,0,300,Shooting?1.f:.82f);
+    Tile(Trigger,166,0,0,300,Shooting?1.f:(CloseView?.42f:.82f));
     Ring(Trigger,78,Shooting?Aqua:Amber,1);
     Ring(Trigger-FVector2D(0,14*S),23,White,1);
     for (const FVector2D V:{FVector2D(1,0),FVector2D(0,1)})

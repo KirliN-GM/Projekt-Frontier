@@ -6,6 +6,7 @@
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
 #include "FrontierRigMesh.h"
+#include "FrontierFrustum.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -150,8 +151,10 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
     auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
     auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     UStaticMesh* Hulls[7]={};
-    for (int32 I=0;I<7;++I) Hulls[I]=Body(Armor,19+I);
-    UStaticMesh* Cannon=Turret(Armor);
+    // Generate the old fallback geometry only when the rig library is missing.
+    const bool Emergency=!FFrontierCreature::Available();
+    if (Emergency) for (int32 I=0;I<7;++I) Hulls[I]=Body(Armor,19+I);
+    UStaticMesh* Cannon=Emergency?Turret(Armor):nullptr;
     auto Part=[&](UStaticMesh* Mesh,FLinearColor Glow)
     {
         auto* Piece=NewObject<UStaticMeshComponent>(&Pilot,NAME_None,RF_Transient);
@@ -180,9 +183,12 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
         const auto& Map=Pilot.Campaign.Maps[0];
         G.HP=K.Rank==3 ? FrontierRangeRules::FShield{Map.HP,Map.Armor}:FrontierRangeRules::Guard(K.Rank,K.Weight);
         G.Yaw=Entry.Sector ? -90.f:180.f;
-        G.Body=Part(Hulls[Entry.Id-19],FLinearColor(.07f,.13f,.19f));
-        G.Gun=Part(Cannon,FLinearColor(.24f,.28f,.3f));
-        G.Sight=Part(nullptr,FLinearColor(1.7f,.08f,.025f));
+        if (Emergency)
+        {
+            G.Body=Part(Hulls[Entry.Id-19],FLinearColor(.07f,.13f,.19f));
+            G.Gun=Part(Cannon,FLinearColor(.24f,.28f,.3f));
+            G.Sight=Part(nullptr,FLinearColor(1.7f,.08f,.025f));
+        }
         G.Alert=Part(nullptr,FLinearColor(1.3f,.19f,.02f));
         G.Track=Part(nullptr,FLinearColor(1.85f,.48f,.05f));
         G.Cooldown=.85f+.35f*(Guards.Num()%4);
@@ -251,8 +257,10 @@ void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
     Victim->HP.Hit(Power);
     Victim->Red=.12f;
     Victim->Memory=5;
+    Victim->LastContact=P.GetActorLocation();
     if (Victim->Post.Team>0)
-        for (auto& G:Guards) if (G.Post.Team==Victim->Post.Team) G.Memory=4.f;
+        for (auto& G:Guards) if (G.Post.Team==Victim->Post.Team && G.Post.Sector==Victim->Post.Sector)
+        { G.Memory=4.f; G.LastContact=Victim->LastContact; }
     if (!Victim->Alive() && Mission.Defeat(Victim->Post.Sector))
     {
         P.JobIndex=1; // The sortie belongs to this pilot from the first defeat.
@@ -380,7 +388,7 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
             }
             else Update(P,G,I,Dt);
         }
-        Draw(G,I);
+        Draw(P,G,I);
     }
     DrawRegent(Guards.Last());
     AdvanceShip(P,Dt);
@@ -420,6 +428,7 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
     G.Red-=Dt;
     G.Rest-=Dt;
     G.Memory=Active ? 3.2f:FMath::Max(0.f,G.Memory-Dt);
+    if (Active) G.LastContact=Player;
     if (G.Tell>0)
     {
         G.Tell-=Dt;
@@ -460,7 +469,8 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
         const auto Toward=(Player-G.Location).GetSafeNormal2D();
         const FVector Side(-Toward.Y,Toward.X,0);
         const double Range=G.Post.Id==23 ? 275.:K.Reach*.59;
-        if (!Visible || Distance>Range+135.) Goal=Player;
+        if (!Visible) Goal=G.LastContact;
+        else if (Distance>Range+135.) Goal=Player;
         else if (Distance<Range-145.) Goal=G.Location-Toward*145.;
         else Goal=G.Location+Side*((int32(Time*.5)+Index)%2 ? 180.:-180.);
     }
@@ -513,7 +523,7 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
     G.Yaw=FMath::FixedTurn(G.Yaw,float(Heading),Dt*190.f);
 }
 
-void FFrontierPatrol::Draw(FGuard& G,int32 Index) const
+void FFrontierPatrol::Draw(AFrontierPilot& P,FGuard& G,int32 Index) const
 {
     const bool Show=G.Alive() && G.Post.Sector==Current;
     if(!Show)G.Figure.Hide(Time,!G.Alive() && G.Post.Sector==Current);
@@ -522,11 +532,17 @@ void FFrontierPatrol::Draw(FGuard& G,int32 Index) const
     const float Warn=Crown?(Regent.Delay>0?1-Regent.Delay/FMath::Max(.01f,Regent.Period):0):
         (G.Tell>0?1-G.Tell/(.68f+.11f*(Index%3)):0);
     const float Snap=Crown?Regent.Recoil/.27f:G.Burst/.11f;
-    const bool Detail=Show && G.Figure.Draw(*G.Body->GetOwner(),Crown?26:G.Post.Id,
-        G.Location,G.Yaw,Time,K.Height,Warn,Snap,G.Red/.12f);
-    G.Body->SetVisibility(Show && !Detail);
-    G.Gun->SetVisibility(Show && !Detail);
-    G.Sight->SetVisibility(Show && !Detail);
+    const bool Far=!Crown && Warn<=0 && Snap<=0 && G.Red<=0 && FVector::DistSquared2D(P.Feet(),G.Location)>2200.*2200.;
+    const bool Outside=Show && Far && FFrontierFrustum(*P.View).Outside(G.Location);
+    if (Outside) G.Figure.Hide(Time,false);
+    const bool Detail=Outside || (Show && G.Figure.Draw(P,Crown?26:G.Post.Id,
+        G.Location,G.Yaw,Time,K.Height,Warn,Snap,G.Red/.12f,Far?.095f:.025f));
+    if (G.Body.IsValid())
+    {
+        G.Body->SetVisibility(Show && !Detail);
+        G.Gun->SetVisibility(Show && !Detail);
+        G.Sight->SetVisibility(Show && !Detail);
+    }
     const bool Tracking=Show && (G.Tell>0 || G.Burst>0);
     G.Alert->SetVisibility(Tracking);
     G.Track->SetVisibility(Tracking);
@@ -538,10 +554,13 @@ void FFrontierPatrol::Draw(FGuard& G,int32 Index) const
     const FRotator Bearing(0,G.Yaw,0);
     const auto Face=Tracking ? (G.Aim-Mount).Rotation():Bearing;
     const FVector GunAt=Mount-Face.Vector()*(G.Burst>0 ? 6.*Scale:0.);
-    G.Body->SetWorldTransform(FTransform(FRotator(G.Red>0 ? 7:0,G.Yaw,0),Base,FVector(Scale)));
-    G.Gun->SetWorldTransform(FTransform(Face,GunAt,FVector(Scale)));
-    G.Sight->SetWorldTransform(FTransform(Face,GunAt+Face.RotateVector(FVector(30,0,4)*Scale),
-        FVector(.045,G.Red>0 ? .51:.26,G.Red>0 ? .15:.055)*Scale));
+    if (!Detail && G.Body.IsValid())
+    {
+        G.Body->SetWorldTransform(FTransform(FRotator(G.Red>0 ? 7:0,G.Yaw,0),Base,FVector(Scale)));
+        G.Gun->SetWorldTransform(FTransform(Face,GunAt,FVector(Scale)));
+        G.Sight->SetWorldTransform(FTransform(Face,GunAt+Face.RotateVector(FVector(30,0,4)*Scale),
+            FVector(.045,G.Red>0 ? .51:.26,G.Red>0 ? .15:.055)*Scale));
+    }
     if (!Tracking) return;
     G.Alert->SetWorldTransform(FTransform(FRotator(0,45,0),FVector(G.Aim.X,G.Aim.Y,
         FrontierRangeRules::DeckHeight(G.Post.Sector,G.Aim.Y)+8.),FVector(1.4,.065,.065)));

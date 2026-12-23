@@ -40,10 +40,25 @@ void AFrontierPilot::Tick(float Seconds)
     SmoothedFPS=FMath::FInterpTo(SmoothedFPS,1.f/Seconds,Seconds,4.f);
     if (!Deck.bOpen || (Deck.Page!=FrontierDeck::EPage::Profile && Deck.Page!=FrontierDeck::EPage::Stash))
         SuitRig.ClosePreview();
+    if (Shuttle) { Fly(*PC,Seconds); return; }
     if (Range.Active()) { Range.Tick(*this,*PC,Seconds); return; }
     if (!IsRushing() && bShip && Patrol.HandleConsole(*this,*PC,Seconds)) return;
     if (!IsRushing() && !bShip && !Deck.bOpen && !bCleared && Life>0 && Field.Console(*this,*PC,Seconds)) return;
     if (HandleDeck(*PC)) return;
+#if WITH_DEV_AUTOMATION_TESTS
+    const bool TestArena=bCheckRun && bCheckpoint && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat"));
+    if (TestArena && Life<=0 && !bCleared)
+    {
+        if (Deaths>=40) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT retry limit")); FPlatformMisc::RequestExit(false); return; }
+        const auto Integrity=[&]() { return bShip?Patrol.Guards.Last().HP.Life+Patrol.Guards.Last().HP.Armor:Duel.HP+Duel.Armor; };
+        const float Prev=Integrity();
+        Retry();
+        if (Life<=0 || !bCheckpoint || Integrity()!=Prev)
+        { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT invalid retry map=%d"),MapId); }
+        else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMBAT recovered map=%d count=%d boss=%.2f"),MapId,Deaths,Prev); }
+        return;
+    }
+#endif
     if (Life <= 0 || bCleared)
     {
         if (bCleared) OutcomeAge+=Seconds;
@@ -163,6 +178,27 @@ void AFrontierPilot::Tick(float Seconds)
         }
     }
     else Pads.Clear();
+#if WITH_DEV_AUTOMATION_TESTS
+    if (TestArena)
+    {
+        // Use the ordinary character motor, weapon, armour, magazine and incoming attacks.
+        // Steering and aim are assisted. Checks never write to career slots.
+        const bool Evac=bShip?Patrol.Mission.Cleared(4):Duel.HP<=0;
+        const FVector Goal=Evac?(bShip?FVector(FrontierShip::EvacNorth,FrontierShip::EvacEast,0):Campaign.Exit):
+                                (bShip?Patrol.Guards.Last().Location:BossPosition());
+        const auto Delta=Goal-Feet();
+        const auto Aim=Delta.GetSafeNormal2D();
+        const auto Distance=Delta.Size2D();
+        SetActorRotation(FRotator(0.,Aim.Rotation().Yaw,0.));
+        Controls.FacingX=Aim.X;
+        Controls.FacingY=Aim.Y;
+        const bool Strafe=!Evac && Distance<1660.;
+        Controls.Forward=Evac?(Distance>80.?1.f:0.f):Distance>1280.?1.f:Distance<590.?-.6f:0.f;
+        Controls.Right=Strafe?((FrameIndex/84)%2?.68f:-.68f):0.f;
+        bFire=!Evac;
+        bPower=!Evac && RoleIndex!=4 && PowerCooldown<=0 && PowerLeft<=0;
+    }
+#endif
     if (bCameraPressed) CycleCamera();
     if (bSwapPressed)
     {
@@ -183,6 +219,7 @@ void AFrontierPilot::Tick(float Seconds)
     if (Frame.TurnDegrees != 0)
         AddActorWorldRotation(FRotator(0,Frame.TurnDegrees,0));
     const FVector Direction(Frame.X,Frame.Y,0);
+    UpdateRadio(Seconds);
     WorldFx.Tick(*this,Seconds);
     if (Life<=0) return;
     LogTimer+=Seconds;
@@ -240,8 +277,11 @@ void AFrontierPilot::Tick(float Seconds)
         if (Life>0) UpdateDuel(Seconds);
     }
     else Patrol.Tick(*this,Seconds);
-    UpdatePose(Seconds,Frame);
-    if (RoleIndex==4) RushEffects(Seconds);
+    if (!Shuttle)
+    {
+        UpdatePose(Seconds,Frame);
+        if (RoleIndex==4) RushEffects(Seconds);
+    }
 #if WITH_DEV_AUTOMATION_TESTS
     if (bCheckRun) InspectFrame();
 #endif

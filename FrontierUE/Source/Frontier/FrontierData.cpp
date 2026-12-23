@@ -1,4 +1,5 @@
 #include "FrontierData.h"
+#include "FrontierBalance.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -115,6 +116,11 @@ bool ReadContracts(const FJsonObject& Row, FFrontierMap& Map)
     }
     const FJsonObject* Offer = ObjectAt(*Variants, Initial);
     int32 OfferId = 0;
+    if (Offer)
+    {
+        Offer->TryGetStringField(TEXT("requestPL"),Map.Request);
+        Offer->TryGetStringField(TEXT("requestEN"),Map.RequestEN);
+    }
     return Offer && Integer(*Offer, TEXT("id"), OfferId) && OfferId == Initial
         && String(*Offer, TEXT("namePL"), Map.Side) && String(*Offer, TEXT("nameEN"), Map.SideEN)
         && String(Row, TEXT("missionPL"), Map.Mission) && String(Row, TEXT("missionEN"), Map.MissionEN)
@@ -229,7 +235,7 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
             OutError = FString::Printf(TEXT("Campaign.json ma błędne dane mapy %d, jej zadań lub sektorów."), I + 1);
             return false;
         }
-        const auto& Map = Data.Maps.Last();
+        auto& Map = Data.Maps.Last();
         const auto* Boss = Enemies->IsValidIndex(Map.BossId) ? ObjectAt(*Enemies,Map.BossId) : nullptr;
         const FValues* Objectives = nullptr;
         const FValues* Stats = nullptr;
@@ -251,6 +257,8 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
             OutError = FString::Printf(TEXT("Niezgodne statystyki bossa mapy %d."),Map.Id);
             return false;
         }
+        // Validate Unity's unmodified exports above, then apply our solo curve.
+        FrontierBalance::SoloBoss(Map.Id,Map.HP,Map.Armor);
         for (int32 J=0; J<Objectives->Num(); ++J)
         {
             const auto* Objective = ObjectAt(*Objectives,J);
@@ -295,6 +303,8 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
             OutError = FString::Printf(TEXT("Campaign.json ma brakujące lub błędne dane broni %s klasy %d."), *Pilot.Weapon, I);
             return false;
         }
+        Pilot.Hit=FrontierBalance::StarterHit(I,Pilot.Hit);
+        if (I==3) Pilot.HP=FrontierBalance::TechnicianHP;
     }
     return true;
 }
@@ -482,10 +492,20 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     }
     TestEqual(TEXT("English pilot"), Data.Classes[4].NameEN, FString(TEXT("Titan")));
     TestEqual(TEXT("English ability"), Data.Classes[4].AbilityEN, FString(TEXT("Night Shift")));
-    TestEqual(TEXT("Commandant health"), Data.Maps[15].HP, 65800.f);
+    TestEqual(TEXT("Commandant solo durability"), Data.Maps[15].HP+Data.Maps[15].Armor, 35800.f);
+    TestEqual(TEXT("Regent solo durability"), Data.Maps[0].HP+Data.Maps[0].Armor, 12700.f);
+    float PreviousPool=0;
+    for (const auto& Entry : Data.Maps)
+    {
+        TestTrue(TEXT("Increasing boss durability"), Entry.HP>0 && Entry.Armor>0 && Entry.HP+Entry.Armor>PreviousPool);
+        PreviousPool=Entry.HP+Entry.Armor;
+    }
     TestTrue(TEXT("Cyclone muzzle (cm)"),Data.Classes[4].Muzzle.Equals(FVector(118,49,130.011),.01));
     TestEqual(TEXT("Heavy boost duration"),Data.Classes[4].Duration,6.f);
     TestEqual(TEXT("Medic recharge"),Data.Classes[2].Cooldown,26.f);
+    TestEqual(TEXT("Technician solo HP"),Data.Classes[3].HP,125.f);
+    TestTrue(TEXT("Medic heals 24% over eight seconds"),
+        FMath::IsNearlyEqual(Data.Classes[2].Duration*FrontierBalance::MedicHealPerSecond,.24f));
     TestEqual(TEXT("Pilot weapon"), Data.Classes[4].Weapon, FString(TEXT("Cyclone")));
     constexpr float Ranges[] = {46.f, 26.f, 19.f, 30.f, 30.f};
     constexpr float Reloads[] = {3.2f, 2.f, 1.55f, 4.f, 4.15f};
@@ -495,6 +515,9 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
         TestEqual(TEXT("Weapon range (m)"), Data.Classes[I].Range, Ranges[I]);
         TestEqual(TEXT("Weapon reload (s)"), Data.Classes[I].Reload, Reloads[I]);
         TestEqual(TEXT("Magazine capacity"), Data.Classes[I].Capacity, Capacities[I]);
+        const auto& Stats=Data.Classes[I];
+        const float Damage=FrontierBalance::Sustained(Stats.Hit,Stats.Rate,Stats.Capacity,Stats.Reload);
+        TestTrue(TEXT("Starter DPS including reload"), Damage>=160.f && Damage<=175.f);
     }
     TestTrue(TEXT("Key in gallery (cm)"), Data.Key.Equals(FVector(52500, -950, 450), 0.01));
     TestEqual(TEXT("Relay hold (s)"), Data.Jobs.Last().Hold, 13.f);

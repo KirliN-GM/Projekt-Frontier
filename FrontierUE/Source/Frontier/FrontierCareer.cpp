@@ -14,6 +14,16 @@
 namespace
 {
     constexpr int32 MaxCareerBytes = 32 * 1024 * 1024;
+    // The rendered menu probe always starts fresh, including on repeated runs. Native
+    // persistence tests exercise real file writes separately under unique test names.
+    bool IsMemoryCareer(const FString& Base)
+    {
+#if !UE_BUILD_SHIPPING
+        return Base==TEXT("FrontierCareer_FrontierMenuTest");
+#else
+        return false;
+#endif
+    }
     FString CareerSlotBase()
     {
 #if !UE_BUILD_SHIPPING
@@ -69,7 +79,7 @@ bool UFrontierCareer::Valid() const
     }
     if (!Encounters.IsEmpty() && Encounters.Num()!=42) return false;
     for (int32 Value:Encounters) if (Value<0) return false;
-    return ValidStash() && ValidBase();
+    return ValidStash() && ValidBase() && ValidBuilds();
 }
 
 UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
@@ -78,6 +88,7 @@ UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
     bool Damaged = false, Newer = false;
     for (const TCHAR* Suffix : { TEXT("_A"), TEXT("_B") })
     {
+        if (IsMemoryCareer(Base)) break;
         const FString Name = Base + Suffix;
         if (!UGameplayStatics::DoesSaveGameExist(Name, 0)) continue;
         auto* Copy = LoadCareerCopy(Name);
@@ -115,8 +126,9 @@ bool UFrontierCareer::Store()
 {
     if (bReadOnly || SlotBase.IsEmpty() || Revision == MAX_int64) return false;
     // Never let an old instance replace a newer snapshot after travel or another PIE session.
-    const auto* OnDisk = ReadSlot(SlotBase);
-    if (OnDisk->IsReadOnly() || OnDisk->Revision != Revision)
+    const bool Memory=IsMemoryCareer(SlotBase);
+    const auto* OnDisk = Memory?nullptr:ReadSlot(SlotBase);
+    if (OnDisk && (OnDisk->IsReadOnly() || OnDisk->Revision != Revision))
     {
         bReadOnly = true;
         return false;
@@ -131,7 +143,15 @@ bool UFrontierCareer::Store()
     ++Revision;
     // A and B alternate. The previous good generation is untouched even on a failed write.
     const FString Target = SlotBase + ((Revision % 2) ? TEXT("_A") : TEXT("_B"));
-    if (!Valid() || !StoreCareerCopy(this, Target))
+    const auto Persist=[&]()
+    {
+        if (!Memory) return StoreCareerCopy(this,Target);
+        TArray<uint8> Bytes;
+        if (!UGameplayStatics::SaveGameToMemory(this,Bytes) || Bytes.Num()>MaxCareerBytes-int32(sizeof(uint32))) return false;
+        auto* Loaded=Cast<UFrontierCareer>(UGameplayStatics::LoadGameFromMemory(Bytes));
+        return Loaded && Loaded->Revision==Revision && Loaded->PrepareStash() && Loaded->Valid();
+    };
+    if (!Valid() || !Persist())
     {
         --Revision;
         for (int32 Pick:Released) Items[Pick].bPending=true;

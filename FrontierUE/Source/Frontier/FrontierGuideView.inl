@@ -54,7 +54,10 @@
         if (!Final && Area>0) Button(A::GuideMap,TEXT("‹"),516,553,58,49,false,false,Area);
         if (!Final && Area<15) Button(A::GuideMap,TEXT("›"),753,553,58,49,false,false,Area+2);
         Text((EN?FString::Printf(TEXT("Map  %02d"),Area+1):FString::Printf(TEXT("Mapa  %02d"),Area+1)),578,578,171,17,Aqua,.5f);
-        Text((EN?FString::Printf(TEXT("%d HP   /   %d armor"),Card.HP[Area],Card.Armor[Area]):FString::Printf(TEXT("%d HP   /   %d pancerza"),Card.HP[Area],Card.Armor[Area])),512,640,304,15,White,.5f);
+        const bool BossCard=Final || FrontierEncounters::Species[Id].Rank==3;
+        const int32 CardLife=BossCard?FMath::RoundToInt(Data.Maps[Area].HP):Card.HP[Area];
+        const int32 CardArmor=BossCard?FMath::RoundToInt(Data.Maps[Area].Armor):Card.Armor[Area];
+        Text((EN?FString::Printf(TEXT("%d HP   /   %d armor"),CardLife,CardArmor):FString::Printf(TEXT("%d HP   /   %d pancerza"),CardLife,CardArmor)),512,640,304,15,White,.5f);
         Text(L(TEXT("ATAK"),TEXT("ATTACK")),838,262,243,13,Aqua);
         Text(L(TEXT("ZASIĘG    /    ZAMACH    /    SIŁA"),TEXT("REACH    /    WINDUP    /    POWER")),1066,262,302,12,Ice,1);
         const bool Family=!Final && FrontierEncounters::Species[Id].Rank==3;

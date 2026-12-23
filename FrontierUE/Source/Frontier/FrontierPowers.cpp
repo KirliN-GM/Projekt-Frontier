@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierBalance.h"
 #include "FrontierColony.h"
 #include "FrontierCareer.h"
 #include "Camera/CameraComponent.h"
@@ -128,7 +129,7 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
         }
     }
     if (RoleIndex==2 && FVector::DistSquared(FieldAnchor,Feet()) <= 350.*350.)
-        Life = FMath::Min(Kit.HP, Life + Kit.HP*.06f*FMath::Min(Seconds,PowerLeft));
+        Life = FMath::Min(Kit.HP, Life + Kit.HP*FrontierBalance::MedicHealPerSecond*FMath::Min(Seconds,PowerLeft));
     if (RoleIndex==3 && Drone.Num()==6)
     {
         const FVector Pivot(-48,105,142+14*FMath::Sin(GetWorld()->GetTimeSeconds()*4));

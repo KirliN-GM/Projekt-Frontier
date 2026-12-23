@@ -39,6 +39,7 @@ private:
         FrontierRangeRules::FPost Post{};
         FrontierRangeRules::FShield HP;
         FVector Location=FVector::ZeroVector, Goal=FVector::ZeroVector, Aim=FVector::ZeroVector;
+        FVector LastContact=FVector::ZeroVector;
         TWeakObjectPtr<UStaticMeshComponent> Body, Gun, Sight, Alert, Track;
         float Yaw=0, Rest=0, Cooldown=0, Tell=0, Red=0, Burst=0, Memory=0, Stun=0;
         int32 Shot=0, State=0;
@@ -50,7 +51,7 @@ private:
     float Time=0,Truce=0;
     int32 Current=-1;
     void Update(AFrontierPilot& Pilot,FGuard& Guard,int32 Index,float Dt);
-    void Draw(FGuard& Guard,int32 Index) const;
+    void Draw(AFrontierPilot& Pilot,FGuard& Guard,int32 Index) const;
     void Damage(AFrontierPilot& Pilot,float Power);
     void FinishObjective(AFrontierPilot& Pilot,bool Optional);
     void BuildShip(AFrontierPilot& Pilot);

@@ -3,7 +3,10 @@
 param(
     [string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9",
     [ValidateRange(640,3840)][int] $Width = 1280,
-    [ValidateRange(360,2160)][int] $Height = 720
+    [ValidateRange(360,2160)][int] $Height = 720,
+    [ValidateRange(0,16)][int] $Scene = 0,
+    [switch] $Measure,
+    [ValidateSet('Before','After')][string] $Sample='After'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,6 +29,20 @@ $flags = @(
     '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',
     '-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False'
 )
+if ($Scene -gt 0) {
+    $hostLevel=if($Scene -eq 1){'MapOne'}else{'RedArsenal'}
+    $pilot=($Scene-1)%5
+    $log=if ($Measure){"$root\Saved\Profile-$Scene.log"}else{"$root\Saved\View-$Scene.log"}
+    $flags = @($flags | Where-Object { $_ -notmatch '^-abslog|^/Game/Maps/|^-FrontierMenuTest|^-DeckFlow|^-seconds=' })
+    $flags += @("/Game/Maps/${hostLevel}?Pilot=${pilot}?Mission=${Scene}?Launch",'-FrontierVerify',('-abslog="' + $log + '"'))
+    # Place the travel URL directly after the project.
+    $flags = @($flags[0],$flags[-3]) + $flags[1..($flags.Count-4)] + $flags[-2..-1]
+    if ($Measure) {
+        $flags += @('-seconds=11','-ExecCmds="Input.+key W,csvprofile frames=240"','-NoVSync')
+    } else {
+        $flags += @('-FrontierTraverse','-FrontierVisual','-seconds=32')
+    }
+}
 $cache = [Environment]::GetEnvironmentVariable('UE-LocalDataCachePath','Process')
 try {
     [Environment]::SetEnvironmentVariable('UE-LocalDataCachePath',"$root\Saved\Cache",'Process')
@@ -37,13 +54,43 @@ try {
     }
     if ($process.ExitCode -ne 0) { throw "Menu process failed with $($process.ExitCode). See $log" }
     $report = [IO.File]::ReadAllText($log)
+    if ($Scene -gt 0) {
+        if ($report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_CREATURE missing') { throw "Engine error on $Scene. See $log" }
+        if ($Measure) {
+            if (!$report.Contains("FRONTIER_FRAME n=210 map=$Scene ")) { throw "Short performance run on $Scene" }
+            $csv=Get-ChildItem "$root\Saved\Profiling\CSV" -Filter 'Profile*.csv' | Where-Object { $_.LastWriteTime -ge $started } | Sort-Object LastWriteTime | Select-Object -Last 1
+            if (!$csv) {throw 'No profiler samples'}
+            # Several UE plugins register counters of the same name. Select unique column indices.
+            $raw=Get-Content $csv.FullName -TotalCount 236
+            $names=$raw[0].Split(',')
+            $wanted=@('FrameTime','GameThreadTime','RenderThreadTime','GPUTime','RHI/DrawCalls','GPUMem/LocalUsedMB')
+            $keys=foreach($name in $wanted){$i=[array]::IndexOf($names,$name); if($i -lt 0){throw "Missing $name"}; $i}
+            $rows=foreach($row in $raw[56..235]){
+                $cells=$row.Split(',')
+                $out=[ordered]@{}
+                foreach($i in $keys){$out[$names[$i]]=[double]$cells[$i]}
+                [pscustomobject]$out
+            }
+            if ($rows.Count -ne 180 -or !$rows[-1].FrameTime) {throw "Invalid or incomplete profile $($csv.FullName)"}
+            $rows | Export-Csv "$root\Saved\$Sample-$Scene.csv"
+            Write-Output "PASS $Sample $Scene"
+            return
+        }
+        foreach ($needle in @("FRONTIER_TRAVERSE PASS map=$Scene ","FRONTIER_FLIGHT END map=$Scene pickup=0","FRONTIER_FLIGHT END map=$Scene pickup=1","FRONTIER_CAMERA PASS map=$Scene ")) {
+            if (!$report.Contains($needle)) { throw "Missing $needle. See $log" }
+        }
+        $shots=@(Get-ChildItem "$root\Saved\Screenshots\WindowsEditor" -Filter "Map$Scene-*.png" | Where-Object {$_.LastWriteTime -ge $started -and $_.Length -gt 0})
+        if ($shots.Count -lt 12) { throw "Only $($shots.Count) frames on $Scene" }
+        Write-Output "PASS visual map=$Scene captures=$($shots.Count)"
+        return
+    }
     if ($report -notmatch 'FRONTIER_MENU_TEST PASS' -or
         $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_MENU_TEST FAIL') {
         throw "Menu flow failed. See $log"
     }
     $shots = @(Get-ChildItem -LiteralPath "$root\Saved\Screenshots\WindowsEditor" -Filter 'ScreenShot*.png' -File |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 } | Sort-Object Name)
-    if ($shots.Count -ne 23) { throw "Expected 23 screenshots, got $($shots.Count). See $log" }
+    if ($shots.Count -ne 25) { throw "Expected 25 screenshots, got $($shots.Count). See $log" }
     Write-Output "PASS Frontier menu $Width x $Height"
     $shots | ForEach-Object { Write-Output $_.FullName }
 } finally {

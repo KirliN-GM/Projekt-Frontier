@@ -41,7 +41,8 @@ bool UFrontierMenuSave::HasValidSettings() const
 
 UFrontierMenuSave* UFrontierMenuSave::Read()
 {
-    return ReadSlot(FrontierMenuSlot());
+    const auto Slot=FrontierMenuSlot();
+    return Slot==TEXT("FrontierMenuTest")?NewObject<UFrontierMenuSave>():ReadSlot(Slot);
 }
 
 UFrontierMenuSave* UFrontierMenuSave::ReadSlot(const FString& Slot)
@@ -56,7 +57,12 @@ UFrontierMenuSave* UFrontierMenuSave::ReadSlot(const FString& Slot)
 
 bool UFrontierMenuSave::Write()
 {
-    return WriteSlot(FrontierMenuSlot());
+    const auto Slot=FrontierMenuSlot();
+    if (Slot!=TEXT("FrontierMenuTest")) return WriteSlot(Slot);
+    TArray<uint8> Bytes;
+    if (!HasValidSettings() || !UGameplayStatics::SaveGameToMemory(this,Bytes)) return false;
+    const auto* Loaded=Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromMemory(Bytes));
+    return Loaded && Loaded->HasValidSettings();
 }
 
 bool UFrontierMenuSave::WriteSlot(const FString& Slot)

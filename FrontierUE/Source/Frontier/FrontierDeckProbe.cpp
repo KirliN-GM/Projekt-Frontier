@@ -77,6 +77,11 @@ void AFrontierPilot::InspectDeck()
     case 43:
         if (Check(Preferences->Portrait == 8, TEXT("portrait"))) Shot(P::Profile, TEXT("profile"));
         break;
+    case 44: Click(A::Builds); break;
+    case 45: Click(A::BuildRequest,1); break;
+    case 46: Click(A::BuildConfirm); break;
+    case 47: if (Check(Deck.BuildStatus==1 && !Deck.BuildOp,TEXT("save build"))) Shot(P::Builds,TEXT("builds")); break;
+    case 48: Click(A::Home); break;
     case 49: Click(A::Home); break;
     case 50: Click(A::Guide); break;
     case 51: Shot(P::Guide,TEXT("species")); break;
@@ -111,6 +116,11 @@ void AFrontierPilot::InspectDeck()
     case 115:
         if (Check(Deck.Destination == 16, TEXT("arsenal selection"))) Shot(P::Maps, TEXT("map16"));
         break;
+    case 116: Click(A::Briefing); break;
+    case 118:
+        if (Check(Deck.Destination==16 && Deck.bBriefing,TEXT("briefing"))) Shot(P::Maps,TEXT("briefing"));
+        break;
+    case 119: Click(A::Briefing); break;
     case 121: Click(A::Browse, 7); break;
     case 127: Click(A::Browse, 1); break;
     case 133: Click(A::Map, 2); break;

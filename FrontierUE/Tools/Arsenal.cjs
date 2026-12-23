@@ -4,8 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const read = name => fs.readFileSync(path.resolve(__dirname,
-    '../../Project Frontier/Assets/Campaign/Hangar', name + '.cs'), 'utf8');
+const read = name => fs.readFileSync(path.resolve(process.env.FRONTIER_UNITY_ASSETS || path.resolve(__dirname,'../../Project Frontier/Assets'),
+    'Campaign/Hangar', name + '.cs'), 'utf8');
 const dest = path.resolve(__dirname, '../Content/FrontierData/Arsenal.json');
 const red = read('RedArsenal'), guard = read('GantryGuard');
 const labels = JSON.parse('[' + read('ColonyPath').match(/new\[\]\{("Zbrojownia"[^\r\n}]+)\}/)[1] + ']');

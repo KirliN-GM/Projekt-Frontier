@@ -125,7 +125,7 @@ void AFrontierPilot::BeginPlay()
     bWaitForMapRelease = GetWorld()->URL.HasOption(TEXT("WaitForRelease"));
     const FString Requested = FString(GetWorld()->URL.GetOption(TEXT("Pilot="),TEXT("")));
     if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,4);
-    for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
+    for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
                               TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
                               TEXT("Warning"), TEXT("Wave"), TEXT("OrbBurst"), TEXT("Medic"), TEXT("Surge"), TEXT("Vent")})
     {
@@ -140,6 +140,7 @@ void AFrontierPilot::BeginPlay()
         Choose(RoleIndex);
         Patrol.Start(*this);
         SetupDeck();
+        if (bCheckRun) BeginFlight(false);
         return;
     }
     // Character movement ignores components owned by its own pawn.
@@ -158,6 +159,7 @@ void AFrontierPilot::BeginPlay()
     bReady = true;
     Retry();
     SetupDeck();
+    if (bCheckRun) BeginFlight(false);
 }
 
 void AFrontierPilot::PlayCue(FName Cue)
@@ -261,7 +263,15 @@ void AFrontierPilot::Retry()
     if (bShip) { Patrol.Retry(*this); return; }
     Pads.Clear();
     const auto& Arena = Campaign.Maps[MapId-1];
+    // A retry resumes this encounter. Fresh deployments and practice still reset.
+    const bool ResumeBoss=bCheckpoint && Life<=0 && Duel.MaxHP>0;
+    const float RemainingLife=Duel.HP, RemainingPlate=Duel.Armor;
     Duel.Reset(Arena.HP,Arena.Armor);
+    if (ResumeBoss)
+    {
+        Duel.HP=FMath::Clamp(RemainingLife,0.f,Arena.HP);
+        Duel.Armor=FMath::Clamp(RemainingPlate,0.f,Arena.Armor);
+    }
     Duel.X = Campaign.Boss.Y * .01f;
     Duel.Z = Campaign.Boss.X * .01f;
     if (MapId==16) Commander.Update(BossPosition(),FVector(-100,0,0),Duel);

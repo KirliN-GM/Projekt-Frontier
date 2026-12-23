@@ -5,7 +5,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 
-const assetsRoot = path.resolve(__dirname, '../../Project Frontier/Assets');
+const assetsRoot = process.env.FRONTIER_UNITY_ASSETS || path.resolve(__dirname, '../../Project Frontier/Assets');
 const manifest = path.resolve(__dirname, '../Content/FrontierData/Media.json');
 const excluded = new Set(['TextMesh Pro', 'TutorialInfo', '_Recovery']);
 const supported = new Set(['.jpg', '.jpeg', '.png', '.tga', '.wav']);

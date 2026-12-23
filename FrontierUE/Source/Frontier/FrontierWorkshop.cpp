@@ -8,7 +8,7 @@ FrontierForge::FQuote UFrontierCareer::Quote(int32 Role,int32 Index,int32 Op,int
     const bool Starter=Pick.ArmorType<0 && (Pick.Id==TEXT("Horizon") || Pick.Id==TEXT("Vektor") ||
         Pick.Id==TEXT("Mica") || Pick.Id==TEXT("Atlas") || Pick.Id==TEXT("Cyclone"));
     return FrontierForge::Evaluate(Items,Items.Num(),Index,Op,Target,State.Levels[2],State.Total(),
-        Materials[Pick.Grade],Tracks[Role].Level,Starter);
+        Materials[Pick.Grade],Tracks[Role].Level,Starter,[this](int32 Id){ return InBuild(Id); });
 }
 
 bool UFrontierCareer::Work(int32 Role,int32 Index,int32 Op,int32 Target,const FString& Serial,int64 Expected)

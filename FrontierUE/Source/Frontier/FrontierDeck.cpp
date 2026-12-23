@@ -31,7 +31,7 @@ void AFrontierPilot::SetupDeck()
         Deck.Destination = MapId;
         Deck.bSuppressFire = true;
         SetDeckOpen(false);
-        PlayCue(TEXT("Arrival"));
+        BeginFlight(false);
         return;
     }
     SetDeckOpen(true);
@@ -107,11 +107,18 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     auto& Pref = *Preferences;
     if (!Deck.bPaused)
     {
-        if (Deck.Page == P::Maps && Action != A::Map && Action != A::Browse && Action != A::Apply && Action != A::Start)
+        if (Deck.Page == P::Maps && Action != A::Map && Action != A::Browse && Action != A::Apply && Action != A::Start && Action != A::Briefing)
             Deck.Destination = Pref.Map;
         if ((Deck.Page == P::Classes || Deck.Page == P::Weapons) && Action != A::Role && Action!=A::Stash && Action!=A::Profile &&
             Action != A::Classes && Action != A::Weapons && Action != A::Apply && Action != A::Start)
             Deck.Role = Pref.Role;
+    }
+    if (Action==A::Home && Deck.Page==P::Builds)
+    {
+        if (Deck.BuildOp) { Deck.BuildOp=0; Deck.Go(P::Builds); }
+        else if (Deck.bBuildFromStash) { Deck.Go(P::Stash); RebuildInventory(); }
+        else Deck.Go(P::Profile);
+        return;
     }
     if (Action==A::Home && Deck.Page==P::Bench)
     {
@@ -178,12 +185,40 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         {
             const auto& Cargo=Career->GetItems()[N];
             if (Cargo.bPending) Deck.Shipments.Add(N);
-            else if (!Cargo.RoleMask && !Cargo.SideMask && !Cargo.bFavorite) Deck.SpareSlots.Add(N);
+            else if (!Cargo.RoleMask && !Cargo.SideMask && !Cargo.bFavorite && !Career->InBuild(N)) Deck.SpareSlots.Add(N);
         }
         Deck.Go(P::Storage);
         break;
 #include "FrontierBaseActions.inl"
 #include "FrontierWorkshopActions.inl"
+    case A::Builds:
+        if (Deck.Page!=P::Profile && Deck.Page!=P::Stash) break;
+        Deck.bBuildFromStash=Deck.Page==P::Stash;
+        Deck.BuildOp=Deck.BuildStatus=0;
+        Deck.Go(P::Builds);
+        break;
+    case A::BuildSlot:
+        if (Deck.Page!=P::Builds || Choice<0 || Choice>=UFrontierCareer::BuildsPerRole) break;
+        Deck.BuildSlot=Choice;
+        Deck.BuildOp=Deck.BuildStatus=0;
+        Deck.Go(P::Builds);
+        break;
+    case A::BuildRequest:
+        if (Deck.Page!=P::Builds || Deck.bPaused || Career->IsReadOnly() || Deck.BuildOp ||
+            Choice<UFrontierCareer::SaveBuild || Choice>UFrontierCareer::ResetTalents) break;
+        Deck.BuildRevision=Career->CurrentRevision();
+        Deck.BuildOp=Choice;
+        Deck.BuildStatus=0;
+        Deck.Go(P::Builds);
+        break;
+    case A::BuildConfirm:
+        if (Deck.Page!=P::Builds || Deck.bPaused || !Deck.BuildOp) break;
+        Deck.BuildStatus=Career->ChangeBuild(Deck.Role,Deck.BuildSlot,Deck.BuildOp,Deck.BuildRevision)?Deck.BuildOp:-1;
+        if (Deck.BuildStatus==UFrontierCareer::EquipBuild || Deck.BuildStatus==UFrontierCareer::ResetTalents)
+            RefreshLoadouts();
+        Deck.BuildOp=0;
+        Deck.Go(P::Builds);
+        break;
     case A::Guide:
         Deck.GuideMap=Deck.Destination;
         Deck.Go(P::Guide);
@@ -202,7 +237,10 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.Go(P::Home);
         break;
     case A::Classes: Deck.Go(P::Classes); break;
-    case A::Maps: Deck.Go(P::Maps); break;
+    case A::Maps: Deck.bBriefing=false; Deck.Go(P::Maps); break;
+    case A::Briefing:
+        if (Deck.Page==P::Maps) Deck.bBriefing=!Deck.bBriefing;
+        break;
     case A::Weapons: Deck.Go(P::Weapons); break;
     case A::AimMode: Pref.bAutoFire=!Pref.bAutoFire; SaveChoices(); break;
     case A::Camera: CycleCamera(); break;
@@ -398,11 +436,16 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (!Deck.bPaused && Campaign.Classes.IsValidIndex(Choice))
         {
             Deck.Role=Choice;
-            if (Deck.Page==P::Profile || Deck.Page==P::Stash)
+            if (Deck.Page==P::Profile || Deck.Page==P::Stash || Deck.Page==P::Builds)
             {
                 Pref.Role=Choice;
                 SaveChoices();
                 if (Deck.Page==P::Stash) RebuildInventory();
+                if (Deck.Page==P::Builds)
+                {
+                    Deck.BuildStatus=Deck.BuildOp=0;
+                    Deck.Go(P::Builds);
+                }
             }
         }
         break;
@@ -429,7 +472,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         {
             Choose(Deck.Role); // Refresh health and magazine after loadout changes too.
             SetDeckOpen(false);
-            PlayCue(TEXT("Arrival"));
+            BeginFlight(false);
         }
         else
         {
@@ -605,7 +648,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
             DeckAction(A::PickItem,Deck.ItemOrder[FMath::Clamp(Pos+Dir*5,0,Deck.ItemOrder.Num()-1)]);
         }
     }
-    if (Deck.Page==P::Classes || Deck.Page==P::Profile || Deck.Page==P::Stash)
+    if (Deck.Page==P::Classes || Deck.Page==P::Profile || Deck.Page==P::Stash || Deck.Page==P::Builds)
     {
         if (Deck.Page==P::Stash || (Deck.Page==P::Profile && !Deck.bPortraits))
         {

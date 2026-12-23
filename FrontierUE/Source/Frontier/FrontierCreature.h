@@ -8,8 +8,9 @@ class UProceduralMeshComponent;
 // Index 0..25 is FoeCatalog, 26..41 is the boss of map Index-25 (same as the atlas).
 struct FFrontierCreature
 {
+    static bool Available();
     bool Draw(AActor& Owner,int32 Index,const FVector& Feet,float Yaw,float Time,
-              float Height,float Windup,float Strike,float Hit);
+              float Height,float Windup,float Strike,float Hit,float Interval=.025f);
     void Hide(float Time,bool Dead);
 
 private:

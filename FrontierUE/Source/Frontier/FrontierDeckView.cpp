@@ -1,5 +1,7 @@
 #include "FrontierGame.h"
+#include "FrontierBalance.h"
 #include "FrontierGlyphs.h"
+#include "FrontierStory.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
 #include "FrontierTraining.h"
@@ -34,11 +36,13 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     auto L=[EN](const TCHAR* PL,const TCHAR* English)->FString {return EN?English:PL;};
     // Inventory comparisons always use the saved primary, even when pausing with weapon II in hand.
     const bool UsingSide=D.bPaused && D.Role==Pilot.RoleIndex && Pilot.Magazines.Second;
-    const auto& PilotClass=UsingSide && D.Page==P::Stash?Pilot.Holstered:Data.Classes[D.Role];
+    const auto& PilotClass=UsingSide && (D.Page==P::Stash || D.Page==P::Builds)?Pilot.Holstered:Data.Classes[D.Role];
     const auto& Map=Data.Maps[D.Destination-1];
     const FString RoleName=(EN?PilotClass.NameEN:PilotClass.Name).ToUpper();
     const FString Planet=(EN?Map.NameEN:Map.Name).ToUpper();
-    const FString Skill=EN?PilotClass.AbilityEN:PilotClass.Ability;
+    FString Skill=EN?PilotClass.AbilityEN:PilotClass.Ability;
+    if (D.Role==2)
+        Skill+=FString::Printf(TEXT("  ·  +%.0f%% HP/s"),100.f*FrontierBalance::MedicHealPerSecond);
     const FString Boss=EN?Map.BossEN:Map.Boss;
     const FString Description=EN?Map.DescriptionEN:Map.Description;
     const bool bModal=D.Page==P::Exit || D.Page==P::Leave;
@@ -341,6 +345,40 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Button(D.bPaused?A::None:A::Role,EN?R.NameEN:R.Name,x+N*Cell,y,Cell-6,50,false,N==D.Role,N);
         }
     };
+    struct FLesson { const TCHAR* PL; const TCHAR* EN; };
+    static const FLesson Lessons[]={
+        {TEXT("Lekki krok    +3% szybkości"),TEXT("Light feet    +3% speed")},
+        {TEXT("Kamizelka    +1% pancerza"),TEXT("Flak vest    +1% armor")},
+        {TEXT("Długi cień    +1 s mocy"),TEXT("Long shadow    +1 s ability")},
+        {TEXT("Celny strzał    +4% obrażeń"),TEXT("Deadeye    +4% damage")},
+        {TEXT("Krótka seria    +2% szybkostrzelności"),TEXT("Short burst    +2% fire rate")},
+        {TEXT("Zniknięcie    −1 s odnowy"),TEXT("Vanish    −1 s cooldown")},
+        {TEXT("Szybki zamek    +4% szybkostrzelności"),TEXT("Rapid bolt    +4% fire rate")},
+        {TEXT("Pełny płaszcz    +3% obrażeń"),TEXT("Full jacket    +3% damage")},
+        {TEXT("Drugi oddech    +1 s mocy"),TEXT("Second wind    +1 s ability")},
+        {TEXT("Kondycja    +5 HP"),TEXT("Conditioning    +5 HP")},
+        {TEXT("Twarda stal    +2% pancerza"),TEXT("Hardened steel    +2% armor")},
+        {TEXT("Zryw    −1 s odnowy"),TEXT("Surge    −1 s cooldown")},
+        {TEXT("Witalność    +6 HP"),TEXT("Vitality    +6 HP")},
+        {TEXT("Szybka pomoc    −2 s odnowy"),TEXT("First response    −2 s cooldown")},
+        {TEXT("Intensywna opieka    +1 s mocy"),TEXT("Intensive care    +1 s ability")},
+        {TEXT("Ewakuacja    +3% szybkości"),TEXT("Evacuation    +3% speed")},
+        {TEXT("Osłona    +1% pancerza"),TEXT("Cover    +1% armor")},
+        {TEXT("Ogień osłonowy    +3% szybkostrzelności"),TEXT("Covering fire    +3% fire rate")},
+        {TEXT("Kompozyt    +2% pancerza"),TEXT("Composite    +2% armor")},
+        {TEXT("Egzoszkielet    +4 HP"),TEXT("Exoskeleton    +4 HP")},
+        {TEXT("Serwis drona    −2 s odnowy"),TEXT("Drone service    −2 s cooldown")},
+        {TEXT("Wzmacniacz    +3% obrażeń"),TEXT("Amplifier    +3% damage")},
+        {TEXT("Chłodzenie    +3% szybkostrzelności"),TEXT("Cooling    +3% fire rate")},
+        {TEXT("Akumulator    +1 s mocy"),TEXT("Battery    +1 s ability")},
+        {TEXT("Płyty czołowe    +2% pancerza"),TEXT("Front plating    +2% armor")},
+        {TEXT("Siłowniki    +3% szybkości"),TEXT("Actuators    +3% speed")},
+        {TEXT("Taran    +12% tarana"),TEXT("Ram    +12% ram damage")},
+        {TEXT("Wytrzymałość    +8 HP"),TEXT("Endurance    +8 HP")},
+        {TEXT("Napęd luf    +3% szybkostrzelności"),TEXT("Barrel drive    +3% fire rate")},
+        {TEXT("Ciężki kaliber    +4% obrażeń"),TEXT("Heavy caliber    +4% damage")},
+    };
+    static_assert(UE_ARRAY_COUNT(Lessons)==30);
     if (D.Page==P::Profile && !D.bPortraits)
     {
         Box(35,108,344,584,Panel); EdgeBox(35,108,344,584,Edge);
@@ -402,40 +440,6 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else if (D.ProfileTab==2)
         {
             using namespace FrontierTraining;
-            struct FLesson { const TCHAR* PL; const TCHAR* EN; };
-            static const FLesson Lessons[]={
-                {TEXT("Lekki krok    +3% szybkości"),TEXT("Light feet    +3% speed")},
-                {TEXT("Kamizelka    +1% pancerza"),TEXT("Flak vest    +1% armor")},
-                {TEXT("Długi cień    +1 s mocy"),TEXT("Long shadow    +1 s ability")},
-                {TEXT("Celny strzał    +4% obrażeń"),TEXT("Deadeye    +4% damage")},
-                {TEXT("Krótka seria    +2% szybkostrzelności"),TEXT("Short burst    +2% fire rate")},
-                {TEXT("Zniknięcie    −1 s odnowy"),TEXT("Vanish    −1 s cooldown")},
-                {TEXT("Szybki zamek    +4% szybkostrzelności"),TEXT("Rapid bolt    +4% fire rate")},
-                {TEXT("Pełny płaszcz    +3% obrażeń"),TEXT("Full jacket    +3% damage")},
-                {TEXT("Drugi oddech    +1 s mocy"),TEXT("Second wind    +1 s ability")},
-                {TEXT("Kondycja    +5 HP"),TEXT("Conditioning    +5 HP")},
-                {TEXT("Twarda stal    +2% pancerza"),TEXT("Hardened steel    +2% armor")},
-                {TEXT("Zryw    −1 s odnowy"),TEXT("Surge    −1 s cooldown")},
-                {TEXT("Witalność    +6 HP"),TEXT("Vitality    +6 HP")},
-                {TEXT("Szybka pomoc    −2 s odnowy"),TEXT("First response    −2 s cooldown")},
-                {TEXT("Intensywna opieka    +1 s mocy"),TEXT("Intensive care    +1 s ability")},
-                {TEXT("Ewakuacja    +3% szybkości"),TEXT("Evacuation    +3% speed")},
-                {TEXT("Osłona    +1% pancerza"),TEXT("Cover    +1% armor")},
-                {TEXT("Ogień osłonowy    +3% szybkostrzelności"),TEXT("Covering fire    +3% fire rate")},
-                {TEXT("Kompozyt    +2% pancerza"),TEXT("Composite    +2% armor")},
-                {TEXT("Egzoszkielet    +4 HP"),TEXT("Exoskeleton    +4 HP")},
-                {TEXT("Serwis drona    −2 s odnowy"),TEXT("Drone service    −2 s cooldown")},
-                {TEXT("Wzmacniacz    +3% obrażeń"),TEXT("Amplifier    +3% damage")},
-                {TEXT("Chłodzenie    +3% szybkostrzelności"),TEXT("Cooling    +3% fire rate")},
-                {TEXT("Akumulator    +1 s mocy"),TEXT("Battery    +1 s ability")},
-                {TEXT("Płyty czołowe    +2% pancerza"),TEXT("Front plating    +2% armor")},
-                {TEXT("Siłowniki    +3% szybkości"),TEXT("Actuators    +3% speed")},
-                {TEXT("Taran    +12% tarana"),TEXT("Ram    +12% ram damage")},
-                {TEXT("Wytrzymałość    +8 HP"),TEXT("Endurance    +8 HP")},
-                {TEXT("Napęd luf    +3% szybkostrzelności"),TEXT("Barrel drive    +3% fire rate")},
-                {TEXT("Ciężki kaliber    +4% obrażeń"),TEXT("Heavy caliber    +4% damage")},
-            };
-            static_assert(UE_ARRAY_COUNT(Lessons)==30);
             const int32 Build=Stats.Talents;
             const bool Locked=D.bPaused || Career.IsReadOnly();
             const FString Title=D.bEquipError?L(TEXT("Zapis odrzucony"),TEXT("Save failed")):
@@ -469,13 +473,15 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Row(L(TEXT("Zasięg"),TEXT("Range")),FString::Printf(TEXT("%.1f m"),PilotClass.Range),878,511,498);
             Row(L(TEXT("Zdolność"),TEXT("Ability")),Skill,878,559,498);
         }
-        Button(A::Stash,L(TEXT("EKWIPUNEK"),TEXT("INVENTORY")),865,614,525,60,true);
+        Button(A::Builds,L(TEXT("BUILDY"),TEXT("BUILDS")),865,614,230,60);
+        Button(A::Stash,L(TEXT("EKWIPUNEK"),TEXT("INVENTORY")),1103,614,287,60,true);
         return;
     }
 #include "FrontierStorageView.inl"
 #include "FrontierBaseView.inl"
 #include "FrontierWorkshopView.inl"
 #include "FrontierGuideView.inl"
+#include "FrontierBuildView.inl"
     if (D.Page==P::Stash)
     {
         const auto& Items=D.bCollection?UFrontierCareer::Library(D.CatalogGrade):Career.GetItems();
@@ -515,7 +521,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 Entry.IsSecondary(D.Role)?L(TEXT("BROŃ II"),TEXT("SECONDARY")):
                 Entry.IsEquipped(D.Role)?L(TEXT("ZAŁOŻONO"),TEXT("EQUIPPED")):
                 Entry.RequiredLevel>Stats.Level?L(TEXT("ZA NISKI POZIOM"),TEXT("LEVEL LOCK")):
-                D.bCollection?TEXT(""):FString::Printf(TEXT("#%04d     +%d"),Id+1,Entry.Rank);
+                D.bCollection?TEXT("") : Career.InBuild(Id)?L(TEXT("W BUILDZIE"),TEXT("IN A BUILD")):FString::Printf(TEXT("#%04d     +%d"),Id+1,Entry.Rank);
             Text(State,310,Pos+41,232,11,Wrong?White:Entry.IsEquipped(D.Role)?Aqua:Ice,1);
         }
         if (!Count)
@@ -529,7 +535,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Studio(600,186,276);
         Text(RoleName,601,582,274,16,White,.5f);
         Text(FString::Printf(TEXT("%s %d    /    %d KR"),EN?TEXT("LEVEL"):TEXT("POZIOM"),Stats.Level,Career.GetCredits()),600,610,275,13,Ice,.5f);
-        Button(A::Profile,L(TEXT("PROFIL"),TEXT("PROFILE")),600,633,108,45);
+        Button(A::Builds,L(TEXT("BUILDY"),TEXT("BUILDS")),600,633,108,45);
         const bool AtBase=!D.bPaused && !D.bCollection && Items.IsValidIndex(D.Item);
         Button(AtBase?A::Bench:A::None,L(TEXT("WARSZTAT"),TEXT("WORKSHOP")),715,633,160,45,false,AtBase);
         if (!Items.IsValidIndex(D.Item)) return;
@@ -672,12 +678,28 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Box(502,111,105,4,Aqua);
         Box(524,258,205,36,Night);
         Text(FString::Printf(TEXT("%s  /  %02d"),*L(TEXT("MAPA"),TEXT("MAP")),D.Destination),540,276,175,14,Aqua);
+        Button(A::Briefing,D.bBriefing?L(TEXT("CELE MISJI"),TEXT("OBJECTIVES")):L(TEXT("ODPRAWA"),TEXT("BRIEFING")),1135,239,236,54,false,D.bBriefing);
         Text(Planet,532,354,560,26,White);
         Text(Description,532,394,550,16,Ice,0,false);
         Text(FString::Printf(TEXT("%s  %d"),*L(TEXT("SEKTORY"),TEXT("SECTORS")),Map.Sectors.Num()),1120,352,251,14,Aqua,1);
         Text(FString(TEXT("Boss   /   "))+Boss,1100,394,271,15,White,1);
         Box(532,427,839,1,Edge);
-        for (int32 N=0;N<2;N++)
+        if (D.bBriefing)
+        {
+            const auto& Radio=FrontierStory::Chapters[Map.Id-1];
+            auto Dispatch=[&](const TCHAR* Who,const FString& Speech,float Row,FLinearColor Tint)
+            {
+                FString First,Second;
+                FrontierStory::Split(Speech,First,Second,65);
+                Text(FString(Who).ToUpper(),532,Row,145,13,Tint);
+                Text(First,691,Row,680,14,White,0,false);
+                if (!Second.IsEmpty()) Text(Second,691,Row+20,680,14,White,0,false);
+            };
+            Dispatch(Radio.Sender.Name,FrontierStory::Say(Radio.Sender,EN),449,Aqua);
+            Dispatch(Radio.Pilot.Name,FrontierStory::Say(Radio.Pilot,EN),497,Ice);
+            Dispatch(Radio.Rescue.Name,Map.Request.IsEmpty()?(EN?Map.SideEN:Map.Side):(EN?Map.RequestEN:Map.Request),545,Gold);
+        }
+        else for (int32 N=0;N<2;N++)
         {
             const float Pos=532+N*435;
             Text(N?L(TEXT("ZADANIE POBOCZNE"),TEXT("SIDE MISSION")):L(TEXT("ZADANIE GŁÓWNE"),TEXT("MAIN MISSION")),Pos,459,396,13,Aqua);

@@ -41,6 +41,26 @@ struct FRONTIER_API FFrontierItem
     FString Type(bool bEnglish) const;
 };
 
+// Builds reference the exact owned copy. An empty string is an intentionally empty mount.
+USTRUCT()
+struct FRONTIER_API FFrontierBuild
+{
+    GENERATED_BODY()
+
+    UPROPERTY(SaveGame) TArray<FString> Serials;
+    UPROPERTY(SaveGame) int32 Talents = 0;
+};
+
+struct FFrontierBuildInfo
+{
+    static constexpr int32 Side=22, Mounts=23;
+    int32 MainIndex=INDEX_NONE, SideIndex=INDEX_NONE;
+    int32 Armor=0, Modules=0, Missing=0, Locked=0, Talents=0;
+    TArray<int32,TInlineAllocator<Mounts>> Equipment;
+    bool bSaved=false, bActive=false;
+    bool Ready() const { return bSaved && !Missing && !Locked; }
+};
+
 // IDs follow Unity's FrontierRole, independent of the order of the class buttons.
 USTRUCT()
 struct FRONTIER_API FFrontierCareerStats
@@ -84,6 +104,11 @@ public:
     int32 SecondaryAt(int32 Role) const;
     bool ToggleSecondary(int32 Role,int32 Index);
     bool Train(int32 Role,int32 Slot);
+    static constexpr int32 BuildsPerRole=3;
+    enum EBuildOperation : int32 { SaveBuild=1, EquipBuild, ClearBuild, ResetTalents };
+    FFrontierBuildInfo InspectBuild(int32 Role,int32 Slot,FFrontierClass* Preview=nullptr) const;
+    bool ChangeBuild(int32 Role,int32 Slot,int32 Operation,int64 Expected);
+    bool InBuild(int32 Index) const;
     bool Favorite(int32 Index);
     bool PreviewLoadout(int32 Role, int32 Item, FFrontierClass& Base) const;
     TArray<int32> SortedItems(int32 Role, int32 Filter, int32 Sort, bool bFit, bool bEnglish, int32 Rarity=-1, int32 CatalogGrade=-1, int32 SlotFilter=-1) const;
@@ -115,6 +140,7 @@ public:
 
 private:
     friend class FFrontierForgeTest;
+    friend class FFrontierBuildTest;
     bool CommitBase(const FrontierBase::FState& State);
     UPROPERTY(SaveGame) TArray<int32> SiteLevels;
     UPROPERTY(SaveGame) TArray<int32> Studies;
@@ -124,7 +150,7 @@ private:
     friend class FFrontierCareerTest;
     friend class FFrontierStashTest;
     friend class FFrontierImportCheck;
-    static constexpr int32 CurrentVersion = 2;
+    static constexpr int32 CurrentVersion = 3;
     static constexpr int32 ClassCount = 5;
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
     UPROPERTY(SaveGame) int64 Revision = 0;
@@ -136,7 +162,8 @@ private:
     UPROPERTY(SaveGame) TArray<int32> Shelves;
     UPROPERTY(SaveGame) bool bArmorNext=false;
     UPROPERTY(SaveGame) TArray<FFrontierItem> Items;
-    // Preserve unimplemented Unity fields, including parked equipment presets, for migration.
+    UPROPERTY(SaveGame) TArray<FFrontierBuild> Builds;
+    // Keep the source snapshot intact for future import migrations.
     UPROPERTY(SaveGame) FString UnitySnapshot;
     FString SlotBase;
     bool bReadOnly = false;
@@ -149,7 +176,15 @@ private:
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;
     mutable TArray<int32> Worn[5];
-    void CalculateLoadout(int32 Role,FFrontierClass& Pilot,int32 Preview, const FFrontierItem* InspectItem=nullptr) const;
+    mutable int32 Sidearms[5]={};
+    mutable int64 IndexedBuilds=-1;
+    mutable TMap<FString,int32> SerialIndex;
+    mutable TSet<FString> Reserved;
+    void IndexBuilds() const;
+    void RestoreBuilds(const FrontierUnity::FSnapshot& Source);
+    bool ValidBuilds() const;
+    void CalculateLoadout(int32 Role,FFrontierClass& Pilot,int32 Preview,const FFrontierItem* InspectItem=nullptr,
+        const FFrontierBuildInfo* Kit=nullptr) const;
     bool PrepareStash();
     bool ValidStash() const;
     bool AwardLoot(int32 Level, int32 MapId, bool bChest, const TArray<int32>* Defeated,int32 Supplies);

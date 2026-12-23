@@ -33,6 +33,9 @@ private:
         FFrontierCreature Figure;
         float HP=0,Delay=0,Wind=0,Heading=0,Flash=0,Notice=0,Kick=0;
         bool Boss=false,Action=false,Visible=false;
+        FVector LastContact=FVector::ZeroVector, Shelter=FVector::ZeroVector;
+        float Memory=0,CoverTime=0,Radio=0,ThinkDebt=0,CoverCooldown=0;
+        int32 Lane=1;
         FrontierEncounters::FAttack Move{};
         TArray<FVector,TInlineAllocator<10>> Pattern;
     };

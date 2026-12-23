@@ -1,4 +1,5 @@
 #include "FrontierRange.h"
+#include "FrontierBalance.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/PointLightComponent.h"
@@ -235,9 +236,13 @@ void FFrontierRange::Start(AFrontierPilot& Pilot)
     {
         FString Name=Kit.Weapon;
         if (Stars>0) Name+=FString::Printf(TEXT(" +%d"),Stars);
-        Choices.Add(FSpecimen{Name,Kit.Hit,1.f/FMath::Max(.01f,Kit.Rate),100.f*Kit.Range});
+        Choices.Add(FSpecimen{Name,Kit.Hit,1.f/FMath::Max(.01f,Kit.Rate),100.f*Kit.Range,Kit.Reload,Kit.Capacity});
     };
-    Add(Pilot.Campaign.Classes[Role],0);
+    // The mission may be paused on the secondary weapon. Always offer the
+    // equipped primary once, then the eligible alternatives (including slot II).
+    auto Primary=Pilot.BaseClasses[Role];
+    Pilot.Career->ApplyLoadout(Role,Primary);
+    Add(Primary,0);
     const auto& Items=Pilot.Career->GetItems();
     for (int32 I=0;I<Items.Num();++I)
     {
@@ -328,6 +333,8 @@ void FFrontierRange::Reset(AFrontierPilot& Pilot)
     Nearest=1;
     bRunning=false;
     Time=Cooldown=Feedback=LastDamage=SoundAt=HitAt=0;
+    Rounds=Choices[Weapon].Capacity;
+    ReloadLeft=0;
     Centre();
 }
 
@@ -404,14 +411,24 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
         if (!Laser) Sweep(P,Speed*Duration);
         else if (P.Left<=0) P.Visual->SetVisibility(false);
     }
+    // Match Shoot(): the last shot starts reloading immediately. Tracers
+    // already in flight still hit and the live player's magazine is untouched.
+    if (ReloadLeft>0)
+    {
+        ReloadLeft=FMath::Max(0.f,ReloadLeft-Dt);
+        Cooldown=0;
+        if (ReloadLeft<=0) Rounds=Spec.Capacity;
+        return;
+    }
     Cooldown=FMath::Max(0.f,Cooldown);
     if (!Trigger && (!bAssist || Locked<0)) { Cooldown-=Dt; return; }
     if (Cooldown>0.f) Cooldown-=Dt;
-    for (int32 N=0;Cooldown<=.00001f && N<12;++N)
+    for (int32 N=0;Cooldown<=.00001f && N<12 && Rounds>0;++N)
     {
         auto& P=Pulses[Score.Shots%Pulses.Num()];
         Cooldown+=Spec.Interval;
         Score.Fire(Time);
+        if (--Rounds==0) ReloadLeft=FMath::Max(.01f,Spec.Reload);
         P.At=Eye;
         P.Direction=bAssist && Locked>=0 ? (Discs[Locked].Point-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
         P.Left=Spec.Reach/Speed;
@@ -582,8 +599,14 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
     Text(Profile ? FString::Printf(TEXT("%.1f m  ·  HP %d  ·  %s %d"),Distance,FMath::CeilToInt(D.Shield.Life),
             EN?TEXT("ARM"):TEXT("PANC."),FMath::CeilToInt(D.Shield.Armor)):
         FString::Printf(TEXT("0%d    /    %.1f m"),Nearest+1,Distance),W-201,141,233,12,Pale);
-    Text(Feedback>Time ? FString::Printf(TEXT("+%.1f     /     %s %d"),LastDamage,EN?TEXT("Cleared"):TEXT("Zniszczono"),Score.Destroyed):
-        FString::Printf(TEXT("%s   /   %.1f"),EN?TEXT("BASE DPS"):TEXT("BAZOWY DPS"),Spec.Power/Spec.Interval),Mid,114,W-805,14,Gold);
+    const float Sustained=FrontierBalance::Sustained(Spec.Power,1.f/Spec.Interval,Spec.Capacity,Spec.Reload);
+    const FString Magazine=ReloadLeft>0 ?
+        FString::Printf(TEXT("%s %.1f s"),EN?TEXT("Reload"):TEXT("Przeładowanie"),ReloadLeft):
+        FString::Printf(TEXT("%d / %d"),Rounds,Spec.Capacity);
+    const FString Result=Feedback>Time ?
+        FString::Printf(TEXT("+%.1f   ·   %s %d"),LastDamage,EN?TEXT("Cleared"):TEXT("Zniszczono"),Score.Destroyed):
+        FString::Printf(TEXT("%s %.1f"),EN?TEXT("Sustained DPS"):TEXT("Ciągły DPS"),Sustained);
+    Text(Result+TEXT("    /    ")+Magazine,Mid,114,W-805,14,Gold);
     Text(FString::Printf(TEXT("%s %.1f    /    %.1f %s    /    %.1f s"),EN?TEXT("Hit"):TEXT("Trafienie"),
         Spec.Power,1.f/Spec.Interval,EN?TEXT("shots/s"):TEXT("strz./s"),Time),Mid,141,W-805,11,Aqua);
     auto Cross=[&](FVector2D C,FLinearColor Color,float Angle)
@@ -652,8 +675,39 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
     if (!bOpen || !Pilot.bMenuProbe) return false;
     bool OK=Time>0 && Score.Shots>0 && Score.Hits>0 && Score.Hits<=Score.Shots &&
         Score.Useful>0 && !bRunning && !Room.IsEmpty();
+    const int32 Size=Choices[Weapon].Capacity;
+    // Fire through a reload and check pause, reset and the first shot of the
+    // following magazine. This uses the real transient room during menu QA.
     Reset(Pilot);
-    OK &= Score.Shots==0 && Score.Hits==0 && Score.Useful==0 && Time==0 && !bRunning;
+    for (int32 I=0;I<3600 && ReloadLeft<=0;++I) { Time+=1.f/60.f; Step(Pilot,1.f/60.f,true); }
+    OK &= Rounds==0 && Score.Shots==Size && ReloadLeft>0;
+    Step(Pilot,.01f,true);
+    OK &= Rounds==0 && Score.Shots==Size;
+    for (int32 I=0;I<1200 && ReloadLeft>0;++I) Step(Pilot,1.f/60.f,false);
+    OK &= Rounds==Size && Score.Shots==Size && ReloadLeft==0;
+    Step(Pilot,1.f/60.f,true);
+    OK &= Rounds==Size-1 && Score.Shots==Size+1;
+    // Build previews and in-mission secondary weapons start at BaseClasses.
+    // A replacement may change cadence, but must carry the class multiplier
+    // through the same calculation as the equipped primary.
+    for (int32 Id=0;Id<Pilot.BaseClasses.Num();++Id)
+    {
+        int32 Checked=0;
+        for (const auto& Item:UFrontierCareer::Library(0))
+        {
+            if (Item.Slot()!=0 || !Item.FitsClass(Id)) continue;
+            auto Balanced=Pilot.BaseClasses[Id],Half=Balanced;
+            Half.Hit*=.5f;
+            OK &= Pilot.Career->Inspect(Id,Item,Balanced) && Pilot.Career->Inspect(Id,Item,Half);
+            OK &= Balanced.Weapon==Item.Id && Balanced.Hit>0 && Balanced.Rate>0 && Balanced.Reload>0 &&
+                Balanced.Capacity>0 && FMath::IsNearlyEqual(Balanced.Hit,2.f*Half.Hit,.001f);
+            ++Checked;
+        }
+        OK &= Checked>=2;
+    }
+    Reset(Pilot);
+    OK &= Score.Shots==0 && Score.Hits==0 && Score.Useful==0 && Time==0 && !bRunning &&
+        Rounds==Size && ReloadLeft==0;
     Close(Pilot);
     TArray<uint8> After;
     OK &= UGameplayStatics::SaveGameToMemory(Pilot.Career.Get(),After) &&

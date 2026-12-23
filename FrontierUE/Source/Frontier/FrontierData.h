@@ -17,6 +17,7 @@ struct FFrontierMap
     FString MissionEN;
     FString Side;
     FString SideEN;
+    FString Request,RequestEN;
     int32 MainXP = 0, MainCredits = 0;
     int32 SideXP = 0, SideCredits = 0;
     float HP = 0.f;

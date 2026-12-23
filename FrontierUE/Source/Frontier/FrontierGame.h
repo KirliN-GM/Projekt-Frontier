@@ -30,6 +30,7 @@ class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
+struct FFrontierShuttle;
 
 UCLASS()
 class FRONTIER_API AFrontierMode : public AGameModeBase
@@ -53,6 +54,7 @@ private:
     void LoadGuide();
     void DrawDeck(AFrontierPilot& Pilot);
     void DrawControls(AFrontierPilot& Pilot);
+    void DrawFlight(const AFrontierPilot& Pilot);
     UPROPERTY() TMap<FName,TObjectPtr<UTexture2D>> DeckArt;
     void GroundLine(const FVector& A, const FVector& B, FLinearColor Color, float Thickness = 2.f);
     void Arc(FVector Center, double Radius, double Start, double Sweep, FLinearColor Color);
@@ -80,6 +82,10 @@ private:
     FFrontierWorld WorldFx;
     void Spot(int32 Id);
     float LogTimer=0, OutcomeAge=0;
+    // Per-sortie radio state survives a retry, never leaks into the next map.
+    int32 RadioEvent=0,RadioHeard=0;
+    float RadioTime=0;
+    void UpdateRadio(float Seconds);
     int32 OutcomePage=0;
     int32 MapId = 16;
     int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
@@ -169,6 +175,15 @@ private:
     void UpdatePose(float Seconds, const FFrontierMotion::FStep& Step);
     FVector VisualMuzzle() const;
     void FollowFloor(float Seconds, int32 Width, int32 Height);
+    TSharedPtr<FFrontierShuttle> Shuttle;
+    void BeginFlight(bool Pickup);
+    void Fly(APlayerController& PC,float Seconds);
+    float RampRise(double OffsetCm) const;
+#if WITH_DEV_AUTOMATION_TESTS
+    void InspectFlight(bool Pickup,float Elapsed,float Duration);
+    int32 TestCaptures=0, TestBossFrames=0;
+    bool bTestRetried=false;
+#endif
     FVector MuzzleLocation() const;
     void UpdateDuel(float Seconds);
     void PlayCue(FName Cue);

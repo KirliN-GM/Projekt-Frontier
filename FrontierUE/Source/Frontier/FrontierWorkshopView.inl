@@ -75,7 +75,8 @@
         case FrontierForge::Same: Reason=L(TEXT("Ten wariant jest już aktywny."),TEXT("This variant is already active.")); break;
         case FrontierForge::Maximum: Reason=L(TEXT("Osiągnięto maksimum."),TEXT("Already at maximum.")); break;
         case FrontierForge::Grade: Reason=L(TEXT("Wymagany przedmiot epicki lub lepszy z co najmniej 1 gwiazdką."),TEXT("Requires an epic or better item with a star.")); break;
-        case FrontierForge::Spare: Reason=L(TEXT("Brak wolnej, identycznej kopii poza ulubionymi."),TEXT("No matching unused, non-favorite duplicate.")); break;
+        case FrontierForge::Spare: Reason=L(TEXT("Brak wolnej kopii poza buildami i ulubionymi."),TEXT("No matching spare outside builds and favorites.")); break;
+        case FrontierForge::InPreset: Reason=L(TEXT("Przedmiot zapisany w buildzie. Zmień lub usuń ten build."),TEXT("Part of a saved build. Replace or clear that build first.")); break;
         case FrontierForge::Favorite: Reason=L(TEXT("Najpierw usuń z ulubionych."),TEXT("Remove from favorites first.")); break;
         case FrontierForge::Worn: Reason=L(TEXT("Najpierw zdejmij przedmiot ze wszystkich klas."),TEXT("Unequip this item from every class first.")); break;
         case FrontierForge::Starter: Reason=L(TEXT("Ostatnia kopia broni startowej jest chroniona."),TEXT("Your last starter weapon is protected.")); break;

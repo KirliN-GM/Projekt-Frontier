@@ -96,6 +96,18 @@ namespace FrontierRigMesh
         }
 
 
+        // Directional brushed metal follows the local part through reloads and rotations.
+        void FitEquipmentUVs()
+        {
+            auto UV=Attr.GetVertexInstanceUVs();
+            const auto Positions=Attr.GetVertexPositions();
+            for (const FVertexInstanceID Id:Mesh.VertexInstances().GetElementIDs())
+            {
+                const auto P=Positions[Mesh.GetVertexInstanceVertex(Id)];
+                UV[Id]=FVector2f((P.X+.43f*P.Y)/37.f,(P.Z-.73f*P.Y)/37.f);
+            }
+        }
+
         UStaticMesh* Bake(UMaterialInterface* Material)
         {
             if (!Material || Mesh.Triangles().Num()==0) return nullptr;

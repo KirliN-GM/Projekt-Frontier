@@ -4,6 +4,8 @@
 
 **Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym samym katalogu. Widok edytora pokazuje poziom `RedArsenal`. Dopiero **Play** wyświetla menu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego.
 
+**Etap 7** • [Kestrel 07, odprawy i testy w Unreal Engine](Docs/Etap-07.md) · [Buildy klas](Docs/Buildy.md) · [1000 kampanii, przeżywalność i łupy](Docs/Przezywalnosc.md)
+
 **Etap 6** • [Baza, warsztat, bestiariusz i wydarzenia](Docs/Etap-06.md) · [Karty 16 bossów](Docs/Bossowie.png)
 
 **Etap 5** • [Profil, ekwipunek, talenty i kampania 1–16](Docs/Etap-05.md) · [28 ujęć geometrii map 2–15 na CPU](Docs/ColonySurvey.png)
@@ -17,7 +19,8 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Ekran | Co możesz zrobić |
 |---|---|
 | Klasy (**C** na ekranie głównym) | Wskaż jedną z pięciu klas myszą, dotykiem lub klawiszami **1–5**. Kliknij **Wybierz klasę**. |
-| Mapy (**M** na ekranie głównym) | Przejrzyj 16 opisów wypraw, liczbę sektorów, bossów i zadania. Kliknij **Wybierz mapę**, a potem **Graj**. Dostępne są misje 1–16. Sceneria map 2–15 powstaje po wejściu do misji. |
+| Mapy (**M** na ekranie głównym) | Wybierz misję 1–16 i zajrzyj do **Odprawy**. Kliknij **Wybierz mapę**, a potem **Graj**. Podczas desantu i ewakuacji wybierz **Pomiń** lub wciśnij **Enter**, aby pominąć animację. Sceneria map 2–15 powstaje po wejściu do misji. |
+| Profil lub Ekwipunek → Buildy | Porównuj, zapisuj i wczytuj zestawy A, B i C dla każdej klasy. Jeżeli dopiero przenosisz karierę z Unity, wykonaj import przed zapisaniem pierwszego zestawu. |
 | Profil lub portret w prawym górnym rogu | Wybierz klasę i portret, obróć postać, obejrzyj sprzęt i parametry, wydaj punkty talentów. |
 | Uzbrojenie lub Ekwipunek | Porównuj modele, filtruj po klasie i rzadkości, zakładaj zdobyty sprzęt. Czerwone pozycje są niedostępne dla tej klasy. |
 | Ekwipunek (**I**) → Warsztat | Ulepsz broń lub pancerz, zmień osprzęt i kolor, połącz duplikaty lub odzyskaj materiały. |

@@ -50,5 +50,5 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
         }
         else { bCareerWriteError=true; bChest=false; }
     }
-    PlayCue(bChest?TEXT("open_box"):TEXT("Cleared"));
+    BeginFlight(true);
 }

@@ -29,7 +29,7 @@ private:
     float LifeBefore=0.f;
     int32 AmmoBefore=0;
 #endif
-    struct FSpecimen { FString Name; float Power,Interval,Reach; };
+    struct FSpecimen { FString Name; float Power,Interval,Reach,Reload; int32 Capacity; };
     struct FDisc
     {
         FVector Point=FVector::ZeroVector;
@@ -55,6 +55,8 @@ private:
     FVector2D Hat[2]={FVector2D::ZeroVector,FVector2D::ZeroVector};
     int32 Contact[11]={};
     int32 Weapon=0,Profile=0,Role=0,Map=1,Nearest=1,Locked=INDEX_NONE;
+    int32 Rounds=0;
+    float ReloadLeft=0;
     float Yaw=0, Pitch=0, Time=0, Cooldown=0, Feedback=0, LastDamage=0, SoundAt=0, HitAt=0;
     bool bOpen=false,bRunning=false,bMoving=true,bAssist=false;
     void Close(AFrontierPilot& Pilot);

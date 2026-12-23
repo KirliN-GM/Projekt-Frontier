@@ -6,13 +6,21 @@
             GetCharacterMovement()->StopMovementImmediately();
             SetActorLocation(Point+FVector(0,0,100),false,nullptr,ETeleportType::TeleportPhysics);
         };
+        // A lethal strike is delivered near the end of Tick. In the combat run
+        // the next input tick retries. Keep treating a death elsewhere as a failure.
+        if (Life<=0 && bCheckpoint && bCheckRun && !CanRecordCareer() && !bCleared &&
+            FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat")))
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMBAT fallen map=%d count=%d"),MapId,Deaths);
+            return;
+        }
         if (CanRecordCareer() || Life<=0 || !bReady || Deck.bOpen || !bCheckRun)
         {
             UE_LOG(LogTemp,Error,TEXT("FRONTIER_TRAVERSE invalid state on %d"),MapId);
             return;
         }
         // Verify pause and return without touching preferences.
-        if (FrameIndex==30)
+        if (FrameIndex==(Visual?70:30))
         {
             ClearPower();
             OpenPause();
@@ -20,6 +28,15 @@
             DeckAction(FrontierDeck::EAction::Resume);
             if (!Halted || Deck.bOpen || !GetCharacterMovement()->IsComponentTickEnabled())
             { UE_LOG(LogTemp,Error,TEXT("FRONTIER_TRAVERSE pause failure")); }
+            return;
+        }
+        if (bCheckpoint && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat")))
+        {
+            if (bCleared && !bChest && OutcomeFirst==INDEX_NONE && (bShip?Patrol.Mission.Paid:Duel.HP<=0))
+            {
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMBAT PASS map=%d role=%d frame=%d deaths=%d"),MapId,RoleIndex,FrameIndex,Deaths);
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_TRAVERSE PASS map=%d role=%d frame=%d"),MapId,RoleIndex,FrameIndex);
+            }
             return;
         }
         if (bShip)
@@ -68,6 +85,17 @@
         }
         else if (Duel.HP>0)
         {
+            if (Duel.Phase==2 && !bTestRetried)
+            {
+                bTestRetried=true;
+                const float SavedHP=Duel.HP, SavedPlate=Duel.Armor;
+                Life=0;
+                Retry();
+                if (Life<=0 || Duel.HP!=SavedHP || Duel.Armor!=SavedPlate || !bCheckpoint || !Duel.bActive)
+                { UE_LOG(LogTemp,Error,TEXT("FRONTIER_TRAVERSE checkpoint reset map=%d"),MapId); }
+                else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_RETRY PASS map=%d"),MapId); }
+                return;
+            }
             const float Max=Duel.MaxHP+Duel.MaxArmor;
             const float Target=Duel.Phase==1?.55f*Max:Duel.Phase==2?.21f*Max:0.f;
             const float Current=Duel.HP+Duel.Armor;

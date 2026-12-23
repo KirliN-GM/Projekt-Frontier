@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const map = require('../Content/FrontierData/Arsenal.json');
-const assets = path.resolve(__dirname,'../../Project Frontier/Assets');
+const assets = process.env.FRONTIER_UNITY_ASSETS || path.resolve(__dirname, '../../Project Frontier/Assets');
 const output = path.resolve(__dirname,'../Saved/LightData/ArsenalLights.tga');
 const { abs, sin, cos, floor, ceil, min, max, round, PI } = Math;
 const width = 512, height = 4096;

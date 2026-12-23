@@ -4,8 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const read = id => fs.readFileSync(path.resolve(__dirname,
-    '../../Project Frontier/Assets/Campaign/Hangar', id+'.cs'),'utf8');
+const read = id => fs.readFileSync(path.resolve(process.env.FRONTIER_UNITY_ASSETS || path.resolve(__dirname,'../../Project Frontier/Assets'),
+    'Campaign/Hangar', id+'.cs'),'utf8');
 const ship = read('ShipInterior');
 const route = read('EarlyRoute');
 const rgb = n => Number(n).toString(16).padStart(2,'0').toUpperCase();
