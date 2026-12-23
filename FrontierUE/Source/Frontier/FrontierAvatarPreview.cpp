@@ -2,6 +2,7 @@
 #include "FrontierGame.h"
 #include "FrontierRigMesh.h"
 #include "FrontierAvatarMotion.h"
+#include "FrontierStudioCapture.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -17,6 +18,8 @@ struct FFrontierAvatarPreview
     TWeakObjectPtr<AActor> Actor;
     TWeakObjectPtr<USceneCaptureComponent2D> Camera;
     double Born=0., LastCapture=-1.;
+    uint64 LastFrame=0;
+    double IdleInterval=1./30.;
     float PreviousYaw=0.f;
     int32 Role=INDEX_NONE;
     bool Cutout=false;
@@ -98,7 +101,7 @@ namespace FrontierAvatar
         Part->RegisterComponent();
     }
 
-    USceneCaptureComponent2D* StudioCamera(AActor& Actor,int32 Role,bool Cutout)
+    USceneCaptureComponent2D* StudioCamera(AActor& Actor,int32 Role,bool Cutout,double& IdleInterval)
     {
         if (!Cutout) Booth(Actor);
         Light(Actor,FVector(195,-136,265),FColor(255,235,215),5.2f);
@@ -139,7 +142,18 @@ namespace FrontierAvatar
         Frame->RenderTargetFormat=Cutout?RTF_RGBA16f:RTF_RGBA8_SRGB;
         Frame->TargetGamma=Cutout?1.f:2.2f;
         Frame->ClearColor=Cutout?FLinearColor(0,0,0,1):FLinearColor(.006f,.018f,.033f,1.f);
-        Frame->InitAutoFormat(Lens.Width,Lens.PixelsHigh);
+        if (FrontierMobile::Enabled())
+        {
+            // Retain the 3:4 projection and inverse alpha of the HDR cutout.
+            // Only the offscreen buffer changes, not the HUD or its hit areas.
+            static constexpr int32 Units[]={80,96,120,144};
+            static constexpr double Rates[]={15.,15.,20.,30.};
+            const int32 Tier=FrontierStudioCapture::Quality();
+            IdleInterval=1./Rates[Tier];
+            FrontierStudioCapture::ConfigureMobile(*Capture);
+            Frame->InitAutoFormat(3*Units[Tier],4*Units[Tier]);
+        }
+        else Frame->InitAutoFormat(Lens.Width,Lens.PixelsHigh);
         Frame->UpdateResourceImmediate(true);
         Capture->TextureTarget=Frame;
         Capture->RegisterComponent();
@@ -180,18 +194,31 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
             { return Piece->ComponentHasTag(TEXT("weapon")); });
         if (!Match) return nullptr;
         Studio->Dress.BindModel(Pilot,*Actor,Role,(*Match)->GetRelativeLocation());
-        Studio->Camera=FrontierAvatar::StudioCamera(*Actor,Role,Cutout);
+        Studio->Camera=FrontierAvatar::StudioCamera(*Actor,Role,Cutout,Studio->IdleInterval);
         Studio->bInvalid=false;
     }
     if (Studio->bInvalid) return nullptr;
     auto* Capture=Studio->Camera.Get();
     const bool Dragging=!FMath::IsNearlyEqual(YawDegrees,Studio->PreviousYaw,.02f);
-    if (Dragging || Now-Studio->Born<.12 || Now-Studio->LastCapture>=1./30.)
+    const bool First=Studio->LastCapture<0.;
+    const double Elapsed=Now-Studio->LastCapture;
+    const bool Mobile=FrontierMobile::Enabled();
+    // At low frame rates leave at least one frame between idle captures for UI
+    // work. A drag remains responsive and the first pose is always immediate.
+    const bool Refresh=Mobile ?
+        (First || ((Dragging || GFrameCounter>Studio->LastFrame+1) &&
+            FrontierStudioCapture::Ready(Elapsed,Dragging?FrontierStudioCapture::MotionInterval:Studio->IdleInterval))) :
+        (Dragging || Now-Studio->Born<.12 || Elapsed>=1./30.);
+    if (Refresh)
     {
-        const FRotator Rotation(0,YawDegrees-32.f,0);
-        const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
-        const FVector Centre=Rotation.RotateVector(FVector(Lens.CentreX,Lens.CentreY,0));
-        Studio->Actor->SetActorLocationAndRotation(FrontierAvatar::Origin-Centre,Rotation,false,nullptr,ETeleportType::TeleportPhysics);
+        if (First || Dragging)
+        {
+            const FRotator Rotation(0,YawDegrees-32.f,0);
+            const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
+            const FVector Centre=Rotation.RotateVector(FVector(Lens.CentreX,Lens.CentreY,0));
+            Studio->Actor->SetActorLocationAndRotation(FrontierAvatar::Origin-Centre,Rotation,false,nullptr,ETeleportType::TeleportPhysics);
+            Studio->PreviousYaw=YawDegrees;
+        }
         double Clock=Now-Studio->Born;
 #if WITH_DEV_AUTOMATION_TESTS
         if (Pilot.bMenuProbe && Cutout) Clock=Role==2?1.86:Role==3?5.95:Role==4?5.68:0.;
@@ -199,10 +226,9 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         Studio->Dress.Solve(Pilot,FFrontierGait{},0,Clock,0,0,0,0,false,true);
         // The automated roster changes class every two frames. Capture the first
         // pose immediately so there is no stale silhouette from the previous class.
-        if (Studio->LastCapture<0.) Capture->CaptureScene();
-        else Capture->CaptureSceneDeferred();
-        Studio->PreviousYaw=YawDegrees;
+        FrontierStudioCapture::Submit(*Capture,First);
         Studio->LastCapture=Now;
+        Studio->LastFrame=GFrameCounter;
     }
     return Capture->TextureTarget.Get();
 }

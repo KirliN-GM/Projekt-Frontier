@@ -1,4 +1,5 @@
 #include "FrontierDeck.h"
+#include "FrontierMobile.h"
 #include "FrontierInspection.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
@@ -22,7 +23,18 @@ using FDeckPage = FrontierDeck::EPage;
 
 void AFrontierPilot::SetupDeck()
 {
-    if (bCheckRun) return;
+    if (bCheckRun)
+    {
+#if WITH_DEV_AUTOMATION_TESTS
+        if (FrontierMobile::Enabled() || FParse::Param(FCommandLine::Get(),TEXT("FrontierProfile")))
+        {
+            ApplyGraphics();
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_PROFILE mobile=%d quality=%d targetScale=%d"),
+                FrontierMobile::Enabled(), Preferences->Quality, FrontierMobile::RenderPercent(Preferences->Quality));
+        }
+#endif
+        return;
+    }
     if (GEngine && !GIsEditor && !FApp::IsBenchmarking()) GEngine->SetMaxFPS(Preferences->FrameRate);
     ApplyGraphics();
     Deck.Role = RoleIndex;
@@ -71,6 +83,7 @@ void AFrontierPilot::SetDeckOpen(bool bOpen)
 {
     Pads.Clear();
     Deck.bOpen = bOpen;
+    SetMenuBackdropHidden(bOpen && !Range.Active());
     if (!bOpen) Deck.bPaused = false;
     Deck.Go(FDeckPage::Home);
     Deck.bSuppressFire = true;

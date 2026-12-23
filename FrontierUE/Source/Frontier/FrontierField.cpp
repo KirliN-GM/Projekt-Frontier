@@ -169,6 +169,11 @@ void FFrontierField::Start(AFrontierPilot& P)
         P.Tint(P.Objective,FColor(247,73,28));
         P.Objective->SetWorldScale3D(FVector(1.38,1.38,2));
     }
+#if PLATFORM_ANDROID
+    // Outside the convoy mission these components are only a fallback for
+    // missing creature data. Avoid ten empty registered render batches.
+    if(P.MapId!=2 && FFrontierCreature::Available())return;
+#endif
     auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     auto* Lamp=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     const FColor Ink[]={FColor(37,49,65),FColor(135,145,150),FColor(220,72,29),FColor(255,63,12),
@@ -181,7 +186,7 @@ void FFrontierField::Start(AFrontierPilot& P)
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetCanEverAffectNavigation(false);
         Part->SetGenerateOverlapEvents(false);
-        Part->SetCastShadow(I!=3 && I!=7);
+        Part->SetCastShadow(!PLATFORM_ANDROID && I!=3 && I!=7);
         auto* M=UMaterialInstanceDynamic::Create((I==3 || I==7) && Lamp?Lamp:P.Surface.Get(),Part);
         M->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Ink[I]));
         Part->SetMaterial(0,M);
@@ -622,7 +627,9 @@ void FFrontierField::Render(AFrontierPilot& P)
     TArray<FTransform> Instances[10];
     for (auto& A:Agents)
     {
-        if (!A.Visible || A.HP<=0 || (!A.Boss && !A.Action && Frustum.Outside(A.Feet)))
+        // Off-screen telegraphs still update in Think/Draw, but the attacker
+        // itself has no visible pixels and casts no mobile shadow.
+        if (!A.Visible || A.HP<=0 || ((PLATFORM_ANDROID || (!A.Boss && !A.Action)) && Frustum.Outside(A.Feet)))
         {
             A.Figure.Hide(Timer,A.HP<=0 && !Frustum.Outside(A.Feet));
             continue;

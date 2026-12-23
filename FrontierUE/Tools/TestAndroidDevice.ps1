@@ -1,10 +1,12 @@
 # Smoke test on one authorized ARM64 device. Leaves the game installed and running.
-# No replacement, uninstall, permission grants, force-stop, data wipe or logcat.
+# No replacement unless the caller explicitly pins the previous APK's hash.
+# No uninstall, permission grants, force-stop, data wipe or logcat.
 [CmdletBinding(SupportsShouldProcess=$true)]
 param(
     [string]$Apk=(Join-Path (Split-Path -Parent $PSScriptRoot) 'Builds\Android\Frontier.apk'),
     [string]$Sdk,
     [string]$Serial,
+    [ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$UpdateFromSha256,
     [ValidateRange(5,300)][int]$ObserveSeconds=30,
     [ValidatePattern('\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+\z')]
     [string]$ExpectedPackage='com.kirlingm.frontier'
@@ -42,6 +44,15 @@ function Invoke-FrontierDevice([string[]]$Command,[switch]$AllowMissingPid) {
     return ($lines -join [Environment]::NewLine).Trim()
 }
 
+function Get-FrontierInstalledHash {
+    $base=Invoke-FrontierDevice @('shell','pm','path','--user',$userId,$ExpectedPackage)
+    if ($base -cnotmatch '\Apackage:(/[A-Za-z0-9._+/~=-]+/base\.apk)\z') {
+        throw 'Cannot verify a single installed base.apk. No data will be removed.'
+    }
+    $checksum=Invoke-FrontierDevice @('shell','sha256sum',$Matches[1])
+    return ($checksum -split '\s+')[0]
+}
+
 $listing=& $adb devices
 if ($LASTEXITCODE -ne 0) { throw 'Could not enumerate Android devices.' }
 $device=Select-FrontierDevice $listing $Serial
@@ -64,13 +75,19 @@ try {
         $result=Invoke-FrontierDevice @('install','-R','--user',$userId,$Apk)
         if ($result -notmatch '(?m)^Success\s*$') { throw 'Android did not confirm installation.' }
     }
-    $base=Invoke-FrontierDevice @('shell','pm','path','--user',$userId,$ExpectedPackage)
-    if ($base -cnotmatch '\Apackage:(/[A-Za-z0-9._+/~=-]+/base\.apk)\z') {
-        throw 'Cannot verify a single installed base.apk. No data will be removed.'
-    }
-    $checksum=Invoke-FrontierDevice @('shell','sha256sum',$Matches[1])
-    if (($checksum -split '\s+')[0] -ne $expectedHash) {
-        throw 'Installed APK differs from the verified file. Existing app left untouched.'
+    $installedHash=Get-FrontierInstalledHash
+    if ($installedHash -ne $expectedHash) {
+        if (!$installed -or !$UpdateFromSha256 -or $installedHash -ne $UpdateFromSha256) {
+            throw 'Unexpected installed APK. Existing app left untouched.'
+        }
+        if (Invoke-FrontierDevice @('shell','pidof',$ExpectedPackage) -AllowMissingPid) {
+            throw 'Close the running game before updating.'
+        }
+        if (!$PSCmdlet.ShouldProcess($device,"Update verified $ExpectedPackage while preserving its data")) { return }
+        $result=Invoke-FrontierDevice @('install','-r','--user',$userId,$Apk)
+        if ($result -notmatch '(?m)^Success\s*$' -or (Get-FrontierInstalledHash) -ne $expectedHash) {
+            throw 'Android update or post-install APK verification failed.'
+        }
     }
 } finally { $lock.Dispose() }
 

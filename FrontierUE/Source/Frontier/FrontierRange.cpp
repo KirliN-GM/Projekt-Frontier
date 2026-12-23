@@ -5,8 +5,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Canvas.h"
-#include "CanvasItem.h"
-#include "Styling/CoreStyle.h"
+#include "FrontierGlyphs.h"
 #include "Engine/StaticMesh.h"
 #include "FrontierCareer.h"
 #include "FrontierGame.h"
@@ -257,6 +256,7 @@ void FFrontierRange::Start(AFrontierPilot& Pilot)
     bMoving=true;
     bAssist=false;
     bOpen=true;
+    Pilot.SetMenuBackdropHidden(false);
 #if WITH_DEV_AUTOMATION_TESTS
     if (Pilot.bMenuProbe)
     {
@@ -310,6 +310,7 @@ void FFrontierRange::Close(AFrontierPilot& Pilot)
     Pilot.Deck.bSuppressFire=true;
     Pilot.Pads.Clear();
     bOpen=bRunning=false;
+    Pilot.SetMenuBackdropHidden(Pilot.Deck.bOpen);
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_RANGE closed shots=%d hits=%d useful=%.1f"),Score.Shots,Score.Hits,Score.Useful);
 }
 
@@ -535,11 +536,6 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
 {
     using namespace FrontierBay;
     const bool EN=Pilot.Preferences->bEnglish;
-    struct FBenchText : FCanvasTextItem
-    {
-        using FCanvasTextItem::FCanvasTextItem;
-        using FCanvasTextItem::GetTextSize;
-    };
     const FLayout L(Canvas.SizeX,Canvas.SizeY);
     const float W=L.Width,H=L.Height,S=L.Scale;
     const auto& Spec=Choices[Weapon];
@@ -547,14 +543,7 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
     const FLinearColor Paper(.94f,.98f,1.f),Pale(.59f,.79f,.89f),Gold(1.f,.63f,.14f);
     auto Text=[&](const FString& Str,double X,double Y,double Width,int32 Height,FLinearColor Color)
     {
-        auto Font=FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(6,FMath::RoundToInt(S*Height)));
-        FBenchText Item(FVector2D::ZeroVector,FText::FromString(Str),Font,Color);
-        if (!Item.Font) return;
-        const FVector2D Size=Item.GetTextSize(1.f);
-        const double Fit=FMath::Min(1.,Width*S/FMath::Max(1.,Size.X));
-        Item.Scale={Fit,Fit};
-        Item.Position={FMath::RoundToDouble(X*S-Size.X*Fit*.5),FMath::RoundToDouble(Y*S-Size.Y*Fit*.5)};
-        Canvas.DrawItem(Item);
+        FrontierDeck::DrawCaption(Canvas,Str,{X*S,Y*S},Width*S,S*Height,Color,.5f);
     };
     auto Box=[&](float X,float Y,float Width,float Height,FLinearColor Color) { HUD.DrawRect(Color,X*S,Y*S,Width*S,Height*S); };
     auto Button=[&](int32 Id,const FString& Title,bool Lit=false)

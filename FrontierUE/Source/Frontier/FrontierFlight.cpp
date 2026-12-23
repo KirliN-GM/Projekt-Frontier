@@ -1,6 +1,7 @@
 #include "FrontierFlight.h"
 #include "FrontierLanding.inl"
 #include "FrontierGame.h"
+#include "FrontierGlyphs.h"
 #include "FrontierMenuSave.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -605,12 +606,14 @@ void AFrontierHUD::DrawFlight(const AFrontierPilot& Pilot)
     DrawRect(Ink,0,0,W,24*Scale);
     DrawRect(Ink,0,H-90*Scale,W,90*Scale);
     DrawRect(Cyan,34*Scale,H-70*Scale,3*Scale,50*Scale);
-    DrawText(Location,Cyan,51*Scale,H-74*Scale,GEngine->GetMediumFont(),1.08f*Scale);
+    UFont* Font=FrontierDeck::CaptionFont();
+    const float TextScale=FrontierDeck::CaptionScale(Font,Scale);
+    DrawText(Location,Cyan,51*Scale,H-74*Scale,Font,1.08f*TextScale);
     DrawText(FString::Printf(TEXT("KESTREL 07   /   %s"),Phase),FLinearColor::White,
-        51*Scale,H-48*Scale,GEngine->GetMediumFont(),1.26f*Scale);
+        51*Scale,H-48*Scale,Font,1.26f*TextScale);
     DrawRect(FLinearColor(.025f,.075f,.103f),W-210*Scale,H-70*Scale,182*Scale,48*Scale);
     DrawText(En?TEXT("SKIP    [ENTER]"):TEXT("POMIŃ    [ENTER]"),FLinearColor::White,
-        W-191*Scale,H-57*Scale,GEngine->GetMediumFont(),1.08f*Scale);
+        W-191*Scale,H-57*Scale,Font,1.08f*TextScale);
     DrawRect(Cyan,0,H-3*Scale,W*(T/S.Duration),3*Scale);
     const float Fade=Sample(Pilot.MapId,S.Pickup,T).Fade;
     if (Fade>0) DrawRect(FLinearColor(0,0,0,Fade),0,0,W,H);

@@ -1,10 +1,78 @@
 #include "FrontierGlyphs.h"
 
+#include "FrontierMobile.h"
+#include "CanvasItem.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "GameFramework/HUD.h"
+#include "Styling/CoreStyle.h"
 #include <initializer_list>
 
 namespace FrontierDeck
 {
+UFont* CaptionFont()
+{
+    UFont* Medium = GEngine ? GEngine->GetMediumFont() : nullptr;
+    if (!FrontierMobile::Enabled()) return Medium;
+
+    // Android packages contain EngineFonts/Roboto and its .ufont faces, but
+    // the editor's loose Slate/Fonts/Roboto-*.ttf files may be stripped.
+    if (Medium && Medium->RuntimeFontSource == ERuntimeFontSource::Asset &&
+        Medium->FontCacheType == EFontCacheType::Runtime) return Medium;
+    static TWeakObjectPtr<UFont> Fallback;
+    static bool bLoadFailed = false;
+    if (UFont* Loaded = Fallback.Get()) return Loaded;
+    if (!bLoadFailed)
+    {
+        Fallback = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
+        if (UFont* Loaded = Fallback.Get()) return Loaded;
+        bLoadFailed = true;
+        UE_LOG(LogTemp, Error, TEXT("Frontier: missing cooked Roboto font for mobile Canvas"));
+    }
+    return Medium;
+}
+
+float CaptionScale(const UFont* Font, float Scale)
+{
+    // Old AHUD::DrawText coordinates were authored for the 10 pt engine medium font.
+    return Font && FrontierMobile::Enabled() ? Scale * 10.f / FMath::Max(1, Font->LegacyFontSize) : Scale;
+}
+
+FSlateFontInfo CaptionStyle(float PointSize, bool Bold)
+{
+    static const FName BoldFace(TEXT("Bold")), RegularFace(TEXT("Regular"));
+    const FName Face = Bold ? BoldFace : RegularFace;
+    const float Size = FMath::Max(6, FMath::RoundToInt(PointSize));
+    if (FrontierMobile::Enabled())
+    {
+        if (UFont* Typeface = CaptionFont()) return FSlateFontInfo(Typeface, Size, Face);
+    }
+    return FCoreStyle::GetDefaultFontStyle(Face, Size);
+}
+
+void DrawCaption(UCanvas& Canvas, const FString& Value, FVector2D Anchor, double Width,
+                 float PointSize, FLinearColor Color, float Alignment, bool Bold)
+{
+    if (Value.IsEmpty() || Width <= 0. || Color.A <= 0.f) return;
+    // This view is used synchronously by DrawItem. Avoid allocating FText per
+    // label each frame. Canvas requires a UFont even for a Slate composite.
+    struct FLabel : FCanvasTextStringViewItem
+    {
+        using FCanvasTextStringViewItem::FCanvasTextStringViewItem;
+        using FCanvasTextStringViewItem::GetTextSize;
+    };
+    FLabel Item(FVector2D::ZeroVector, FStringView(Value), CaptionStyle(PointSize, Bold), Color);
+    if (!Item.Font) Item.Font = CaptionFont();
+    if (!Item.Font) return;
+    const FVector2D Measured = Item.GetTextSize(1.f);
+    const double Fit = FMath::Min(1., Width / FMath::Max(1., Measured.X));
+    Item.Scale = {Fit, Fit};
+    Item.Position = {FMath::RoundToDouble(Anchor.X - Alignment * Measured.X * Fit),
+                     FMath::RoundToDouble(Anchor.Y - .5 * Measured.Y * Fit)};
+    Canvas.DrawItem(Item);
+}
+
 namespace
 {
 // The same 24-unit grid and stroke weight serve the narrow rail and large navigation buttons.

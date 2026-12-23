@@ -134,6 +134,9 @@ namespace FrontierCreature
         {
             FTransform3f Joints[Capacity];
             FVector3f Inv[Capacity];
+#if PLATFORM_ANDROID
+            bool Uniform[Capacity];
+#endif
             const float Angle=Bend.Size();
             const FVector3f Axis=FVector3f::CrossProduct(FVector3f::UpVector,Bend).GetSafeNormal();
             const FVector3f Hips(0,0,Rig.Base+Rig.Height*.34f);
@@ -151,7 +154,15 @@ namespace FrontierCreature
             for(int32 I=0;I<Rig.Bones;++I)
             {
                 auto& J=Joints[I];
-                J.Blend(Sample(I,0,Idle),Sample(I,Loop,Phase),Move);
+#if PLATFORM_ANDROID
+                // Idle and full stride need just one of the two animation tracks.
+                if(Move==0.f) J=Sample(I,0,Idle);
+                else if(Move==1.f) J=Sample(I,Loop,Phase);
+                else
+#endif
+                {
+                    J.Blend(Sample(I,0,Idle),Sample(I,Loop,Phase),Move);
+                }
                 if(Warn>0)J.BlendWith(Rig.Poses[(Frames-3)*Rig.Bones+I],Warn);
                 if(Snap>0)J.BlendWith(Rig.Poses[(Frames-2)*Rig.Bones+I],Snap);
                 // The knees give way before the shoulders. The final pose is
@@ -166,6 +177,10 @@ namespace FrontierCreature
                 }
                 Flash[I]=Hit*(.2f+.8f*Rig.Upper[I]);
                 Inv[I]=FVector3f::OneVector/J.GetScale3D();
+#if PLATFORM_ANDROID
+                const FVector3f Scale=J.GetScale3D();
+                Uniform[I]=Scale.X==Scale.Y && Scale.Y==Scale.Z;
+#endif
             }
             const int32 Num=Rig.Bind.Num();
             P.SetNumUninitialized(Num,EAllowShrinking::No);
@@ -177,9 +192,23 @@ namespace FrontierCreature
                 const auto& V=Rig.Bind[I];
                 const auto& Joint=Joints[V.Bone];
                 const FVector3f Pos=Joint.TransformPosition(V.Pos);
-                Low=FMath::Min(Low,Pos.Z);
                 P[I]=FVector(Pos);
+#if PLATFORM_ANDROID
+                // Bind normals are normalized and every scale is positive. Only
+                // nonuniformly scaled joints need inverse scaling and normalization.
+                if(Fall==0.f) P[I].Z-=Rig.Base;
+                else Low=FMath::Min(Low,Pos.Z);
+                N[I]=FVector(Uniform[V.Bone] ? Joint.TransformVectorNoScale(V.Normal) :
+                    Joint.TransformVectorNoScale(V.Normal*Inv[V.Bone]).GetSafeNormal());
+                if(Warn==0.f && Hit==0.f && Fall==0.f)
+                {
+                    Colors[I]=V.Paint;
+                    continue;
+                }
+#else
+                Low=FMath::Min(Low,Pos.Z);
                 N[I]=FVector(Joint.TransformVectorNoScale(V.Normal*Inv[V.Bone]).GetSafeNormal());
+#endif
                 const auto Tint=V.Paint;
                 const float Heat=V.Glow?Warn:.12f*Warn;
                 const float Spark=Flash[V.Bone];
@@ -188,8 +217,11 @@ namespace FrontierCreature
                                  uint8(FMath::Lerp(float(Tint.G),Cold?215.f:112.f,Spark)*Light),
                                  uint8(FMath::Lerp(FMath::Lerp(float(Tint.B),52.f,Heat),Cold?255.f:39.f,Spark)*Light),255);
             }
-            const double Floor=FMath::Lerp(Rig.Base,Low,Fall);
-            for(auto& V:P)V.Z-=Floor;
+            if(!PLATFORM_ANDROID || Fall!=0.f)
+            {
+                const double Floor=FMath::Lerp(Rig.Base,Low,Fall);
+                for(auto& V:P)V.Z-=Floor;
+            }
             if(Create)Mesh.CreateMeshSection(0,P,Rig.Indices,N,{},Colors,{},false);
             else Mesh.UpdateMeshSection(0,P,N,{},Colors,{});
         }
@@ -232,12 +264,19 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetGenerateOverlapEvents(false);
         Part->SetCanEverAffectNavigation(false);
-        Part->SetCastShadow(true);
+        Part->SetCastShadow(!PLATFORM_ANDROID);
         Part->SetMaterial(0,Paint);
         Mesh=Part;
     }
     const float Scale=Height/Rig->Height;
     Part->SetWorldTransform(FTransform(FRotator(0,Yaw,0),Feet,FVector(Scale)));
+#if PLATFORM_ANDROID
+    // Keep root motion, attack tells, damage and stagger at their original cadence.
+    // Only the breathing loop of an already stationary creature can wait.
+    if(Windup<=0 && Strike<=0 && Hit<=0 && Time-HitAt>.4f && Walk<.01f &&
+       Feet.Equals(LastFeet,.01) && Lean.IsNearlyZero(.01))
+        Interval=FMath::Max(Interval,.079f);
+#endif
     if(!Create && Part->IsVisible() && Death<0 && Time-Last<Interval && HitAt<Last)return true;
     if(Create || !Part->IsVisible() || Death>=0)
     {

@@ -36,11 +36,12 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     };
     auto Caption=[&](FVector2D Center, const FString& Str, FLinearColor Tint,float Zoom, bool Plate)
     {
-        UFont* Font=GEngine->GetMediumFont();
+        UFont* Font=FrontierDeck::CaptionFont();
+        const float TextScale=FrontierDeck::CaptionScale(Font,S*Zoom);
         float W=0,H=0;
-        GetTextSize(Str,W,H,Font,S*Zoom);
+        GetTextSize(Str,W,H,Font,TextScale);
         if (Plate) DrawRect(Back,Center.X-W*.5f-14*S,Center.Y-H*.5f-4*S,W+28*S,H+8*S);
-        DrawText(Str,Tint,Center.X-W*.5f,Center.Y-H*.5f,Font,S*Zoom,false);
+        DrawText(Str,Tint,Center.X-W*.5f,Center.Y-H*.5f,Font,TextScale,false);
     };
     auto Ring=[&](FVector2D Center, float R, FLinearColor Tint,float Fill)
     {

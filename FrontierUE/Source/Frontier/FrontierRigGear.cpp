@@ -571,8 +571,13 @@ void FFrontierRig::Apply(const FTransform* Pose,bool Portrait) const
     {
         if (const auto* C=Pieces.Find(Name)) if (auto* Piece=C->Get()) Piece->SetRelativeTransform(Pose[I]);
     };
-    Base(TEXT("weapon"),Gun);
-    Base(TEXT("rotor"),Rotor);
+    // The fallback components remain hidden while the fitted weapon is active.
+    // Avoid dirtying both of their transforms on each mobile frame.
+    if(!PLATFORM_ANDROID || !bReplacement)
+    {
+        Base(TEXT("weapon"),Gun);
+        Base(TEXT("rotor"),Rotor);
+    }
     if (!Skin.IsValid() || (ClassId==4 && !bSegmented))
     {
         Base(TEXT("body"),Pelvis);

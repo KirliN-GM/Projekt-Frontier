@@ -2,6 +2,7 @@
 #include "FrontierInspection.h"
 #include "FrontierBalance.h"
 #include "FrontierGlyphs.h"
+#include "FrontierMobile.h"
 #include "FrontierStory.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
@@ -12,14 +13,40 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
-#include "Styling/CoreStyle.h"
 
 namespace
 {
-    struct FDeckText : FCanvasTextItem
+    // Let the GPU interpolate alpha across each triangle instead of layering hundreds
+    // of tiny translucent rectangles over the same screen pixels on mobile.
+    struct FMobileShade : FCanvasTriangleItem
     {
-        using FCanvasTextItem::FCanvasTextItem;
-        using FCanvasTextItem::GetTextSize;
+        FMobileShade() : FCanvasTriangleItem(FCanvasUVTri(),
+            FCanvasTileItem(FVector2D::ZeroVector, FVector2D(1,1), FLinearColor::White).Texture)
+        {
+            BlendMode = SE_BLEND_Translucent;
+            TriangleList.Reset(24);
+        }
+
+        void Triangle(FVector2D A, FVector2D B, FVector2D C, float AlphaA, float AlphaB, float AlphaC)
+        {
+            FCanvasUVTri& T = TriangleList.AddDefaulted_GetRef();
+            T.V0_Pos = A; T.V1_Pos = B; T.V2_Pos = C;
+            T.V0_Color = FLinearColor(.001f,.004f,.01f,AlphaA);
+            T.V1_Color = FLinearColor(.001f,.004f,.01f,AlphaB);
+            T.V2_Color = FLinearColor(.001f,.004f,.01f,AlphaC);
+        }
+
+        void Fade(FVector2D Start, FVector2D Along, FVector2D Across)
+        {
+            for (int32 N=0; N<4; ++N)
+            {
+                const float T0=N*.25f, T1=T0+.25f;
+                const float A=.78f*FMath::Square(1.f-T0), B=.78f*FMath::Square(1.f-T1);
+                const FVector2D P=Start+Along*T0, Q=Start+Along*T1;
+                Triangle(P,P+Across,Q,A,A,B);
+                Triangle(Q,P+Across,Q+Across,B,A,B);
+            }
+        }
     };
 }
 
@@ -68,17 +95,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     // Size fonts for the real viewport to preserve crisp edges at different resolutions.
     auto Text=[&](const FString& Str,float x,float y,float w,float pt,FLinearColor Col,float Align=0.f,bool Bold=true)
     {
-        if(Str.IsEmpty()) return;
-        auto Font=FCoreStyle::GetDefaultFontStyle(Bold?TEXT("Bold"):TEXT("Regular"),FMath::Max(6,FMath::RoundToInt(pt*S)));
-        FDeckText Item(FVector2D::ZeroVector,FText::FromString(Str),Font,Col);
-        // Canvas still reads UFont::FontCacheType for a Slate composite font in UE 5.9.
-        if (!Item.Font) Item.Font=GEngine->GetMediumFont();
-        if (!Item.Font) return;
-        const auto Measured=Item.GetTextSize(1.f);
-        const double Shrink=FMath::Min(1.,w*S/FMath::Max(1.,Measured.X));
-        Item.Scale={Shrink,Shrink};
-        Item.Position={FMath::RoundToDouble(X+x*S+Align*(w*S-Measured.X*Shrink)),FMath::RoundToDouble(Y+y*S-Measured.Y*Shrink*.50)};
-        Canvas->DrawItem(Item);
+        FrontierDeck::DrawCaption(*Canvas,Str,{X+(x+Align*w)*S,Y+y*S},w*S,pt*S,Col,Align,Bold);
     };
     auto Icon=[&](I Type,float x,float y,float Size,FLinearColor Color)
     {
@@ -156,10 +173,26 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             if(Ink) RosterMaterial=UMaterialInstanceDynamic::Create(Ink,this);
         }
         // Soft contact shadow projected on the floor, out of the costume capture.
-        for(int32 I2=0;I2<23;++I2)
+        const float Ground=Top+Height*(D.Role==4?.844f:D.Role==0?.866f:.878f);
+        if (FrontierMobile::Enabled())
+        {
+            FMobileShade Shadow;
+            const FVector2D Centre(X+(Mid-7)*S,Y+Ground*S);
+            const float Radius=Height*.196f*S;
+            FVector2D Previous=Centre+FVector2D(Radius,0);
+            for (int32 Step=1; Step<=24; ++Step)
+            {
+                float Sin, Cos;
+                FMath::SinCos(&Sin,&Cos,Step*(2.f*PI/24.f));
+                const FVector2D Next=Centre+FVector2D(Cos*Radius,Sin*23*S);
+                Shadow.Triangle(Centre,Previous,Next,.58f,0,0);
+                Previous=Next;
+            }
+            Canvas->DrawItem(Shadow);
+        }
+        else for(int32 I2=0;I2<23;++I2)
         {
             const float F=I2/23.f;
-          const float Ground=Top+Height*(D.Role==4?.844f:D.Role==0?.866f:.878f);
           for(int Layer=0;Layer<7;++Layer)
           {
               const float Half=Height*(.07f+.021f*Layer)*FMath::Sqrt(1.f-F*F);
@@ -183,7 +216,15 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     }
     if (!bHome && D.Page!=P::Classes && D.Page!=P::Weapons) Box(-X/S,-Y/S,W/S,H/S,FLinearColor(.001f,.005f,.012f,.76f));
     // Gradients darken only the navigation and the two edges of the photograph.
-    for(int32 N=0;N<40;++N)
+    if (FrontierMobile::Enabled())
+    {
+        FMobileShade Shade;
+        Shade.Fade({0,Y+84*S},{0,40*S},{W,0});
+        Shade.Fade({0,Y+715*S},{0,-120*S},{W,0});
+        Shade.Fade({0,Y+84*S},{480*S,0},{0,631*S});
+        Canvas->DrawItem(Shade);
+    }
+    else for(int32 N=0;N<40;++N)
     {
         const float Alpha=FMath::Square(1-N/40.f)*.78f;
         const FLinearColor Shade(.001f,.004f,.01f,Alpha);
@@ -895,8 +936,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Button(D.bPaused?A::Resume:A::Home,D.bPaused?L(TEXT("WZNÓW"),TEXT("RESUME")):L(TEXT("GOTOWE"),TEXT("DONE")),56,598,403,68,true);
         Icon(I::Display,547,155,30,Aqua);
         Text(L(TEXT("JAKOŚĆ GRAFIKI"),TEXT("GRAPHICS QUALITY")),583,155,416,19,White);
-        const int32 Scales[]={65,72,80,94};
-        Text(FString::Printf(TEXT("%s   %d%%"),EN?TEXT("3D scale"):TEXT("Skala 3D"),Scales[Pref.Quality]),1100,155,273,15,Aqua,1);
+        Text(FString::Printf(TEXT("%s   %d%%"),EN?TEXT("3D scale"):TEXT("Skala 3D"),FrontierMobile::RenderPercent(Pref.Quality)),1100,155,273,15,Aqua,1);
         const FString Presets[]={L(TEXT("Niska"),TEXT("Low")),L(TEXT("Średnia"),TEXT("Medium")),L(TEXT("Wysoka"),TEXT("High")),TEXT("Ultra")};
         for (int32 N=0;N<4;++N) Button(A::Quality,Presets[N],526+N*215,197,204,62,false,Pref.Quality==N,N);
         Button(A::Rate,FString::Printf(TEXT("%s    /    %d FPS"),EN?TEXT("Frame limit"):TEXT("Limit klatek"),Pref.FrameRate),526,274,419,60);

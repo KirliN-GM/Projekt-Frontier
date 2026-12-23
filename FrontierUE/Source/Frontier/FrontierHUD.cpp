@@ -4,19 +4,13 @@
 #include "FrontierRewards.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
-#include "CanvasItem.h"
-#include "Styling/CoreStyle.h"
+#include "FrontierGlyphs.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace
 {
-    struct FTelemetryText : FCanvasTextItem
-    {
-        using FCanvasTextItem::FCanvasTextItem;
-        using FCanvasTextItem::GetTextSize;
-    };
     const FLinearColor HudSignalTint(.09f,1.f,.72f);
     const FLinearColor Danger(1.f,.21f,.06f);
     const FLinearColor HudPaperTint(.90f,.93f,.99f);
@@ -52,7 +46,8 @@ void AFrontierHUD::DrawHUD()
     const float Scale = FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
     auto Label = [&](const FString& Text, float X, float Y, FLinearColor Color, float Zoom = 1.f)
     {
-        DrawText(Text, Color, X, Y, GEngine->GetMediumFont(), Scale*Zoom, false);
+        UFont* Font=FrontierDeck::CaptionFont();
+        DrawText(Text, Color, X, Y, Font, FrontierDeck::CaptionScale(Font,Scale*Zoom), false);
     };
     if (!P->bReady)
     {
@@ -168,15 +163,7 @@ void AFrontierHUD::DrawHUD()
     };
     auto Text=[&](const FString& Str,float x,float y,float w,float pt,FLinearColor Col,float Align=0.f)
     {
-        auto Font=FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(6,FMath::RoundToInt(pt*Scale)));
-        FTelemetryText Item(FVector2D::ZeroVector,FText::FromString(Str),Font,Col);
-        if (!Item.Font) Item.Font=GEngine->GetMediumFont();
-        if (!Item.Font) return;
-        const auto Size=Item.GetTextSize(1.f);
-        const double Fit=FMath::Min(1.,w*Scale/FMath::Max(1.,Size.X));
-        Item.Scale={Fit,Fit};
-        Item.Position={FMath::RoundToDouble(x*Scale+Align*(w*Scale-Size.X*Fit)),FMath::RoundToDouble(y*Scale-Size.Y*Fit*.5)};
-        Canvas->DrawItem(Item);
+        FrontierDeck::DrawCaption(*Canvas,Str,{(x+Align*w)*Scale,y*Scale},w*Scale,pt*Scale,Col,Align);
     };
     Block(16,16,312,80,HudPanelTint);
     Block(16,16,3,80,Health);

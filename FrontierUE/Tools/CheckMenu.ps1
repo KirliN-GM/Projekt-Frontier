@@ -6,7 +6,8 @@ param(
     [ValidateRange(360,2160)][int] $Height = 720,
     [ValidateRange(0,16)][int] $Scene = 0,
     [switch] $Measure,
-    [ValidateSet('Before','After')][string] $Sample='After'
+    [switch] $MobilePreview,
+    [ValidateSet('Before','After','Desktop','Mobile')][string] $Sample='After'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -29,6 +30,12 @@ $flags = @(
     '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',
     '-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False'
 )
+if ($MobilePreview) {
+    # Validate the Android menu path on desktop without pretending to emulate its GPU.
+    $flags += @('-FrontierMobileQA','-NoZenStore','-SkipZenStore','-NoZenService','-NoCrashReports',
+        '-ini:Editor:[EditorDomain]:CookAttachmentsEnabled=False',
+        '-ini:Engine:[/Script/Engine.Engine]:MediumFontName=/Engine/EngineFonts/Roboto.Roboto,[/Script/Engine.Engine]:SmallFontName=/Engine/EngineFonts/Roboto.Roboto')
+}
 if ($Scene -gt 0) {
     $hostLevel=if($Scene -eq 1){'MapOne'}else{'RedArsenal'}
     $pilot=($Scene-1)%5
@@ -38,7 +45,7 @@ if ($Scene -gt 0) {
     # Place the travel URL directly after the project.
     $flags = @($flags[0],$flags[-3]) + $flags[1..($flags.Count-4)] + $flags[-2..-1]
     if ($Measure) {
-        $flags += @('-seconds=11','-ExecCmds="Input.+key W,csvprofile frames=240"','-NoVSync')
+        $flags += @('-FrontierProfile','-seconds=11','-ExecCmds="Input.+key W,csvprofile frames=240"','-NoVSync')
     } else {
         $flags += @('-FrontierTraverse','-FrontierVisual','-seconds=32')
     }
@@ -58,6 +65,8 @@ try {
     if ($Scene -gt 0) {
         if ($report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_CREATURE missing') { throw "Engine error on $Scene. See $log" }
         if ($Measure) {
+            $mode = [int]$MobilePreview.IsPresent
+            if (!$report.Contains("FRONTIER_PROFILE mobile=$mode quality=")) { throw "Graphics preset was not applied on map $Scene" }
             if (!$report.Contains("FRONTIER_FRAME n=210 map=$Scene ")) { throw "Short performance run on $Scene" }
             $csv=Get-ChildItem "$root\Saved\Profiling\CSV" -Filter 'Profile*.csv' | Where-Object { $_.LastWriteTime -ge $started } | Sort-Object LastWriteTime | Select-Object -Last 1
             if (!$csv) {throw 'No profiler samples'}
@@ -92,7 +101,10 @@ try {
     $shots = @(Get-ChildItem -LiteralPath "$root\Saved\Screenshots\WindowsEditor" -Filter 'ScreenShot*.png' -File |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 } | Sort-Object Name)
     if ($shots.Count -ne 25) { throw "Expected 25 screenshots, got $($shots.Count). See $log" }
-    Write-Output "PASS Frontier menu $Width x $Height"
+    if ($MobilePreview -and ([regex]::Matches($report,'FRONTIER_MOBILE_VIEW ').Count -ne 25)) {
+        throw 'Missing mobile font or backdrop checks.'
+    }
+    Write-Output "PASS Frontier menu $Width x $Height mobilePreview=$MobilePreview"
     $shots | ForEach-Object { Write-Output $_.FullName }
 } finally {
     [Environment]::SetEnvironmentVariable('UE-LocalDataCachePath',$cache,'Process')

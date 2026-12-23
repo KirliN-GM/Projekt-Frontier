@@ -41,6 +41,7 @@ namespace FrontierDeck
         TWeakObjectPtr<UStaticMeshComponent> Model;
         TWeakObjectPtr<USceneCaptureComponent2D> Camera;
         int32 LastIndex=INDEX_NONE,LastGrade=INDEX_NONE,Frames=0;
+        double LastCapture=-1.;
         float LastYaw=0,LastPitch=0,LastZoom=0;
         FVector2D LastOffset=FVector2D::ZeroVector;
     };

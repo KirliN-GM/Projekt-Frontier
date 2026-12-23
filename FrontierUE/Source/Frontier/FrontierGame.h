@@ -104,6 +104,8 @@ private:
     float SmoothedFPS = 0.f;
     FVector FiringDirection() const;
     void ApplyGraphics();
+    void SetMenuBackdropHidden(bool bHide);
+    TWeakObjectPtr<class UGameViewportClient> HiddenBackdrop;
     void MixMusic();
     void EditAccount(bool bName);
     void CloseAccountEditor();

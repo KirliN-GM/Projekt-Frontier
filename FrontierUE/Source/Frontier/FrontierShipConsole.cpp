@@ -8,7 +8,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
-#include "Styling/CoreStyle.h"
+#include "FrontierGlyphs.h"
 
 namespace FrontierShip
 {
@@ -33,11 +33,6 @@ namespace FrontierShip
             const float Pitch=384.f/Board.Rows;
             return {723.f+Pitch*(Id%Board.Columns-Board.Columns*.5f),212.f+Pitch*(Id/Board.Columns),Pitch-6,Pitch-6};
         }
-        struct FCaption : FCanvasTextItem
-        {
-            using FCanvasTextItem::FCanvasTextItem;
-            using FCanvasTextItem::GetTextSize;
-        };
         struct FDraw
         {
             UCanvas& Canvas;
@@ -61,15 +56,7 @@ namespace FrontierShip
             }
             void Label(const FString& S,float X,float Y,float Width,float Height,FLinearColor Color,float Anchor=.5f) const
             {
-                const auto Font=FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(6,FMath::RoundToInt(Height*Layout.Scale)));
-                FCaption LabelItem(FVector2D::ZeroVector,FText::FromString(S),Font,Color);
-                if (!LabelItem.Font) LabelItem.Font=GEngine->GetMediumFont();
-                if (!LabelItem.Font) return;
-                const auto Size=LabelItem.GetTextSize(1.f);
-                const double Fit=FMath::Min(1.,Width*Layout.Scale/FMath::Max(1.,Size.X));
-                LabelItem.Scale={Fit,Fit};
-                LabelItem.Position=ToScreen(X,Y)-FVector2D(Anchor*Size.X,.5*Size.Y)*Fit;
-                Canvas.DrawItem(LabelItem);
+                FrontierDeck::DrawCaption(Canvas,S,ToScreen(X,Y),Width*Layout.Scale,Height*Layout.Scale,Color,Anchor);
             }
             void Button(FRect Rect,const FString& Title,FLinearColor Fill,FLinearColor Foreground) const
             {

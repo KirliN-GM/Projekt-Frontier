@@ -1,6 +1,9 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
 #include "FrontierScore.h"
+#include "FrontierMobile.h"
+#include "FrontierGlyphs.h"
+#include "Fonts/SlateFontInfo.h"
 #include "Components/AudioComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -15,6 +18,25 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SBoxPanel.h"
 
+void AFrontierPilot::SetMenuBackdropHidden(bool bHide)
+{
+    if (!FrontierMobile::Enabled()) return;
+    auto* Viewport=GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+    if (auto* Previous=HiddenBackdrop.Get())
+    {
+        if (bHide && Previous==Viewport) return;
+        Previous->bDisableWorldRendering=false;
+        HiddenBackdrop.Reset();
+    }
+    // The full-screen deck covers the entire 3D view. Its HUD and isolated studio
+    // captures remain active. Only restore a flag that we changed ourselves.
+    if (bHide && Viewport && !Viewport->bDisableWorldRendering)
+    {
+        Viewport->bDisableWorldRendering=true;
+        HiddenBackdrop=Viewport;
+    }
+}
+
 void AFrontierPilot::ApplyGraphics()
 {
     if (!FApp::CanEverRender() || !Preferences) return;
@@ -25,10 +47,22 @@ void AFrontierPilot::ApplyGraphics()
         bGraphicsApplied=true;
     }
     const int32 Preset=FMath::Clamp(Preferences->Quality,0,3);
-    static constexpr float Scale[]={65.f,72.f,80.f,94.f};
     auto Levels=Scalability::GetQualityLevels();
     Levels.SetFromSingleQualityLevel(Preset);
-    Levels.ResolutionQuality=Scale[Preset];
+    Levels.ResolutionQuality=FrontierMobile::RenderPercent(Preset);
+    if (FrontierMobile::Enabled())
+    {
+        // Keep the HUD at native canvas size. Budget the 3D pass independently.
+        Levels.ShadowQuality=Preset==3 ? 1 : 0;
+        Levels.GlobalIlluminationQuality=0;
+        Levels.ReflectionQuality=0;
+        Levels.PostProcessQuality=Preset>=2 ? 1 : 0;
+        Levels.AntiAliasingQuality=Preset>=2 ? 1 : 0;
+        Levels.EffectsQuality=FMath::Min(Preset,1);
+        Levels.ShadingQuality=Preset==3 ? 2 : FMath::Min(Preset,1);
+        Levels.FoliageQuality=FMath::Min(Preset,1);
+        Levels.TextureQuality=FMath::Min(Preset,2);
+    }
     Scalability::SetQualityLevels(Levels);
 }
 
@@ -70,6 +104,7 @@ void AFrontierPilot::MixMusic()
 
 void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
 {
+    SetMenuBackdropHidden(false);
     CloseAccountEditor();
     if (MusicPlayer) MusicPlayer->Stop();
     RadioVoice.Reset();
@@ -101,9 +136,10 @@ void AFrontierPilot::EditAccount(bool bName)
         L(TEXT("Nie podawaj haseł ani danych osobowych."),TEXT("Do not enter passwords or personal details."));
     const auto Invalid=bName?L(TEXT("Wpisz od 3 do 20 znaków w jednym wierszu."),TEXT("Enter 3 to 20 characters on one line.")):
         L(TEXT("Wpisz od 10 do 1000 znaków."),TEXT("Enter 10 to 1000 characters."));
-    auto Input=SNew(SMultiLineEditableTextBox)
+    const auto BodyFont=FrontierDeck::CaptionStyle(12.f,false);
+    auto Input=SNew(SMultiLineEditableTextBox).Font(BodyFont)
         .Text(FText::FromString(bName?FString():Deck.Report)).AutoWrapText(true);
-    auto Status=SNew(STextBlock).Text(Warning).AutoWrapText(true).ColorAndOpacity(FLinearColor(.3f,.93f,.87f));
+    auto Status=SNew(STextBlock).Font(BodyFont).Text(Warning).AutoWrapText(true).ColorAndOpacity(FLinearColor(.3f,.93f,.87f));
     TWeakObjectPtr<AFrontierPilot> OwnerPilot(this);
     auto Confirm=[OwnerPilot,Input,Status,bName,Invalid]()
     {
@@ -138,16 +174,16 @@ void AFrontierPilot::EditAccount(bool bName)
             SNew(SBox).MaxDesiredWidth(560)
             [
                 SNew(SVerticalBox)
-                +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(STextBlock).Text(Caption).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),16)) ]
+                +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(STextBlock).Text(Caption).Font(FrontierDeck::CaptionStyle(16.f)) ]
                 +SVerticalBox::Slot().AutoHeight().Padding(5)[ Status ]
                 +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(SBox).WidthOverride(520).HeightOverride(bName?52:112)[Input] ]
                 +SVerticalBox::Slot().AutoHeight().Padding(4)
                 [
                     SNew(SHorizontalBox)
                     +SHorizontalBox::Slot().FillWidth(1).Padding(4)[ SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(8,12))
-                        .Text(L(TEXT("Anuluj"),TEXT("Cancel"))).OnClicked_Lambda(Cancel) ]
+                        .OnClicked_Lambda(Cancel)[ SNew(STextBlock).Font(BodyFont).Text(L(TEXT("Anuluj"),TEXT("Cancel"))) ] ]
                     +SHorizontalBox::Slot().FillWidth(1).Padding(4)[ SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(8,12))
-                        .Text(bName?L(TEXT("Zapisz nick"),TEXT("Save nickname")):L(TEXT("Gotowe"),TEXT("Done"))).OnClicked_Lambda(Confirm) ]
+                        .OnClicked_Lambda(Confirm)[ SNew(STextBlock).Font(BodyFont).Text(bName?L(TEXT("Zapisz nick"),TEXT("Save nickname")):L(TEXT("Gotowe"),TEXT("Done"))) ] ]
                 ]
             ]
         ];

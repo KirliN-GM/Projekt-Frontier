@@ -3,6 +3,7 @@
 #include "FrontierCareer.h"
 #include "FrontierRig.h"
 #include "FrontierRigMesh.h"
+#include "FrontierStudioCapture.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -203,10 +204,18 @@ bool FInspection::CreateStudio(AActor& Owner)
     Frame->RenderTargetFormat=RTF_RGBA8_SRGB;
     Frame->TargetGamma=2.2f;
     Frame->ClearColor=FLinearColor(.006f,.018f,.033f,1.f);
-#if PLATFORM_ANDROID || PLATFORM_IOS
-    Frame->InitAutoFormat(1250,500);
+    if (FrontierMobile::Enabled())
+    {
+        // Keep the 5:2 projection identical for zoom, orbit and pan.
+        static constexpr int32 Units[]={128,160,192,240};
+        const int32 Unit=Units[FrontierStudioCapture::Quality()];
+        FrontierStudioCapture::ConfigureMobile(*Lens);
+        Frame->InitAutoFormat(5*Unit,2*Unit);
+    }
+#if PLATFORM_IOS
+    else Frame->InitAutoFormat(1250,500);
 #else
-    Frame->InitAutoFormat(2400,960);
+    else Frame->InitAutoFormat(2400,960);
 #endif
     Frame->UpdateResourceImmediate(true);
     Lens->TextureTarget=Frame;
@@ -217,6 +226,7 @@ bool FInspection::CreateStudio(AActor& Owner)
     Light(*Actor,FVector(-55,42,-70),FColor(240,185,155),.76f);
     Backdrop(*Actor,*Lens);
     Model=Display(*Actor,*Lens);
+    LastIndex=INDEX_NONE;
     return true;
 }
 
@@ -238,8 +248,14 @@ UTexture* FInspection::Render(AActor& Owner)
         LastGrade=Grade;
         Frames=0;
     }
-    if (Frames<3 || Yaw!=LastYaw || Pitch!=LastPitch || Zoom!=LastZoom || Offset!=LastOffset)
+    const bool Mobile=FrontierMobile::Enabled();
+    if (Frames<(Mobile?2:3) || Yaw!=LastYaw || Pitch!=LastPitch || Zoom!=LastZoom || Offset!=LastOffset)
     {
+        // Keep the pending input until a capture actually runs. A new item or
+        // rarity bypasses the cadence limit so its label and mesh always agree.
+        const double Now=FPlatformTime::Seconds();
+        if (Mobile && Frames>0 && !FrontierStudioCapture::Ready(Now-LastCapture,FrontierStudioCapture::MotionInterval))
+            return Lens->TextureTarget.Get();
         const auto Bounds=Weapon->GetStaticMesh()->GetBounds();
         const double Scale=55./FMath::Max(1.,Bounds.BoxExtent.X);
         const FQuat Rotation=FQuat(FVector::ForwardVector,FMath::DegreesToRadians(double(Pitch)))*
@@ -258,7 +274,8 @@ UTexture* FInspection::Render(AActor& Owner)
         Lens->FOVAngle=float(2.*FMath::RadiansToDegrees(FMath::Atan(HalfWidth/Distance)));
         const FVector Center=FVector(Offset.X,0,-Offset.Y)*(HalfWidth/625.);
         Weapon->SetRelativeTransform(FTransform(Rotation,Center-Rotation.RotateVector(Bounds.Origin*Scale),FVector(Scale)));
-        Lens->CaptureScene();
+        FrontierStudioCapture::Submit(*Lens,!Mobile || Frames==0);
+        LastCapture=Now;
         LastYaw=Yaw; LastPitch=Pitch; LastZoom=Zoom; LastOffset=Offset;
         ++Frames;
     }

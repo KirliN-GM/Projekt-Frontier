@@ -1,6 +1,7 @@
 #include "FrontierWorld.h"
 #include "FrontierWorldRules.h"
 #include "FrontierGame.h"
+#include "FrontierGlyphs.h"
 #include "FrontierColony.h"
 #include "FrontierMenuSave.h"
 #include "FrontierRigMesh.h"
@@ -118,6 +119,9 @@ namespace FrontierWeather
             Skin->SetCanEverAffectNavigation(false);
             Skin->SetGenerateOverlapEvents(false);
             Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+#if PLATFORM_ANDROID
+            Skin->SetCastShadow(false);
+#endif
             Skin->SetWorldLocationAndRotation(At,Yaw);
             Skin->SetCullDistance(9900);
             Skin->RegisterComponent();
@@ -166,6 +170,9 @@ struct FFrontierEnvironment
     TArray<FTransform> Grains;
     FTransform Room;
     float Density=0, LastFog=0, LastDip=0, BurstAge=1, Notice=0, AlarmAt=0;
+#if PLATFORM_ANDROID
+    float LastGrainUpdate=-1.f;
+#endif
     bool HasVault=false;
     FString Message;
     int32 Map=0;
@@ -349,11 +356,22 @@ void FFrontierEnvironment::Atmosphere(FVector Hero,int32 Quality)
     if(Clock.Fog<=0)
     {
         Particles->ClearInstances();
+#if PLATFORM_ANDROID
+        LastGrainUpdate=-1.f;
+#endif
         return;
     }
     // A fixed world-space lattice wraps at the edges of a moving volume.
     // Walking, turning, switching cameras or pausing never drags the grains.
+#if PLATFORM_ANDROID
+    // Sample the absolute clock at up to 30 Hz for the decorative grains.
+    // Fog, visibility, warning sounds and gameplay continue on every tick.
+    const int32 N=64+FMath::Clamp(Quality,0,3)*32;
+    if(Clock.Time-LastGrainUpdate<.033f && Particles->GetInstanceCount()==N)return;
+    LastGrainUpdate=Clock.Time;
+#else
     const int32 N=96+FMath::Clamp(Quality,0,3)*96;
+#endif
     Grains.Reset(N);
     const bool Rain=Clock.Sky==EClimate::Rain;
     const FQuat Angle=Look.Velocity.Rotation().Quaternion();
@@ -730,12 +748,13 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
             Label=En?TEXT("Pressure field   ·   Jump or roll"):TEXT("Pole naciskowe   ·   Skocz lub wykonaj unik");
     }
     if(Label.IsEmpty())return;
-    UFont* Font=GEngine->GetMediumFont();
+    UFont* Font=FrontierDeck::CaptionFont();
     const float Scale=FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.65f,1.55f);
+    const float TextScale=FrontierDeck::CaptionScale(Font,Scale);
     float TW=0,TH=0;
-    Hud.GetTextSize(Label,TW,TH,Font,Scale);
+    Hud.GetTextSize(Label,TW,TH,Font,TextScale);
     const float X=(W-TW)*.5f,Y=H*.75f-TH*.5f;
     Hud.DrawRect(FLinearColor(.008f,.022f,.041f,.87f),X-13*Scale,Y-6*Scale,TW+26*Scale,TH+12*Scale);
     Hud.DrawRect(Color,X-13*Scale,Y-6*Scale,3*Scale,TH+12*Scale);
-    Hud.DrawText(Label,Color,X,Y,Font,Scale);
+    Hud.DrawText(Label,Color,X,Y,Font,TextScale);
 }

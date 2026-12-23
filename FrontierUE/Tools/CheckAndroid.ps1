@@ -48,6 +48,7 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
                'Media.json','ColonyRoutes.bin','CreatureCards.bin','Creatures.bin','Kestrel.bin','RigWeapons.bin')
     $pending+=@(2..15 | ForEach-Object { 'Colony{0:00}.bin' -f $_ })
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
+    $pending+=@('RobotoRegular.ufont','RobotoBold.ufont','Roboto.uasset')
     $expectedCount=$pending.Count
     $pending=@($pending | Where-Object { $names -notcontains $_ -and !($names -like "*/$_") })
     if (!$indices.Count -and $pending.Count) { throw "No UE containers or complete loose content in OBB." }
@@ -65,7 +66,7 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
         } finally { $stream.Dispose() }
     }
     if ($pending.Count) { throw "Required names not confirmed in UE development containers: $($pending -join ', ')" }
-    else { Write-Output "Found all $expectedCount expected map and campaign filenames in embedded content." }
+    else { Write-Output "Found all $expectedCount required map, campaign and font filenames in embedded content." }
     Write-Output "OBB files=$($files.Count) PAK/UTOC containers=$($indices.Count)"
 }
 

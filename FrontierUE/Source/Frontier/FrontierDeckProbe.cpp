@@ -1,6 +1,11 @@
 #include "FrontierGame.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "FrontierMobile.h"
+#include "FrontierGlyphs.h"
+#include "Engine/Font.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
 #include "FrontierArsenal.h"
 #include "FrontierInspection.h"
 #include "Misc/CommandLine.h"
@@ -46,6 +51,16 @@ void AFrontierPilot::InspectDeck()
     {
         if (!Check(Deck.Page == Expected && Deck.bOpen == bMenu && !Deck.bTravel
             && (!bMenu || !Deck.Targets.IsEmpty()), Name)) return;
+        if (FrontierMobile::Enabled())
+        {
+            const auto* Viewport=GetWorld()->GetGameViewport();
+            const auto* Typeface=FrontierDeck::CaptionFont();
+            const bool Hide=bMenu && !Range.Active();
+            if (!Check(Viewport && bool(Viewport->bDisableWorldRendering)==Hide,TEXT("mobile world visibility")) ||
+                !Check(Typeface && Typeface->RuntimeFontSource==ERuntimeFontSource::Asset &&
+                    Typeface->GetPathName()==TEXT("/Engine/EngineFonts/Roboto.Roboto"),TEXT("mobile font asset"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_MOBILE_VIEW %s backdropHidden=%d font=Roboto"),Name,Hide);
+        }
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_MENU_SHOT frame=%d %s"),MenuFrame,Name);
         FScreenshotRequest::RequestScreenshot(false);
     };
