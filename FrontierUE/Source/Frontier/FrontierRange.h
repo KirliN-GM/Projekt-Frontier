@@ -50,6 +50,7 @@ private:
     FrontierRangeRules::FScore Score;
     FrontierRangeRules::FShield Full;
     FVector Eye=FVector::ZeroVector,Impact=FVector::ZeroVector;
+    FVector AimPoint=FVector::ZeroVector;
     FTransform Previous=FTransform::Identity;
     float PreviousFov=90;
     FVector2D Hat[2]={FVector2D::ZeroVector,FVector2D::ZeroVector};
@@ -58,11 +59,11 @@ private:
     int32 Rounds=0;
     float ReloadLeft=0;
     float Yaw=0, Pitch=0, Time=0, Cooldown=0, Feedback=0, LastDamage=0, SoundAt=0, HitAt=0;
-    bool bOpen=false,bRunning=false,bMoving=true,bAssist=false;
+    bool bOpen=false,bRunning=false,bMoving=true,bAssist=false,bOnTarget=false;
     void Close(AFrontierPilot& Pilot);
     void Centre();
     void Reset(AFrontierPilot& Pilot);
     bool Build(AFrontierPilot& Pilot);
-    void Place(AFrontierPilot& Pilot,float Aspect);
+    void Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds=0.f,bool ManualLook=false);
     void Step(AFrontierPilot& Pilot,float Dt,bool Trigger);
 };

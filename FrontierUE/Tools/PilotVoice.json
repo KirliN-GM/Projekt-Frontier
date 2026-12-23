@@ -1,0 +1,47 @@
+[
+  {
+    "role": "Scout",
+    "power": [["Znikam z radarów.", "Going off the radar."], ["Kamuflaż działa.", "Cloak is up."]],
+    "reload": [["Zmiana magazynka. Obserwujcie cel.", "Reloading. Keep eyes on the target."], ["Sekunda. Potrzebuję amunicji.", "One second. I need ammo."]],
+    "kill": [["Jeden ślad mniej.", "One less contact."], ["Cel zniknął z pola widzenia.", "Target's out of sight."]],
+    "dodge": [["Zmieniam pozycję.", "Changing position."], ["Przechodzę na flankę.", "Moving to the flank."]],
+    "hurt": [["Wiedzą, gdzie jestem!", "They've got my position!"], ["Widzą mnie. Pod ostrzałem!", "They see me. Taking fire!"]],
+    "fire": [["Mam cel na muszce.", "I've got a clear shot."], ["Biorę ten cel.", "That one's mine."]]
+  },
+  {
+    "role": "Assault",
+    "power": [["Adrenalina działa. Naprzód!", "Adrenaline's kicking in. Move!"], ["Przebijamy się!", "We're pushing through!"]],
+    "reload": [["Osłona! Przeładowuję.", "Cover me! Reloading."], ["Nowy magazynek. Zaraz wracam.", "Fresh mag. Right back in."]],
+    "kill": [["Droga wolna. Dalej!", "Path's clear. Keep moving!"], ["Następny!", "Who's next?"]],
+    "dodge": [["Schodzę z linii ognia.", "Getting out of the line of fire."], ["Zmiana strony!", "Switching sides!"]],
+    "hurt": [["Mocno biją! Trzymam się!", "They hit hard. Still standing!"], ["Dostało mi się. Nie zwalniam!", "I'm hit. Still moving!"]],
+    "fire": [["Otwieram ogień!", "Opening fire!"], ["Przygwożdżę ich!", "I'll pin them down!"]]
+  },
+  {
+    "role": "Medic",
+    "power": [["Pole leczenia aktywne. Do mnie!", "Healing field up. On me!"], ["Ranni, bliżej mnie!", "If you're hurt, get close!"]],
+    "reload": [["Ładuję. Zostańcie przy mnie.", "Reloading. Stay close."], ["Chwila na przeładowanie.", "Give me a second to reload."]],
+    "kill": [["O jedną ranę mniej do opatrzenia.", "That's one less wound to treat."], ["Ten już nikogo nie skrzywdzi.", "That one won't hurt anyone else."]],
+    "dodge": [["Robię miejsce.", "Making room."], ["Nie dam się trafić!", "Can't heal you if I go down!"]],
+    "hurt": [["Medyk pod ostrzałem!", "Medic taking fire!"], ["To tylko draśnięcie.", "It's just a scratch."]],
+    "fire": [["Osłaniam rannych.", "Covering the wounded."], ["Trzymajcie się za mną!", "Stay behind me!"]]
+  },
+  {
+    "role": "Technician",
+    "power": [["Wypuszczam drona.", "Drone deployed."], ["Dron wsparcia w powietrzu.", "Support drone airborne."]],
+    "reload": [["Uzupełniam zapas.", "Restocking ammo."], ["Broń na moment wyłączona.", "Weapon offline for a second."]],
+    "kill": [["Sygnał wygasł.", "Signal lost."], ["Jeden problem z głowy.", "One problem solved."]],
+    "dodge": [["Koryguję pozycję.", "Adjusting position."], ["Manewr unikowy!", "Evasive action!"]],
+    "hurt": [["Pancerz uszkodzony!", "Armor damaged!"], ["Dostaję! Sprzęt jeszcze działa.", "I'm hit! Gear's still working."]],
+    "fire": [["Cel namierzony.", "Target locked."], ["Sprawdzam nową kalibrację.", "Testing the new calibration."]]
+  },
+  {
+    "role": "Titan",
+    "power": [["Z drogi! Zaczynam szarżę!", "Clear the way! Charging in!"], ["Czas na nocną zmianę.", "Time for the night shift."]],
+    "reload": [["Zmiana amunicji. Kryjcie mnie!", "Swapping ammo. Cover me!"], ["Ładuję. Niech poczekają.", "Reloading. They can wait."]],
+    "kill": [["Jeszcze jeden padł.", "Another one down."], ["Tak kończą przeszkody.", "That's how I clear a path."]],
+    "dodge": [["Ciężki sprzęt w ruchu!", "Heavy gear on the move!"], ["O włos!", "Missed me by an inch."]],
+    "hurt": [["Pancerz trzyma!", "Armor's holding!"], ["Tylko na tyle was stać?", "Is that all you've got?"]],
+    "fire": [["Zaczynamy koncert!", "Let's make some noise!"], ["Ogień zaporowy!", "Laying down fire!"]]
+  }
+]

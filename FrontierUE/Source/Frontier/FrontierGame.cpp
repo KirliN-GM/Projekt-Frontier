@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierAim.h"
 #include "FrontierBalance.h"
 #include "FrontierFlight.h"
 #include "FrontierColony.h"
@@ -140,6 +141,51 @@ void AFrontierPilot::BeginPlay()
         bReady = true;
         Choose(RoleIndex);
         Patrol.Start(*this);
+#if WITH_DEV_AUTOMATION_TESTS
+        if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierAutoAimTest")))
+        {
+            // The ship has a separate sector gate, hit volume and damage path.
+            // Only the probe guard is targetable. Restore the patrol before play.
+            auto Watch=MoveTemp(Patrol.Guards);
+            auto& Dummy=Patrol.Guards.AddDefaulted_GetRef();
+            Dummy.Post=FrontierRangeRules::Posts[0];
+            Dummy.Post.Sector=SectorIndex();
+            Dummy.HP={100000.f,0.f};
+            const FRotator Original=GetActorRotation();
+            TGuardValue<bool> Verification(bCheckRun,false);
+            TGuardValue<int32> Rounds(Ammo,3);
+            TGuardValue<float> Delay(GunDelay,0.f);
+            TGuardValue<float> Pitch(AimPitch,0.f);
+            TGuardValue<int32> Camera(Preferences->ViewMode,0);
+            bool Found=false;
+            for (int32 I=0;I<16 && !Found;++I)
+            {
+                Dummy.Location=Feet()+FRotator(0.,22.5*I,0.).Vector()*380.;
+                AutoAim(.016f,false);
+                Found=AutoTarget==0;
+            }
+            bool OK=Found;
+            for (int32 Mode=0;Mode<3 && OK;++Mode)
+            {
+                Preferences->ViewMode=Mode;
+                bool Aligned=false;
+                for (int32 Step=0;Step<60 && !Aligned;++Step) Aligned=AutoAim(1.f/60.f,false);
+                const float Before=Dummy.HP.Life;
+                Ammo=3;
+                GunDelay=0;
+                Shoot(1.f/60.f,Aligned,true);
+                OK &= Aligned && Ammo==2 && Dummy.HP.Life<Before;
+                ++Dummy.Post.Sector;
+                OK &= !AutoShotClear() && !AutoAim(.016f,false);
+                --Dummy.Post.Sector;
+            }
+            Patrol.Guards=MoveTemp(Watch);
+            AutoTarget=INDEX_NONE;
+            SetActorRotation(Original);
+            if (OK) { UE_LOG(LogTemp,Display,TEXT("FRONTIER_AUTO_AIM PASS map=1 role=%d"),RoleIndex); }
+            else { UE_LOG(LogTemp,Error,TEXT("FRONTIER_AUTO_AIM FAIL map=1 role=%d visible=%d"),RoleIndex,int32(Found)); }
+        }
+#endif
         SetupDeck();
         if (bCheckRun) BeginFlight(false);
         return;
@@ -159,6 +205,10 @@ void AFrontierPilot::BeginPlay()
     Field.Start(*this);
     bReady = true;
     Retry();
+#if WITH_DEV_AUTOMATION_TESTS
+    if (bReady && bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierAutoAimTest")))
+        Field.VerifyAutoAim(*this);
+#endif
     SetupDeck();
     if (bCheckRun) BeginFlight(false);
 }
@@ -202,6 +252,7 @@ void AFrontierPilot::SwitchWeapon()
 
 void AFrontierPilot::Choose(int32 Index)
 {
+    AutoTarget=INDEX_NONE;
     ClearPower();
     // In-mission weapon switches never alter the saved primary or recharge a magazine.
     if (Magazines.Second) Swap(Holstered,Campaign.Classes[RoleIndex]);
@@ -343,7 +394,85 @@ FVector AFrontierPilot::TraceAim() const
     return End;
 }
 
-void AFrontierPilot::Shoot(float Seconds, bool bFire)
+bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
+{
+    FrontierAim::FSelection Pick(AutoTarget);
+    AutoTarget=INDEX_NONE;
+    if (!Preferences || !Preferences->bAutoAim || bManualLook || !bReady || bCheckRun ||
+        Deck.bOpen || Deck.bPaused || Deck.bSuppressFire || Shuttle || Range.Active() ||
+        Patrol.Panel!=INDEX_NONE || Life<=0 || bCleared || IsRushing() || PilotMotion.Dodging() ||
+        Seconds<=0 || !Campaign.Classes.IsValidIndex(RoleIndex)) return false;
+#if WITH_DEV_AUTOMATION_TESTS
+    if (bMenuProbe || bStickProbe) return false;
+#endif
+    const auto& Kit=Campaign.Classes[RoleIndex];
+    const double Reach=Kit.Range*100.;
+    const FVector Origin=GetActorLocation()+FVector(0,0,25);
+    const FVector Forward=GetActorForwardVector();
+    const int32 Sector=bShip ? SectorIndex() : INDEX_NONE;
+    const FCollisionQueryParams Sight(SCENE_QUERY_STAT(FrontierAutoAim),false,this);
+    FRotator Desired=FRotator::ZeroRotator;
+    auto Evaluate=[&](int32 Id)
+    {
+        const auto Target=bShip ? Patrol.AimTarget(Id,Sector) : Field.AimTarget(*this,Id);
+        if (Target.Height<=0. || FVector::DistSquared2D(Target.Base,Origin)>FMath::Square(Reach+Target.Radius)) return;
+        // Aim at the torso from the weapon's physical centre line, including
+        // in top-down view. Use the same height and radius as the damage ray.
+        FVector Delta=Target.Base+FVector(0,0,.57*Target.Height)-Origin;
+        if (Delta.SizeSquared2D()<.01) Delta+=Forward;
+        FRotator Look=Delta.Rotation();
+        Look.Pitch=FMath::Clamp(Look.Pitch,-50.,55.);
+        const FVector Ray=Look.Vector();
+        const double Contact=Target.Contact(Origin,Ray,Reach);
+        const bool Chosen=Pick.Consider(Id,true,Contact,Reach,FVector::DotProduct(Ray,Forward),[&]()
+        {
+            const FVector Point=Origin+Ray*FMath::Min(Reach,Delta.Size());
+            // Test the predicted muzzle before turning. A barrel sticking
+            // through a corner must not make an otherwise blocked shot legal.
+            const FVector Muzzle=Origin+Look.RotateVector(Kit.Muzzle-FVector(0,0,123));
+            auto Blocked=[&](const FVector& From,const FVector& To)
+            {
+                return GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility,Sight);
+            };
+            return !Blocked(Origin,Point) && !Blocked(Origin,Muzzle) && !Blocked(Muzzle,Point);
+        });
+        if (Chosen) Desired=Look;
+    };
+    if (!bShip && bCheckpoint) Evaluate(FrontierAim::Boss);
+    else
+    {
+        const int32 Count=bShip ? Patrol.Guards.Num() : Field.Agents.Num();
+        // Usually the existing target wins, avoiding extra visibility traces.
+        if (Pick.Old>=0 && Pick.Old<Count) Evaluate(Pick.Old);
+        for (int32 I=0;I<Count;++I) if (I!=Pick.Old) Evaluate(I);
+        if (!bShip && Pick.Target==INDEX_NONE) Evaluate(FrontierAim::Device);
+    }
+    AutoTarget=Pick.Target;
+    if (AutoTarget==INDEX_NONE) return false;
+    const double Yaw=GetActorRotation().Yaw;
+    const double Delta=FMath::FindDeltaAngleDegrees(Yaw,Desired.Yaw);
+    const double Turn=FrontierAim::Turn(Delta,Seconds);
+    SetActorRotation(FRotator(0.,Yaw+Turn,0.));
+    AimPitch=float(Desired.Pitch);
+    return FMath::Abs(Delta-Turn)<.001;
+}
+
+bool AFrontierPilot::AutoShotClear() const
+{
+    // Re-read health and mission state for every round. A long frame can
+    // contain several shots, or a checkpoint can close between aim and fire.
+    if (AutoTarget==INDEX_NONE || !Preferences->bAutoAim || Life<=0 || bCleared ||
+        Deck.bOpen || Deck.bPaused || Deck.bSuppressFire || Shuttle || Range.Active() ||
+        Patrol.Panel!=INDEX_NONE || IsRushing() || PilotMotion.Dodging()) return false;
+    const auto Target=bShip ? Patrol.AimTarget(AutoTarget,SectorIndex()) : Field.AimTarget(*this,AutoTarget);
+    if (Target.Height<=0.) return false;
+    const FVector Origin=GetActorLocation()+FVector(0,0,25);
+    const FVector Ray=FiringDirection();
+    const double Limit=FVector::DotProduct(AimEnd-Origin,Ray);
+    return FVector::PointsAreNear(AimEnd,Origin+Ray*Limit,.5) && Target.Contact(Origin,Ray,Limit)>=0.;
+}
+
+void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
 {
     const FFrontierClass& Kit = Campaign.Classes[RoleIndex];
     const float Rate=Kit.Rate*FrontierBalance::WeaponSpeed(RoleIndex,PowerLeft>0);
@@ -364,13 +493,18 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire)
     GunDelay = FMath::Max(-.125f,GunDelay);
     while (GunDelay <= 0 && Ammo > 0)
     {
+        if (bAutomatic)
+        {
+            AimEnd=TraceAim();
+            if (!AutoShotClear()) { GunDelay=0; break; }
+        }
         GunDelay += 1.f / Rate;
         --Ammo;
         if (Ammo <= 0) Reload = FMath::Max(.01f,Kit.Reload);
         // Keep the aim aligned to the centre line and check the short path to the muzzle.
         const FVector Origin = GetActorLocation() + FVector(0,0,25);
         const FVector Ray = FiringDirection();
-        ShotEnd = Preferences->ViewMode==0 ? TraceAim() : AimEnd;
+        ShotEnd = Preferences->ViewMode==0 && !bAutomatic ? TraceAim() : AimEnd;
         // Intersect the actual vertical span, including oblique shots from the catwalk.
         const FVector Relative=Origin-BossPosition();
         const double HitAt=FrontierFlight::BossHit(Relative.X,Relative.Y,Relative.Z,Ray.X,Ray.Y,Ray.Z,

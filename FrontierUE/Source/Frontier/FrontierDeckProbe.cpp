@@ -50,7 +50,7 @@ void AFrontierPilot::InspectDeck()
     auto Shot = [&](P Expected, const TCHAR* Name, bool bMenu = true)
     {
         if (!Check(Deck.Page == Expected && Deck.bOpen == bMenu && !Deck.bTravel
-            && (!bMenu || !Deck.Targets.IsEmpty()), Name)) return;
+            && (!bMenu || Expected==P::Sticks || !Deck.Targets.IsEmpty()), Name)) return;
         if (FrontierMobile::Enabled())
         {
             const auto* Viewport=GetWorld()->GetGameViewport();
@@ -77,7 +77,7 @@ void AFrontierPilot::InspectDeck()
     if (FParse::Param(FCommandLine::Get(),TEXT("ArmoryProbe")))
     {
         // Optional isolated capture run. The normal deck test still yields the
-        // same 25 files in its original order, including all five operators.
+        // normal set of captures in order, including all five operators.
         auto CaptureWeapon=[&](int32 Kind,int32 Grade,bool Catalog)
         {
             if (!Check(Deck.Page==P::Inspection && Deck.Inspector && Deck.Inspector->Ready(),TEXT("weapon capture"))) return;
@@ -226,19 +226,54 @@ void AFrontierPilot::InspectDeck()
         Check(Preferences->Quality==1 && Preferences->MusicLevel==40 && Preferences->EffectsLevel==95,
             TEXT("independent volumes and quality"));
         Click(A::Quality,2); break;
-    case 169: Shot(P::Options, TEXT("options")); break;
+    case 168:
+        if (Check(Preferences->bAutoAim && Preferences->PilotVoice==0 &&
+                  Preferences->StickLSize==1.5f && Preferences->StickRSize==1.f,TEXT("new defaults")))
+            Click(A::PilotVoice,1);
+        break;
+    case 169:
+        if (FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest")))
+        {
+            if (!Check(!PilotSubtitle.IsEmpty(),TEXT("voice preview from class button"))) break;
+            Click(A::VoiceSample);
+            if (!Check(!PilotSubtitle.IsEmpty(),TEXT("voice replay"))) break;
+        }
+        if (Check(Preferences->PilotVoice==1,TEXT("select Atlas"))) Shot(P::Options, TEXT("options"));
+        break;
     case 170: Click(A::Language); break;
     case 171: Click(A::Mute); break;
     case 172: Click(A::Swap); break;
     case 173: Click(A::Rate); break;
     case 174:
+        if (FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest")) &&
+            !Check(PilotSubtitle.IsEmpty(),TEXT("stop preview on language change and mute"))) break;
         if (Check(Preferences->bEnglish && Preferences->bMuted && bSwap && Preferences->FrameRate == 30,
             TEXT("settings toggles"))) Shot(P::Options, TEXT("english"));
         break;
-    case 175: Click(A::Controls); break;
+    case 175: Click(A::AimMode,1); break;
+    case 176:
+        if (Check(!Preferences->bAutoAim,TEXT("manual Pro"))) Click(A::Sticks);
+        break;
+    case 177: Shot(P::Sticks,TEXT("sticks")); break;
+    case 178: DeckAction(A::Options); break;
+    case 179: Click(A::Controls); break;
     case 181: Shot(P::Controls, TEXT("controls")); break;
     case 184: Click(A::Options); break;
-    case 187: Click(A::Home); break;
+    case 185: Click(A::AimMode,0); break;
+    case 186:
+        if (Check(Preferences->bAutoAim,TEXT("restore automatic fire"))) Click(A::PilotVoice,2);
+        break;
+    case 187:
+        if (FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest")))
+        {
+            if (!Check(PilotSubtitle.IsEmpty(),TEXT("mute blocks preview"))) break;
+            Click(A::Mute);
+            Click(A::PilotVoice,2);
+            if (!Check(!PilotSubtitle.IsEmpty(),TEXT("English preview"))) break;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_PILOT_AUDIO PASS"));
+        }
+        if (Check(Preferences->PilotVoice==2,TEXT("select Echo"))) Click(A::Home);
+        break;
     case 188: Click(A::Stash); break;
     case 189: Shot(P::Stash,TEXT("stash")); break;
     case 190: Click(A::PickItem,3); break;
@@ -268,8 +303,13 @@ void AFrontierPilot::InspectDeck()
     case 228: Click(A::AccountPage,1); break;
     case 229: if (Check(Deck.UpdatePage==1,TEXT("older updates"))) Shot(P::Account,TEXT("updates")); break;
     case 230: Click(A::Options); break;
-    case 231: Click(A::Home); break;
+    case 231: Click(A::Sticks); break;
     case 232:
+        if (Check(Deck.bPaused && Deck.Page==P::Sticks && !GetCharacterMovement()->IsComponentTickEnabled(),
+                  TEXT("layout editor during pause"))) DeckAction(A::Options);
+        break;
+    case 233: Click(A::Home); break;
+    case 234:
         if (Check(!GetCharacterMovement()->IsComponentTickEnabled(), TEXT("movement on pause")))
             Shot(P::Home, TEXT("pause"));
         break;

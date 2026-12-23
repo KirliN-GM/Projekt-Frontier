@@ -90,6 +90,8 @@ private:
     TSharedPtr<struct FFrontierVoice> RadioVoice;
     void SpeakEnglish();
     void TickVoice();
+    void PreviewPilotVoice(int32 Role);
+    FString PilotSubtitle;
     int32 OutcomePage=0;
     int32 MapId = 16;
     int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
@@ -122,6 +124,7 @@ private:
     bool bCareerWriteError = false, bPractice = false;
     bool CanRecordCareer() const;
     FrontierTouch::FState Pads;
+    FrontierTouch::FStickEditor StickEditor;
     FrontierDeck::FDeck Deck;
     TArray<FFrontierClass> BaseClasses;
     void RefreshLoadouts();
@@ -134,6 +137,9 @@ private:
     bool bEyes = false;
     FVector AimEnd = FVector::ZeroVector;
     FVector TraceAim() const;
+    int32 AutoTarget = INDEX_NONE;
+    bool AutoAim(float Seconds, bool bManualLook);
+    bool AutoShotClear() const;
     void SetupDeck();
 #if WITH_DEV_AUTOMATION_TESTS
     int32 MenuFrame = 0, MenuHold = 0;
@@ -178,7 +184,7 @@ private:
     float PowerLeft = 0, PowerCooldown = 0;
     FVector FieldAnchor = FVector::ZeroVector;
     void Retry();
-    void Shoot(float Seconds, bool bFire);
+    void Shoot(float Seconds, bool bFire, bool bAutomatic = false);
     void Advance(float Seconds);
     void UpdatePose(float Seconds, const FFrontierMotion::FStep& Step);
     FVector VisualMuzzle() const;

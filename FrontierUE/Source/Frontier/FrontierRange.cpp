@@ -1,4 +1,5 @@
 #include "FrontierRange.h"
+#include "FrontierAim.h"
 #include "FrontierBalance.h"
 
 #include "Camera/CameraComponent.h"
@@ -150,9 +151,10 @@ namespace FrontierBay
             Box(Left,24,Height-216,180,180); Box(Right,Width-204,Height-216,180,180);
             Box(Fire,Middle-68,Height-201,136,68);
         }
-        int32 Find(FVector2D Cursor) const
+        int32 Find(FVector2D Cursor,bool Assist=false) const
         {
-            for (int32 I=1;I<Count;++I) if(Keys[I].IsInsideOrOn(Cursor)) return I;
+            const int32 Last=Assist ? Fire:Count;
+            for (int32 I=1;I<Last;++I) if(Keys[I].IsInsideOrOn(Cursor)) return I;
             return None;
         }
     };
@@ -254,7 +256,10 @@ void FFrontierRange::Start(AFrontierPilot& Pilot)
     PreviousFov=Pilot.View->FieldOfView;
     Weapon=Profile=0;
     bMoving=true;
-    bAssist=false;
+    bAssist=Pilot.Preferences->bAutoAim;
+#if WITH_DEV_AUTOMATION_TESTS
+    if (Pilot.bMenuProbe) bAssist=false;
+#endif
     bOpen=true;
     Pilot.SetMenuBackdropHidden(false);
 #if WITH_DEV_AUTOMATION_TESTS
@@ -331,6 +336,7 @@ void FFrontierRange::Reset(AFrontierPilot& Pilot)
     for (auto& Captured:Contact) Captured=0;
     Hat[0]=Hat[1]=FVector2D::ZeroVector;
     Locked=INDEX_NONE;
+    bOnTarget=false;
     Nearest=1;
     bRunning=false;
     Time=Cooldown=Feedback=LastDamage=SoundAt=HitAt=0;
@@ -339,15 +345,17 @@ void FFrontierRange::Reset(AFrontierPilot& Pilot)
     Centre();
 }
 
-void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect)
+void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,bool ManualLook)
 {
     using namespace FrontierBay;
-    const FRotator Rotation(Pitch,Yaw,0);
-    Pilot.View->SetWorldLocationAndRotation(Eye,Rotation);
     Pilot.View->SetFieldOfView(FMath::RadiansToDegrees(2.f*FMath::Atan(Aspect*FMath::Tan(FMath::DegreesToRadians(28.5f)))));
-    const auto Dir=Rotation.Vector();
+    const auto Dir=FRotator(Pitch,Yaw,0).Vector();
+    const bool Laser=Role==4 || Role==3;
+    const double Reach=Choices[Weapon].Reach;
+    FrontierAim::FSelection Pick(Locked);
     Locked=INDEX_NONE;
-    double Best=.990268; // 8 degrees. Auto assist never acquires targets behind the camera.
+    bOnTarget=false;
+    double Best=.990268; // In Pro, only the readout follows the nearest aimed plate.
     for (int32 I=0;I<3;++I)
     {
         auto& D=Discs[I];
@@ -361,13 +369,32 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect)
         D.Guide->SetWorldLocation(FVector(D.Point.X,D.Point.Y,Origin.Z+1150));
         D.Guide->SetWorldScale3D(FVector(1,1,(Origin.Z+1150-D.Point.Z)/100.));
         const double Dot=FVector::DotProduct(Dir,Delta.GetSafeNormal());
-        if (Dot>Best && Delta.Size()-Radius<=Choices[Weapon].Reach)
+        if (!bAssist && Dot>Best && Delta.Size()-Radius<=Reach)
         {
             Best=Dot;
             Locked=I;
             if (Time>=Feedback) Nearest=I;
         }
+        if (!bAssist || ManualLook || AutoSeconds<=0 || Delta.Size()-Radius>Reach) continue;
+        // This isolated bay has no blockers between the bench and lanes.
+        // Predict the same finite flight time used by Step, not a hitscan.
+        const auto Point=FrontierAim::Lead(Eye,Laser || !bMoving ? 0. : Role==0 ? 4000. : 2000.,
+            [&](double Ahead){ return Origin+Position(I,bMoving ? Time+float(Ahead) : 0.f); });
+        const auto Offset=Point-Eye;
+        if (Pick.Consider(I,Full.Life<=0 || D.Shield.Life>0,Offset.Size()-Radius,Reach,Dot,
+            [&](){ return Hit(Eye,Offset.GetSafeNormal(),Reach,Point,Radius)>=0.; }))
+            AimPoint=Point;
     }
+    if (Pick.Target!=INDEX_NONE)
+    {
+        Locked=Pick.Target;
+        if (Time>=Feedback) Nearest=Locked;
+        const auto Desired=(AimPoint-Eye).Rotation();
+        Yaw=FMath::Clamp(Yaw+float(FrontierAim::Turn(Desired.Yaw-Yaw,AutoSeconds)),-79.f,79.f);
+        Pitch=FMath::Clamp(Pitch+float(FrontierAim::Turn(Desired.Pitch-Pitch,AutoSeconds)),-32.f,40.f);
+        bOnTarget=FMath::Abs(Desired.Yaw-Yaw)<.001 && FMath::Abs(Desired.Pitch-Pitch)<.001;
+    }
+    Pilot.View->SetWorldLocationAndRotation(Eye,FRotator(Pitch,Yaw,0));
 }
 
 void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
@@ -422,7 +449,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
         return;
     }
     Cooldown=FMath::Max(0.f,Cooldown);
-    if (!Trigger && (!bAssist || Locked<0)) { Cooldown-=Dt; return; }
+    if (bAssist ? !bOnTarget || Locked<0 : !Trigger) { Cooldown-=Dt; return; }
     if (Cooldown>0.f) Cooldown-=Dt;
     for (int32 N=0;Cooldown<=.00001f && N<12 && Rounds>0;++N)
     {
@@ -431,7 +458,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
         Score.Fire(Time);
         if (--Rounds==0) ReloadLeft=FMath::Max(.01f,Spec.Reload);
         P.At=Eye;
-        P.Direction=bAssist && Locked>=0 ? (Discs[Locked].Point-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
+        P.Direction=bAssist ? (AimPoint-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
         P.Left=Spec.Reach/Speed;
         if (Laser)
         {
@@ -460,7 +487,7 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
     else if (Press(EKeys::T)) Action=ProfileUp;
     else if (Press(EKeys::G)) Action=Mode;
     else if (Press(EKeys::M)) Action=Motion;
-    bool Trigger=Hold(EKeys::SpaceBar), Touch=false, Stick=false;
+    bool Trigger=!bAssist && Hold(EKeys::SpaceBar), Touch=false, Stick=false;
     Hat[0]=Hat[1]=FVector2D::ZeroVector;
     const int32 Index=Pilot.bSwap ? 0:1;
     for (int32 I=0;I<=10;++I)
@@ -484,11 +511,11 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
         const FVector2D Point=FVector2D(X,Y)/Layout.Scale;
         if (New)
         {
-            Key=Layout.Find(Point);
-            if (Key==None && Mouse) Key=Fire;
+            Key=Layout.Find(Point,bAssist);
+            if (!bAssist && Key==None && Mouse) Key=Fire;
             if (Action==None && Key>None && Key<Left) Action=Key;
         }
-        if (Key==Fire) Trigger=true;
+        if (!bAssist && Key==Fire) Trigger=true;
         if (Key==Left || Key==Right)
         {
             const FVector2D Amount=(Point-Layout.Keys[Key].GetCenter())/75.;
@@ -528,7 +555,7 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
     Eye+=FRotator(0,Yaw,0).RotateVector(FVector(-Walk.Y,Walk.X,0))*(450.*Dt/FMath::Max(1.,Walk.Size()));
     Eye.X=FMath::Clamp(Eye.X,Origin.X-300.,Origin.X+300.);
     Eye.Y=FMath::Clamp(Eye.Y,Origin.Y-570.,Origin.Y+570.);
-    Place(Pilot,float(W)/H);
+    Place(Pilot,float(W)/H,Dt,Turn!=0 || Tilt!=0 || Action==FrontierBay::Centre);
     if (bRunning) Step(Pilot,Dt,Trigger);
 }
 
@@ -620,14 +647,14 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
         const auto P=HUD.Project(Impact);
         if (P.Z>0) Cross(FVector2D(P.X,P.Y),Gold,PI*.25f);
     }
-    Button(Mode,bAssist ? TEXT("AUTO"):(EN?TEXT("MANUAL"):TEXT("RĘCZNE")));
+    Button(Mode,bAssist ? TEXT("AUTO"):TEXT("PRO"));
     Button(Play,bRunning ? (EN?TEXT("PAUSE"):TEXT("PAUZA")):Time>0 ? (EN?TEXT("RESUME"):TEXT("WZNÓW")):TEXT("START"),true);
     Button(Motion,bMoving ? (EN?TEXT("MOVING"):TEXT("RUCHOME")):(EN?TEXT("FIXED"):TEXT("STAŁE")));
     Button(FrontierBay::Centre,EN?TEXT("CENTER"):TEXT("WYCENTRUJ"));
-    Button(Fire,EN?TEXT("FIRE"):TEXT("OGIEŃ"));
+    if (!bAssist) Button(Fire,EN?TEXT("FIRE"):TEXT("OGIEŃ"));
     Box(Mid-333,H-251,666,38,Ink);
     Text(!bRunning ? (EN?TEXT("FIRING RANGE   /   No rewards or equipment changes"):TEXT("STRZELNICA   /   Bez nagród i zmiany wyposażenia")) :
-        bAssist ? (EN?TEXT("Aim near a plate to auto-fire"):TEXT("Skieruj celownik na tarczę, aby strzelać automatycznie")) :
+        bAssist ? (EN?TEXT("Auto aim and fire in range. Release the aiming stick to resume."):TEXT("Automatyczny cel i ogień w zasięgu. Puść drążek celowania, aby wznowić.")) :
 #if PLATFORM_ANDROID || PLATFORM_IOS
         (EN?TEXT("Use the aiming stick and hold FIRE"):TEXT("Celuj drążkiem i przytrzymaj OGIEŃ")),
 #else
@@ -676,6 +703,29 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
     OK &= Rounds==Size && Score.Shots==Size && ReloadLeft==0;
     Step(Pilot,1.f/60.f,true);
     OK &= Rounds==Size-1 && Score.Shots==Size+1;
+    // Exercise Auto with no trigger input, including a moving target, manual
+    // override and a weapon that cannot reach any of the three lanes.
+    bAssist=true;
+    bMoving=true;
+    Reset(Pilot);
+    {
+        TGuardValue<float> ShortRange(Choices[Weapon].Reach,100.f);
+        Place(Pilot,16.f/9.f,1.f/60.f);
+        Step(Pilot,1.f/60.f,true);
+        OK &= Locked==INDEX_NONE && Score.Shots==0 && Rounds==Size;
+    }
+    Eye=FrontierBay::Origin+FVector(290,-540,450);
+    Place(Pilot,16.f/9.f,1.f/60.f,true);
+    Step(Pilot,1.f/60.f,true);
+    OK &= Locked==INDEX_NONE && Score.Shots==0;
+    for (int32 I=0;I<240 && !Score.Hits;++I)
+    {
+        Time+=1.f/60.f;
+        Place(Pilot,16.f/9.f,1.f/60.f);
+        Step(Pilot,1.f/60.f,false);
+    }
+    OK &= Score.Shots>0 && Score.Hits>0;
+    bAssist=bMoving=false;
     // Build previews and in-mission secondary weapons start at BaseClasses.
     // A replacement may change cadence, but must carry the class multiplier
     // through the same calculation as the equipped primary.
@@ -730,6 +780,7 @@ bool FFrontierRangeTest::RunTest(const FString&)
         const FLayout Layout(Width,720);
         for (int32 I=1;I<Count;++I)
             TestEqual(TEXT("Key center dispatches uniquely"),Layout.Find(Layout.Keys[I].GetCenter()),I);
+        TestEqual(TEXT("Auto hides trigger hit area"),Layout.Find(Layout.Keys[Fire].GetCenter(),true),int32(None));
     }
     FScore Score;
     FShield Full{40,20}, PlateHP=Full;

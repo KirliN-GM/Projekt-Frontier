@@ -82,6 +82,7 @@ void AFrontierPilot::OpenPause(bool bOptions)
 void AFrontierPilot::SetDeckOpen(bool bOpen)
 {
     Pads.Clear();
+    AutoTarget=INDEX_NONE;
     Deck.bOpen = bOpen;
     SetMenuBackdropHidden(bOpen && !Range.Active());
     if (!bOpen) Deck.bPaused = false;
@@ -157,7 +158,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.Go(P::Profile);
         return;
     }
-    if (Action!=A::Mute && Action!=A::Music && Action!=A::Effects) PlayCue(TEXT("Uplink"));
+    if (Action!=A::Mute && Action!=A::Music && Action!=A::Effects && Action!=A::PilotVoice && Action!=A::VoiceSample) PlayCue(TEXT("Uplink"));
     if (Deck.Drag!=A::None && (Action==A::Effects || Action==A::Music))
     {
         if (Action==A::Effects) { Pref.bMuted=false; Pref.EffectsLevel=FMath::Clamp(Choice,0,100); }
@@ -297,7 +298,29 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (Deck.Page==P::Maps) Deck.bBriefing=!Deck.bBriefing;
         break;
     case A::Weapons: Deck.Go(P::Weapons); break;
-    case A::AimMode: Pref.bAutoFire=!Pref.bAutoFire; SaveChoices(); break;
+    case A::AimMode:
+        if (Choice!=0 && Choice!=1) break;
+        Pref.bAutoAim=Choice==0;
+        AutoTarget=INDEX_NONE;
+        Deck.bSuppressFire=true;
+        Pads.Clear();
+        SaveChoices();
+        break;
+    case A::Sticks:
+        Pads.Clear();
+        Deck.Drag=A::None;
+        StickEditor.Begin(Preferences);
+        Deck.Go(P::Sticks);
+        break;
+    case A::PilotVoice:
+        if (Choice<0 || Choice>2) break;
+        Pref.PilotVoice=Choice;
+        SaveChoices();
+        PreviewPilotVoice(Deck.Role);
+        break;
+    case A::VoiceSample:
+        PreviewPilotVoice(Deck.Role);
+        break;
     case A::Camera: CycleCamera(); break;
     case A::Range:
         if (!Deck.bPaused && Deck.Page==P::Home) Range.Start(*this);
@@ -592,6 +615,31 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         Deck.Go(Page);
     }
     if (W<=0 || H<=0) return true;
+    if (Deck.Page==P::Sticks)
+    {
+        // The editor and both sticks use the real viewport, including the
+        // extra width outside the 16:9 settings panel on wide phones.
+        using Result=FrontierTouch::EStickResult;
+        const bool Touch=bTouch || bTap;
+        const bool Mouse=!Touch && PC.GetMousePosition(X,Y);
+        const bool Pressed=bTap || (Mouse && PC.WasInputKeyJustPressed(EKeys::LeftMouseButton));
+        const bool Down=bTouch || (Mouse && PC.IsInputKeyDown(EKeys::LeftMouseButton));
+        const Result Choice=(bToggle || PC.WasInputKeyJustPressed(EKeys::BackSpace)) ?
+            Result::Cancel : StickEditor.Input(W,H,FVector2D(X,Y),Pressed,Down);
+        if (Choice!=Result::None)
+        {
+            if (Choice==Result::Apply)
+            {
+                StickEditor.Apply(Preferences);
+                SaveChoices();
+            }
+            Pads.Clear();
+            Deck.bKeyboard=false;
+            Deck.bSuppressFire=true;
+            Deck.Go(P::Options);
+        }
+        return true;
+    }
     const FrontierDeck::FLayout Layout(W,H);
     auto Invoke = [&](int32 I)
     {

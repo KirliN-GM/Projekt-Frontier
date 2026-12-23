@@ -160,7 +160,7 @@ void AFrontierPilot::Tick(float Seconds)
     PC->GetViewportSize(Width, Height);
     if (Width>0 && Height>0)
     {
-        FrontierTouch::FLayout Layout(Width,Height);
+        FrontierTouch::FLayout Layout(Width,Height,Preferences);
         Layout.WeaponKey=SecondaryIndex!=INDEX_NONE;
         FrontierTouch::FSample Sample;
         bool bTouchDown=false;
@@ -187,7 +187,7 @@ void AFrontierPilot::Tick(float Seconds)
         if (bStickProbe) InspectSticks(Layout,Sample);
 #endif
         bool bMenuPressed=false, bSettingsPressed=false;
-        Pads.Read(Layout,Sample,bSwap,Controls,bFire,bPower,bSwapPressed,bMenuPressed,bCameraPressed,bSettingsPressed,Preferences->bAutoFire);
+        Pads.Read(Layout,Sample,bSwap,Controls,bFire,bPower,bSwapPressed,bMenuPressed,bCameraPressed,bSettingsPressed,false);
         if (bMenuPressed || bSettingsPressed)
         {
             OpenPause(bSettingsPressed);
@@ -226,6 +226,8 @@ void AFrontierPilot::Tick(float Seconds)
         Controls.bMoveHeld=Controls.bLookHeld=false;
         bFire=PC->IsInputKeyDown(EKeys::SpaceBar);
     }
+    // The controller tests can drive the weapon explicitly even with default settings.
+    if ((Preferences->bAutoAim && !bCheckRun) || Deck.bSuppressFire) bFire=false;
     if (!Controls.bDodge && !bPower && (Pads.WeaponPressed || PC->WasInputKeyJustPressed(EKeys::X))) SwitchWeapon();
     if (PC->WasInputKeyJustPressed(EKeys::R) && Reload<=0 && Ammo<Campaign.Classes[RoleIndex].Capacity)
         Reload=FMath::Max(.01f,Campaign.Classes[RoleIndex].Reload);
@@ -286,9 +288,12 @@ void AFrontierPilot::Tick(float Seconds)
     }
     AimPitch=FrontierFlight::Pitch(AimPitch,Vertical,KeyPitch,PC->WasInputKeyJustPressed(EKeys::Home),
                                    Preferences->ViewMode!=0,Seconds);
+    const bool bAutomatic = !bRushStep && !Frame.bRollStep && !Deck.bSuppressFire &&
+        AutoAim(Seconds,Controls.bLookHeld || Controls.Turn!=0 || KeyPitch!=0 ||
+            (Preferences->ViewMode!=0 && PC->IsInputKeyDown(EKeys::RightMouseButton)));
     FollowFloor(Seconds,Width,Height);
     if (!bShip) Advance(bRushStep?0.f:Seconds);
-    Shoot(Seconds,bFire && !bRushStep);
+    Shoot(Seconds,(bFire || bAutomatic) && !bRushStep,bAutomatic && !bFire);
     if (!bShip)
     {
         Field.Tick(*this,Seconds);

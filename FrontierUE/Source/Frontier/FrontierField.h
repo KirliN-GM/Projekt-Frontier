@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "FrontierCreature.h"
+#include "FrontierAim.h"
 #include "FrontierEncounterRules.h"
 class AFrontierPilot;
 class AFrontierHUD;
@@ -11,6 +12,9 @@ class UStaticMeshComponent;
 struct FFrontierField
 {
     void Start(AFrontierPilot& Pilot);
+#if WITH_DEV_AUTOMATION_TESTS
+    void VerifyAutoAim(AFrontierPilot& Pilot);
+#endif
     bool Console(AFrontierPilot& P,class APlayerController& PC,float Seconds);
     FString SideLabel(bool English) const;
     void Retry(AFrontierPilot& Pilot);
@@ -41,6 +45,7 @@ private:
     };
     struct FProjectile { FVector Position,Velocity; float Left,Damage; };
     TArray<FAgent> Agents;
+    FrontierAim::TTarget<FVector> AimTarget(const AFrontierPilot& Pilot,int32 Index) const;
     TArray<FProjectile> Shots;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches;
     TWeakObjectPtr<UStaticMeshComponent> Cache;

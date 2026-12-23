@@ -5,14 +5,15 @@
 namespace FrontierDeck
 {
     struct FInspection;
-    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import, Account, Base, Bench, Guide, Storage, Builds, Inspection };
+    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import, Account, Base, Bench, Guide, Storage, Builds, Inspection, Sticks };
     enum class EAction : uint8 { None, Home, Classes, Maps, Weapons, Options, Profile, Controls,
         Start, Resume, Leave, Confirm, Quit, Role, Face, Browse, Map, Apply, Language, Swap, Mute, Rate, Camera, Stash, PickItem, Equip, Import, ImportConfirm, Range, Quality, Meter, Effects, Music,
         Filter, Sort, Fit, Account, Nick, Links, Read, Remove, ConfirmRemove, AccountPage, Topic, Describe, Submit, AimMode, Rotate, Portraits, Rarity, Collection, Secondary, Favorite, GradeDown, GradeUp, Details, Talent, Slot,
         Base, BaseTab, BaseSite, BaseRole, BaseSlot, Develop, Research, RaidStart, RaidLane, RaidBoost, RaidShield, RaidRepair, RaidClaim,
         Bench, Recipe, Variant, ConfirmWork, CommitWork, Guide, Entry, GuideMap, Storage, Inbound, Outbound, Exchange,
         Builds, BuildSlot, BuildRequest, BuildConfirm, Briefing,
-        InspectWeapon, InspectKind, InspectGrade, InspectStep, InspectZoom, InspectReset, InspectPan, InspectOrbit };
+        InspectWeapon, InspectKind, InspectGrade, InspectStep, InspectZoom, InspectReset, InspectPan, InspectOrbit,
+        Sticks, PilotVoice, VoiceSample };
 
     struct FTarget
     {

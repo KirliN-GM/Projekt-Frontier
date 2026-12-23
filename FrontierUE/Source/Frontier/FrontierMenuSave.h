@@ -17,7 +17,16 @@ public:
     UPROPERTY(SaveGame) bool bSwap = false;
     UPROPERTY(SaveGame) bool bEnglish = false;
     UPROPERTY(SaveGame) bool bMuted = false;
-    UPROPERTY(SaveGame) bool bAutoFire = false;
+    // The old bAutoFire flag only coupled the look stick to the trigger. Old
+    // saves have no bAutoAim property and inherit the new default.
+    UPROPERTY(SaveGame) bool bAutoAim = true;
+    UPROPERTY(SaveGame) int32 PilotVoice = 0;
+    UPROPERTY(SaveGame) float StickLX = -1.f;
+    UPROPERTY(SaveGame) float StickLY = -1.f;
+    UPROPERTY(SaveGame) float StickRX = -1.f;
+    UPROPERTY(SaveGame) float StickRY = -1.f;
+    UPROPERTY(SaveGame) float StickLSize = 1.5f;
+    UPROPERTY(SaveGame) float StickRSize = 1.f;
     UPROPERTY(SaveGame) int32 FrameRate = 60;
     // Absent in older menu saves, default to the original overhead camera.
     UPROPERTY(SaveGame) int32 ViewMode = 0;

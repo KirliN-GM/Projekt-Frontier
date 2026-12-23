@@ -1,6 +1,6 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
-param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16))
+param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Package){$Package=Join-Path $root 'Builds\Windows'}
@@ -19,7 +19,51 @@ $common=@('-unattended','-nosplash','-NoSound','-benchmark','-fps=30','-windowed
     '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol',
     '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True',
     ('-UserDir="'+$Output+'"'))
-if (($Route -and $Armory) -or ($FieldArms -and ($Route -or $Armory))){ throw 'Select one test mode' }
+if ($MobilePreview){
+    $ini=[array]::IndexOf($common,($common -like '-ini:Engine:*')[0])
+    $common[$ini]+=',[/Script/Engine.Engine]:MediumFontName=/Engine/EngineFonts/Roboto.Roboto,[/Script/Engine.Engine]:SmallFontName=/Engine/EngineFonts/Roboto.Roboto'
+    $common+='-FrontierMobileQA'
+}
+if ((@($Route,$Armory,$FieldArms,$PilotControls,$PilotAudio) | Where-Object {$_}).Count -gt 1){ throw 'Select one test mode' }
+if ($PilotAudio){
+    # Benchmark disables FApp::CanEverRenderAudio. Only mute the final output.
+    $common=@($common | Where-Object {$_ -notin '-NoSound','-benchmark'})+@('-UseFixedTimeStep','-MuteAudio','-AudioMixer','-FrontierVoiceTest')
+}
+if ($PilotControls) {
+    function Invoke-FrontierControlCheck([string]$Name,[string[]]$Options,[string[]]$Checks) {
+        $path=Join-Path $Output "$Name.log"
+        $flags=$Options+@('-ResX=1280','-ResY=720','-NoVSync',('-abslog="'+$path+'"'))+$common
+        if ($DX11){$flags+='-dx11'}
+        $begin=Get-Date
+        $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
+        if (!$run.WaitForExit(150000)){ $run.Kill(); throw "Timeout $Name" }
+        $report=[IO.File]::ReadAllText($path)
+        if ($run.ExitCode -ne 0 -or (Get-Item $path).LastWriteTime -lt $begin -or
+            $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_(STICKS|AUTO_AIM) FAIL'){
+            throw "Failed $Name. Check $path"
+        }
+        foreach ($check in $Checks){ if (!$report.Contains($check)){throw "Missing '$check' in $path"} }
+        Write-Output "PASS $Name"
+    }
+    if (1 -in $Maps) {
+        $tests='TwinSticks','StickBounds','MenuSave','Pilot','English'
+        Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
+            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.MenuSave+Frontier.Audio;Quit"',
+            '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
+    }
+    foreach ($id in $Maps) {
+        if ($id -lt 1 -or $id -gt 16){throw "Invalid map $id"}
+        if ($id -in 1,16) {
+            $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
+            Invoke-FrontierControlCheck "Sticks-$id" @("/Game/Maps/$($level)?Launch",'-FrontierStickTest','-seconds=12') @("FRONTIER_STICKS PASS map=$id")
+        }
+        $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
+        $pilot=($id+3)%5
+        Invoke-FrontierControlCheck "Aim-$id" @("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
+            '-FrontierVerify','-FrontierAutoAimTest','-seconds=2','-ExecCmds="showflag.Rendering 0"') @("FRONTIER_AUTO_AIM PASS map=$id role=$pilot")
+    }
+    return
+}
 if ($FieldArms) {
     $expected='Horizon','Vektor','Mica','Spectra','Cyclone'
     for ($pilot=0;$pilot -lt 5;$pilot++) {
@@ -96,6 +140,7 @@ if($run.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Item $log).La
     throw "Windows game failed or did not log. Exit $($run.ExitCode). Check $log"
 }
 $txt=[IO.File]::ReadAllText($log)
+if ($PilotAudio -and !$txt.Contains('FRONTIER_PILOT_AUDIO PASS')){throw "Pilot voice playback failed. Check $log"}
 if($txt -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_MENU_TEST FAIL|Failed to compile Material|Failed to find shader') {
     throw "Windows content error. Check $log"
 }
@@ -131,7 +176,8 @@ foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_MENU_TEST PASS','FRONTIE
     if(!$txt.Contains($token)){throw "Missing $token in $log"}
 }
 $count=[regex]::Matches($txt,'FRONTIER_MENU_SHOT frame=').Count
-if($count -ne 25){throw "Only $count views in $log"}
+if($count -ne 26){throw "Only $count views in $log"}
+if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 26){throw "Missing mobile views in $log"}
 # Successful button presses alone do not catch an empty scene capture. Sample the
 # fixed 720p test poses from helmet to boots. Limits separate the current five
 # armours from their unoccupied hangars and the isolated floating weapon case.

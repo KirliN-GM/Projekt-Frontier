@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "FrontierCreature.h"
+#include "FrontierAim.h"
 #include "FrontierRangeRules.h"
 #include "FrontierShipRules.h"
 #include "FrontierShipRegent.h"
@@ -47,6 +48,7 @@ private:
         bool Alive() const { return HP.Life>0; }
     };
     TArray<FGuard> Guards;
+    FrontierAim::TTarget<FVector> AimTarget(int32 Index,int32 Sector) const;
     void HitGuard(AFrontierPilot& Pilot,FGuard* Victim,float Power);
     float Time=0,Truce=0;
     int32 Current=-1;

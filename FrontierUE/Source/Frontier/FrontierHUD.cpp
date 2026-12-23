@@ -58,7 +58,12 @@ void AFrontierHUD::DrawHUD()
     if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }
     if (P->bShip && P->Patrol.DrawConsole(*P,*this,*Canvas)) return;
     if (!P->bShip && P->Patrol.DrawGround(*P,*this,*Canvas,P->Preferences->bEnglish)) return;
-    if (P->Deck.bOpen) { DrawDeck(*P); return; }
+    if (P->Deck.bOpen)
+    {
+        if (P->Deck.Page==FrontierDeck::EPage::Sticks) DrawControls(*P);
+        else DrawDeck(*P);
+        return;
+    }
     const auto& Data = P->Campaign;
     const auto& Duel = P->Duel;
     const auto& Kit = Data.Classes[P->RoleIndex];
@@ -256,14 +261,28 @@ void AFrontierHUD::DrawHUD()
         Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?49:39),550,13,HudPaperTint);
         if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+61,550,13,HudPaperTint);
     }
+    if (!P->bCleared && P->RadioTime<=0 && !P->PilotSubtitle.IsEmpty())
+    {
+        const float X=Total*.5f-290,Y=H/Scale-135;
+        Block(X,Y,500,63,FLinearColor(.003f,.012f,.026f,.91f));
+        Block(X,Y,3,63,HudSignalTint);
+        Text((EN?Kit.NameEN:Kit.Name).ToUpper(),X+16,Y+15,470,11,HudSignalTint);
+        Text(P->PilotSubtitle,X+16,Y+41,470,15,HudPaperTint);
+    }
     DrawControls(*P);
 #if !PLATFORM_ANDROID && !PLATFORM_IOS
     DrawRect(HudPanelTint,0,H-46*Scale,W,46*Scale);
     const bool bStart = P->CanChoose();
-    Label(bStart ? TEXT("Klasa przy starcie    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan") :
-         TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"),
-         20*Scale,H-34*Scale,HudPaperTint,1.1f);
-    Label(TEXT("V   Widok     P   Pauza"),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
-    if (P->bShip || P->MapId==16) Label(P->bShip ? TEXT("M    Czerwony Arsenał") : TEXT("M    Statek Frontier"),W-186*Scale,H-34*Scale,HudSignalTint,1.1f);
+    const TCHAR* Hint=P->Preferences->bAutoAim
+        ? (EN?TEXT("WASD   move       Q / E   turn       Auto aim + fire       F   jump       Shift   dodge"):
+              TEXT("WASD   ruch       Q / E   obrót       Cel i ogień AUTO       F   skok       Shift   unik"))
+        : (EN?TEXT("WASD   move       Q / E   turn       Space   fire       F   jump       Shift   dodge"):
+              TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"));
+    if(bStart) Hint=EN?TEXT("Starting class    1  Scout     2  Assault     3  Medic     4  Technician     5  Titan"):
+                      TEXT("Klasa przy starcie    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan");
+    Label(Hint,20*Scale,H-34*Scale,HudPaperTint,1.1f);
+    Label(EN?TEXT("V   View     P   Pause"):TEXT("V   Widok     P   Pauza"),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
+    if (P->bShip || P->MapId==16) Label(P->bShip ? (EN?TEXT("M    Red Arsenal"):TEXT("M    Czerwony Arsenał")) :
+        (EN?TEXT("M    Frontier ship"):TEXT("M    Statek Frontier")),W-186*Scale,H-34*Scale,HudSignalTint,1.1f);
 #endif
 }

@@ -10,12 +10,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierTwinSticksTest, "Frontier.Data.TwinSti
 bool FFrontierTwinSticksTest::RunTest(const FString&)
 {
     using namespace FrontierTouch;
-    const FIntPoint Sizes[] = {{960,540}, {1280,720}, {1600,720}, {1440,1080}, {2400,1080}};
+    const FIntPoint Sizes[] = {{960,540}, {1280,720}, {1600,720}, {1440,1080}, {2400,1080}, {2312,1080}};
     for (const FIntPoint Size : Sizes)
     {
         FLayout Layout(Size.X,Size.Y);
         const FVector2D Left = Layout.Hat[0], Right = Layout.Hat[1];
-        const FVector2D Up(0,-Layout.Radius), East(Layout.Radius,0);
+        const FVector2D Up(0,-Layout.StickRadius[0]), East(Layout.StickRadius[1],0);
         const FVector2D Middle(Size.X*.5, Size.Y*.5);
         FState State;
         FSample Sample{};
@@ -36,6 +36,12 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         {
             TestTrue(FString::Printf(TEXT("%dx%d %s"),Size.X,Size.Y,Reason),Ok);
         };
+        Check(FMath::IsNearlyEqual(Layout.StickRadius[0],216*Layout.Scale) &&
+              FMath::IsNearlyEqual(Layout.StickRadius[1],144*Layout.Scale),
+              TEXT("physical left 150%, physical right 100%"));
+        Check(Layout.Hit(Left+Up*.98)==EControl::Left && Layout.Hit(Left+Up*1.02)==EControl::None &&
+              Layout.Hit(Right+East*.98)==EControl::Right && Layout.Hit(Right+East*1.02)==EControl::None,
+              TEXT("touch radii match drawn rings"));
         Press(0,Right+East*.6);
         State.Read(Layout,Sample,false,Input,Fire,Ability,Swap,Menu,Camera,Settings,false);
         Check(Input.bLookHeld && !Fire,TEXT("manual aiming does not fire"));
@@ -96,8 +102,8 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         Read();
         Check(!Input.bJump && !Input.bDodge && !Ability && !Swap && !Menu && !Fire,TEXT("actions only on press"));
         Sample=FSample{};
-        Press(2,Right+Up*.8);
-        Press(9,Left+East*.6);
+        Press(2,Right-FVector2D(0,Layout.StickRadius[1]*.8));
+        Press(9,Left+FVector2D(Layout.StickRadius[0]*.6,0));
         Read(true);
         Check(Input.bMoveHeld && Input.bLookHeld && Input.StickForward>.79f && Input.StickTurn>.59f && Fire,
             TEXT("swapped layout"));
@@ -133,6 +139,141 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         Check(State.WeaponPressed && !Fire,TEXT("switching must not fire"));
         Read();
         Check(!State.WeaponPressed && !Fire,TEXT("holding does not repeat switching"));
+
+        UFrontierMenuSave* Preferences=NewObject<UFrontierMenuSave>();
+        Preferences->bAutoAim=true;
+        Layout=FLayout(Size.X,Size.Y,Preferences);
+        Check(Layout.Hit(Layout.Trigger)==EControl::None,TEXT("auto mode removes trigger hit region"));
+        State.Clear();
+        Sample=FSample{};
+        Press(0,Layout.Trigger);
+        Press(FSample::Mouse,Layout.Trigger);
+        Press(2,Right+East*.7);
+        Read();
+        Check(Input.bLookHeld && !Fire && !State.Held(EControl::Fire),TEXT("no ghost fire with touch or mouse"));
+        State.Clear();
+        Sample=FSample{};
+        Preferences->bAutoAim=false;
+        FStickEditor Editor;
+        const FStickPanel Panel{float(Size.X),Layout.Scale};
+        auto Drag=[&](FVector2D Start,FVector2D End)
+        {
+            Editor.Input(Size.X,Size.Y,Start,true,true);
+            Editor.Input(Size.X,Size.Y,End,false,true);
+            Editor.Input(Size.X,Size.Y,End,false,false);
+        };
+        auto Tap=[&](const FBox2D& Rect)
+        {
+            return Editor.Input(Size.X,Size.Y,Rect.GetCenter(),true,false);
+        };
+        Editor.Begin(Preferences);
+        Tap(Panel.Step(0,false));
+        Tap(Panel.Step(1,true));
+        // Fast FP can evaluate 21 / 20.f as 21 * .05f, one ULP above 1.05f.
+        constexpr float StepTolerance=1.e-6f;
+        Check(FMath::IsNearlyEqual(Editor.Draft.Size[0],1.45f,StepTolerance) &&
+            FMath::IsNearlyEqual(Editor.Draft.Size[1],1.05f,StepTolerance),TEXT("independent 5% steps"));
+        Drag(Panel.Slider(0).GetCenter(),{0,0});
+        Drag(Panel.Slider(1).GetCenter(),{float(Size.X),0});
+        Check(Editor.Draft.Size[0]==.75f && Editor.Draft.Size[1]==2.f,TEXT("slider clamps at both limits"));
+        Check(Tap(Panel.Command(1))==EStickResult::Cancel && Preferences->StickLSize==1.5f &&
+            Preferences->StickRSize==1.f,TEXT("cancel preserves saved sizes"));
+        Editor.Begin(Preferences);
+        const FVector2D Delta(70*Layout.Scale,-45*Layout.Scale);
+        const FVector2D Grip=East*.25;
+        Drag(Left+Grip,Left+Grip+Delta);
+        FLayout Preview(Size.X,Size.Y,Editor.Draft);
+        Check(Preview.Hat[0].Equals(Left+Delta,.01) && Preview.Hat[1].Equals(Right,.01),
+            TEXT("off-centre grab keeps offset and moves only left"));
+        Drag(Right,Right+FVector2D(-90,-130)*Layout.Scale);
+        Tap(Panel.Step(1,false));
+        Preview=FLayout(Size.X,Size.Y,Editor.Draft);
+        Check(Preview.Hat[0].Equals(Left+Delta,.01) && Preview.Hat[1].Equals(Right+FVector2D(-90,-130)*Layout.Scale,.01),
+            TEXT("independent right position"));
+        Check(Tap(Panel.Command(2))==EStickResult::Apply && Preferences->StickLX==-1.f,
+            TEXT("draft only committed by apply handler"));
+        Editor.Apply(Preferences);
+        Layout=FLayout(Size.X,Size.Y,Preferences);
+        Check(Preview.Hat[0].Equals(Layout.Hat[0],.01) && Preview.Hat[1].Equals(Layout.Hat[1],.01) &&
+            FMath::IsNearlyEqual(Preferences->StickRSize,.95f,StepTolerance) && Layout.Hit(Layout.Trigger)==EControl::Fire,
+            TEXT("preview equals saved layout in manual mode"));
+        const FLayout Twice(Size.X*2,Size.Y*2,Preferences);
+        Check((Layout.Hat[0]*2).Equals(Twice.Hat[0],.01) && (Layout.Hat[1]*2).Equals(Twice.Hat[1],.01),
+            TEXT("normalized positions follow screen resolution"));
+        Preferences->bAutoAim=true;
+        Editor.Begin(Preferences);
+        Tap(Panel.Command(0));
+        Preview=FLayout(Size.X,Size.Y,Editor.Draft);
+        Check(Preview.Hat[0].Equals(Left,.01) && Preview.Hat[1].Equals(Right,.01) &&
+            !Preview.bManualFire && FMath::IsNearlyEqual(Preferences->StickRSize,.95f,StepTolerance),
+            TEXT("reset previews defaults only"));
+        Editor.Apply(Preferences);
+        Check(Preferences->StickLX==-1.f && Preferences->StickRX==-1.f && Preferences->StickLY==-1.f &&
+            Preferences->StickRY==-1.f && Preferences->StickLSize==1.5f && Preferences->StickRSize==1.f &&
+            Preferences->bAutoAim,TEXT("reset preserves auto mode"));
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierStickBoundsTest, "Frontier.Data.StickBounds",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierStickBoundsTest::RunTest(const FString&)
+{
+    using namespace FrontierTouch;
+    for (const FIntPoint Screen : {FIntPoint(1280,720),FIntPoint(1920,1080),FIntPoint(2400,1080),
+        FIntPoint(1440,1080),FIntPoint(2312,1080)})
+    {
+        const float W=Screen.X,H=Screen.Y;
+        FStickConfig Config;
+        Config.Size[0]=Config.Size[1]=2.f;
+        Config.Center[0]=Config.Center[1]={0,0};
+        const FLayout Min(W,H,Config);
+        Config.Center[0]=Config.Center[1]={1,1};
+        const FLayout Max(W,H,Config);
+        TestTrue(TEXT("both 200% pads can still move in both axes"),
+            Max.Hat[0].Y-Min.Hat[0].Y>60*Min.Scale && Max.Hat[1].Y-Min.Hat[1].Y>220*Min.Scale &&
+            Max.Hat[0].X-Min.Hat[0].X>190*Min.Scale && Max.Hat[1].X-Min.Hat[1].X>190*Min.Scale);
+        for (int32 Percent=75;Percent<=200;Percent+=5)
+        for (int32 X=0;X<=16;++X)
+        for (int32 Y=0;Y<=16;++Y)
+        for (const bool Manual : {true,false})
+        {
+            Config.Size[0]=Config.Size[1]=Percent*.01f;
+            Config.Center[0]={X/32.,Y/16.};
+            Config.Center[1]={1.-X/32.,Y/16.};
+            Config.bManualFire=Manual;
+            FLayout Layout(W,H,Config);
+            Layout.WeaponKey=true;
+            const float S=Layout.Scale;
+            const FStickPanel Panel{W,S};
+            const auto Right=Layout.Hat[1];
+            const auto Left=Layout.Hat[0];
+            const auto L=Layout.StickReach[0], R=Layout.StickReach[1];
+            bool Safe=Left.X>=L && Right.X+R<=W && Left.Y+L<=H && Right.Y+R<=H &&
+                Left.Y-L>Panel.Card(0).Max.Y && Right.X-R>Panel.Card(1).Max.X &&
+                Right.Y-R>Panel.Command(2).Max.Y && Left.X+L<Right.X-R &&
+                Layout.Hit(Left)==EControl::Left && Layout.Hit(Right)==EControl::Right &&
+                Layout.Hit(FVector2D(258,263)*S)==EControl::Weapon;
+            const FVector2D Actions[]={Layout.Jump,Layout.Dodge,Layout.Power,Layout.Trigger};
+            const EControl Keys[]={EControl::Jump,EControl::Dodge,EControl::Power,EControl::Fire};
+            for (int32 I=0;I<(Manual?4:3);++I)
+            {
+                const FVector2D B=Actions[I];
+                const float Margin=92*S;
+                Safe&=Layout.Hit(B)==Keys[I] && B.X+Margin<=W && B.Y+Margin<=H &&
+                    B.Y-Margin>Layout.Settings.Y+50*S && B.X-Margin>Panel.Card(1).Max.X &&
+                    (B-Right).Size()>R+Margin && (B-Left).Size()>L+Margin;
+                for (int32 J=0;J<I;++J) Safe&=(B-Actions[J]).Size()>2*Margin;
+            }
+            if (!Safe)
+            {
+                AddError(FString::Printf(TEXT("Stick overlap at %dx%d, %d%%, sample (%d,%d), manual %d"),
+                    Screen.X,Screen.Y,Percent,X,Y,int32(Manual)));
+                return false;
+            }
+        }
     }
     return true;
 }

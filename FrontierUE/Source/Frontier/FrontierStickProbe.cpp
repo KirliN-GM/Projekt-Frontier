@@ -12,7 +12,7 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     Sample=FrontierTouch::FSample{};
     if (StickFrame<0 || StickFrame>=287) return;
     ++StickFrame;
-    if (StickFrame==1) Preferences->bAutoFire=true;
+    if (StickFrame==1) Preferences->bAutoAim=false;
     auto Expect=[&](bool Ok,const TCHAR* Point)
     {
         if (!Ok)
@@ -34,9 +34,11 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
         if (StickFrame!=26) Shot();
     }
     if (StickFrame>=29 && StickFrame<60)
-        Touch(0,Layout.Hat[0]+FVector2D(0,-Layout.Radius*.83),StickFrame==29);
+        Touch(0,Layout.Hat[0]+FVector2D(0,-Layout.StickRadius[0]*.83),StickFrame==29);
     if (StickFrame>=43 && StickFrame<64)
-        Touch(1,Layout.Hat[1]+FVector2D(Layout.Radius*.43,0),StickFrame==43);
+        Touch(1,Layout.Hat[1]+FVector2D(Layout.StickRadius[1]*.43,0),StickFrame==43);
+    if (StickFrame==45) Expect(Ammo==Campaign.Classes[RoleIndex].Capacity,TEXT("Pro aiming alone never fires"));
+    if (StickFrame>=46 && StickFrame<54) Touch(2,Layout.Trigger,StickFrame==46);
     if (StickFrame==54)
     {
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_STICKS both speed=%.1f yaw=%.1f ammo=%d"),GetVelocity().Size2D(),GetActorRotation().Yaw,Ammo);
@@ -53,7 +55,7 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
         Shot();
     }
     if (StickFrame>=97 && StickFrame<118)
-        Touch(FrontierTouch::FSample::Mouse,Layout.Hat[1]+FVector2D(0,Layout.Radius*.76),StickFrame==97);
+        Touch(FrontierTouch::FSample::Mouse,Layout.Hat[1]+FVector2D(0,Layout.StickRadius[1]*.76),StickFrame==97);
     if (StickFrame==109) Expect(GetVelocity().Size2D()>1 && Pads.Held(Key::Right),TEXT("mouse in swapped layout"));
     if (StickFrame==124) Touch(0,Layout.Swap,true);
     if (StickFrame==129) Touch(2,Layout.Jump,true);

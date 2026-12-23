@@ -1,5 +1,7 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
+#include "FrontierPilotVoice.h"
+#include "Engine/World.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -12,12 +14,27 @@
 // No system speech or network service is required on the player's device.
 struct FFrontierVoice
 {
+    FrontierPilotVoice::FPlayback Pilot;
     static constexpr int32 Rate=22050;
     int32 Map=0,Offset[6]{},Length[6]{};
     TArray<uint8> Samples;
     TWeakObjectPtr<UAudioComponent> Channel;
     TWeakObjectPtr<USoundWaveProcedural> Clip;
     bool Paused=false;
+
+    static bool Audible(const UFrontierMenuSave* Preferences)
+    {
+        static const bool NoSound=FParse::Param(FCommandLine::Get(),TEXT("NoSound"));
+        return Preferences && !Preferences->bMuted && Preferences->EffectsLevel>0 &&
+            !NoSound && !IsRunningCommandlet() && FApp::CanEverRenderAudio();
+    }
+
+    void PauseRadio(bool Pause)
+    {
+        if(Paused==Pause)return;
+        if(auto* Player=Channel.Get())Player->SetPaused(Pause);
+        Paused=Pause;
+    }
 
     bool Load(int32 Mission)
     {
@@ -68,8 +85,11 @@ struct FFrontierVoice
 
 void AFrontierPilot::SpeakEnglish()
 {
-    if(!Preferences || Preferences->bMuted || Preferences->EffectsLevel<=0 || !FApp::CanEverRenderAudio() ||
-       bCheckRun || IsRunningCommandlet() || FParse::Param(FCommandLine::Get(),TEXT("NoSound")))return;
+    // A scripted line can arrive later in this very frame. Cut off combat chatter
+    // immediately, even when the new story event only carries a subtitle.
+    if(RadioVoice)RadioVoice->Pilot.Stop();
+    PilotSubtitle.Reset();
+    if(bCheckRun || !FFrontierVoice::Audible(Preferences))return;
 #if WITH_DEV_AUTOMATION_TESTS
     if(bStickProbe || bMenuProbe)return;
 #endif
@@ -91,25 +111,69 @@ void AFrontierPilot::SpeakEnglish()
     }
 }
 
+void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
+{
+    if(!Deck.bOpen || Deck.Page!=FrontierDeck::EPage::Options ||
+        bCheckRun || !FFrontierVoice::Audible(Preferences))return;
+#if WITH_DEV_AUTOMATION_TESTS
+    if(bStickProbe || (bMenuProbe && !FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest"))))return;
+#endif
+    if(!RadioVoice)RadioVoice=MakeShared<FFrontierVoice>();
+    RadioVoice->PauseRadio(true);
+    // Reuse the same class line so the player can compare voices directly.
+    RadioVoice->Pilot.Play(this,PilotIndex,Preferences->bEnglish,Preferences->PilotVoice,0,
+        .009f*Preferences->EffectsLevel,true,PilotSubtitle);
+#if WITH_DEV_AUTOMATION_TESTS
+    if (bMenuProbe)
+    {
+        const auto* Output=RadioVoice->Pilot.Channel.Get();
+        if (!Output || !Output->IsPlaying())
+        {
+            UE_LOG(LogTemp,Error,TEXT("FRONTIER_PILOT_AUDIO FAIL mixer did not start"));
+        }
+    }
+#endif
+}
+
 void AFrontierPilot::TickVoice()
 {
-    if(!RadioVoice)return;
-    if(!Preferences || Preferences->bMuted || Preferences->EffectsLevel<=0 || Life<=0 || bCleared || Shuttle || bPractice)
+    const bool InMission=!Deck.bOpen && !Deck.bPaused && Life>0 && !bCleared &&
+        !Shuttle && !bPractice && !Range.Active();
+    if(!RadioVoice && !InMission)return;
+    if(bCheckRun || !FFrontierVoice::Audible(Preferences) ||
+#if WITH_DEV_AUTOMATION_TESTS
+        bStickProbe || (bMenuProbe && !FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest"))) ||
+#endif
+        (!InMission && !Deck.bOpen))
     {
         RadioVoice.Reset();
+        PilotSubtitle.Reset();
         return;
     }
+    if(!RadioVoice)RadioVoice=MakeShared<FFrontierVoice>();
+    const float Gain=.009f*Preferences->EffectsLevel;
     if(auto* Player=RadioVoice->Channel.Get())
     {
-        if(RadioVoice->Paused!=Deck.bOpen)
-        {
-            RadioVoice->Paused=Deck.bOpen;
-            Player->SetPaused(Deck.bOpen);
-        }
-        const float Gain=.009f*Preferences->EffectsLevel;
+        RadioVoice->PauseRadio(Deck.bOpen);
         if(!FMath::IsNearlyEqual(Player->VolumeMultiplier,Gain))Player->SetVolumeMultiplier(Gain);
         if(!Deck.bOpen && RadioTime<=0)RadioVoice->Stop();
     }
+    const float Dt=GetWorld()->GetDeltaSeconds();
+    const bool Options=Deck.bOpen && Deck.Page==FrontierDeck::EPage::Options;
+    const bool Free=InMission && RadioTime<=0 && Patrol.Panel==INDEX_NONE;
+    auto& Chatter=RadioVoice->Pilot;
+    Chatter.Update(Dt,Options,Free,Options?Deck.Role:RoleIndex,Preferences->bEnglish,
+        Preferences->PilotVoice,Gain,PilotSubtitle);
+    if(!InMission)
+    {
+        Chatter.Director.Tracking=false;
+        return;
+    }
+    const FrontierPilotVoice::FSnapshot State{Life,Defeated.Num(),Ammo,PowerLeft>0,Reload>0,
+        PilotMotion.Dodging(),Magazines.Second};
+    const int32 Line=Chatter.Director.Advance(State,Dt,Free && Chatter.Remaining<=0);
+    if(Line!=INDEX_NONE)
+        Chatter.Play(this,RoleIndex,Preferences->bEnglish,Preferences->PilotVoice,Line,Gain,false,PilotSubtitle);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -132,6 +196,82 @@ bool FFrontierVoiceQA::RunTest(const FString&)
         }
     }
     TestFalse(TEXT("Unsupported chapter"),Voice.Load(17));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierPilotVoiceQA,"Frontier.Audio.Pilot",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
+bool FFrontierPilotVoiceQA::RunTest(const FString&)
+{
+    using namespace FrontierPilotVoice;
+    FBank Bank;
+    TSet<FString> Captions;
+    for(int32 Role=0;Role<5;Role++)
+    {
+        for(bool English:{false,true})
+        {
+            if(!TestTrue(*FString::Printf(TEXT("Pilot bank role=%d en=%d"),Role,int32(English)),Bank.Load(Role,English)))return false;
+            for(int32 Line=0;Line<Lines;Line++)
+            {
+                Captions.Add(Bank.Captions[Line]);
+                for(int32 Variant=0;Variant<Voices;Variant++)
+                {
+                    auto* Wave=Bank.Queue(GetTransientPackage(),Line,Variant);
+                    if(!TestNotNull(TEXT("Pilot voice clip"),Wave))return false;
+                    TestTrue(TEXT("Short, non-looping voice"),Wave->Duration>=.25f && Wave->Duration<=4.f && !Wave->bLooping);
+                    TestEqual(TEXT("PCM queued for UE mixer"),Wave->GetAvailableAudioByteCount(),Bank.Clips[Line][Variant].Bytes);
+                }
+            }
+        }
+    }
+    TestEqual(TEXT("All class subtitles are distinct"),Captions.Num(),120);
+    TestFalse(TEXT("Bad role"),Bank.Load(5,false));
+    TestNull(TEXT("Bad voice"),Bank.Queue(GetTransientPackage(),0,3));
+    TestFalse(TEXT("Wrong language header"),Bank.Parse(4,false));
+    Bank.Samples.Pop();
+    TestFalse(TEXT("Truncated PCM"),Bank.Parse(4,true));
+    TestNull(TEXT("Invalidated index"),Bank.Queue(GetTransientPackage(),0,0));
+    Bank.Samples.Reset();
+    TestFalse(TEXT("Empty file"),Bank.Parse(0,false));
+
+    const FSnapshot Idle{100,0,20,false,false,false,false};
+    FSnapshot Active=Idle;
+    Active.Powered=true;
+    FDirector Director;
+    Director.Random.Initialize(3517);
+    TestEqual(TEXT("Establish baseline"),Director.Advance(Idle,.1f,true),INDEX_NONE);
+    TestEqual(TEXT("Radio wins"),Director.Advance(Active,.1f,false),INDEX_NONE);
+    TestEqual(TEXT("No deferred callout"),Director.Advance(Active,.1f,true),INDEX_NONE);
+    Director.Advance(Idle,.1f,true);
+    const int32 First=Director.Advance(Active,.1f,true);
+    TestTrue(TEXT("Skill line chosen"),First==0 || First==1);
+    Director.Advance(Idle,.1f,true);
+    TestEqual(TEXT("No immediate repeats"),Director.Advance(Active,.1f,true),INDEX_NONE);
+    Director.Advance(Idle,21.f,true);
+    TestEqual(TEXT("Alternate skill line"),Director.Advance(Active,.1f,true),First^1);
+    for(int32 Action=0;Action<Actions;Action++)
+    {
+        Active=Idle;
+        switch(Action)
+        {
+            case Power: Active.Powered=true; break;
+            case Reload: Active.Reloading=true; break;
+            case Kill: Active.Kills++; break;
+            case Dodge: Active.Dodging=true; break;
+            case Hurt: Active.HP--; break;
+            case Fire: Active.Ammo--; break;
+        }
+        int32 Seen=0;
+        for(int32 I=0;I<64 && Seen!=3;I++)
+        {
+            Director.Advance(Idle,21.f,true);
+            const int32 Line=Director.Advance(Active,.1f,true);
+            if(Line==INDEX_NONE)continue;
+            TestEqual(TEXT("Only matching action"),Line/2,Action);
+            Seen|=1<<(Line&1);
+        }
+        TestEqual(TEXT("Both class variants reachable"),Seen,3);
+    }
     return true;
 }
 #endif

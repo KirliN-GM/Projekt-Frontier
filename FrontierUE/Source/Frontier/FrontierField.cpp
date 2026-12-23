@@ -214,6 +214,99 @@ void FFrontierField::Retry(AFrontierPilot& P)
     if (P.bCheckpoint && Cache.IsValid()) Cache->SetVisibility(false);
 }
 
+#if WITH_DEV_AUTOMATION_TESTS
+// Opt-in: -FrontierVerify -FrontierAutoAimTest on a field map. Use the actual
+// pawn, weapon, collision scene and aim ray, before any AI has started ticking.
+void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
+{
+    if (!P.bCheckRun || P.bShip || P.bCheckpoint) return;
+    TGuardValue<bool> Practice(P.bPractice,true);
+    TGuardValue<bool> Verification(P.bCheckRun,false);
+    TGuardValue<bool> Enabled(P.Preferences->bAutoAim,true);
+    TGuardValue<int32> Camera(P.Preferences->ViewMode,0);
+    TGuardValue<int32> PreviousTarget(P.AutoTarget,INDEX_NONE);
+    TGuardValue<float> Pitch(P.AimPitch,0.f);
+    TGuardValue<FVector> End(P.AimEnd,FVector::ZeroVector);
+    TGuardValue<float> ObjectiveHP(Breakable,0.f);
+    const FRotator Original=P.GetActorRotation();
+    const int32 Index=Agents.AddDefaulted();
+    auto& Dummy=Agents[Index];
+    Dummy.Id=25;
+    Dummy.Visible=true;
+    Dummy.HP=100;
+    const int32 AmmoBefore=P.Ammo;
+    bool Found=false;
+    for (int32 I=0;I<16 && !Found;++I)
+    {
+        Dummy.Feet=P.Feet()+FRotator(0.,22.5*I,0.).Vector()*380.;
+        P.AutoAim(.016f,false);
+        Found=P.AutoTarget==Index;
+    }
+    bool OK=Found;
+    for (int32 Mode=0;Mode<3 && OK;++Mode)
+    {
+        P.Preferences->ViewMode=Mode;
+        P.SetActorRotation(Original);
+        bool Aligned=false;
+        for (int32 Step=0;Step<60 && !Aligned;++Step) Aligned=P.AutoAim(1.f/60.f,false);
+        P.AimEnd=P.TraceAim();
+        OK &= Aligned && P.AutoTarget==Index && P.AutoShotClear();
+        if (OK)
+        {
+            TGuardValue<int32> Rounds(P.Ammo,3);
+            TGuardValue<float> Delay(P.GunDelay,0.f);
+            TGuardValue<float> Loading(P.Reload,0.f);
+            Dummy.HP=100000.f;
+            P.Shoot(1.f/60.f,Aligned,true);
+            OK &= P.Ammo==2 && Dummy.HP<100000.f;
+            Dummy.HP=0;
+            P.GunDelay=0;
+            P.Shoot(1.f/60.f,true,true);
+            OK &= P.Ammo==2;
+        }
+        Dummy.HP=0;
+        OK &= !P.AutoShotClear() && !P.AutoAim(.016f,false);
+        Dummy.HP=100;
+        OK &= !P.AutoAim(.016f,true);
+        P.Preferences->bAutoAim=false;
+        OK &= !P.AutoAim(.016f,false);
+        P.Preferences->bAutoAim=true;
+        TGuardValue<bool> Pause(P.Deck.bPaused,true);
+        OK &= !P.AutoAim(.016f,false);
+    }
+    Dummy.Feet+=FVector(100000.,0.,0.);
+    OK &= !P.AutoAim(.016f,false) && P.Ammo==AmmoBefore;
+    Agents.Pop(EAllowShrinking::No);
+    P.SetActorRotation(Original);
+    if (OK)
+    {
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_AUTO_AIM PASS map=%d role=%d"),P.MapId,P.RoleIndex);
+    }
+    else
+    {
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_AUTO_AIM FAIL map=%d role=%d visible=%d"),P.MapId,P.RoleIndex,int32(Found));
+    }
+}
+#endif
+
+FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,int32 Index) const
+{
+    if (P.bCheckpoint)
+    {
+        if (Index==FrontierAim::Boss && P.Duel.bActive && P.Duel.HP>0)
+            return {P.BossPosition(),130.,380.};
+        return {};
+    }
+    // On maps 2 and 3 the first objective requires gunfire to advance.
+    if (Index==FrontierAim::Device && Breakable>0 && P.JobIndex==0 && !P.Campaign.Jobs.IsEmpty())
+        return {P.Campaign.Jobs[0].Point,130.*.56,380.*.56};
+    if (!Agents.IsValidIndex(Index)) return {};
+    const auto& A=Agents[Index];
+    if (A.Boss || A.HP<=0 || !A.Visible) return {};
+    const double Scale=.46+.045*FrontierEncounters::Species[A.Id].Rank;
+    return {A.Feet,130.*Scale,380.*Scale};
+}
+
 void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float DamageValue)
 {
     const FVector Ray=P.FiringDirection();

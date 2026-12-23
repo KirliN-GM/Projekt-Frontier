@@ -227,6 +227,15 @@ void FFrontierPatrol::Retry(AFrontierPilot& P)
     DrawRegent(Guards.Last());
 }
 
+FrontierAim::TTarget<FVector> FFrontierPatrol::AimTarget(int32 Index,int32 Sector) const
+{
+    if (!Guards.IsValidIndex(Index)) return {};
+    const auto& G=Guards[Index];
+    if (!G.Alive() || G.Post.Sector!=Sector || (Sector==4 && !Mission.Sealed)) return {};
+    const auto& K=FrontierWatch::Kit(G.Post.Id);
+    return {G.Location,K.Radius,K.Height};
+}
+
 void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float Power)
 {
     // The pilot's TraceAim has already clipped the endpoint to the nearest

@@ -32,7 +32,14 @@ bool UFrontierMenuSave::SetFirstNick(const FString& Value)
 
 bool UFrontierMenuSave::HasValidSettings() const
 {
+    auto Center=[](float X,float Y)
+    {
+        return (X==-1.f && Y==-1.f) || (X>=0 && X<=1 && Y>=0 && Y<=1);
+    };
     return Quality>=0 && Quality<=3 && MusicLevel>=0 && MusicLevel<=100 && EffectsLevel>=0 && EffectsLevel<=100
+        && PilotVoice>=0 && PilotVoice<=2
+        && Center(StickLX,StickLY) && Center(StickRX,StickRY)
+        && StickLSize>=.75f && StickLSize<=2.f && StickRSize>=.75f && StickRSize<=2.f
         && InboxRead>=0 && InboxRead<=3 && InboxDeleted>=0 && InboxDeleted<=3 && NoticesRead>=0 && NoticesRead<=7
         && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
         && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
@@ -92,7 +99,8 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     }
     auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 16 && Defaults->FrameRate == 60
-        && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted);
+        && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted
+        && Defaults->bAutoAim && Defaults->PilotVoice==0 && Defaults->StickLSize==1.5f && Defaults->StickRSize==1.f);
     TestFalse(TEXT("Reject short name"),Defaults->SetFirstNick(TEXT("  X ")));
     TestTrue(TEXT("Trim nick"),Defaults->SetFirstNick(TEXT("  Vega  ")));
     TestFalse(TEXT("No second change"),Defaults->SetFirstNick(TEXT("Nova")));
@@ -123,8 +131,24 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     TestFalse(TEXT("Reject unknown pilot"), Saved->WriteSlot(Slot));
     Saved->Role = 3;
     Saved->Map = 2;
-    Saved->bAutoFire = true;
-    TestTrue(TEXT("Khepri and automatic trigger"),Saved->WriteSlot(Slot) && UFrontierMenuSave::ReadSlot(Slot)->bAutoFire);
+    Saved->bAutoAim=false;
+    Saved->PilotVoice=1;
+    Saved->StickLX=.18f; Saved->StickLY=.62f; Saved->StickRX=.84f; Saved->StickRY=.71f;
+    Saved->StickLSize=.85f; Saved->StickRSize=1.35f;
+    TestTrue(TEXT("Save Pro and custom layout"),Saved->WriteSlot(Slot));
+    const auto* Layout=UFrontierMenuSave::ReadSlot(Slot);
+    TestTrue(TEXT("Pro, voice and both sticks persisted"),!Layout->bAutoAim && Layout->PilotVoice==1 &&
+        Layout->StickLX==.18f && Layout->StickLY==.62f && Layout->StickRX==.84f && Layout->StickRY==.71f &&
+        Layout->StickLSize==.85f && Layout->StickRSize==1.35f);
+    Saved->StickRSize=0.f;
+    TestFalse(TEXT("Reject empty stick"),Saved->WriteSlot(Slot));
+    Saved->StickRSize=1.35f;
+    Saved->StickLY=-1.f;
+    TestFalse(TEXT("Reject incomplete position"),Saved->WriteSlot(Slot));
+    Saved->StickLY=.62f;
+    Saved->PilotVoice=99;
+    TestFalse(TEXT("Reject invalid pilot voice"),Saved->WriteSlot(Slot));
+    Saved->PilotVoice=1;
     Saved->Map = 17;
     TestFalse(TEXT("Reject unplayable map"), Saved->WriteSlot(Slot));
     Saved->Map = 16;
