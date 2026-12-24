@@ -30,12 +30,11 @@ void AFrontierPilot::SetupDeck()
         {
             ApplyGraphics();
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_PROFILE mobile=%d quality=%d targetScale=%d"),
-                FrontierMobile::Enabled(), Preferences->Quality, FrontierMobile::RenderPercent(Preferences->Quality));
+                FrontierMobile::Enabled(), Preferences->Quality, FrontierMobile::RenderPercent(Preferences->Quality,Preferences->BatteryMode));
         }
 #endif
         return;
     }
-    if (GEngine && !GIsEditor && !FApp::IsBenchmarking()) GEngine->SetMaxFPS(Preferences->FrameRate);
     ApplyGraphics();
     Deck.Role = RoleIndex;
     Deck.Destination = Preferences->Map;
@@ -575,7 +574,12 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     case A::Mute: Pref.bMuted = !Pref.bMuted; SaveChoices(); PlayCue(TEXT("Uplink")); break;
     case A::Rate:
         Pref.FrameRate = Pref.FrameRate==60 ? 30 : 60;
-        if (GEngine && !GIsEditor && !FApp::IsBenchmarking()) GEngine->SetMaxFPS(Pref.FrameRate);
+        ApplyGraphics();
+        SaveChoices();
+        break;
+    case A::Battery:
+        Pref.BatteryMode=(Pref.BatteryMode+1)%3;
+        ApplyGraphics();
         SaveChoices();
         break;
     default: break;

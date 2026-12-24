@@ -91,6 +91,19 @@ namespace FrontierPilotVoice
         }
     };
 
+    // Both scripted and unscripted exchanges fetch only raw bank data in the
+    // background. Spawning waves/components stays on the game thread.
+    using FBankRef=TSharedPtr<FBank,ESPMode::ThreadSafe>;
+    inline TFuture<FBankRef> ReadAsync(int32 Id,bool EN)
+    {
+        return Async(EAsyncExecution::ThreadPool,[Id,EN]()
+        {
+            FBankRef Buf=MakeShared<FBank,ESPMode::ThreadSafe>();
+            Buf->Load(Id,EN);
+            return Buf;
+        });
+    }
+
     struct FSnapshot
     {
         float HP=0;
@@ -232,15 +245,7 @@ namespace FrontierPilotVoice
             if(Reply.Role*Lines+Reply.Line==LastResponse)Reply=Response(Bank.Role,Line,Style,Variant^1);
             if(!Reply.Valid())return;
             Exchange.Plan(Reply,Bank.Role,Style,Bank.English,Remaining+Director.Random.FRandRange(.13f,.34f));
-            const bool EN=Bank.English;
-            // Only raw bytes are touched on the worker. Never capture world,
-            // actor or playback pointers across a pause, map change or teardown.
-            Loading=Async(EAsyncExecution::ThreadPool,[Id=Reply.Role,EN]()
-            {
-                TSharedPtr<FBank,ESPMode::ThreadSafe> Buf=MakeShared<FBank,ESPMode::ThreadSafe>();
-                Buf->Load(Id,EN);
-                return Buf;
-            });
+            Loading=ReadAsync(Reply.Role,Bank.English);
         }
 
         void UpdateReply(UObject* Owner,float Dt,bool Free,int32 Role,int32 Voice,bool English,float Gain,FString& Subtitle)

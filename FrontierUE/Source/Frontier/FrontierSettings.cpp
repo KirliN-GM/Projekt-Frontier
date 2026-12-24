@@ -20,12 +20,19 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SBoxPanel.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "LegacyScreenPercentageDriver.h"
+#include "Misc/AutomationTest.h"
+#endif
 
 void AFrontierPilot::PaceDeck(bool Active)
 {
-    if (!FrontierMobile::Enabled() || !GEngine || !Preferences || GIsEditor ||
+    if ((!Deck.bOpen && !bDeckLimited) || !GEngine || !Preferences || GIsEditor ||
         FApp::IsBenchmarking() || bCheckRun) return;
-    if (!Deck.bOpen && !Active && !bDeckLimited) return;
+    const int32 Mode=Preferences->BatteryMode;
+    const int32 AwakeFPS=FrontierMobile::ActiveFPS(Preferences->FrameRate,Mode);
+    const int32 RestFPS=FrontierMobile::MenuFPS(Preferences->FrameRate,Mode);
+    if (!bDeckLimited && RestFPS>=AwakeFPS) return;
     const double Now=FPlatformTime::Seconds();
     const bool Defending=Deck.Page==FrontierDeck::EPage::Base && Deck.BaseTab==2 && !Deck.Raid.Done();
     const bool FullMenu=Deck.bOpen && !Deck.bTravel && !Range.Active() && !Shuttle && !Defending;
@@ -38,14 +45,18 @@ void AFrontierPilot::PaceDeck(bool Active)
         const auto& App=FSlateApplication::Get();
         Idle=App.GetCurrentTime()-App.GetLastUserInteractionTime();
     }
-    const bool Limit=FrontierMobile::LimitDeck(Preferences->FrameRate,FullMenu,Active,Now,DeckActiveUntil,Idle);
+    const bool Limit=FrontierMobile::LimitDeck(AwakeFPS,FullMenu,Active,Now,DeckActiveUntil,Idle,RestFPS);
     if (Limit==bDeckLimited) return;
-    // Do not increase an existing lower cap imposed by the platform.
-    if (Limit && GEngine->GetMaxFPS()<=FrontierMobile::IdleFPS) return;
+    // t.MaxFPS=0 is unlimited. Respect an external lower cap even when
+    // another system introduces it while the menu is already idle.
+    const float Previous=GEngine->GetMaxFPS();
+    if (Limit && Previous>0.f && Previous<=RestFPS) return;
     bDeckLimited=Limit;
-    GEngine->SetMaxFPS(Limit?FrontierMobile::IdleFPS:Preferences->FrameRate);
+    if (!Limit && Previous>0.f && Previous<RestFPS) return;
+    GEngine->SetMaxFPS(Limit?RestFPS:AwakeFPS);
 #if WITH_DEV_AUTOMATION_TESTS
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_MOBILE_IDLE idle=%d fps=%.0f selected=%d"),Limit,GEngine->GetMaxFPS(),Preferences->FrameRate);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_MOBILE_IDLE idle=%d fps=%.0f selected=%d mode=%d"),
+        Limit,GEngine->GetMaxFPS(),Preferences->FrameRate,Mode);
 #endif
 }
 
@@ -83,10 +94,11 @@ void AFrontierHUD::TrimMobileDeck(const AFrontierPilot& Pilot)
 
 void AFrontierPilot::SetMenuBackdropHidden(bool bHide)
 {
-    if (!FrontierMobile::Enabled()) return;
     // SetDeckOpen and the range both go through here, including when leaving
-    // for a flight before HandleDeck can process another input frame.
+    // for a flight before HandleDeck can process another input frame. Wake a
+    // desktop Saver session too, without changing its world visibility.
     PaceDeck(true);
+    if (!FrontierMobile::Enabled()) return;
     auto* Viewport=GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
     if (auto* Previous=HiddenBackdrop.Get())
     {
@@ -105,17 +117,36 @@ void AFrontierPilot::SetMenuBackdropHidden(bool bHide)
 
 void AFrontierPilot::ApplyGraphics()
 {
-    if (!FApp::CanEverRender() || !Preferences) return;
+    if (!Preferences) return;
+    const bool Render=FApp::CanEverRender();
+    const bool Pace=GEngine && !GIsEditor && !FApp::IsBenchmarking() && !bCheckRun;
+    if (!Render && !Pace) return;
     if (!bGraphicsApplied)
     {
         const Scalability::FQualityLevels Old=Scalability::GetQualityLevels();
-        RestoreGraphics=[Old](){ Scalability::SetQualityLevels(Old); };
+        const float OldFPS=Pace?GEngine->GetMaxFPS():0.f;
+        RestoreGraphics=[Old,Render,OldFPS,Pace]()
+        {
+            if (Render) Scalability::SetQualityLevels(Old);
+            if (Pace && GEngine) GEngine->SetMaxFPS(OldFPS);
+        };
         bGraphicsApplied=true;
     }
+    const int32 Mode=Preferences->BatteryMode;
+    const int32 AwakeFPS=FrontierMobile::ActiveFPS(Preferences->FrameRate,Mode);
+    if (Pace)
+    {
+        // A settings change is an interaction. Cancel the previous idle cap
+        // immediately, even when the new active cap is numerically identical.
+        bDeckLimited=false;
+        DeckActiveUntil=FPlatformTime::Seconds()+FrontierMobile::DeckGraceSeconds;
+        GEngine->SetMaxFPS(AwakeFPS);
+    }
+    if (!Render) return;
     const int32 Preset=FMath::Clamp(Preferences->Quality,0,3);
     auto Levels=Scalability::GetQualityLevels();
     Levels.SetFromSingleQualityLevel(Preset);
-    Levels.ResolutionQuality=FrontierMobile::RenderPercent(Preset);
+    Levels.ResolutionQuality=FrontierMobile::RenderPercent(Preset,Mode);
     if (FrontierMobile::Enabled())
     {
         // Keep the HUD at native canvas size. Budget the 3D pass independently.
@@ -130,7 +161,61 @@ void AFrontierPilot::ApplyGraphics()
         Levels.TextureQuality=FMath::Min(Preset,2);
     }
     Scalability::SetQualityLevels(Levels);
+#if WITH_DEV_AUTOMATION_TESTS
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_BATTERY mode=%d mobile=%d selected=%d active=%d idle=%d scale=%.0f engineCap=%.0f screenPercentage=%.0f"),
+        Mode,FrontierMobile::Enabled(),Preferences->FrameRate,AwakeFPS,
+        FrontierMobile::MenuFPS(Preferences->FrameRate,Mode),Levels.ResolutionQuality,
+        GEngine?GEngine->GetMaxFPS():0.f,100.f*FLegacyScreenPercentageDriver::GetCVarResolutionFraction());
+#endif
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierBatteryModeTest, "Frontier.Data.BatteryMode",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierBatteryModeTest::RunTest(const FString&)
+{
+    using namespace FrontierMobile;
+    for (const bool Mobile : {false,true})
+    {
+        for (const int32 Selected : {30,60})
+        {
+            TestEqual(TEXT("Off keeps active preference"),ActiveFPS(Selected,BatteryOff),Selected);
+            TestEqual(TEXT("Off never throttles"),MenuFPS(Selected,BatteryOff,Mobile),Selected);
+            TestEqual(TEXT("Auto keeps active preference"),ActiveFPS(Selected,BatteryAuto),Selected);
+            TestEqual(TEXT("Auto applies only on mobile"),MenuFPS(Selected,BatteryAuto,Mobile),Mobile?30:Selected);
+            const int32 Awake=ActiveFPS(Selected,BatterySaver);
+            const int32 Rest=MenuFPS(Selected,BatterySaver,Mobile);
+            TestEqual(TEXT("Saver active"),Awake,30);
+            TestEqual(TEXT("Saver idle"),Rest,20);
+            TestFalse(TEXT("No idle cap during live play or travel"),LimitDeck(Awake,false,false,8.,4.,8.,Rest));
+            TestFalse(TEXT("Saver respects menu grace"),LimitDeck(Awake,true,false,3.99,4.,8.,Rest));
+            TestTrue(TEXT("Saver limits even a 30 FPS selection"),LimitDeck(Awake,true,false,4.,4.,4.,Rest));
+            TestFalse(TEXT("Held input wakes Saver"),LimitDeck(Awake,true,true,8.,4.,8.,Rest));
+            TestFalse(TEXT("Recent input wakes Saver"),LimitDeck(Awake,true,false,8.,4.,.1,Rest));
+            TestFalse(TEXT("Turning off removes idle cap"),
+                LimitDeck(Selected,true,false,8.,4.,8.,MenuFPS(Selected,BatteryOff,Mobile)));
+        }
+        int32 Last=0;
+        for (int32 Quality=0;Quality<4;++Quality)
+        {
+            const int32 Normal=RenderPercent(Quality,BatteryOff,Mobile);
+            const int32 Saver=RenderPercent(Quality,BatterySaver,Mobile);
+            TestTrue(TEXT("Saver lowers 3D load but preserves the quality steps"),Saver<Normal && Saver>Last);
+            TestEqual(TEXT("Leaving Saver restores full preset"),RenderPercent(Quality,BatteryAuto,Mobile),Normal);
+            Last=Saver;
+        }
+    }
+    TestEqual(TEXT("Mobile high"),RenderPercent(2,BatteryAuto,true),74);
+    TestEqual(TEXT("Mobile high Saver"),RenderPercent(2,BatterySaver,true),64);
+    TestEqual(TEXT("Desktop high"),RenderPercent(2,BatteryAuto,false),80);
+    TestEqual(TEXT("Desktop high Saver"),RenderPercent(2,BatterySaver,false),74);
+    TestEqual(TEXT("Runtime or QA scale"),RenderPercent(2,BatterySaver),Enabled()?64:74);
+    TestEqual(TEXT("Runtime or QA menu rate"),MenuFPS(60,BatteryAuto),Enabled()?30:60);
+    return true;
+}
+#endif
 
 void AFrontierPilot::MixMusic()
 {

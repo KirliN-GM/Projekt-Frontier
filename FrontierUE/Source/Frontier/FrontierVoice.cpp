@@ -1,6 +1,7 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
 #include "FrontierPilotVoice.h"
+#include "FrontierReactions.h"
 #include "Engine/World.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -15,6 +16,8 @@
 struct FFrontierVoice
 {
     FrontierPilotVoice::FPlayback Pilot;
+    TFuture<FrontierPilotVoice::FBankRef> StoryBank;
+    bool StoryEnglish=false;
     static constexpr int32 Rate=22050;
     int32 Map=0,Offset[6]{},Length[6]{};
     TArray<uint8> Samples;
@@ -83,7 +86,7 @@ struct FFrontierVoice
     ~FFrontierVoice(){Stop();}
 };
 
-void AFrontierPilot::SpeakEnglish()
+void AFrontierPilot::SpeakRadioLine()
 {
     // A scripted line can arrive later in this very frame. Cut off combat chatter
     // immediately, even when the new story event only carries a subtitle.
@@ -91,13 +94,38 @@ void AFrontierPilot::SpeakEnglish()
     PilotSubtitle.Reset();
     if(bCheckRun || !FFrontierVoice::Audible(Preferences))return;
 #if WITH_DEV_AUTOMATION_TESTS
-    if(bStickProbe || bMenuProbe)return;
+    if(bStickProbe || (bMenuProbe && !(FrontierStory::Extra(RadioEvent) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest")))))return;
 #endif
     if(!RadioVoice)RadioVoice=MakeShared<FFrontierVoice>();
     auto& Voice=*RadioVoice;
     Voice.Stop();
-    if(!Voice.Load(MapId))return;
-    if(auto* Wave=Voice.Queue(this,RadioEvent))
+    const bool Scripted=FrontierStory::Extra(RadioEvent);
+    USoundWaveProcedural* Wave=nullptr;
+    if(Scripted)
+    {
+        const auto& Cue=FrontierStory::ExchangeFor(MapId,RoleIndex,RadioEvent).Reply;
+        Voice.StoryEnglish=Preferences->bEnglish;
+        if(!FrontierStory::Reply(RadioEvent))
+        {
+            Voice.StoryBank=FrontierPilotVoice::ReadAsync(Cue.Role,Voice.StoryEnglish);
+            return;
+        }
+        // Never block a live frame on storage. Captions are always available.
+        if(!Voice.StoryBank.IsValid() || !Voice.StoryBank.IsReady()){Voice.StoryBank={};return;}
+        const auto Bank=Voice.StoryBank.Get();
+        Voice.StoryBank={};
+        if(!Bank || Bank->Role!=Cue.Role || Bank->English!=Voice.StoryEnglish)return;
+        const int32 Style=(Preferences->PilotVoice+(Cue.Role==RoleIndex?0:1))%FrontierPilotVoice::Voices;
+        Wave=Bank->Queue(this,Cue.Cue,Style);
+    }
+    else
+    {
+        Voice.StoryBank={};
+        if(!Voice.Load(MapId))return;
+        Wave=Voice.Queue(this,RadioEvent);
+    }
+    if(Wave)
     {
         const float Pitch=(RadioEvent==2 || RadioEvent==5)?.93f:RadioEvent==4?1.045f:1.f;
         const float Volume=.009f*Preferences->DialogueLevel;
@@ -106,7 +134,15 @@ void AFrontierPilot::SpeakEnglish()
             Voice.Channel=Player;
             Voice.Clip=Wave;
             RadioTime=FMath::Max(RadioTime,Wave->Duration/Pitch+.18f);
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_VOICE en map=%d cue=%d"),MapId,RadioEvent);
+            if(Scripted)
+            {
+                Voice.Pilot.Director.Gap=FMath::Max(Voice.Pilot.Director.Gap,RadioTime+2.f);
+#if WITH_DEV_AUTOMATION_TESTS
+                if(bMenuProbe && Player->IsPlaying())
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_EVENT_AUDIO PASS map=%d cue=%d"),MapId,RadioEvent);
+#endif
+            }
+            else UE_LOG(LogTemp,Display,TEXT("FRONTIER_VOICE en map=%d cue=%d"),MapId,RadioEvent);
         }
     }
 }
@@ -138,6 +174,12 @@ void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
 void AFrontierPilot::TickVoice()
 {
     ReplySpeaker=INDEX_NONE;
+    if(FrontierStory::Extra(RadioEvent) && (Life<=0 || bCleared || !Preferences->bCrewReplies))
+    {
+        if(RadioVoice){RadioVoice->Stop(); RadioVoice->StoryBank={};}
+        RadioTime=0;
+        RadioEvent=FrontierStory::None;
+    }
     const bool InMission=!Deck.bOpen && !Deck.bPaused && Life>0 && !bCleared &&
         !Shuttle && !bPractice && !Range.Active();
     if(!RadioVoice && !InMission)return;
@@ -157,7 +199,8 @@ void AFrontierPilot::TickVoice()
     {
         RadioVoice->PauseRadio(Deck.bOpen);
         if(!FMath::IsNearlyEqual(Player->VolumeMultiplier,Gain))Player->SetVolumeMultiplier(Gain);
-        if(!Deck.bOpen && RadioTime<=0)RadioVoice->Stop();
+        if((!Deck.bOpen && RadioTime<=0) || (FrontierStory::Extra(RadioEvent) &&
+           RadioVoice->StoryEnglish!=Preferences->bEnglish))RadioVoice->Stop();
     }
     const float Dt=GetWorld()->GetDeltaSeconds();
     const bool Options=Deck.bOpen && Deck.Page==FrontierDeck::EPage::Options;
@@ -213,11 +256,25 @@ bool FFrontierPilotVoiceQA::RunTest(const FString&)
     using namespace FrontierPilotVoice;
     FBank Bank;
     TSet<FString> Captions;
+    auto CheckLine=[&](const FrontierStory::FExchangeLine& Transmission,int32 Role,bool English)
+    {
+        if(Transmission.Reply.Role!=Role)return;
+        const int32 Id=Transmission.Reply.Cue;
+        if(!TestTrue(TEXT("Valid story cue"),Id>=0 && Id<Lines))return;
+        TestEqual(TEXT("Story caption matches bank"),
+            Bank.Captions[Id],FString(English?Transmission.Reply.EN:Transmission.Reply.PL));
+        FString First,Second;
+        FrontierStory::Split(FrontierStory::Say(Transmission.Call,English),First,Second);
+        TestTrue(TEXT("Field message fits"),!First.IsEmpty() && First.Len()<=63 && Second.Len()<=63);
+    };
     for(int32 Role=0;Role<5;Role++)
     {
         for(bool English:{false,true})
         {
             if(!TestTrue(*FString::Printf(TEXT("Pilot bank role=%d en=%d"),Role,int32(English)),Bank.Load(Role,English)))return false;
+            for(const auto& Item:FrontierStory::Reports)CheckLine(Item,Role,English);
+            for(const auto& Item:FrontierStory::Countercalls)CheckLine(Item,Role,English);
+            TestTrue(TEXT("Another class answers at boss transition"),FrontierStory::Countercalls[Role].Reply.Role!=Role);
             for(int32 Line=0;Line<Lines;Line++)
             {
                 Captions.Add(Bank.Captions[Line]);

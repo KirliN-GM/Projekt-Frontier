@@ -26,6 +26,8 @@ public:
     UPROPERTY(SaveGame) int32 StickOpacity = 100;
     UPROPERTY(SaveGame) int32 ButtonOpacity = 100;
     UPROPERTY(SaveGame) TArray<FVector2D> HudCenters;
+    // Missing in older saves. Empty means the original size for every button.
+    UPROPERTY(SaveGame) TArray<int32> HudSizes;
     UPROPERTY(SaveGame) int32 DialogueLevel = 85;
     UPROPERTY(SaveGame) bool bCrewReplies = true;
     UPROPERTY(SaveGame) int32 PilotVoice = 0;
@@ -36,6 +38,7 @@ public:
     UPROPERTY(SaveGame) float StickLSize = 1.5f;
     UPROPERTY(SaveGame) float StickRSize = 1.f;
     UPROPERTY(SaveGame) int32 FrameRate = 60;
+    UPROPERTY(SaveGame) int32 BatteryMode = 1;
     // Absent in older menu saves, default to the original overhead camera.
     UPROPERTY(SaveGame) int32 ViewMode = 0;
 

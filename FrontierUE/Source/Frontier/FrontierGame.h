@@ -91,7 +91,7 @@ private:
     float RadioTime=0;
     void UpdateRadio(float Seconds);
     TSharedPtr<struct FFrontierVoice> RadioVoice;
-    void SpeakEnglish();
+    void SpeakRadioLine();
     void TickVoice();
     void PreviewPilotVoice(int32 Role);
     FString PilotSubtitle;

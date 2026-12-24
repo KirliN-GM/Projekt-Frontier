@@ -12,6 +12,11 @@ namespace FrontierTouch
     constexpr int32 ButtonCount=9;
     constexpr EControl Buttons[ButtonCount]={EControl::Jump,EControl::Dodge,EControl::Power,
         EControl::Swap,EControl::Camera,EControl::Menu,EControl::Settings,EControl::Fire,EControl::Weapon};
+    constexpr int32 IndexOf(EControl Key)
+    {
+        for (int32 I=0;I<ButtonCount;++I) if (Buttons[I]==Key) return I;
+        return INDEX_NONE;
+    }
     // Pivot the response around the existing dead zone. Both endpoints stay
     // fixed so a very low gain never reduces the character's maximum speed.
     inline FVector2D Response(const FVector2D& Stick,int32 Sensitivity)
@@ -31,12 +36,14 @@ namespace FrontierTouch
         float Size[2]={1.5f,1.f};
         FVector2D Center[2]={{-1,-1},{-1,-1}};
         int32 MoveSensitivity=100, AimSensitivity=100, StickOpacity=100, ButtonOpacity=100;
+        int32 ButtonSize[ButtonCount];
         FVector2D Custom[ButtonCount];
         bool bCustom=false;
         bool bManualFire=true;
         explicit FStickConfig(const UFrontierMenuSave* Preferences=nullptr)
         {
             for (auto& V:Custom) V={-1,-1};
+            for (auto& Percent:ButtonSize) Percent=100;
             if (!Preferences) return;
             bManualFire=!Preferences->bAutoAim;
             Size[0]=Preferences->StickLSize;
@@ -47,6 +54,9 @@ namespace FrontierTouch
             AimSensitivity=Preferences->AimSensitivity;
             StickOpacity=Preferences->StickOpacity;
             ButtonOpacity=Preferences->ButtonOpacity;
+            if (Preferences->HudSizes.Num()==ButtonCount)
+                for (int32 I=0;I<ButtonCount;++I)
+                    ButtonSize[I]=FMath::Clamp(Preferences->HudSizes[I],75,150);
             if (Preferences->HudCenters.Num()==ButtonCount)
                 for (int32 I=0;I<ButtonCount;++I)
                 {
@@ -63,6 +73,38 @@ namespace FrontierTouch
         bool bManualFire;
         int32 MoveSensitivity, AimSensitivity;
         FVector2D Hat[2], Trigger, Jump, Dodge, Power, Menu, Swap, Camera, Settings, Weapon;
+        float Unit[ButtonCount];
+        float ButtonScale(EControl Key) const { return Unit[IndexOf(Key)]; }
+        static float ToolbarReserve(const UFrontierMenuSave* Preferences)
+        {
+            float Width=492;
+            if (Preferences && Preferences->HudSizes.Num()==ButtonCount)
+                for (int32 I=IndexOf(EControl::Swap);I<=IndexOf(EControl::Settings);++I)
+                    Width+=FMath::Clamp(Preferences->HudSizes[I]-100,0,50);
+            return Width;
+        }
+        // A circle for combat actions, a rectangular footprint for toolbar and
+        // weapon keys. The very same shapes dispatch taps and reject collisions.
+        struct FFootprint
+        {
+            FVector2D Center,Half;
+            double Radius;
+            bool Overlaps(const FFootprint& Other,double Gap) const;
+            bool Contains(FVector2D Pos) const
+            {
+                const FVector2D D=Pos-Center;
+                if (Radius>0.) return D.SizeSquared()<=Radius*Radius;
+                return FMath::Abs(D.X)<=Half.X && FMath::Abs(D.Y)<=Half.Y;
+            }
+        };
+        FFootprint Bounds(int32 I,FVector2D Pos) const
+        {
+            const auto Key=Buttons[I];
+            const double U=Unit[I];
+            if (Key==EControl::Weapon) return {Pos,FVector2D(234,34)*U,0};
+            if (Key>=EControl::Swap && Key<=EControl::Settings) return {Pos,FVector2D(50,50)*U,0};
+            return {Pos,FVector2D::ZeroVector,(Key==EControl::Power?92:Key==EControl::Fire?85:83)*U};
+        }
         explicit FLayout(float W, float H, const UFrontierMenuSave* Preferences=nullptr)
             : FLayout(W,H,FStickConfig(Preferences)) {}
         FLayout(float W, float H, const FStickConfig& Config)
@@ -72,6 +114,28 @@ namespace FrontierTouch
             AimSensitivity=Config.AimSensitivity;
             Scale=FMath::Max(.01f,FMath::Min(W/1920.f,H/1080.f));
             Radius=144*Scale;
+            bool Enlarged=false;
+            for (int32 I=0;I<ButtonCount;++I)
+            {
+                Unit[I]=Scale*(FMath::Clamp(Config.ButtonSize[I],75,150)*.01f);
+                Enlarged|=Config.ButtonSize[I]>100;
+            }
+            // Grow the toolbar inward, leaving room for the objective bar.
+            float Inset=30*Scale, Header=146*Scale;
+            const auto PlaceKey=[&](EControl Key)
+            {
+                const float Half=50*FMath::Max(Scale,ButtonScale(Key));
+                const FVector2D Pos(W-Inset-Half,26*Scale+Half);
+                Inset+=2*Half+12*Scale;
+                Header=FMath::Max(Header,46*Scale+2*Half);
+                return Pos;
+            };
+            Settings=PlaceKey(EControl::Settings);
+            Menu=PlaceKey(EControl::Menu);
+            Camera=PlaceKey(EControl::Camera);
+            Swap=PlaceKey(EControl::Swap);
+            const float Strip=ButtonScale(EControl::Weapon);
+            Weapon={24*Scale+234*Strip,229*Scale+34*Strip};
             const float X=FMath::Max(197*Scale,.0875f*W);
 #if PLATFORM_ANDROID || PLATFORM_IOS
             const float Floor=H-22*Scale;
@@ -89,26 +153,21 @@ namespace FrontierTouch
                 StickReach[I]=Reach;
                 const float MinX=R+36*Scale;
                 const float MaxX=.5f*W-120*Scale-Reach;
-                // Only the left pad sits below the edit panel and weapon key.
-                const float MinY=(I?146:312)*Scale+Reach;
-                const float MaxY=Floor-R-40*Scale;
                 const auto& P=Config.Center[I];
                 const float DefaultX=FMath::Max(X,R+40*Scale);
                 Hat[I].X=FMath::Clamp(P.X>=0?float(P.X)*W:(I?W-DefaultX:DefaultX),I?W-MaxX:MinX,I?W-MinX:MaxX);
+                const float RightTop=Hat[I].X+Reach>W-228*Scale?225*Scale:Header;
+                const float LeftTop=244*Scale+68*FMath::Max(Scale,Strip);
+                const float MinY=(I?RightTop:LeftTop)+Reach;
+                const float MaxY=Floor-R-40*Scale;
                 Hat[I].Y=FMath::Clamp(P.Y>=0?float(P.Y)*H:MaxY,MinY,MaxY);
             }
-            Trigger={Right-487*Scale,Floor-295*Scale};
+            Trigger={Right-487*Scale,Floor-303*Scale};
             Jump={Right-310*Scale,Floor-171*Scale};
             Dodge={Right-257*Scale,Floor-434*Scale};
             Power={Right+10*Scale,Floor-487*Scale};
             FitActions(W,Floor);
-            // Right-aligned hit regions are also the centres used by the renderer.
-            Settings={W-80*Scale,76*Scale};
-            Menu={W-192*Scale,76*Scale};
-            Camera={W-304*Scale,76*Scale};
-            Swap={W-416*Scale,76*Scale};
-            Weapon={258*Scale,263*Scale};
-            if (Config.bCustom) PlaceButtons(W,H,Floor,Config);
+            if (Config.bCustom || Enlarged) PlaceButtons(W,H,Floor,Config,Enlarged);
         }
         FVector2D Position(int32 I) const
         {
@@ -125,7 +184,7 @@ namespace FrontierTouch
                 default:return Weapon;
             }
         }
-        void PlaceButtons(float W,float H,float Floor,const FStickConfig& Config);
+        void PlaceButtons(float W,float H,float Floor,const FStickConfig& Config,bool Enlarged);
         void FitActions(float W, float Floor)
         {
             // Preserve the familiar cluster until a custom stick would cover a button.
@@ -170,17 +229,11 @@ namespace FrontierTouch
             auto Near=[&](FVector2D C,float R){ return (C-Pos).SizeSquared() <= FMath::Square(R); };
             if (Near(Hat[0],StickRadius[0])) return EControl::Left;
             if (Near(Hat[1],StickRadius[1])) return EControl::Right;
-            if (bManualFire && Near(Trigger,85*Scale)) return EControl::Fire;
-            if (Near(Jump,83*Scale)) return EControl::Jump;
-            if (Near(Dodge,83*Scale)) return EControl::Dodge;
-            if (Near(Power,91*Scale)) return EControl::Power;
-            auto InKey=[&](FVector2D C) {return FMath::Abs(Pos.X-C.X)<=50*Scale && FMath::Abs(Pos.Y-C.Y)<=50*Scale;};
-            if (WeaponKey && FMath::Abs(Pos.X-Weapon.X)<=234*Scale && FMath::Abs(Pos.Y-Weapon.Y)<=34*Scale)
-                return EControl::Weapon;
-            if (InKey(Settings)) return EControl::Settings;
-            if (InKey(Camera)) return EControl::Camera;
-            if (InKey(Menu)) return EControl::Menu;
-            if (InKey(Swap)) return EControl::Swap;
+            for (int32 I=0;I<ButtonCount;++I)
+            {
+                if ((!bManualFire && Buttons[I]==EControl::Fire) || (!WeaponKey && Buttons[I]==EControl::Weapon)) continue;
+                if (Bounds(I,Position(I)).Contains(Pos)) return Buttons[I];
+            }
             return EControl::None;
         }
     };
@@ -193,23 +246,27 @@ namespace FrontierTouch
         {
             return FBox2D(FVector2D(X,Y)*Scale,FVector2D(X+W,Y+H)*Scale);
         }
-        FBox2D Tab(int32 I) const { return Rect(24+208*I,24,198,92); }
-        FBox2D Command(int32 Index) const { return Rect(Width/Scale-1058+190*Index,24,180,92); }
-        FBox2D Card(int32 I) const { return Rect(24+516*I,150,500,150); }
-        FBox2D Step(int32 I,bool Plus) const { return Rect((Plus?422:36)+516*I,201,90,88); }
-        FBox2D Slider(int32 I) const { return Rect(126+516*I,201,296,88); }
+        FBox2D Tab(int32 I) const { return Rect(24+172*I,20,164,92); }
+        FBox2D Command(int32 Index) const { return Rect(Width/Scale-1192+160*Index,20,152,92); }
+        FBox2D Card(int32 I) const { return Rect(24+516*I,126,500,94); }
+        FBox2D Step(int32 I,bool Plus) const { return Rect((Plus?430:30)+516*I,132,88,82); }
+        FBox2D Slider(int32 I) const { return Rect(118+516*I,158,312,62); }
+        FBox2D Select(bool Next) const { return Rect(Next?352:24,126,90,94); }
+        FBox2D SizeStep(bool Plus) const { return Rect(Plus?864:458,126,90,94); }
+        FBox2D SizeSlider() const { return Rect(548,126,316,94); }
     };
     struct FStickEditor
     {
         FStickConfig Draft;
         int32 Page=0; // layout, size, sensitivity, opacity
+        int32 Selected=0; // size page: left, right, then Buttons[] in save order
         int32 Drag=INDEX_NONE; // 0/1 move pads, 2/3 sliders, 4+ draggable buttons
         bool Blocked=false;
         FVector2D Ghost=FVector2D::ZeroVector;
         FVector2D Offset=FVector2D::ZeroVector;
         int32 Value(int32 I) const;
         int32 Minimum() const { return Page==1?75:Page==2?50:25; }
-        int32 Maximum() const { return Page==3?100:200; }
+        int32 Maximum() const { return Page==3?100:Page==1 && Selected>=2?150:200; }
         void SetValue(int32 I,int32 Percent);
         void Begin(const UFrontierMenuSave* Preferences);
         EStickResult Input(float W,float H,FVector2D Point,bool Pressed,bool Down);

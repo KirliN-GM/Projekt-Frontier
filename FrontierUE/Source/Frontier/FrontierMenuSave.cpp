@@ -37,6 +37,9 @@ bool UFrontierMenuSave::HasValidSettings() const
         return (X==-1.f && Y==-1.f) || (X>=0 && X<=1 && Y>=0 && Y<=1);
     };
     if (!HudCenters.IsEmpty() && HudCenters.Num()!=9) return false;
+    if (BatteryMode<0 || BatteryMode>2 || (!HudSizes.IsEmpty() && HudSizes.Num()!=9)) return false;
+    for (int32 Percent:HudSizes)
+        if (Percent<75 || Percent>150 || Percent%5!=0) return false;
     for (const auto& Point:HudCenters)
         if (!Center(Point.X,Point.Y)) return false;
     return Quality>=0 && Quality<=3 && MusicLevel>=0 && MusicLevel<=100 && EffectsLevel>=0 && EffectsLevel<=100
@@ -105,6 +108,7 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     }
     auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 16 && Defaults->FrameRate == 60
+        && Defaults->HudSizes.IsEmpty() && Defaults->BatteryMode==1
         && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted
         && Defaults->bAutoAim && Defaults->PilotVoice==0 && Defaults->StickLSize==1.5f && Defaults->StickRSize==1.f);
     TestFalse(TEXT("Reject short name"),Defaults->SetFirstNick(TEXT("  X ")));
@@ -143,18 +147,34 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Saved->StickLSize=.85f; Saved->StickRSize=1.35f;
     Saved->HudCenters.Init(FVector2D(-1.,-1.),9);
     Saved->HudCenters[3]=FVector2D(.74,.37);
+    Saved->HudSizes={75,80,85,90,100,115,125,140,150};
+    Saved->BatteryMode=2;
     Saved->MoveSensitivity=170; Saved->AimSensitivity=55;
     Saved->StickOpacity=30; Saved->ButtonOpacity=75;
     Saved->DialogueLevel=65; Saved->bCrewReplies=false; Saved->AimPriority=3;
     TestTrue(TEXT("Save Pro and custom layout"),Saved->WriteSlot(Slot));
     const auto* Layout=UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("Independent HUD positions, controls, dialogue and targeting persisted"),
+        Layout->HudSizes==Saved->HudSizes && Layout->BatteryMode==2 &&
         Layout->HudCenters==Saved->HudCenters && Layout->MoveSensitivity==170 && Layout->AimSensitivity==55 &&
         Layout->StickOpacity==30 && Layout->ButtonOpacity==75 && Layout->DialogueLevel==65 &&
         !Layout->bCrewReplies && Layout->AimPriority==3);
     Saved->HudCenters[3].Y=2.;
     TestFalse(TEXT("Reject positions outside the screen"), Saved->HasValidSettings());
     Saved->HudCenters.Reset();
+    Saved->HudSizes[3]=151;
+    TestFalse(TEXT("Reject oversized control"), Saved->HasValidSettings());
+    Saved->HudSizes[3]=74;
+    TestFalse(TEXT("Reject undersized control"), Saved->HasValidSettings());
+    Saved->HudSizes[3]=103;
+    TestFalse(TEXT("Reject invalid size step"), Saved->HasValidSettings());
+    Saved->HudSizes.SetNum(8);
+    TestFalse(TEXT("Reject incomplete HUD sizes"), Saved->HasValidSettings());
+    Saved->HudSizes.Reset();
+    Saved->BatteryMode=3;
+    TestFalse(TEXT("Reject unknown battery mode"), Saved->HasValidSettings());
+    Saved->BatteryMode=0;
+    TestTrue(TEXT("Legacy layout and unrestricted battery mode"), Saved->HasValidSettings());
     Saved->AimPriority=4;
     TestFalse(TEXT("Reject invalid priority"),Saved->HasValidSettings());
     Saved->AimPriority=0;

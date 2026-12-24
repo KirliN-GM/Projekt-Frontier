@@ -100,8 +100,8 @@ try {
     }
     $shots = @(Get-ChildItem -LiteralPath "$root\Saved\Screenshots\WindowsEditor" -Filter 'ScreenShot*.png' -File |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 } | Sort-Object Name)
-    if ($shots.Count -ne 29) { throw "Expected 29 screenshots, got $($shots.Count). See $log" }
-    if ($MobilePreview -and ([regex]::Matches($report,'FRONTIER_MOBILE_VIEW ').Count -ne 29)) {
+    if ($shots.Count -ne 31) { throw "Expected 31 screenshots, got $($shots.Count). See $log" }
+    if ($MobilePreview -and ([regex]::Matches($report,'FRONTIER_MOBILE_VIEW ').Count -ne 31)) {
         throw 'Missing mobile font or backdrop checks.'
     }
     Write-Output "PASS Frontier menu $Width x $Height mobilePreview=$MobilePreview"

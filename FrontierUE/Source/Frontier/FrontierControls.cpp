@@ -7,43 +7,32 @@
 
 namespace FrontierTouch
 {
-void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Config)
+bool FLayout::FFootprint::Overlaps(const FFootprint& Other,double Gap) const
+{
+    const FVector2D D=Center-Other.Center;
+    const double X=FMath::Abs(D.X)-Half.X-Other.Half.X;
+    const double Y=FMath::Abs(D.Y)-Half.Y-Other.Half.Y;
+    if (Radius+Other.Radius==0.) return X<Gap && Y<Gap;
+    return FMath::Square(FMath::Max(0.,X))+FMath::Square(FMath::Max(0.,Y))<
+        FMath::Square(Radius+Other.Radius+Gap);
+}
+
+void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Config,bool Enlarged)
 {
     // The automatic layout above is a known-safe fallback. Work in physical
     // pixels and install saved coordinates as a group, so exchanging two keys
     // works even if each was dropped on the other's original home.
     FVector2D* const Keys[]={&Jump,&Dodge,&Power,&Swap,&Camera,&Menu,&Settings,&Trigger,&Weapon};
     static_assert(UE_ARRAY_COUNT(Keys)==ButtonCount);
-    struct FFootprint
-    {
-        FVector2D Center,Half;
-        double Radius;
-        bool Overlaps(const FFootprint& Other,double Gap) const
-        {
-            const FVector2D D=Center-Other.Center;
-            const double X=FMath::Abs(D.X)-Half.X-Other.Half.X;
-            const double Y=FMath::Abs(D.Y)-Half.Y-Other.Half.Y;
-            if (Radius+Other.Radius==0.) return X<Gap && Y<Gap;
-            return FMath::Square(FMath::Max(0.,X))+FMath::Square(FMath::Max(0.,Y))<
-                FMath::Square(Radius+Other.Radius+Gap);
-        }
-    };
-    auto Bounds=[&](int32 I,FVector2D Pos)->FFootprint
-    {
-        const auto Key=Buttons[I];
-        if (Key==EControl::Weapon) return {Pos,FVector2D(234,34)*Scale,0};
-        if (Key>=EControl::Swap && Key<=EControl::Settings) return {Pos,FVector2D(50,50)*Scale,0};
-        return {Pos,FVector2D::ZeroVector,92*Scale};
-    };
+    const FVector2D Middle(W*.5,H*.5);
+    const double ToolbarLeft=Swap.X-60*FMath::Max(Scale,ButtonScale(EControl::Swap));
     const auto Valid=[&](const FFootprint& B)
     {
         const double X=B.Radius+B.Half.X, Y=B.Radius+B.Half.Y;
         if (B.Center.X-X<12*Scale || B.Center.X+X>W-12*Scale ||
             B.Center.Y-Y<18*Scale || B.Center.Y+Y>Floor-8*Scale) return false;
         // Keep health, objectives, editor tabs, FPS counter and reticle visible.
-        if (B.Center.X-X<W-492*Scale && B.Center.Y-Y<226*Scale) return false;
-        if (B.Center.Y-Y<180*Scale && B.Center.Y+Y>130*Scale) return false;
-        const FVector2D Middle(W*.5,H*.5);
+        if (B.Center.Y-Y<226*Scale && (B.Center.X-X<ToolbarLeft || B.Center.Y+Y>178*Scale)) return false;
         if (B.Overlaps({Middle,FVector2D(80,82)*Scale,0},8*Scale)) return false;
         if (B.Overlaps({{Middle.X-96*Scale,H-168*Scale},FVector2D(438,61)*Scale,0},6*Scale)) return false;
         for (int32 I=0;I<2;++I)
@@ -54,6 +43,76 @@ void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Confi
         }
         return true;
     };
+    // At larger sizes the old four-cell cluster can intersect itself. Keep
+    // each safe home and search only for displaced controls, largest first.
+    constexpr int32 Order[]={IndexOf(EControl::Power),IndexOf(EControl::Fire),
+        IndexOf(EControl::Jump),IndexOf(EControl::Dodge)};
+    const auto Fit=[&]()
+    {
+        FFootprint Placed[4];
+        int32 Count=0;
+        const auto Strip=Bounds(IndexOf(EControl::Weapon),Weapon);
+        for (const int32 I:Order)
+        {
+            if (Buttons[I]==EControl::Fire && !bManualFire) continue;
+            FFootprint B=Bounds(I,*Keys[I]);
+            const auto Free=[&]()
+            {
+                if (!Valid(B) || B.Overlaps(Strip,6*Scale)) return false;
+                for (int32 J=0;J<Count;++J)
+                    if (B.Overlaps(Placed[J],6*Scale)) return false;
+                return true;
+            };
+            if (!Free())
+            {
+                const FVector2D Home=B.Center;
+                const double Top=227*Scale+B.Radius, Bottom=Floor-10*Scale-B.Radius;
+                const double Left=14*Scale+B.Radius, Right=W-Left;
+                // Bounded search, no heap allocations. Check distance first
+                // so a nearby solution skips more expensive shape tests.
+                double Best=MAX_dbl;
+                for (int32 X=0;X<=24;++X)
+                for (int32 Y=0;Y<=10;++Y)
+                {
+                    B.Center={Right-(Right-Left)*(X/24.),Top+(Bottom-Top)*(Y/10.)};
+                    const double D=(B.Center-Home).SizeSquared();
+                    if (D>=Best || !Free()) continue;
+                    Best=D;
+                    *Keys[I]=B.Center;
+                }
+                if (Best==MAX_dbl) return false;
+                B.Center=*Keys[I];
+            }
+            Placed[Count++]=B;
+        }
+        return true;
+    };
+    if (Enlarged && !Fit())
+    {
+        // The narrowest usable canvas is 1920 x 1080 reference units. Even
+        // two 200% pads and nine 150% buttons fit here. Move a pad back to
+        // its corner only if it blocks this compact arrangement. The saved
+        // preference survives a temporary rotation or change of resolution.
+        Jump=Middle+FVector2D(182,177)*Scale;
+        Dodge=Middle+FVector2D(-182,177)*Scale;
+        Power=Middle+FVector2D(204,-169)*Scale;
+        Trigger=Middle+FVector2D(-260,-72)*Scale;
+        for (int32 Side=0;Side<2;++Side)
+        {
+            const FFootprint Stick{Hat[Side],FVector2D::ZeroVector,StickReach[Side]};
+            const FFootprint Label{Hat[Side]+FVector2D(0,StickRadius[Side]+20*Scale),FVector2D(66,24)*Scale,0};
+            for (const int32 I:Order)
+            {
+                if (!bManualFire && Buttons[I]==EControl::Fire) continue;
+                const auto B=Bounds(I,*Keys[I]);
+                if (!B.Overlaps(Stick,4*Scale) && !B.Overlaps(Label,4*Scale)) continue;
+                const double Edge=StickRadius[Side]+36*Scale;
+                Hat[Side]={Side?W-Edge:Edge,Floor-StickRadius[Side]-40*Scale};
+                break;
+            }
+        }
+    }
+    if (!Config.bCustom) return;
     FVector2D Fallback[ButtonCount];
     bool Changed[ButtonCount]{};
     for (int32 I=0;I<ButtonCount;++I)
@@ -93,6 +152,7 @@ void FStickEditor::Begin(const UFrontierMenuSave* Preferences)
 {
     Draft=FStickConfig(Preferences);
     Page=0;
+    Selected=0;
     Blocked=false;
     Drag=INDEX_NONE;
 }
@@ -112,12 +172,20 @@ void FStickEditor::Apply(UFrontierMenuSave* Preferences) const
     Preferences->ButtonOpacity=Draft.ButtonOpacity;
     Preferences->HudCenters.Reset();
     if (Draft.bCustom) Preferences->HudCenters.Append(Draft.Custom,ButtonCount);
+    Preferences->HudSizes.Reset();
+    for (const int32 Percent:Draft.ButtonSize)
+        if (Percent!=100)
+        {
+            Preferences->HudSizes.Append(Draft.ButtonSize,ButtonCount);
+            break;
+        }
 }
 
 int32 FStickEditor::Value(int32 I) const
 {
     if (Page==2) return I?Draft.AimSensitivity:Draft.MoveSensitivity;
     if (Page==3) return I?Draft.ButtonOpacity:Draft.StickOpacity;
+    if (Page==1 && Selected>=2) return Draft.ButtonSize[Selected-2];
     return FMath::RoundToInt(Draft.Size[I]*100);
 }
 
@@ -126,6 +194,7 @@ void FStickEditor::SetValue(int32 I,int32 Percent)
     Percent=FMath::Clamp(Percent,Minimum(),Maximum());
     if (Page==2) (I?Draft.AimSensitivity:Draft.MoveSensitivity)=Percent;
     else if (Page==3) (I?Draft.ButtonOpacity:Draft.StickOpacity)=Percent;
+    else if (Page==1 && Selected>=2) Draft.ButtonSize[Selected-2]=Percent;
     else Draft.Size[I]=Percent*.01f;
 }
 
@@ -156,11 +225,37 @@ EStickResult FStickEditor::Input(float W,float H,FVector2D Point,bool Pressed,bo
             const bool Manual=Draft.bManualFire;
             Draft=FStickConfig{};
             Draft.bManualFire=Manual;
+            Selected=0;
             return EStickResult::None;
         }
         if (Panel.Command(1).IsInsideOrOn(Point)) return EStickResult::Cancel;
         if (Panel.Command(2).IsInsideOrOn(Point)) return EStickResult::Apply;
-        if (Page>0) for (int32 I=0;I<2;++I)
+        if (Page==1)
+        {
+            const bool Next=Panel.Select(true).IsInsideOrOn(Point);
+            const bool Plus=Panel.SizeStep(true).IsInsideOrOn(Point);
+            if (Next || Panel.Select(false).IsInsideOrOn(Point))
+            {
+                constexpr int32 Count=ButtonCount+2;
+                do Selected=(Selected+(Next?1:Count-1))%Count;
+                while (!Draft.bManualFire && Selected==2+IndexOf(EControl::Fire));
+                return EStickResult::None;
+            }
+            if (Plus || Panel.SizeStep(false).IsInsideOrOn(Point))
+            {
+                SetValue(Selected,Value(Selected)+(Plus?5:-5));
+                return EStickResult::None;
+            }
+            if (Panel.SizeSlider().IsInsideOrOn(Point)) Drag=2;
+            else
+            {
+                const EControl Key=Layout.Hit(Point);
+                if (Key==EControl::Left || Key==EControl::Right) Selected=Key==EControl::Left?0:1;
+                else if (const int32 I=IndexOf(Key);I!=INDEX_NONE) Selected=2+I;
+                return EStickResult::None;
+            }
+        }
+        if (Page>1) for (int32 I=0;I<2;++I)
         {
             const bool Plus=Panel.Step(I,true).IsInsideOrOn(Point);
             if (Plus || Panel.Step(I,false).IsInsideOrOn(Point))
@@ -209,11 +304,11 @@ EStickResult FStickEditor::Input(float W,float H,FVector2D Point,bool Pressed,bo
     }
     else if (Drag>=2)
     {
-        const FBox2D Bar=Panel.Slider(Drag-2);
+        const FBox2D Bar=Page==1?Panel.SizeSlider():Panel.Slider(Drag-2);
         const double Start=Bar.Min.X+20*Layout.Scale;
         const double Span=Bar.GetSize().X-40*Layout.Scale;
         const double T=FMath::Clamp((Point.X-Start)/Span,0.,1.);
-        SetValue(Drag-2,5*FMath::RoundToInt(FMath::Lerp(double(Minimum()),double(Maximum()),T)/5.));
+        SetValue(Page==1?Selected:Drag-2,5*FMath::RoundToInt(FMath::Lerp(double(Minimum()),double(Maximum()),T)/5.));
     }
     else if (Drag!=INDEX_NONE && !Pressed)
     {
@@ -287,7 +382,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
             const bool Current=Editor.Page==I;
             Box(Tab,Current?FLinearColor(.018f,.176f,.208f):Blue);
             if (Current) DrawRect(Aqua,Tab.Min.X,Tab.Max.Y-4*S,Tab.GetSize().X,4*S);
-            Label(Tabs[I],Tab.GetCenter(),184,20,Current?Aqua:White);
+            Label(Tabs[I],Tab.GetCenter(),150,20,Current?Aqua:White);
         }
         const TCHAR* Commands[]={EN?TEXT("RESET"):TEXT("DOMYŚLNE"),EN?TEXT("CANCEL"):TEXT("ANULUJ"),
             EN?TEXT("APPLY"):TEXT("ZASTOSUJ")};
@@ -295,7 +390,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         {
             const FBox2D Button=Panel.Command(I);
             Box(Button,I==2?Aqua:Highlight);
-            Label(Commands[I],Button.GetCenter(),164,21,I==2?Navy:White);
+            Label(Commands[I],Button.GetCenter(),138,21,I==2?Navy:White);
         }
         if (Editor.Page==0)
         {
@@ -306,7 +401,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
                 (EN?TEXT("Drag a stick or a button to move it. Apply to save your layout."):
                     TEXT("Przeciągaj drążki i przyciski. Wybierz ZASTOSUJ, aby zapisać układ."));
             Label(EN?TEXT("HUD LAYOUT"):TEXT("UKŁAD HUD"),{26*S,166*S},215,24,White,0);
-            Label(Hint,{256*S,166*S},1100,21,Warning?Red:Aqua,0);
+            Label(Hint,{256*S,166*S},942,21,Warning?Red:Aqua,0);
             if (Warning)
             {
                 const FVector2D V=Editor.Ghost;
@@ -315,22 +410,49 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
             }
             return;
         }
-        for (int32 I=0;I<2;++I)
+        const bool Sizing=Editor.Page==1;
+        if (Sizing)
         {
-            FLinearColor Accent=((I==0)!=Pilot.bSwap)?Aqua:Amber;
-            const FBox2D Card=Panel.Card(I), Bar=Panel.Slider(I);
-            const int32 Value=Editor.Value(I);
-            const TCHAR* Title=I?(EN?TEXT("RIGHT STICK"):TEXT("PRAWY DRĄŻEK")):(EN?TEXT("LEFT STICK"):TEXT("LEWY DRĄŻEK"));
-            if (Editor.Page==2) Title=I?(EN?TEXT("AIM"):TEXT("CELOWANIE")):(EN?TEXT("MOVEMENT"):TEXT("RUCH"));
-            if (Editor.Page==3) Title=I?(EN?TEXT("BUTTONS"):TEXT("PRZYCISKI")):(EN?TEXT("STICKS"):TEXT("DRĄŻKI"));
-            if (Editor.Page==2) Accent=I?Amber:Aqua;
-            Box(Card,Blue);
-            DrawRect(Accent,Card.Min.X,Card.Min.Y,Card.GetSize().X,3*S);
-            Label(FString::Printf(TEXT("%s   %d%%"),Title,Value),
-                {Card.GetCenter().X,Card.Min.Y+31*S},450,21,White);
+            const TCHAR* Names[]={EN?TEXT("LEFT STICK"):TEXT("LEWY DRĄŻEK"),EN?TEXT("RIGHT STICK"):TEXT("PRAWY DRĄŻEK"),
+                EN?TEXT("JUMP"):TEXT("SKOK"),EN?TEXT("DODGE"):TEXT("UNIK"),EN?TEXT("SKILL"):TEXT("MOC"),
+                EN?TEXT("SWAP"):TEXT("ZAMIEŃ"),EN?TEXT("VIEW"):TEXT("WIDOK"),EN?TEXT("PAUSE"):TEXT("PAUZA"),
+                EN?TEXT("SETTINGS"):TEXT("OPCJE"),EN?TEXT("FIRE"):TEXT("OGIEŃ"),EN?TEXT("SWITCH WEAPON"):TEXT("ZMIEŃ BROŃ")};
+            static_assert(UE_ARRAY_COUNT(Names)==ButtonCount+2);
+            Box(Panel.Rect(24,126,418,94),Blue);
+            Label(Names[Editor.Selected],{233*S,153*S},218,20,White);
+            Label(FString::Printf(TEXT("%d%%"),Editor.Value(Editor.Selected)),{233*S,192*S},216,29,Aqua);
+            for (const bool Next:{false,true})
+            {
+                const FBox2D Rect=Panel.Select(Next);
+                Box(Rect,Highlight);
+                const auto Center=Rect.GetCenter();
+                const float Step=(Next?9:-9)*S;
+                for (const float Sign:{-1.f,1.f})
+                    DrawLine(Center.X-Step,Center.Y+Sign*17*S,Center.X+Step,Center.Y,Aqua,4*S);
+            }
+            Label(EN?TEXT("Tap a control"):TEXT("Dotknij elementu"),{1082*S,155*S},228,21,White);
+            Label(EN?TEXT("to select it"):TEXT("aby go wybrać"),{1082*S,188*S},228,19,Aqua);
+            Box(Panel.SizeSlider(),Blue);
+        }
+        for (int32 I=0;I<(Sizing?1:2);++I)
+        {
+            const FLinearColor Accent=I?Amber:Aqua;
+            const FBox2D Bar=Sizing?Panel.SizeSlider():Panel.Slider(I);
+            const int32 Value=Editor.Value(Sizing?Editor.Selected:I);
+            if (!Sizing)
+            {
+                const FBox2D Card=Panel.Card(I);
+                const TCHAR* Title=Editor.Page==2?
+                    (I?(EN?TEXT("AIM"):TEXT("CELOWANIE")):(EN?TEXT("MOVEMENT"):TEXT("RUCH"))):
+                    (I?(EN?TEXT("BUTTONS"):TEXT("PRZYCISKI")):(EN?TEXT("STICKS"):TEXT("DRĄŻKI")));
+                Box(Card,Blue);
+                DrawRect(Accent,Card.Min.X,Card.Min.Y,Card.GetSize().X,3*S);
+                Label(FString::Printf(TEXT("%s   %d%%"),Title,Value),
+                    {Card.GetCenter().X,Card.Min.Y+22*S},284,20,White);
+            }
             for (int32 J=0;J<2;++J)
             {
-                const FBox2D Button=Panel.Step(I,J==1);
+                const FBox2D Button=Sizing?Panel.SizeStep(J==1):Panel.Step(I,J==1);
                 Box(Button,Highlight);
                 const auto Center=Button.GetCenter();
                 DrawRect(Accent,Center.X-16*S,Center.Y-2*S,32*S,4*S);
@@ -340,6 +462,12 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
             const float Filled=Span*(Value-Editor.Minimum())/(Editor.Maximum()-Editor.Minimum());
             DrawRect(Highlight,X,Y-5*S,Span,10*S);
             DrawRect(Accent,X,Y-5*S,Filled,10*S);
+            if (Sizing)
+            {
+                const float Default=Editor.Selected==0?150.f:100.f;
+                const float Mark=Span*(Default-Editor.Minimum())/(Editor.Maximum()-Editor.Minimum());
+                DrawRect(Amber,X+Mark-S,Y-11*S,2*S,22*S);
+            }
             DrawRect(Pilot.StickEditor.Drag==I+2?White:Accent,X+Filled-11*S,Y-24*S,22*S,48*S);
         }
     };
@@ -351,6 +479,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     };
     const auto ActiveKey=[&](Key K)
     {
+        if (Editing && Editor.Page==1) return Editor.Selected==FrontierTouch::IndexOf(K)+2;
         return Editing?(Editor.Drag>=4 && FrontierTouch::Buttons[Editor.Drag-4]==K):Pads.Held(K);
     };
     static const FName AtlasName(TEXT("TouchControls"));
@@ -395,7 +524,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     for (int32 I=0;I<2;++I)
     {
         const bool Movement=(I==0)!=Pilot.bSwap;
-        const bool Active=Editing?Pilot.StickEditor.Drag==I:Pads.Held(I==0?Key::Left:Key::Right);
+        const bool Active=Editing?(Editor.Page==1?Editor.Selected==I:Editor.Drag==I):Pads.Held(I==0?Key::Left:Key::Right);
         const float Factor=Layout.StickRadius[I]/Layout.Radius;
         const FVector2D Center=Layout.Hat[I];
         const FVector2D Thumb=Editing?Center:Center+Pads.Stick[I]*(Layout.StickReach[I]-60*S*Factor);
@@ -415,27 +544,30 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
                     const FString& Str,float Timer,float Total)
     {
         const bool Active=ActiveKey(K);
+        const float Factor=Layout.ButtonScale(K)/S;
+        Side*=Factor;
         const float Opacity=CloseView && !Active ? (Timer>0?.30f:.43f) : (Timer>0?.68f:.96f);
         Tile(Center,Side,X,Y,Size,Opacity);
         if (Timer>0) Ring(Center,Side*.47f,Amber,FMath::Clamp(Timer/FMath::Max(Total,.01f),0.f,1.f));
         else if (Active) Ring(Center,Side*.48f,Aqua,1);
         Caption(Center+FVector2D(0,Side*.22f*S),Timer>0?FString::Printf(TEXT("%.1f s"),Timer):Str,
-            Timer>0?Amber:White,1.28f,false);
+            Timer>0?Amber:White,1.28f*Factor,false);
     };
     if (Layout.bManualFire)
     {
         const auto Trigger=Layout.Trigger;
         const bool Shooting=ActiveKey(Key::Fire);
-        Tile(Trigger,166,0,0,300,Shooting?1.f:(CloseView?.42f:.82f));
-        Ring(Trigger,78,Shooting?Aqua:Amber,1);
-        Ring(Trigger-FVector2D(0,14*S),23,White,1);
+        const float U=Layout.ButtonScale(Key::Fire), Factor=U/S;
+        Tile(Trigger,166*Factor,0,0,300,Shooting?1.f:(CloseView?.42f:.82f));
+        Ring(Trigger,78*Factor,Shooting?Aqua:Amber,1);
+        Ring(Trigger-FVector2D(0,14*U),23*Factor,White,1);
         for (const FVector2D V:{FVector2D(1,0),FVector2D(0,1)})
         {
-            const auto Start=Trigger-FVector2D(0,14*S)-V*32*S;
-            const auto Finish=Start+V*64*S;
-            DrawLine(Start.X,Start.Y,Finish.X,Finish.Y,Dim(White),3*S);
+            const auto Start=Trigger-FVector2D(0,14*U)-V*32*U;
+            const auto Finish=Start+V*64*U;
+            DrawLine(Start.X,Start.Y,Finish.X,Finish.Y,Dim(White),3*U);
         }
-        Caption(Trigger+FVector2D(0,38*S),EN?TEXT("FIRE"):TEXT("OGIEŃ"),Amber,1.35f,false);
+        Caption(Trigger+FVector2D(0,38*U),EN?TEXT("FIRE"):TEXT("OGIEŃ"),Amber,1.35f*Factor,false);
     }
     Action(Key::Jump,Layout.Jump,210,310,200,163,EN?TEXT("JUMP"):TEXT("SKOK"),0,0);
     Action(Key::Dodge,Layout.Dodge,0,310,200,163,EN?TEXT("DODGE"):TEXT("UNIK"),
@@ -445,29 +577,45 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
            Editing?0:Pilot.PowerLeft>0?Pilot.Campaign.Classes[Pilot.RoleIndex].Duration:Pilot.Campaign.Classes[Pilot.RoleIndex].Cooldown);
     if (Editing || (Pilot.SecondaryIndex!=INDEX_NONE && Pilot.Life>0 && !Pilot.bCleared))
     {
-        const FVector2D Origin=Layout.Weapon-FVector2D(234,34)*S;
+        const float U=Layout.ButtonScale(Key::Weapon);
+        const FVector2D Origin=Layout.Weapon-FVector2D(234,34)*U;
         const bool Active=ActiveKey(Key::Weapon);
-        DrawRect(Dim(Active?FLinearColor(.025f,.24f,.27f,.96f):Back),Origin.X,Origin.Y,468*S,68*S);
-        DrawRect(Dim(Active?Aqua:Amber),Origin.X,Origin.Y,5*S,68*S);
+        DrawRect(Dim(Active?FLinearColor(.025f,.24f,.27f,.96f):Back),Origin.X,Origin.Y,468*U,68*U);
+        DrawRect(Dim(Active?Aqua:Amber),Origin.X,Origin.Y,5*U,68*U);
         const FString Name=Editing?(EN?TEXT("SWITCH WEAPON"):TEXT("ZMIEŃ BROŃ")):
             FString::Printf(TEXT("X   /   %s   %s"),Pilot.Magazines.Second?TEXT("I"):TEXT("II"),*Pilot.Holstered.Weapon);
         const FString Rounds=Editing?TEXT("X"):FString::Printf(TEXT("%d / %d"),Pilot.Magazines.Other,Pilot.Holstered.Capacity);
-        FrontierDeck::DrawCaption(*Canvas,Name,Origin+FVector2D(19,34)*S,324*S,19.5f*S,Dim(Amber),0);
-        FrontierDeck::DrawCaption(*Canvas,Rounds,Origin+FVector2D(343,34)*S,104*S,16.5f*S,Dim(White),1);
+        FrontierDeck::DrawCaption(*Canvas,Name,Origin+FVector2D(19,34)*U,324*U,19.5f*U,Dim(Amber),0);
+        FrontierDeck::DrawCaption(*Canvas,Rounds,Origin+FVector2D(343,34)*U,104*U,16.5f*U,Dim(White),1);
     }
     using Icon=FrontierDeck::EIcon;
     const auto Toolbar=[&](Key K,FVector2D Center,Icon Mark,const TCHAR* Title)
     {
         const bool Active=ActiveKey(K);
+        const float U=Layout.ButtonScale(K);
         const FLinearColor Ink=Dim(Active?White:Aqua);
-        DrawRect(Dim(Active?FLinearColor(.025f,.24f,.27f,.96f):Back),Center.X-50*S,Center.Y-50*S,100*S,100*S);
-        DrawRect(Ink,Center.X-50*S,Center.Y+47*S,100*S,3*S);
-        FrontierDeck::Glyph(*this,Mark,Center.X,Center.Y-14*S,42*S,Ink);
-        Caption(Center+FVector2D(0,23*S),Title,White,1.30f,false);
+        DrawRect(Dim(Active?FLinearColor(.025f,.24f,.27f,.96f):Back),Center.X-50*U,Center.Y-50*U,100*U,100*U);
+        DrawRect(Ink,Center.X-50*U,Center.Y+47*U,100*U,3*U);
+        FrontierDeck::Glyph(*this,Mark,Center.X,Center.Y-14*U,42*U,Ink);
+        FrontierDeck::DrawCaption(*Canvas,Title,Center+FVector2D(0,23*U),94*U,16.5f*U,Dim(White),.5f);
     };
     Toolbar(Key::Swap,Layout.Swap,Icon::Swap,EN?TEXT("SWAP"):TEXT("ZAMIEŃ"));
     Toolbar(Key::Camera,Layout.Camera,Icon::Camera,EN?TEXT("VIEW"):TEXT("WIDOK"));
     Toolbar(Key::Menu,Layout.Menu,Icon::Pause,EN?TEXT("PAUSE"):TEXT("PAUZA"));
     Toolbar(Key::Settings,Layout.Settings,Icon::Settings,EN?TEXT("SETTINGS"):TEXT("OPCJE"));
+    // Visible even when the player lowered control opacity to the minimum.
+    if (Editing && Editor.Page==1)
+    {
+        const int32 I=Editor.Selected-2;
+        const auto Selected=I<0?FrontierTouch::FLayout::FFootprint{Layout.Hat[Editor.Selected],
+            FVector2D::ZeroVector,Layout.StickRadius[Editor.Selected]}:Layout.Bounds(I,Layout.Position(I));
+        const FVector2D Margin=Selected.Half+FVector2D(1,1)*(Selected.Radius+4*S);
+        for (const float X:{-1.f,1.f}) for (const float Y:{-1.f,1.f})
+        {
+            const auto Corner=Selected.Center+FVector2D(X*Margin.X,Y*Margin.Y);
+            DrawLine(Corner.X,Corner.Y,Corner.X-X*18*S,Corner.Y,Aqua,4*S);
+            DrawLine(Corner.X,Corner.Y,Corner.X,Corner.Y-Y*18*S,Aqua,4*S);
+        }
+    }
     if (Editing) EditorBar();
 }

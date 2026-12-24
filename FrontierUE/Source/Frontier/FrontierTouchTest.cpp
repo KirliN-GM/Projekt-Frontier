@@ -168,14 +168,17 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         };
         Editor.Begin(Preferences);
         Tap(Panel.Tab(1));
-        Tap(Panel.Step(0,false));
-        Tap(Panel.Step(1,true));
+        Tap(Panel.SizeStep(false));
+        Tap(Panel.Select(true));
+        Tap(Panel.SizeStep(true));
         // Fast FP can evaluate 21 / 20.f as 21 * .05f, one ULP above 1.05f.
         constexpr float StepTolerance=1.e-6f;
         Check(FMath::IsNearlyEqual(Editor.Draft.Size[0],1.45f,StepTolerance) &&
             FMath::IsNearlyEqual(Editor.Draft.Size[1],1.05f,StepTolerance),TEXT("independent 5% steps"));
-        Drag(Panel.Slider(0).GetCenter(),{0,0});
-        Drag(Panel.Slider(1).GetCenter(),{float(Size.X),0});
+        Tap(Panel.Select(false));
+        Drag(Panel.SizeSlider().GetCenter(),{0,0});
+        Tap(Panel.Select(true));
+        Drag(Panel.SizeSlider().GetCenter(),{float(Size.X),0});
         Check(Editor.Draft.Size[0]==.75f && Editor.Draft.Size[1]==2.f,TEXT("slider clamps at both limits"));
         Check(Tap(Panel.Command(1))==EStickResult::Cancel && Preferences->StickLSize==1.5f &&
             Preferences->StickRSize==1.f,TEXT("cancel preserves saved sizes"));
@@ -188,7 +191,8 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
             TEXT("off-centre grab keeps offset and moves only left"));
         Drag(Right,Right+FVector2D(-90,-130)*Layout.Scale);
         Tap(Panel.Tab(1));
-        Tap(Panel.Step(1,false));
+        Editor.Input(Size.X,Size.Y,Right+FVector2D(-90,-130)*Layout.Scale,true,false);
+        Tap(Panel.SizeStep(false));
         Preview=FLayout(Size.X,Size.Y,Editor.Draft);
         Check(Preview.Hat[0].Equals(Left+Delta,.01) && Preview.Hat[1].Equals(Right+FVector2D(-90,-130)*Layout.Scale,.01),
             TEXT("independent right position"));
@@ -265,7 +269,117 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
             Preferences->StickRY==-1.f && Preferences->StickLSize==1.5f && Preferences->StickRSize==1.f &&
             Preferences->bAutoAim && Preferences->MoveSensitivity==100 && Preferences->AimSensitivity==100 &&
             Preferences->StickOpacity==100 && Preferences->ButtonOpacity==100 &&
-            Preferences->HudCenters.IsEmpty(),TEXT("reset preserves auto mode and restores all HUD preferences"));
+            Preferences->HudCenters.IsEmpty() && Preferences->HudSizes.IsEmpty(),
+            TEXT("reset preserves auto mode and restores all HUD preferences"));
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierButtonSizeTest, "Frontier.Data.ButtonSizes",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierButtonSizeTest::RunTest(const FString&)
+{
+    using namespace FrontierTouch;
+    for (const FIntPoint Screen : {FIntPoint(1280,720),FIntPoint(1920,1080),FIntPoint(2400,1080),
+        FIntPoint(1440,1080),FIntPoint(2312,1080)})
+    {
+        const float W=Screen.X,H=Screen.Y;
+        auto* Preferences=NewObject<UFrontierMenuSave>();
+        Preferences->bAutoAim=false;
+        FStickEditor Editor;
+        const FStickPanel Panel{W,FLayout(W,H,Preferences).Scale};
+        const auto Tap=[&](const FBox2D& Rect){return Editor.Input(W,H,Rect.GetCenter(),true,false);};
+        Editor.Begin(Preferences);
+        Tap(Panel.Tab(1));
+        Tap(Panel.Select(false));
+        TestTrue(TEXT("previous wraps to weapon key"),Editor.Selected==ButtonCount+1);
+        for (int32 I=0;I<ButtonCount;++I)
+        {
+            const FLayout Layout(W,H,Editor.Draft);
+            Editor.Input(W,H,Layout.Position(I),true,false);
+            TestTrue(TEXT("touch selects each key including weapon and Pro fire"),
+                Editor.Selected==I+2 && Editor.Maximum()==150 && Editor.Value(Editor.Selected)==100);
+            Tap(Panel.SizeStep(true));
+            TestTrue(TEXT("button size advances five percent"),Editor.Draft.ButtonSize[I]==105);
+            const bool Big=I%2==0;
+            Editor.Input(W,H,Panel.SizeSlider().GetCenter(),true,true);
+            Editor.Input(W,H,{Big?W:0.f,H},false,true);
+            Editor.Input(W,H,{Big?W:0.f,H},false,false);
+            TestTrue(TEXT("clamped button size and independent stick values"),
+                Editor.Draft.ButtonSize[I]==(Big?150:75) && Editor.Draft.Size[0]==1.5f && Editor.Draft.Size[1]==1.f);
+        }
+        TestTrue(TEXT("save has no unconfirmed sizes"),Preferences->HudSizes.IsEmpty());
+        Editor.Apply(Preferences);
+        TestTrue(TEXT("stores nine sizes in button order"),Preferences->HudSizes.Num()==ButtonCount);
+        const FLayout Preview(W,H,Editor.Draft);
+        FLayout Reload(W*2,H*2,Preferences);
+        Reload.WeaponKey=true;
+        for (int32 I=0;I<ButtonCount;++I)
+        {
+            const auto Key=Buttons[I];
+            const FVector2D C=Reload.Position(I);
+            const double Width=Key==EControl::Weapon?234.:Key==EControl::Fire?85.:Key==EControl::Power?92.:I<3?83.:50.;
+            const double Reach=Width*Reload.Scale*(I%2==0?1.5:.75);
+            TestTrue(TEXT("scaled hit edges match saved controls after resolution change"),
+                C.Equals(Preview.Position(I)*2,.1) && Reload.Hit(C+FVector2D(Reach*.98,0))==Key &&
+                Reload.Hit(C+FVector2D(Reach*1.02,0))!=Key);
+        }
+        Preferences->bAutoAim=true;
+        Editor.Begin(Preferences);
+        Tap(Panel.Tab(1));
+        Editor.Input(W,H,FLayout(W,H,Editor.Draft).Settings,true,false);
+        Tap(Panel.Select(true));
+        TestTrue(TEXT("automatic mode skips hidden trigger"),Editor.Selected==2+IndexOf(EControl::Weapon));
+        Tap(Panel.Select(false));
+        TestTrue(TEXT("reverse also skips hidden trigger"),Editor.Selected==2+IndexOf(EControl::Settings));
+        Tap(Panel.Command(0));
+        TestTrue(TEXT("cancel after reset preserves saved sizes"),
+            Tap(Panel.Command(1))==EStickResult::Cancel && FStickConfig(Preferences).ButtonSize[0]==150);
+        Editor.Begin(Preferences);
+        Tap(Panel.Command(0));
+        Editor.Apply(Preferences);
+        TestTrue(TEXT("applied reset restores empty legacy defaults"),Preferences->HudSizes.IsEmpty());
+
+        // Sweep every step, then stress the compact arrangement with all nine
+        // controls at maximum. Test actual hit edges, not just button centres.
+        for (int32 Percent=75;Percent<=150;Percent+=5)
+        for (int32 X=0;X<=4;++X)
+        for (int32 Y=0;Y<=4;++Y)
+        for (const bool Manual:{false,true})
+        {
+            FStickConfig Config;
+            for (auto& V:Config.ButtonSize) V=Percent;
+            Config.Size[0]=Config.Size[1]=2.f;
+            Config.Center[0]={X*.125,Y*.25};
+            Config.Center[1]={1.-X*.125,Y*.25};
+            Config.bManualFire=Manual;
+            FLayout Layout(W,H,Config);
+            Layout.WeaponKey=true;
+            for (int32 I=0;I<ButtonCount;++I)
+            {
+                if (!Manual && Buttons[I]==EControl::Fire) continue;
+                const auto B=Layout.Bounds(I,Layout.Position(I));
+                const double DX=B.Half.X+B.Radius,DY=B.Half.Y+B.Radius;
+                bool Safe=B.Center.X>DX && B.Center.X+DX<W && B.Center.Y>DY && B.Center.Y+DY<H &&
+                    Layout.Hit(B.Center)==Buttons[I] && Layout.Hit(B.Center-FVector2D(DX*.99,0))==Buttons[I] &&
+                    Layout.Hit(B.Center+FVector2D(0,DY*.99))==Buttons[I] &&
+                    Layout.Hit(B.Center+FVector2D(DX*1.01,0))!=Buttons[I] &&
+                    Layout.Hit(B.Center-FVector2D(0,DY*1.01))!=Buttons[I];
+                for (int32 J=0;J<2;++J)
+                    Safe&=!B.Overlaps({Layout.Hat[J],FVector2D::ZeroVector,Layout.StickReach[J]},.1);
+                for (int32 J=0;J<I;++J)
+                    if (Manual || Buttons[J]!=EControl::Fire)
+                        Safe&=!B.Overlaps(Layout.Bounds(J,Layout.Position(J)),.1);
+                if (!Safe)
+                {
+                    AddError(FString::Printf(TEXT("Button %d overlap at %dx%d, %d%%, sample (%d,%d), manual %d"),
+                        I,Screen.X,Screen.Y,Percent,X,Y,int32(Manual)));
+                    return false;
+                }
+            }
+        }
     }
     return true;
 }

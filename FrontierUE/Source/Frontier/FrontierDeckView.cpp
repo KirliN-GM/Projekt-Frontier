@@ -946,13 +946,28 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else Text(L(TEXT("Cel i moment strzału wybierasz sam."),TEXT("Pick your target and fire manually.")),56,567,403,14,Ice,.5f,false);
         Button(D.bPaused?A::Resume:A::Home,D.bPaused?L(TEXT("WZNÓW"),TEXT("RESUME")):L(TEXT("GOTOWE"),TEXT("DONE")),56,608,403,60,true);
         Icon(I::Display,547,155,30,Aqua);
-        Text(L(TEXT("JAKOŚĆ GRAFIKI"),TEXT("GRAPHICS QUALITY")),583,155,416,19,White);
-        Text(FString::Printf(TEXT("%s   %d%%"),EN?TEXT("3D scale"):TEXT("Skala 3D"),FrontierMobile::RenderPercent(Pref.Quality)),1100,155,273,15,Aqua,1);
+        Text(L(TEXT("JAKOŚĆ GRAFIKI"),TEXT("GRAPHICS QUALITY")),583,155,287,19,White);
+        const int32 Battery=Pref.BatteryMode;
+        const int32 RunCap=FrontierMobile::ActiveFPS(Pref.FrameRate,Battery);
+        const int32 IdleCap=FrontierMobile::MenuFPS(Pref.FrameRate,Battery);
+        Text(FString::Printf(TEXT("%s %d   /   %s %d FPS"),EN?TEXT("Game"):TEXT("Gra"),RunCap,
+            EN?TEXT("Idle menu"):TEXT("Menu po 4 s"),IdleCap),873,155,318,14,Ice,1);
+        Box(1208,142,1,26,Edge);
+        Text(FString::Printf(TEXT("%s   %d%%"),EN?TEXT("3D scale"):TEXT("Skala 3D"),FrontierMobile::RenderPercent(Pref.Quality,Battery)),1222,155,151,15,Aqua,1);
         const FString Presets[]={L(TEXT("Niska"),TEXT("Low")),L(TEXT("Średnia"),TEXT("Medium")),L(TEXT("Wysoka"),TEXT("High")),TEXT("Ultra")};
         for (int32 N=0;N<4;++N) Button(A::Quality,Presets[N],526+N*215,189,204,51,false,Pref.Quality==N,N);
-        Button(A::Rate,FString::Printf(TEXT("%s    /    %d FPS"),EN?TEXT("Frame limit"):TEXT("Limit klatek"),Pref.FrameRate),526,251,419,51);
-        Button(A::Meter,L(TEXT("Licznik FPS"),TEXT("FPS counter"))+FString(TEXT("    /    "))+
-            (Pref.bMeter?L(TEXT("WŁ."),TEXT("ON")):L(TEXT("WYŁ."),TEXT("OFF"))),956,251,419,51,false,Pref.bMeter);
+        Button(A::Rate,FString::Printf(TEXT("%s    /    %d FPS"),EN?TEXT("Frame limit"):TEXT("Limit klatek"),Pref.FrameRate),526,251,248,51);
+        Button(A::Meter,L(TEXT("Licznik FPS"),TEXT("FPS counter"))+FString(TEXT("   /   "))+
+            (Pref.bMeter?L(TEXT("WŁ."),TEXT("ON")):L(TEXT("WYŁ."),TEXT("OFF"))),785,251,232,51,false,Pref.bMeter);
+        const FString Modes[]={L(TEXT("Wył."),TEXT("Off")),TEXT("Auto"),L(TEXT("Oszczędny"),TEXT("Saver"))};
+        const bool EnergyHot=Button(A::Battery,TEXT(""),1028,251,347,51,false,Battery==2);
+        const FLinearColor BatteryTint=Battery==2?Gold:Battery||EnergyHot?Aqua:Ice;
+        EdgeBox(1048,269,29,15,BatteryTint);
+        Box(1078,273,3,7,BatteryTint);
+        for(int32 Cell=0;Cell<3;++Cell) Box(1051+8*Cell,272,6,9,Cell<=Battery?BatteryTint:Edge);
+        Text(L(TEXT("Bateria"),TEXT("Battery")),1094,277,104,15,White);
+        Text(Modes[Battery],1198,277,131,15,BatteryTint,1);
+        Icon(I::Arrow,1352,277,16,BatteryTint);
         Icon(I::Sound,547,374,32,Aqua);
         Text(L(TEXT("DŹWIĘK"),TEXT("AUDIO")),583,374,220,19,White);
         Button(A::CrewReplies,L(TEXT("Odpowiedzi drużyny"),TEXT("Squad replies"))+

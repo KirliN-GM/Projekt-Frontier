@@ -3,7 +3,10 @@
 
 namespace FrontierStory
 {
-    enum ELine { None, Signal, Answer, Request, Receipt, Boss, Clear };
+    // The first six entries address the original RadioEN bank. Additional
+    // exchanges have their own subtitles and use class voices for responses.
+    enum ELine { None, Signal, Answer, Request, Receipt, Boss, Clear,
+        FieldReport, FieldResponse, PhaseReport, PhaseResponse };
     struct FVoice { const TCHAR* Name; const TCHAR* PL; const TCHAR* EN; };
     struct FChapter { FVoice Sender; FVoice Pilot; FVoice Rescue; FVoice Exit; };
 

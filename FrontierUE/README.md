@@ -1,6 +1,6 @@
 # Project Frontier w Unreal Engine 5.9
 
-**Android 0.1.3** · `Builds\Android\Frontier.apk` · [Sterowanie, radio i wyniki testów](Docs/UE-0.1.3.md)
+**Android 0.1.4** · `Builds\Android\Frontier.apk` · [Nowe ustawienia, reakcje fabularne i testy](Docs/UE-0.1.4.md)
 
 **Otwórz `C:\UNITY GRY\Project Frontier\FrontierUE` i kliknij dwukrotnie `Frontier.cmd`.** Gra uruchamia się w oknie 1280 × 720. Najpierw zobaczysz menu główne. Domyślnie zagrasz Tytanem na mapie 16. Kliknij **Graj** lub naciśnij **Enter**, aby od razu zagrać. Możesz też najpierw wybrać klasę i cel wyprawy.
 
@@ -34,7 +34,8 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Strzelnica (T) | Sprawdź obrażenia, DPS i celność na trzech tarczach. |
 | Ustawienia → Konto i pomoc | Wybierz portret, ustaw nick, sprawdź wiadomości, alerty, historię zmian i lokalny formularz pomocy. |
 | Ustawienia (**O** w menu lub w misji) | Wybierz język PL lub EN, tryb celowania, kamerę i jakość grafiki. Możesz włączyć licznik FPS i ustawić limit 30 lub 60 FPS. Limit działa poza edytorem i trybem pomiarowym. |
-| Ustawienia → Układ i czułość HUD | Przesuwaj drążki i przyciski, zmieniaj rozmiar drążków, czułość ruchu i celowania oraz widoczność sterowania. |
+| Ustawienia → Układ i czułość HUD | Przesuwaj drążki i przyciski, zmieniaj ich rozmiary, czułość ruchu i celowania oraz widoczność sterowania. |
+| Ustawienia → Bateria | Naciskaj, aby przełączyć tryb. Nad przyciskami jakości zobaczysz obowiązujące limity gry i bezczynnego menu oraz skalę grafiki 3D. |
 | Ustawienia → Dźwięk | Ustaw głośność efektów, muzyki i dialogów. Wybierz głos postaci i zdecyduj, czy drużyna ma odpowiadać przez radio. |
 | Ustawienia → Sterowanie | Sprawdź skróty klawiaturowe i sposób wywołania pauzy na ekranie dotykowym. |
 
@@ -75,17 +76,31 @@ Otwórz **Ustawienia → Układ i czułość HUD**. Zmiany zobaczysz od razu w p
 | Zakładka | Co możesz zmienić |
 |---|---|
 | Położenie | Przeciągnij drążki na ich połowach ekranu i rozmieść przyciski, w tym zmianę broni, widoku, pauzę i opcje. Aby przesunąć **OGIEŃ**, najpierw wybierz **Ręczne Pro**. Czerwony krzyżyk oznacza zajęte miejsce. Po puszczeniu przycisk pozostanie w ostatnim dozwolonym miejscu. |
-| Rozmiar | Ustaw każdy drążek osobno w zakresie 75–200%. Domyślne wartości to 150% po lewej i 100% po prawej. |
+| Rozmiar | Dotknij wybranego elementu albo użyj strzałek. Suwak i przyciski −/+ zmieniają rozmiar co 5 punktów procentowych. Każdy z dziewięciu przycisków ma własne ustawienie 75–150%. Dla drążków zakres wynosi 75–200%. W trybie Auto gra pomija ukryty przycisk Ogień. |
 | Czułość | Ustaw ruch i celowanie osobno w zakresie 50–200%. Po zamianie stron czułość podąża za funkcją drążka. |
 | Widoczność | Ustaw osobno widoczność drążków i przycisków w zakresie 25–100%. |
 
 Wybierz **ZASTOSUJ**, żeby zapisać ustawienia, albo **ANULUJ**, żeby odrzucić zmiany. Aby przywrócić cały domyślny układ, wybierz **DOMYŚLNE**, a potem **ZASTOSUJ**.
+
+Przy dużych rozmiarach gra może odsunąć elementy, żeby ich pola dotyku się nie nakładały. Preferowane położenia pozostają w zapisie.
+
+## Oszczędzanie energii
+
+| Tryb | Limit gry | Menu po 4 s bezczynności | Skala sceny 3D na telefonie |
+|---|---|---|---|
+| Wył. | Wybrany limit | Wybrany limit | 58 / 66 / 74 / 85% |
+| Auto (domyślny) | Wybrany limit | Do 30 FPS na telefonie | 58 / 66 / 74 / 85% |
+| Oszczędny | Do 30 FPS | Do 20 FPS | 52 / 58 / 64 / 70% |
+
+Wartości w ostatniej kolumnie odpowiadają kolejnym poziomom jakości od Niskiej do Ultra. Interfejs zachowuje pełną rozdzielczość. Tryb oszczędny pamięta wybrany limit i jakość. Po wyłączeniu przywraca je bez ponownej konfiguracji.
 
 ## Dźwięk i odpowiedzi drużyny
 
 Naciśnij **O** lub wybierz **OPCJE** w misji. W sekcji **Dźwięk** przeciągnij suwaki **Efekty w grze**, **Muzyka** i **Dialogi**. Przyciski **−** i **+** zmieniają poziom o 5 punktów procentowych. Na klawiaturze wybierz suwak klawiszem **Tab** i użyj strzałek w lewo i w prawo. **Wycisz efekty** pozostawia dialogi i muzykę włączone.
 
 Wybierz głos **Nova**, **Atlas** lub **Echo**. Przycisk **Odsłuch** odtwarza przykładową kwestię wybranej klasy, gdy głośność dialogów jest większa od zera. W misji postać od czasu do czasu komentuje m.in. przeładowanie, unik i użycie mocy. Przełącznik **Odpowiedzi drużyny** pozwala wyłączyć reakcje innych postaci, zachowując wypowiedzi własnego pilota.
+
+Na każdej mapie wykonanie wybranego zadania uruchamia krótki meldunek od osoby związanej z misją. Po przejściu bossa do drugiej fazy gracz wzywa wsparcie zależnie od klasy. Nowe meldunki są tekstowe. Odpowiedzi mają nagrania i odpowiadające im napisy PL lub EN. Wyłącz **Odpowiedzi drużyny**, jeśli wolisz słyszeć tylko główną fabułę i własne komentarze.
 
 ## Postępy w Unreal Engine
 

@@ -12,6 +12,9 @@
 #include "Misc/Parse.h"
 #include "FrontierMenuSave.h"
 #include "FrontierPilotVoice.h"
+#include "FrontierReactions.h"
+#include "Engine/Engine.h"
+#include "LegacyScreenPercentageDriver.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
 
@@ -75,6 +78,48 @@ void AFrontierPilot::InspectDeck()
         return;
     }
     if (!Check(Preferences && bReady && !bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierPowerQA")))
+    {
+        // This scenario runs in real time. Read the engine limits back after
+        // each transition instead of testing only the labels or constants.
+        auto Limits=[&](int32 Mode,int32 Cap)
+        {
+            const float Fraction=100.f*FLegacyScreenPercentageDriver::GetCVarResolutionFraction();
+            const int32 Target=FrontierMobile::RenderPercent(2,Mode);
+            return Check(GEngine && Preferences->FrameRate==60 && Preferences->Quality==2 &&
+                Preferences->BatteryMode==Mode && FMath::IsNearlyEqual(GEngine->GetMaxFPS(),float(Cap),.05f)
+                && FMath::IsNearlyEqual(Fraction,float(Target),.1f),TEXT("battery mode cap or resolution"));
+        };
+        if(MenuFrame==3) Click(A::Options);
+        if(MenuFrame==5)
+        {
+            Click(A::Quality,2);
+            if(!Limits(1,60))return;
+            Click(A::Battery);
+            if(!Limits(2,30))return;
+        }
+        if(MenuFrame==6)
+        {
+            if(!bDeckLimited){--MenuFrame;return;}
+            if(!Limits(2,20))return;
+            PaceDeck(true);
+            if(!Limits(2,30))return;
+            Click(A::Battery);
+            if(!Limits(0,60))return;
+        }
+        if(MenuFrame==7) Click(A::Battery);
+        if(MenuFrame==8)
+        {
+            if(FrontierMobile::Enabled() && !bDeckLimited){--MenuFrame;return;}
+            if(!Limits(1,FrontierMobile::Enabled()?30:60))return;
+            PaceDeck(true);
+            if(!Limits(1,60))return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_POWER_QA PASS mobile=%d"),FrontierMobile::Enabled());
+            MenuFrame=-1;
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("ArmoryProbe")))
     {
         // Optional isolated capture run. The normal deck test still yields the
@@ -235,6 +280,9 @@ void AFrontierPilot::InspectDeck()
         }
         Click(A::Quality,2); break;
     case 168:
+        if(!Check(Preferences->BatteryMode==1,TEXT("default auto energy")))break;
+        Click(A::Battery);
+        if(!Check(Preferences->BatteryMode==2 && Preferences->FrameRate==60,TEXT("saver preserves preference")))break;
         if (Check(Preferences->bAutoAim && Preferences->PilotVoice==0 &&
                   Preferences->StickLSize==1.5f && Preferences->StickRSize==1.f,TEXT("new defaults")))
             Click(A::PilotVoice,1);
@@ -248,14 +296,16 @@ void AFrontierPilot::InspectDeck()
         }
         if (Check(Preferences->PilotVoice==1,TEXT("select Atlas"))) Shot(P::Options, TEXT("options"));
         break;
-    case 170: Click(A::Language); break;
-    case 171: Click(A::Mute); break;
+    case 170: Click(A::Battery); Click(A::Language); break;
+    case 171:
+        if(!Check(Preferences->BatteryMode==0 && Preferences->Quality==2,TEXT("saver off")))break;
+        Click(A::Battery); Click(A::Mute); break;
     case 172: Click(A::Swap); break;
     case 173: Click(A::Rate); break;
     case 174:
         if (FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest")) &&
             !Check(PilotSubtitle.IsEmpty(),TEXT("stop preview on language change"))) break;
-        if (Check(Preferences->bEnglish && Preferences->bMuted && bSwap && Preferences->FrameRate == 30,
+        if (Check(Preferences->bEnglish && Preferences->bMuted && bSwap && Preferences->FrameRate == 30 && Preferences->BatteryMode==1,
             TEXT("settings toggles"))) Shot(P::Options, TEXT("english"));
         break;
     case 175: Click(A::AimMode,1); break;
@@ -263,10 +313,25 @@ void AFrontierPilot::InspectDeck()
         if (Check(!Preferences->bAutoAim,TEXT("manual Pro"))) Click(A::Sticks);
         break;
     case 177: Shot(P::Sticks,TEXT("sticks")); break;
-    case 178: StickEditor.Page=1; Shot(P::Sticks,TEXT("stickSize")); break;
+    case 178:
+    {
+        const FrontierTouch::FStickPanel Panel{1920.f,1.f};
+        auto Touch=[&](const FBox2D& Rect)
+        {
+            StickEditor.Input(1920,1080,Rect.GetCenter(),true,true);
+            StickEditor.Input(1920,1080,Rect.GetCenter(),false,false);
+        };
+        Touch(Panel.Tab(1));
+        for(int32 N=0;N<3;++N)Touch(Panel.Select(true));
+        for(int32 N=0;N<5;++N)Touch(Panel.SizeStep(true));
+        if(!Check(StickEditor.Selected==3 && StickEditor.Value(3)==125 && Preferences->HudSizes.IsEmpty(),
+            TEXT("resize only dodge in draft")))break;
+        Shot(P::Sticks,TEXT("stickSize"));
+        break;
+    }
     case 179: StickEditor.Page=2; Shot(P::Sticks,TEXT("sensitivity")); break;
     case 180: StickEditor.Page=3; Shot(P::Sticks,TEXT("opacity")); break;
-    case 181: DeckAction(A::Options); break;
+    case 181: StickEditor.Apply(Preferences); SaveChoices(); DeckAction(A::Options); break;
     case 182: Click(A::Controls); break;
     case 183: Shot(P::Controls, TEXT("controls")); break;
     case 184: Click(A::Options); break;
@@ -323,6 +388,18 @@ void AFrontierPilot::InspectDeck()
         if (Check(RoleIndex == 3 && !Deck.bPaused && GetCharacterMovement()->IsComponentTickEnabled(),
             TEXT("launch"))) Shot(P::Home, TEXT("game"), false);
         break;
+    case 211:
+        RadioTime=4.2f;
+        RadioEvent=FrontierStory::FieldReport;
+        RadioHeard|=1<<RadioEvent;
+        SpeakRadioLine();
+        Shot(P::Home,TEXT("transmission"),false);
+        break;
+    case 215: RadioTime=.001f; break;
+    case 217:
+        if(Check(RadioEvent==FrontierStory::FieldResponse && RadioTime>0,TEXT("objective response")))
+            Shot(P::Home,TEXT("response"),false);
+        break;
     case 219:
         Deck.bPaused = true;
         Deck.Role = RoleIndex;
@@ -343,7 +420,8 @@ void AFrontierPilot::InspectDeck()
     case 230: Click(A::Options); break;
     case 231: Click(A::Sticks); break;
     case 232:
-        if (Check(Deck.bPaused && Deck.Page==P::Sticks && !GetCharacterMovement()->IsComponentTickEnabled(),
+        if (Check(Deck.bPaused && Deck.Page==P::Sticks && StickEditor.Draft.ButtonSize[1]==125 &&
+                  !GetCharacterMovement()->IsComponentTickEnabled(),
                   TEXT("layout editor during pause"))) DeckAction(A::Options);
         break;
     case 233: Click(A::Home); break;

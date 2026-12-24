@@ -19,23 +19,42 @@ namespace FrontierMobile
 #endif
     }
 
-    inline int32 RenderPercent(int32 Quality)
-    {
-        static constexpr int32 Desktop[] = {65, 72, 80, 94};
-        static constexpr int32 Mobile[] = {58, 66, 74, 85};
-        const int32 Index = FMath::Clamp(Quality, 0, 3);
-        return Enabled() ? Mobile[Index] : Desktop[Index];
-    }
-
+    // Persist the selected quality and frame limit independently. The saver
+    // caps them only at the point where graphics settings are applied.
+    constexpr int32 BatteryOff=0, BatteryAuto=1, BatterySaver=2;
     constexpr double DeckGraceSeconds = 4.;
     constexpr int32 IdleFPS = 30;
 
-    // The limit belongs exclusively to an untouched, full-screen menu. Never
-    // lower the saved preference or the update rate of a live encounter.
-    constexpr bool LimitDeck(int32 Selected, bool FullMenu, bool Active,
-                             double Now, double AwakeUntil, double SinceInteraction)
+    constexpr int32 ActiveFPS(int32 Selected, int32 Mode)
     {
-        return FullMenu && Selected>IdleFPS && !Active &&
+        return Mode==BatterySaver && Selected>30 ? 30 : Selected;
+    }
+
+    // Auto is mobile-only. A laptop user can explicitly opt into Saver.
+    constexpr int32 MenuFPS(int32 Selected, int32 Mode, bool Mobile=Enabled())
+    {
+        if (Mode==BatterySaver) return Selected>20?20:Selected;
+        if (Mode==BatteryAuto && Mobile && Selected>IdleFPS) return IdleFPS;
+        return Selected;
+    }
+
+    inline int32 RenderPercent(int32 Quality, int32 Mode, bool Mobile=Enabled())
+    {
+        static constexpr int32 Desktop[] = {65, 72, 80, 94};
+        static constexpr int32 Handheld[] = {58, 66, 74, 85};
+        static constexpr int32 HandheldSaver[] = {52, 58, 64, 70};
+        const int32 Index = FMath::Clamp(Quality, 0, 3);
+        if (Mode==BatterySaver) return Mobile?HandheldSaver[Index]:Handheld[Index];
+        return Mobile ? Handheld[Index] : Desktop[Index];
+    }
+
+    // The additional idle limit belongs exclusively to an untouched full-screen
+    // menu. Live encounters always keep the active limit for the selected mode.
+    constexpr bool LimitDeck(int32 Selected, bool FullMenu, bool Active,
+                             double Now, double AwakeUntil, double SinceInteraction,
+                             int32 MenuLimit=IdleFPS)
+    {
+        return FullMenu && Selected>MenuLimit && !Active &&
             Now>=AwakeUntil && SinceInteraction>=DeckGraceSeconds;
     }
 

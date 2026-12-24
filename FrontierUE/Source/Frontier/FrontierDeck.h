@@ -13,7 +13,7 @@ namespace FrontierDeck
         Bench, Recipe, Variant, ConfirmWork, CommitWork, Guide, Entry, GuideMap, Storage, Inbound, Outbound, Exchange,
         Builds, BuildSlot, BuildRequest, BuildConfirm, Briefing,
         InspectWeapon, InspectKind, InspectGrade, InspectStep, InspectZoom, InspectReset, InspectPan, InspectOrbit,
-        Sticks, PilotVoice, VoiceSample, AimPriority, Dialogue, CrewReplies };
+        Sticks, PilotVoice, VoiceSample, AimPriority, Dialogue, CrewReplies, Battery };
 
     struct FTarget
     {

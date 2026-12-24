@@ -1,6 +1,7 @@
 #include "FrontierGame.h"
 #include "FrontierBalance.h"
 #include "FrontierStory.h"
+#include "FrontierReactions.h"
 #include "FrontierRewards.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
@@ -192,20 +193,23 @@ void AFrontierHUD::DrawHUD()
     Gauge(32,TEXT("HP"),FString::Printf(TEXT("%d / %d"),FMath::Max(0,FMath::CeilToInt(P->Life)),FMath::CeilToInt(Kit.HP)),HP,Health);
     Gauge(65,TEXT("EXP"),Next>0?FString::Printf(TEXT("%d / %d"),Stats.Experience,Next):TEXT("MAX"),
           Next>0?float(Stats.Experience)/Next:1.f,Gold);
-    Block(336,16,Total-670,68,HudPanelTint);
+    // Touch layout uses 1920x1080 units, this overlay uses 1280x720.
+    const float Margin=FMath::Max(334.f,FrontierTouch::FLayout::ToolbarReserve(P->Preferences.Get())*(2.f/3.f));
+    const float MissionWidth=Total-336-Margin;
+    Block(336,16,MissionWidth,68,HudPanelTint);
     Block(336,16,3,68,HudSignalTint);
     Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
-         Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35,Total-706,11,Ice);
-    Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,Total-706,14,HudPaperTint);
+         Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35,MissionWidth-36,11,Ice);
+    Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,MissionWidth-36,14,HudPaperTint);
     if (!P->bShip && !P->bCheckpoint && P->Field.Optional.Num())
     {
         const auto& F=P->Field;
         const FString Side=P->MapId==2?F.SideLabel(EN):EN?Arena.SideEN:Arena.Side;
         const FString Progress=F.SideDone()?(EN?TEXT("DONE"):TEXT("GOTOWE")):
             FString::Printf(TEXT("%d/%d   %.0f m"),F.Progress,F.Optional.Num(),FVector::Dist(P->Feet(),F.Optional[F.Progress])*.01);
-        Block(336,86,Total-670,32,HudPanelTint);
-        Text(Side,354,102,Total-835,11,Gold);
-        Text(Progress,Total-474,102,121,11,F.SideDone()?HudSignalTint:Gold,1);
+        Block(336,86,MissionWidth,32,HudPanelTint);
+        Text(Side,354,102,MissionWidth-165,11,Gold);
+        Text(Progress,Total-Margin-140,102,121,11,F.SideDone()?HudSignalTint:Gold,1);
     }
     // Keep the centre clear for the reticle, especially in the two close views.
     Block(16,102,312,46,HudPanelTint);
@@ -218,7 +222,7 @@ void AFrontierHUD::DrawHUD()
     Text(Status,29,135,182,10,P->PowerLeft>0?Gold:Ice);
     Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),P->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
-        Text(FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS),Total-140,103,116,12,HudSignalTint,1);
+        Text(FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS),Total-140,130,116,12,HudSignalTint,1);
     if (P->bCareerWriteError || P->bPractice)
         Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,
             (P->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
@@ -243,6 +247,15 @@ void AFrontierHUD::DrawHUD()
         if (P->RadioEvent==FrontierStory::Receipt) Voice=&Radio.Rescue;
         if (P->RadioEvent==FrontierStory::Clear) Voice=&Radio.Exit;
         FString Message=FrontierStory::Say(*Voice,EN),Speaker=Voice->Name;
+        const bool StoryReply=FrontierStory::Reply(P->RadioEvent);
+        if(FrontierStory::Extra(P->RadioEvent))
+        {
+            const auto& Event=FrontierStory::ExchangeFor(P->MapId,P->RoleIndex,P->RadioEvent);
+            const auto& Agent=Data.Classes[StoryReply?Event.Reply.Role:P->RoleIndex];
+            Speaker=StoryReply || P->RadioEvent==FrontierStory::PhaseReport ?
+                (EN?Agent.NameEN:Agent.Name):FString(Event.Call.Name);
+            Message=StoryReply?(EN?Event.Reply.EN:Event.Reply.PL):FrontierStory::Say(Event.Call,EN);
+        }
         if (P->RadioEvent==FrontierStory::Request) Message=EN?Arena.RequestEN:Arena.Request;
         if (P->RadioEvent==FrontierStory::Boss)
         {
@@ -253,11 +266,11 @@ void AFrontierHUD::DrawHUD()
         FrontierStory::Split(Message,TopLine,BottomLine);
         // Offset towards movement so the right-hand jump/fire buttons stay clear.
         const float X=Total*.5f-357,Y=H/Scale-152;
-        const auto Accent=P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:HudSignalTint;
+        const auto Accent=StoryReply || P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:HudSignalTint;
         Block(X,Y,584,81,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
         Block(X,Y,3,81,Accent);
         Text(Speaker.ToUpper(),X+16,Y+16,395,11,Accent);
-        Text(FString::Printf(TEXT("COM   /   %02d"),Arena.Id),X+435,Y+16,132,10,Ice,1);
+        Text(FString::Printf(TEXT("%s   /   %02d"),StoryReply?(EN?TEXT("SQUAD"):TEXT("DRUŻYNA")):TEXT("COM"),Arena.Id),X+411,Y+16,156,10,Ice,1);
         Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?49:39),550,13,HudPaperTint);
         if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+61,550,13,HudPaperTint);
     }
