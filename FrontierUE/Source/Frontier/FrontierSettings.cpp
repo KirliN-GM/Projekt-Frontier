@@ -12,6 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
 #include "Scalability.h"
+#include "HAL/IConsoleManager.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/Input/SButton.h"
@@ -115,6 +116,20 @@ void AFrontierPilot::SetMenuBackdropHidden(bool bHide)
     }
 }
 
+void AFrontierPilot::SetSceneScale(int32 Percent)
+{
+    // Same priority as Scalability.cpp. Never override a device profile or console lock.
+    static auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+    if(CVar && CVar->GetInt()!=Percent && (CVar->GetFlags() & ECVF_SetByMask)<=ECVF_SetByScalability)
+        CVar->Set(float(Percent),ECVF_SetByScalability);
+}
+
+void AFrontierPilot::TrackFrameTime(double Seconds,int32 Target)
+{
+    if(SceneScale.Ceiling>0 && SceneScale.Sample(Seconds,Target))
+        SetSceneScale(SceneScale.Current);
+}
+
 void AFrontierPilot::ApplyGraphics()
 {
     if (!Preferences) return;
@@ -146,7 +161,8 @@ void AFrontierPilot::ApplyGraphics()
     const int32 Preset=FMath::Clamp(Preferences->Quality,0,3);
     auto Levels=Scalability::GetQualityLevels();
     Levels.SetFromSingleQualityLevel(Preset);
-    Levels.ResolutionQuality=FrontierMobile::RenderPercent(Preset,Mode);
+    SceneScale.Reset(FrontierMobile::RenderPercent(Preset,Mode));
+    Levels.ResolutionQuality=SceneScale.Ceiling;
     if (FrontierMobile::Enabled())
     {
         // Keep the HUD at native canvas size. Budget the 3D pass independently.
@@ -161,6 +177,8 @@ void AFrontierPilot::ApplyGraphics()
         Levels.TextureQuality=FMath::Min(Preset,2);
     }
     Scalability::SetQualityLevels(Levels);
+    // A previous adaptive step may have left sg.ResolutionQuality at the preset.
+    if(FrontierMobile::Enabled() && !GIsEditor) SetSceneScale(SceneScale.Ceiling);
 #if WITH_DEV_AUTOMATION_TESTS
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_BATTERY mode=%d mobile=%d selected=%d active=%d idle=%d scale=%.0f engineCap=%.0f screenPercentage=%.0f"),
         Mode,FrontierMobile::Enabled(),Preferences->FrameRate,AwakeFPS,
@@ -170,6 +188,30 @@ void AFrontierPilot::ApplyGraphics()
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierScaleTest,"Frontier.Data.RenderBudget",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FFrontierScaleTest::RunTest(const FString&)
+{
+    using namespace FrontierMobile;
+    for (const int32 Limit:{30,60}) for (int32 Preset=0;Preset<4;++Preset)
+    for (int32 Mode=0;Mode<=2;++Mode)
+    {
+        FRenderBudget Budget;
+        const int32 Cap=ActiveFPS(Limit,Mode), Max=RenderPercent(Preset,Mode,true);
+        Budget.Reset(Max);
+        for(int32 N=0;N<8*Cap;++N) Budget.Sample(N==2*Cap?.14:1./Cap,Cap);
+        TestEqual(TEXT("One hitch does not blur the game"),Budget.Current,Max);
+        for(int32 N=0;N<12*Cap;++N) Budget.Sample(1.48/Cap,Cap);
+        TestEqual(TEXT("Sustained pressure respects floor"),Budget.Current,ScaleFloor(Max));
+        for(int32 N=0;N<2*Cap;++N) Budget.Sample(1./Cap,Cap);
+        TestEqual(TEXT("Wait for stable recovery"),Budget.Current,ScaleFloor(Max));
+        Budget.Sample(4.,Cap);
+        for(int32 N=0;N<52*Cap;++N) Budget.Sample(1./Cap,Cap);
+        TestEqual(TEXT("Restores selected preset"),Budget.Current,Max);
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierBatteryModeTest, "Frontier.Data.BatteryMode",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
     EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)

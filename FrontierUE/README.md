@@ -1,5 +1,7 @@
 # Project Frontier w Unreal Engine 5.9
 
+**Windows i edytor UE** · [Profile HUD, reakcje na trafienia, raport z misji i wydajność](Docs/UE-Win64-Gameplay.md)
+
 **Android 0.1.4** · `Builds\Android\Frontier.apk` · [Nowe ustawienia, reakcje fabularne i testy](Docs/UE-0.1.4.md)
 
 **Otwórz `C:\UNITY GRY\Project Frontier\FrontierUE` i kliknij dwukrotnie `Frontier.cmd`.** Gra uruchamia się w oknie 1280 × 720. Najpierw zobaczysz menu główne. Domyślnie zagrasz Tytanem na mapie 16. Kliknij **Graj** lub naciśnij **Enter**, aby od razu zagrać. Możesz też najpierw wybrać klasę i cel wyprawy.
@@ -34,7 +36,7 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Strzelnica (T) | Sprawdź obrażenia, DPS i celność na trzech tarczach. |
 | Ustawienia → Konto i pomoc | Wybierz portret, ustaw nick, sprawdź wiadomości, alerty, historię zmian i lokalny formularz pomocy. |
 | Ustawienia (**O** w menu lub w misji) | Wybierz język PL lub EN, tryb celowania, kamerę i jakość grafiki. Możesz włączyć licznik FPS i ustawić limit 30 lub 60 FPS. Limit działa poza edytorem i trybem pomiarowym. |
-| Ustawienia → Układ i czułość HUD | Przesuwaj drążki i przyciski, zmieniaj ich rozmiary, czułość ruchu i celowania oraz widoczność sterowania. |
+| Ustawienia → Układ i czułość HUD | Wybierz profil A, B lub C. Przesuwaj drążki i przyciski, zmieniaj ich rozmiary, czułość ruchu i celowania oraz widoczność sterowania. Kliknij **Zastosuj**. |
 | Ustawienia → Bateria | Naciskaj, aby przełączyć tryb. Nad przyciskami jakości zobaczysz obowiązujące limity gry i bezczynnego menu oraz skalę grafiki 3D. |
 | Ustawienia → Dźwięk | Ustaw głośność efektów, muzyki i dialogów. Wybierz głos postaci i zdecyduj, czy drużyna ma odpowiadać przez radio. |
 | Ustawienia → Sterowanie | Sprawdź skróty klawiaturowe i sposób wywołania pauzy na ekranie dotykowym. |

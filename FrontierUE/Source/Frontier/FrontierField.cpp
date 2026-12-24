@@ -428,7 +428,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     {
         const float Before=P.Life;
         Damage(P,M.Power);
-        if(P.Life<Before)P.WorldFx.ArmorHit(P,A.Start+FVector(0,0,112));
+        if(P.Life<Before)P.WorldFx.ArmorHit(P,A.Start+FVector(0,0,112),Before-P.Life);
     }
     if (A.Boss || FVector::Dist2D(Player,A.Feet)<900) P.PlayCue(TEXT("OrbCast"));
     if (M.Echo && A.Repeat==0)
@@ -448,7 +448,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     A.Action=false;
     ++A.Step;
 }
-void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
+void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgent*> Neighbours)
 {
     using namespace FrontierEncounters;
     const FVector Player=P.Feet(),Delta=Player-A.Feet;
@@ -477,8 +477,9 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
         if (A.Radio<=0.f)
         {
             A.Radio=1.6f;
-            for (auto& Friend:Agents)
+            for (FAgent* Candidate:Neighbours)
             {
+                auto& Friend=*Candidate;
                 if (&Friend==&A || Friend.Memory>.2f || !Friend.Visible ||
                     !FrontierTactics::CanRelay(A.Sector,Friend.Sector,Friend.HP>0,Friend.Boss,
                         FVector::DistSquared2D(A.Feet,Friend.Feet),Friend.Feet.Z-A.Feet.Z)) continue;
@@ -532,8 +533,9 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
         if (!A.Boss)
         {
             int32 Busy=0;
-            for(const auto& Other:Agents) if(Other.Visible && Other.Action && Other.HP>0) ++Busy;
-            if(Busy>=FrontierTactics::Limit(P.MapId)) { A.Delay=.22f; return; }
+            const int32 Limit=FrontierTactics::Limit(P.MapId);
+            for(const FAgent* Other:Neighbours)
+                if(Other->Visible && Other->Action && Other->HP>0 && ++Busy>=Limit) { A.Delay=.22f; return; }
         }
         A.Action=true;
         A.Move=M;
@@ -562,10 +564,15 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
         }
         return;
     }
-    const double Drift=A.Boss?0:170.;
-    const FVector Patrol=A.Home+FVector(Drift*FMath::Sin(Timer*.69+A.Id),Drift*.55*FMath::Cos(Timer+A.Sector),0);
     const bool Investigate=!Seen && !A.Boss && A.Memory>0;
-    FVector Toward=Seen?Delta:(Investigate?A.LastContact:Patrol)-A.Feet;
+    if (!Seen && A.Boss) return;
+    FVector Toward=Delta;
+    if (!Seen)
+    {
+        const FVector Goal=Investigate?A.LastContact:
+            A.Home+FVector(170.*FMath::Sin(Timer*.69+A.Id),93.5*FMath::Cos(Timer+A.Sector),0);
+        Toward=Goal-A.Feet;
+    }
     double Stride=Seen?1.:Investigate?.73:.34;
     if (A.CoverTime>0 && A.Delay>0) Toward=A.Shelter-A.Feet;
     else if (Seen && Range<FMath::Max(94.,M.Reach*(Ranged?48.:70.)))
@@ -576,11 +583,12 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
         Toward=Side*((A.Step&1)?190.:-190.)-Axis*(Range<410.?245.:0.);
         Stride=.52;
     }
-    if ((!Seen && A.Boss) || Toward.Size2D()<26) return;
+    const double Length=Toward.Size2D();
+    if (Length<26) return;
     const double Speed=A.Boss?330.:Levels[A.Id][P.MapId-1].Speed*100.;
     const auto Direction=Toward.GetSafeNormal2D();
     A.Heading=FMath::FixedTurn(A.Heading,float((Seen?Delta:Direction).Rotation().Yaw),Dt*300.f);
-    const double Step=FMath::Min(Toward.Size2D(),Speed*Dt*Stride);
+    const double Step=FMath::Min(Length,Speed*Dt*Stride);
     for(double Angle:{0.,55.*A.Lane,-55.*A.Lane,92.*A.Lane})
     {
         const auto Along=Angle==0?Direction:FRotator(0,Angle,0).RotateVector(Direction);
@@ -589,8 +597,9 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt)
         else if (Next.X>=P.Campaign.Gate.X-65) continue;
         bool Crowded=false;
         if (!A.Boss && (Seen || Investigate))
-            for(const auto& Other:Agents)
+            for(const FAgent* Candidate:Neighbours)
             {
+                const auto& Other=*Candidate;
                 if (&A==&Other || !Other.Visible || Other.HP<=0 || FMath::Abs(Other.Feet.Z-Next.Z)>125.) continue;
                 const double Gap=FVector::DistSquared2D(Next,Other.Feet);
                 if (Gap<99.*99. && Gap<FVector::DistSquared2D(A.Feet,Other.Feet)) {Crowded=true;break;}
@@ -621,17 +630,25 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         }
     }
     if (P.bCheckpoint && Cache.IsValid()) Cache->SetVisibility(false);
+    // Keep references only for this tick, after Escort can add the ambush.
+    // Preserve sequential visibility changes: later agents retain last tick's
+    // state until their own turn. Never use the camera to filter attackers.
+    TArray<FAgent*,TInlineAllocator<32>> Neighbours;
+    const double ReachSq=FMath::Square(FMath::Max(4650.,P.Campaign.Classes[P.RoleIndex].Range*100.+150.));
+    for (auto& A:Agents) if (A.Visible) Neighbours.Add(&A);
     for (auto& A:Agents)
     {
         if (A.Boss) A.HP=P.Duel.HP+P.Duel.Armor;
-        const bool Show=A.HP>0 && (A.Boss?P.bCheckpoint:!P.bCheckpoint && FVector::DistSquared2D(A.Feet,Here)<FMath::Square(FMath::Max(4650.,P.Campaign.Classes[P.RoleIndex].Range*100.+150.)));
+        const double DistanceSq=A.HP>0 && !P.bCheckpoint ? FVector::DistSquared2D(A.Feet,Here):0.;
+        const bool Show=A.HP>0 && (A.Boss?P.bCheckpoint:!P.bCheckpoint && DistanceSq<ReachSq);
+        if (Show && !A.Visible) Neighbours.Add(&A);
         if (Show!=A.Visible) Refresh=0;
         A.Visible=Show;
         if (!Show) { A.ThinkDebt=0; continue; }
         A.ThinkDebt+=Dt;
-        if (A.ThinkDebt<FrontierTactics::Sleep(FVector::DistSquared2D(A.Feet,Here),
+        if (A.ThinkDebt<FrontierTactics::Sleep(DistanceSq,
             A.Action || A.Boss || A.Notice>0 || A.Flash>0 || A.Memory>0)) continue;
-        Think(P,A,FMath::Min(A.ThinkDebt,.14f));
+        Think(P,A,FMath::Min(A.ThinkDebt,.14f),MakeArrayView(Neighbours));
         A.ThinkDebt=0;
         if (A.Boss)
         {
@@ -655,7 +672,7 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         {
             const float Before=P.Life;
             Damage(P,S.Damage);
-            if(P.Life<Before)P.WorldFx.ArmorHit(P,Target-S.Velocity);
+            if(P.Life<Before)P.WorldFx.ArmorHit(P,Target-S.Velocity,Before-P.Life);
             Shots.RemoveAtSwap(I);
             if (P.Life<=0) return;
         }

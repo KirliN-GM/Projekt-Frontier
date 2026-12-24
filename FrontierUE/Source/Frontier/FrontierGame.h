@@ -17,6 +17,8 @@
 #include "FrontierRange.h"
 #include "FrontierLoadoutRules.h"
 #include "FrontierWorld.h"
+#include "FrontierRenderBudget.h"
+#include "FrontierDebrief.h"
 #include "FrontierGame.generated.h"
 
 class AFrontierPilot;
@@ -96,7 +98,7 @@ private:
     void PreviewPilotVoice(int32 Role);
     FString PilotSubtitle;
     int32 ReplySpeaker=INDEX_NONE;
-    int32 OutcomePage=0;
+    FFrontierDebrief Debrief;
     int32 MapId = 16;
     int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
     int32 OutcomeFirst = INDEX_NONE;
@@ -110,6 +112,9 @@ private:
     float SmoothedFPS = 0.f;
     FVector FiringDirection() const;
     void ApplyGraphics();
+    FrontierMobile::FRenderBudget SceneScale;
+    void SetSceneScale(int32 Percent);
+    void TrackFrameTime(double Seconds, int32 Target);
     void SetMenuBackdropHidden(bool bHide);
     double DeckActiveUntil = 0.;
     bool bDeckLimited = false;

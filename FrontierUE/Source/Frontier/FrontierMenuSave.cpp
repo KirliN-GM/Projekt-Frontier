@@ -32,23 +32,32 @@ bool UFrontierMenuSave::SetFirstNick(const FString& Value)
 
 bool UFrontierMenuSave::HasValidSettings() const
 {
-    auto Center=[](float X,float Y)
+    const auto Center=[](double X,double Y)
     {
         return (X==-1.f && Y==-1.f) || (X>=0 && X<=1 && Y>=0 && Y<=1);
     };
-    if (!HudCenters.IsEmpty() && HudCenters.Num()!=9) return false;
-    if (BatteryMode<0 || BatteryMode>2 || (!HudSizes.IsEmpty() && HudSizes.Num()!=9)) return false;
-    for (int32 Percent:HudSizes)
-        if (Percent<75 || Percent>150 || Percent%5!=0) return false;
-    for (const auto& Point:HudCenters)
-        if (!Center(Point.X,Point.Y)) return false;
+    const auto ValidHud=[&](const auto& Layout)
+    {
+        if (!Layout.HudCenters.IsEmpty() && Layout.HudCenters.Num()!=9) return false;
+        if (!Layout.HudSizes.IsEmpty() && Layout.HudSizes.Num()!=9) return false;
+        for (int32 Percent:Layout.HudSizes)
+            if (Percent<75 || Percent>150 || Percent%5!=0) return false;
+        for (const auto& Point:Layout.HudCenters)
+            if (!Center(Point.X,Point.Y)) return false;
+        return Layout.MoveSensitivity>=50 && Layout.MoveSensitivity<=200 &&
+            Layout.AimSensitivity>=50 && Layout.AimSensitivity<=200 &&
+            Layout.StickOpacity>=25 && Layout.StickOpacity<=100 &&
+            Layout.ButtonOpacity>=25 && Layout.ButtonOpacity<=100 &&
+            Center(Layout.StickLX,Layout.StickLY) && Center(Layout.StickRX,Layout.StickRY) &&
+            Layout.StickLSize>=.75f && Layout.StickLSize<=2.f && Layout.StickRSize>=.75f && Layout.StickRSize<=2.f;
+    };
+    if (ActiveHudProfile<0 || ActiveHudProfile>2 || !ValidHud(*this)) return false;
+    for (const auto& Layout:OtherHudProfiles)
+        if (!ValidHud(Layout)) return false;
     return Quality>=0 && Quality<=3 && MusicLevel>=0 && MusicLevel<=100 && EffectsLevel>=0 && EffectsLevel<=100
         && DialogueLevel>=0 && DialogueLevel<=100 && AimPriority>=0 && AimPriority<4
-        && MoveSensitivity>=50 && MoveSensitivity<=200 && AimSensitivity>=50 && AimSensitivity<=200
-        && StickOpacity>=25 && StickOpacity<=100 && ButtonOpacity>=25 && ButtonOpacity<=100
+        && BatteryMode>=0 && BatteryMode<=2
         && PilotVoice>=0 && PilotVoice<=2
-        && Center(StickLX,StickLY) && Center(StickRX,StickRY)
-        && StickLSize>=.75f && StickLSize<=2.f && StickRSize>=.75f && StickRSize<=2.f
         && InboxRead>=0 && InboxRead<=3 && InboxDeleted>=0 && InboxDeleted<=3 && NoticesRead>=0 && NoticesRead<=7
         && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
         && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
@@ -108,7 +117,8 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     }
     auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 16 && Defaults->FrameRate == 60
-        && Defaults->HudSizes.IsEmpty() && Defaults->BatteryMode==1
+        && Defaults->HudSizes.IsEmpty() && Defaults->BatteryMode==1 && Defaults->bAdaptiveResolution
+        && Defaults->ActiveHudProfile==0
         && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted
         && Defaults->bAutoAim && Defaults->PilotVoice==0 && Defaults->StickLSize==1.5f && Defaults->StickRSize==1.f);
     TestFalse(TEXT("Reject short name"),Defaults->SetFirstNick(TEXT("  X ")));
@@ -149,13 +159,19 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Saved->HudCenters[3]=FVector2D(.74,.37);
     Saved->HudSizes={75,80,85,90,100,115,125,140,150};
     Saved->BatteryMode=2;
+    Saved->bAdaptiveResolution=false;
+    Saved->ActiveHudProfile=1;
+    Saved->OtherHudProfiles[0].ButtonOpacity=35;
+    Saved->OtherHudProfiles[1].HudSizes={150,110,85,120,105,115,125,140,90};
     Saved->MoveSensitivity=170; Saved->AimSensitivity=55;
     Saved->StickOpacity=30; Saved->ButtonOpacity=75;
     Saved->DialogueLevel=65; Saved->bCrewReplies=false; Saved->AimPriority=3;
     TestTrue(TEXT("Save Pro and custom layout"),Saved->WriteSlot(Slot));
     const auto* Layout=UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("Independent HUD positions, controls, dialogue and targeting persisted"),
-        Layout->HudSizes==Saved->HudSizes && Layout->BatteryMode==2 &&
+        Layout->HudSizes==Saved->HudSizes && Layout->BatteryMode==2 && !Layout->bAdaptiveResolution &&
+        Layout->ActiveHudProfile==1 && Layout->OtherHudProfiles[0].ButtonOpacity==35 &&
+        Layout->OtherHudProfiles[1].HudSizes==Saved->OtherHudProfiles[1].HudSizes &&
         Layout->HudCenters==Saved->HudCenters && Layout->MoveSensitivity==170 && Layout->AimSensitivity==55 &&
         Layout->StickOpacity==30 && Layout->ButtonOpacity==75 && Layout->DialogueLevel==65 &&
         !Layout->bCrewReplies && Layout->AimPriority==3);
@@ -174,6 +190,15 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Saved->BatteryMode=3;
     TestFalse(TEXT("Reject unknown battery mode"), Saved->HasValidSettings());
     Saved->BatteryMode=0;
+    Saved->ActiveHudProfile=3;
+    TestFalse(TEXT("Reject unknown profile"),Saved->HasValidSettings());
+    Saved->ActiveHudProfile=0;
+    Saved->OtherHudProfiles[0].ButtonOpacity=0;
+    TestFalse(TEXT("Validate inactive profile opacity"),Saved->HasValidSettings());
+    Saved->OtherHudProfiles[0].ButtonOpacity=100;
+    Saved->OtherHudProfiles[1].HudSizes[2]=0;
+    TestFalse(TEXT("Validate inactive profile sizes"),Saved->HasValidSettings());
+    Saved->OtherHudProfiles[1].HudSizes.Reset();
     TestTrue(TEXT("Legacy layout and unrestricted battery mode"), Saved->HasValidSettings());
     Saved->AimPriority=4;
     TestFalse(TEXT("Reject invalid priority"),Saved->HasValidSettings());

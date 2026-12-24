@@ -10,6 +10,7 @@ struct FFrontierWorld
 {
     void Tick(AFrontierPilot& Pilot,float Seconds);
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
+    void Feedback(const AFrontierPilot& Pilot,AFrontierHUD& Hud,float Scale) const;
     void Impact(AFrontierPilot& Pilot,const FVector& Point,float Damage);
     void Present(AFrontierPilot& Pilot);
     bool Traces3D() const;
@@ -17,8 +18,12 @@ struct FFrontierWorld
                  double Floor,float ArmorBefore,float ArmorAfter,bool Defeated,bool Boss,bool Bullet=true);
     void BossHit(AFrontierPilot& Pilot,const FVector& Point,const FVector& Direction,
                  float Damage,float ArmorBefore,bool Bullet=true);
-    void ArmorHit(AFrontierPilot& Pilot,const FVector& From);
+    void ArmorHit(AFrontierPilot& Pilot,const FVector& From,float Damage=10.f);
     void Explosion(AFrontierPilot& Pilot,const FVector& Centre,float Radius,bool Cold);
+    void Fall(AFrontierPilot& Pilot,float Seconds);
+    void ResetFeedback(AFrontierPilot& Pilot);
+    float DownAge=0,DownSide=0;
+    double DownDistance=0;
     bool Shielded() const;
     int32 Supplies() const;
 

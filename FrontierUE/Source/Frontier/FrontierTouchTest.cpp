@@ -1,7 +1,125 @@
 #include "FrontierTouch.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierHudProfilesTest, "Frontier.Data.HudProfiles",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierHudProfilesTest::RunTest(const FString&)
+{
+    using namespace FrontierTouch;
+    for (const FIntPoint Screen : {FIntPoint(960,540),FIntPoint(1280,720),FIntPoint(1440,1080),
+        FIntPoint(2170,1080),FIntPoint(2400,1080)})
+    {
+        const float W=Screen.X,H=Screen.Y;
+        auto* Preferences=NewObject<UFrontierMenuSave>();
+        // Model the pre-profile fields of a returning player.
+        Preferences->StickLX=.21f;
+        Preferences->StickLY=.62f;
+        Preferences->MoveSensitivity=140;
+        Preferences->ButtonOpacity=85;
+        Preferences->HudSizes.Init(100,ButtonCount);
+        Preferences->HudSizes[IndexOf(EControl::Fire)]=145;
+        Preferences->HudCenters.Init(FVector2D(-1.,-1.),ButtonCount);
+        Preferences->HudCenters[IndexOf(EControl::Jump)]={.38,.36};
+        Preferences->bSwap=true;
+        Preferences->bAutoAim=true;
+        FStickEditor Editor;
+        const FStickPanel Panel{W,FLayout(W,H,Preferences).Scale};
+        const auto Tap=[&](const FBox2D& Rect){return Editor.Input(W,H,Rect.GetCenter(),true,false);};
+        const auto SelectProfile=[&](int32 Slot)
+        {
+            Tap(Panel.Profile(Slot));
+            TestEqual(TEXT("Touch selects requested HUD"),Editor.ActiveProfile,Slot);
+        };
+        const auto Reload=[&]()
+        {
+            TArray<uint8> Bytes;
+            if (!UGameplayStatics::SaveGameToMemory(Preferences,Bytes)) return false;
+            Preferences=Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromMemory(Bytes));
+            return Preferences!=nullptr;
+        };
+        const auto IsOriginal=[&]()
+        {
+            return Editor.Draft.Center[0].Equals(FVector2D(.21,.62),.0001) &&
+                Editor.Draft.Custom[IndexOf(EControl::Jump)].Equals(FVector2D(.38,.36),.0001) &&
+                Editor.Draft.ButtonSize[IndexOf(EControl::Fire)]==145 &&
+                Editor.Draft.MoveSensitivity==140 && Editor.Draft.ButtonOpacity==85;
+        };
+        Editor.Begin(Preferences);
+        TestTrue(TEXT("Previous preferences open as A"),Editor.ActiveProfile==0 && IsOriginal());
+        SelectProfile(1);
+        TestTrue(TEXT("B starts at defaults, inherits only global mode"),Editor.Draft.ButtonOpacity==100 &&
+            !Editor.Draft.bManualFire && !Editor.Draft.bCustom && Editor.Draft.Center[0].X<0);
+        Tap(Panel.Tab(1));
+        Tap(Panel.SizeStep(false));
+        Tap(Panel.Select(true));
+        Tap(Panel.SizeStep(true));
+        Tap(Panel.Select(true));
+        Tap(Panel.SizeStep(true));
+        SelectProfile(2);
+        Tap(Panel.Tab(2));
+        Tap(Panel.Step(1,true));
+        Tap(Panel.Tab(3));
+        Tap(Panel.Step(0,false));
+        SelectProfile(0);
+        TestTrue(TEXT("B and C edits do not affect A"),IsOriginal());
+        SelectProfile(1);
+        TestTrue(TEXT("Draft changes survive switching and stay off the live HUD"),
+            Editor.Draft.ButtonSize[0]==105 && Preferences->ActiveHudProfile==0 && Preferences->HudSizes[0]==100);
+        TestTrue(TEXT("Apply button"),Tap(Panel.Command(2))==EStickResult::Apply);
+        Editor.Apply(Preferences);
+        if (!TestTrue(TEXT("Round-trip active B"),Reload())) return false;
+        TestTrue(TEXT("The correct active HUD feeds input and rendering"),Preferences->ActiveHudProfile==1 &&
+            FMath::IsNearlyEqual(Preferences->StickLSize,1.45f,1.e-6f) &&
+            FMath::IsNearlyEqual(Preferences->StickRSize,1.05f,1.e-6f) &&
+            FStickConfig(Preferences).ButtonSize[0]==105 && Preferences->HudCenters.IsEmpty() &&
+            Preferences->bSwap && Preferences->bAutoAim);
+        Editor.Begin(Preferences);
+        SelectProfile(0);
+        Tap(Panel.Command(0));
+        SelectProfile(2);
+        TestTrue(TEXT("C restored independently"),Editor.Draft.AimSensitivity==105 &&
+            Editor.Draft.StickOpacity==95 && Editor.Draft.ButtonSize[0]==100);
+        Tap(Panel.Command(0));
+        TestTrue(TEXT("Cancel discards edits on multiple profiles"),Tap(Panel.Command(1))==EStickResult::Cancel);
+        Preferences->bAutoAim=false;
+        Editor.Begin(Preferences);
+        TestTrue(TEXT("Cancel retains B as the active profile"),Editor.ActiveProfile==1);
+        SelectProfile(0);
+        TestTrue(TEXT("Pro reveals stored A trigger after cancelled reset"),IsOriginal() && Editor.Draft.bManualFire);
+        SelectProfile(2);
+        TestTrue(TEXT("C unchanged after cancel"),Editor.Draft.AimSensitivity==105 && Editor.Draft.StickOpacity==95);
+        Tap(Panel.Command(0));
+        Editor.Apply(Preferences);
+        if (!TestTrue(TEXT("Round-trip active C"),Reload())) return false;
+        Editor.Begin(Preferences);
+        TestTrue(TEXT("Reset applies only to C"),Editor.ActiveProfile==2 && Editor.Draft.AimSensitivity==100 &&
+            Editor.Draft.StickOpacity==100 && Editor.Draft.bManualFire);
+        SelectProfile(1);
+        TestTrue(TEXT("B retained after C reset"),Editor.Draft.ButtonSize[0]==105);
+        SelectProfile(0);
+        TestTrue(TEXT("A retained after C reset"),IsOriginal());
+        Editor.Apply(Preferences);
+        if (!TestTrue(TEXT("Round-trip active A"),Reload())) return false;
+        Editor.Begin(Preferences);
+        TestTrue(TEXT("Original trigger remains available in Pro"),Editor.ActiveProfile==0 && IsOriginal() &&
+            FLayout(W,H,Preferences).bManualFire);
+
+        FStickConfig Large;
+        for (auto& V:Large.ButtonSize) V=150;
+        const FLayout Bounds(W,H,Large);
+        const auto FirstKey=Bounds.Bounds(IndexOf(EControl::Swap),Bounds.Swap);
+        TestTrue(TEXT("Profiles clear toolbar, tabs and command buttons"),
+            Panel.Tab(3).Max.X<Panel.Profile(0).Min.X && Panel.Profile(0).Max.X<Panel.Profile(1).Min.X &&
+            Panel.Profile(1).Max.X<Panel.Profile(2).Min.X && Panel.Profile(2).Max.X<Panel.Command(0).Min.X &&
+            Panel.Command(2).Max.X<FirstKey.Center.X-FirstKey.Half.X && Panel.Profile(0).Max.Y<Panel.Card(1).Min.Y);
+    }
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierTwinSticksTest, "Frontier.Data.TwinSticks",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |

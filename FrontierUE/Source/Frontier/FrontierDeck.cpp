@@ -582,6 +582,11 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         ApplyGraphics();
         SaveChoices();
         break;
+    case A::Adaptive:
+        Pref.bAdaptiveResolution=!Pref.bAdaptiveResolution;
+        ApplyGraphics();
+        SaveChoices();
+        break;
     default: break;
     }
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_MENU page=%d action=%d role=%d map=%d paused=%d"),

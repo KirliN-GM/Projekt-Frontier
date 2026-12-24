@@ -2,7 +2,7 @@
 namespace FrontierRewards
 {
 constexpr float RevealTime=1.65f;
-constexpr float Center(bool Complete) { return Complete?211.f:94.f; }
+constexpr float Center(bool Complete) { return Complete?267.f:94.f; }
 constexpr float Ease(float T)
 {
     return T<=0.f?0.f:T>=1.f?1.f:T*T*(3.f-2.f*T);

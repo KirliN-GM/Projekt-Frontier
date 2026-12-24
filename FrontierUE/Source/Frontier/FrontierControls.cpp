@@ -150,7 +150,12 @@ void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Confi
 
 void FStickEditor::Begin(const UFrontierMenuSave* Preferences)
 {
+    ActiveProfile=Preferences?FMath::Clamp(Preferences->ActiveHudProfile,0,ProfileCount-1):0;
     Draft=FStickConfig(Preferences);
+    int32 Other=0;
+    for (int32 I=0;I<ProfileCount;++I)
+        if (I!=ActiveProfile)
+            Profiles[I]=Preferences?FStickConfig(Preferences->OtherHudProfiles[Other++],Draft.bManualFire):FStickConfig{};
     Page=0;
     Selected=0;
     Blocked=false;
@@ -160,25 +165,12 @@ void FStickEditor::Begin(const UFrontierMenuSave* Preferences)
 void FStickEditor::Apply(UFrontierMenuSave* Preferences) const
 {
     if (!Preferences) return;
-    Preferences->StickLX=Draft.Center[0].X;
-    Preferences->StickLY=Draft.Center[0].Y;
-    Preferences->StickRX=Draft.Center[1].X;
-    Preferences->StickRY=Draft.Center[1].Y;
-    Preferences->StickLSize=Draft.Size[0];
-    Preferences->StickRSize=Draft.Size[1];
-    Preferences->MoveSensitivity=Draft.MoveSensitivity;
-    Preferences->AimSensitivity=Draft.AimSensitivity;
-    Preferences->StickOpacity=Draft.StickOpacity;
-    Preferences->ButtonOpacity=Draft.ButtonOpacity;
-    Preferences->HudCenters.Reset();
-    if (Draft.bCustom) Preferences->HudCenters.Append(Draft.Custom,ButtonCount);
-    Preferences->HudSizes.Reset();
-    for (const int32 Percent:Draft.ButtonSize)
-        if (Percent!=100)
-        {
-            Preferences->HudSizes.Append(Draft.ButtonSize,ButtonCount);
-            break;
-        }
+    static_assert(UE_ARRAY_COUNT(Preferences->OtherHudProfiles)==ProfileCount-1);
+    Preferences->ActiveHudProfile=ActiveProfile;
+    Draft.Store(*Preferences);
+    int32 Other=0;
+    for (int32 I=0;I<ProfileCount;++I)
+        if (I!=ActiveProfile) Profiles[I].Store(Preferences->OtherHudProfiles[Other++]);
 }
 
 int32 FStickEditor::Value(int32 I) const
@@ -218,6 +210,14 @@ EStickResult FStickEditor::Input(float W,float H,FVector2D Point,bool Pressed,bo
             if (Panel.Tab(I).IsInsideOrOn(Point))
             {
                 Page=I;
+                return EStickResult::None;
+            }
+        for (int32 I=0;I<ProfileCount;++I)
+            if (Panel.Profile(I).IsInsideOrOn(Point))
+            {
+                Profiles[ActiveProfile]=Draft;
+                ActiveProfile=I;
+                Draft=Profiles[I];
                 return EStickResult::None;
             }
         if (Panel.Command(0).IsInsideOrOn(Point))
@@ -382,15 +382,25 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
             const bool Current=Editor.Page==I;
             Box(Tab,Current?FLinearColor(.018f,.176f,.208f):Blue);
             if (Current) DrawRect(Aqua,Tab.Min.X,Tab.Max.Y-4*S,Tab.GetSize().X,4*S);
-            Label(Tabs[I],Tab.GetCenter(),150,20,Current?Aqua:White);
+            Label(Tabs[I],Tab.GetCenter(),Tab.GetSize().X/S-12,20,Current?Aqua:White);
         }
-        const TCHAR* Commands[]={EN?TEXT("RESET"):TEXT("DOMYŚLNE"),EN?TEXT("CANCEL"):TEXT("ANULUJ"),
+        const TCHAR* Letters[]={TEXT("A"),TEXT("B"),TEXT("C")};
+        for (int32 I=0;I<FStickEditor::ProfileCount;++I)
+        {
+            const FBox2D Button=Panel.Profile(I);
+            const bool Current=Editor.ActiveProfile==I;
+            const FVector2D Center=Button.GetCenter();
+            Box(Button,Current?Amber:Blue);
+            Label(EN?TEXT("PROFILE"):TEXT("PROFIL"),Center-FVector2D(0,21*S),68,14,Current?Navy:White);
+            Label(Letters[I],Center+FVector2D(0,13*S),68,31,Current?Navy:Amber);
+        }
+        const FString Commands[]={FString::Printf(TEXT("RESET %s"),Letters[Editor.ActiveProfile]),EN?TEXT("CANCEL"):TEXT("ANULUJ"),
             EN?TEXT("APPLY"):TEXT("ZASTOSUJ")};
         for (int32 I=0;I<3;++I)
         {
             const FBox2D Button=Panel.Command(I);
             Box(Button,I==2?Aqua:Highlight);
-            Label(Commands[I],Button.GetCenter(),138,21,I==2?Navy:White);
+            Label(Commands[I],Button.GetCenter(),Button.GetSize().X/S-12,21,I==2?Navy:White);
         }
         if (Editor.Page==0)
         {
@@ -398,10 +408,10 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
             const FLinearColor Red(1.f,.19f,.12f);
             const TCHAR* Hint=Warning?
                 (EN?TEXT("Space reserved. Release to keep the last valid position."):TEXT("Zajęte miejsce. Puść, aby zachować ostatnią wolną pozycję.")):
-                (EN?TEXT("Drag a stick or a button to move it. Apply to save your layout."):
-                    TEXT("Przeciągaj drążki i przyciski. Wybierz ZASTOSUJ, aby zapisać układ."));
+                (EN?TEXT("Drag controls. APPLY saves all profiles and activates the selected one."):
+                    TEXT("Przeciągaj elementy. ZASTOSUJ zapisuje profile i włącza wybrany."));
             Label(EN?TEXT("HUD LAYOUT"):TEXT("UKŁAD HUD"),{26*S,166*S},215,24,White,0);
-            Label(Hint,{256*S,166*S},942,21,Warning?Red:Aqua,0);
+            Label(Hint,{256*S,166*S},804,21,Warning?Red:Aqua,0);
             if (Warning)
             {
                 const FVector2D V=Editor.Ghost;
@@ -418,9 +428,9 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
                 EN?TEXT("SWAP"):TEXT("ZAMIEŃ"),EN?TEXT("VIEW"):TEXT("WIDOK"),EN?TEXT("PAUSE"):TEXT("PAUZA"),
                 EN?TEXT("SETTINGS"):TEXT("OPCJE"),EN?TEXT("FIRE"):TEXT("OGIEŃ"),EN?TEXT("SWITCH WEAPON"):TEXT("ZMIEŃ BROŃ")};
             static_assert(UE_ARRAY_COUNT(Names)==ButtonCount+2);
-            Box(Panel.Rect(24,126,418,94),Blue);
-            Label(Names[Editor.Selected],{233*S,153*S},218,20,White);
-            Label(FString::Printf(TEXT("%d%%"),Editor.Value(Editor.Selected)),{233*S,192*S},216,29,Aqua);
+            Box(Panel.Rect(24,126,386,94),Blue);
+            Label(Names[Editor.Selected],{217*S,153*S},188,20,White);
+            Label(FString::Printf(TEXT("%d%%"),Editor.Value(Editor.Selected)),{217*S,192*S},188,29,Aqua);
             for (const bool Next:{false,true})
             {
                 const FBox2D Rect=Panel.Select(Next);
@@ -430,8 +440,8 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
                 for (const float Sign:{-1.f,1.f})
                     DrawLine(Center.X-Step,Center.Y+Sign*17*S,Center.X+Step,Center.Y,Aqua,4*S);
             }
-            Label(EN?TEXT("Tap a control"):TEXT("Dotknij elementu"),{1082*S,155*S},228,21,White);
-            Label(EN?TEXT("to select it"):TEXT("aby go wybrać"),{1082*S,188*S},228,19,Aqua);
+            Label(EN?TEXT("Tap a control"):TEXT("Dotknij elementu"),{964*S,155*S},192,21,White);
+            Label(EN?TEXT("to select it"):TEXT("aby go wybrać"),{964*S,188*S},192,19,Aqua);
             Box(Panel.SizeSlider(),Blue);
         }
         for (int32 I=0;I<(Sizing?1:2);++I)

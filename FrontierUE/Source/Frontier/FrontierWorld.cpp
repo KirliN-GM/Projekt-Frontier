@@ -156,6 +156,8 @@ namespace FrontierWeather
 struct FFrontierEnvironment
 {
     FrontierImpact::FPool Impacts;
+    FrontierCombatFX::FIndicators Incoming;
+    FrontierCombatFX::FContact Marker;
     FrontierWeather::FClock Clock;
     FrontierWeather::FVault Vault;
     TArray<FrontierWeather::FContainer> Props;
@@ -176,6 +178,12 @@ struct FFrontierEnvironment
     bool HasVault=false;
     FString Message;
     int32 Map=0;
+    void FadeBurst(float Dt)
+    {
+        if(BurstAge>=.42f)return;
+        BurstAge+=Dt;
+        if(Blast.IsValid())Blast->SetIntensity(440*FrontierWeather::Ease(1-BurstAge/.42f));
+    }
     void Chamber(FrontierWeather::FWorkshop& W);
     void Atmosphere(FVector Hero,int32 Quality);
 };
@@ -440,11 +448,9 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
     }
     S.Atmosphere(Here,P.Preferences->Quality);
     S.Impacts.Advance(Seconds,P.Preferences->Quality);
-    if(S.BurstAge<.42f && S.Blast.IsValid())
-    {
-        S.BurstAge+=Seconds;
-        S.Blast->SetIntensity(440*Ease(1-S.BurstAge/.42f));
-    }
+    S.Incoming.Advance(Seconds);
+    if(S.Marker.Age<1.f)S.Marker.Age+=Seconds;
+    S.FadeBurst(Seconds);
     for(int32 I=S.Bursts.Num()-1;I>=0;--I)
     {
         S.Bursts[I].Age+=Seconds;
@@ -496,7 +502,14 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
         const FVector D=Here-Grid.Centre;
         if(FMath::Abs(D.X)>6900){Grid.Pad={};continue;}
         const auto Old=Grid.Pad.Phase;
-        if(Grid.Pad.Tick(Seconds,D.X,D.Y,D.Z))P.Field.Damage(P,S.Map<8?7.f:S.Map<10?8.f:9.f);
+        if(Grid.Pad.Tick(Seconds,D.X,D.Y,D.Z))
+        {
+            const float HealthBefore=P.Life;
+            P.Field.Damage(P,S.Map<8?7.f:S.Map<10?8.f:9.f);
+            // The whole strip is live. A centred pulse avoids pointing the
+            // player towards its middle when the damage came from below.
+            if(P.Life<HealthBefore)ArmorHit(P,Here,HealthBefore-P.Life);
+        }
         if(Old==FPad::EPhase::Idle && Grid.Pad.Phase==FPad::EPhase::Charge)P.PlayCue(TEXT("Warning"));
         if(Old==FPad::EPhase::Charge && Grid.Pad.Phase==FPad::EPhase::Surge)P.PlayCue(TEXT("Surge"));
     }
@@ -521,6 +534,12 @@ void FFrontierWorld::Contact(AFrontierPilot& P,const FVector& Point,const FVecto
     if(!P.View || FFrontierFrustum(*P.View).Outside(Point))return;
     const bool Broken=ArmorBefore>0 && ArmorAfter<=0;
     const bool Plated=ArmorBefore>0;
+    using FrontierCombatFX::EConfirm;
+    State->Marker.Register(Point,Defeated?EConfirm::Defeat:Broken?EConfirm::Breach:
+        Plated?EConfirm::Plate:EConfirm::Impact);
+    if((Defeated && !Boss) || (Broken && !Defeated))
+        Fx.Waves.Add(FVector(Point.X,Point.Y,Floor),Defeated?103.f:72.f,
+            Defeated?FrontierCombatFX::EWave::Defeat:FrontierCombatFX::EWave::Breach,!Defeated);
     Fx.Spray(Point,Defeated ? Direction : -Direction,Floor+1.5,Plated,Defeated || Broken,
         false,Boss?1.32f:1.f);
     if(Broken && !Defeated)
@@ -541,14 +560,63 @@ void FFrontierWorld::BossHit(AFrontierPilot& P,const FVector& Point,const FVecto
     Contact(P,Point,Direction,P.BossPosition().Z,ArmorBefore,P.Duel.Armor,P.Duel.HP<=0,true,Bullet);
 }
 
-void FFrontierWorld::ArmorHit(AFrontierPilot& P,const FVector& From)
+void FFrontierWorld::ArmorHit(AFrontierPilot& P,const FVector& From,float Damage)
 {
-    if(!State || !P.View)return;
+    if(!State || Damage<=0)return;
     const FVector Origin=P.Feet()+FVector(0,0,108);
+    State->Incoming.Hit(From-Origin,Damage);
     const FVector Normal=(From-Origin).GetSafeNormal();
+    const bool Lethal=P.Life<=0;
+    if(Lethal)
+    {
+        DownSide=float(-FVector::DotProduct(Normal,P.GetActorRightVector()));
+        const auto Feet=P.Feet();
+        FHitResult Floor;
+        if(P.GetWorld()->LineTraceSingleByChannel(Floor,Feet+FVector(0,0,8),Feet-FVector(0,0,530),
+            ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FrontierDownFloor),false,&P)))
+            DownDistance=FMath::Max(0.,Feet.Z-Floor.ImpactPoint.Z);
+        State->Impacts.Waves.Add(Feet-FVector(0,0,DownDistance),132.f,FrontierCombatFX::EWave::Defeat,true);
+    }
     const FVector Point=Origin+Normal*41.;
-    if(FFrontierFrustum(*P.View).Outside(Point))return;
-    State->Impacts.Spray(Point,Normal,P.Feet().Z+2.,P.IncomingMultiplier()<1.f,false,false,.69f);
+    if(!P.View || FFrontierFrustum(*P.View).Outside(Point))return;
+    // Debris from a mid-jump death must bounce on the same deck as the rig.
+    State->Impacts.Spray(Point,Normal,P.Feet().Z+2.-DownDistance,Lethal || P.IncomingMultiplier()<1.f,
+        Lethal,false,Lethal?1.18f:.69f);
+}
+
+void FFrontierWorld::Fall(AFrontierPilot& P,float Seconds)
+{
+    // Damage and the world simulation are frozen. Only the rig and transient
+    // effects finish playing, and a retry is accepted from the very first frame.
+    if(DownAge>=1.35f)return;
+    const float Previous=DownAge;
+    DownAge+=Seconds;
+    P.Hurt=FMath::Max(0.f,P.Hurt-Seconds);
+    P.Flash=0;
+    if(Previous<1.17f)P.UpdatePose(Seconds,{});
+    if(!State)return;
+    State->Incoming.Advance(Seconds);
+    State->Impacts.Advance(Seconds,P.Preferences->Quality);
+    State->FadeBurst(Seconds);
+    Present(P);
+}
+
+void FFrontierWorld::ResetFeedback(AFrontierPilot& P)
+{
+    DownAge=DownSide=0;
+    DownDistance=0;
+    if(!State)return;
+    State->Incoming={};
+    State->Marker={};
+    State->Bursts.Reset();
+    State->BurstAge=1.f;
+    if(State->Blast.IsValid())State->Blast->SetIntensity(0);
+    auto& Fx=State->Impacts;
+    Fx.Waves.Active.Reset();
+    Fx.Sparks.Reset();
+    Fx.Traces.Reset();
+    Fx.Contact=false;
+    Present(P);
 }
 
 void FFrontierWorld::Explosion(AFrontierPilot& P,const FVector& Centre,float Radius,bool Cold)
@@ -565,13 +633,15 @@ void FFrontierWorld::Explosion(AFrontierPilot& P,const FVector& Centre,float Rad
     }
     S.Impacts.Spray(Centre,FVector::UpVector,Centre.Z-92.,Cold,true,true,
         FMath::Clamp(Radius/340.f,.66f,1.3f));
-    if(S.Bursts.Num()<6)S.Bursts.Add(FrontierWeather::FFragment{Centre,0,Radius,Hue});
+    if(S.Impacts.Ready())
+        S.Impacts.Waves.Add(Centre-FVector(0,0,92),Radius,FrontierCombatFX::EWave::Blast,Cold);
+    else if(S.Bursts.Num()<6)S.Bursts.Add(FrontierWeather::FFragment{Centre,0,Radius,Hue});
+    S.BurstAge=0;
     if(S.Blast.IsValid())
     {
         S.Blast->SetWorldLocation(Centre);
         S.Blast->SetLightColor(Hue);
         S.Blast->SetIntensity(440);
-        S.BurstAge=0;
     }
 }
 
@@ -628,14 +698,18 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
             }
         }
         auto Near=[&](FVector Feet){return FVector::Dist(Centre,Feet+FVector(0,0,100))<=Radius;};
+        const float LifeBefore=P.Life;
         if(P.bShip)
         {
             for(auto& Guard:P.Patrol.Guards)
                 if(Guard.Alive() && Guard.Post.Sector==P.SectorIndex() && Guard.Post.Sector!=4 && Near(Guard.Location))
                 {
+                    const float PlateBefore=Guard.HP.Armor;
                     Guard.Figure.Recoil(Guard.Location-Centre,250,Guard.HP.Armor>0,
                         Guard.HP.Armor>0 && Guard.HP.Armor<=250,P.Patrol.Time);
                     P.Patrol.HitGuard(P,&Guard,250);
+                    Contact(P,Guard.Location+FVector(0,0,100),Guard.Location-Centre,
+                        Guard.Location.Z,PlateBefore,Guard.HP.Armor,!Guard.Alive(),false,false);
                 }
             if(Near(P.Feet()))P.Patrol.Damage(P,250);
         }
@@ -648,10 +722,12 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
                 Foe.Figure.Recoil(Foe.Feet-Centre,250,false,false,P.Field.Timer);
                 Foe.Notice=5;
                 Foe.Flash=.1f;
+                Contact(P,Foe.Feet+FVector(0,0,100),Foe.Feet-Centre,Foe.Feet.Z,0,0,Foe.HP<=0,false,false);
                 if(Foe.HP<=0){P.NoteKill(Foe.Id); P.Field.Refresh=0;}
             }
             if(Near(P.Feet()))P.Field.Damage(P,250);
         }
+        if(P.Life<LifeBefore)ArmorHit(P,Centre,LifeBefore-P.Life);
         return;
     }
     if(ActorHit || !P.View || !Fx.Ready() || FFrontierFrustum(*P.View).Outside(Point))return;
@@ -668,6 +744,91 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
     const FVector N=Hit.ImpactNormal;
     const FVector Reflection=Approach-2.*FVector::DotProduct(N,Approach)*N;
     Fx.Spray(Hit.ImpactPoint+N,N+Reflection*.75,N.Z>.7?Point.Z:Point.Z-128.,P.RoleIndex==3,false,false);
+}
+
+void FFrontierWorld::Feedback(const AFrontierPilot& P,AFrontierHUD& Hud,float Scale) const
+{
+    using namespace FrontierCombatFX;
+    if(!State || !P.View || !Hud.Canvas || P.bCleared)return;
+    const auto& FeedbackState=State->Incoming;
+    const double W=Hud.Canvas->SizeX,H=Hud.Canvas->SizeY;
+    const FVector2D Centre(W*.5,H*.5);
+    auto Line=[&](FVector2D A,FVector2D B,FLinearColor Color,float Width)
+    {
+        Hud.DrawLine(A.X,A.Y,B.X,B.Y,Color,Width*Scale);
+    };
+    const FVector Right=P.View->GetRightVector().GetSafeNormal2D();
+    for(const FBearing& B:FeedbackState.Arcs)
+    {
+        if(!B.Active())continue;
+        const auto Axis=B.Screen(Right);
+        const FVector2D Tangent(-Axis.Y,Axis.X);
+        const float Alpha=B.Alpha();
+        const float Flash=1.f-FrontierReaction::Smooth(B.Age/.23f);
+        const double Radius=(125.+Flash*13.)*Scale;
+        const double Width=.17+.065*B.Force;
+        const FLinearColor Shadow(.025f,.003f,.006f,.88f*Alpha);
+        const FLinearColor Red(1.f,.055f+.09f*Flash,.015f,Alpha);
+        const FLinearColor Peach(1.f,.54f+.34f*Flash,.24f+.35f*Flash,Alpha);
+        // Three segments on either side leave a narrow notch at the apex.
+        // The tall centre chevron remains readable over hot explosions.
+        for(double Sign:{-1.,1.})
+        {
+            const FVector2D Wing=Tangent*Sign;
+            auto Edge=[&](double T)
+            {
+                const double U=.05+T*Width;
+                return Centre+Radius*((1.-.5*U*U)*Axis+Wing*U);
+            };
+            const FVector2D Side=Centre+Axis*(Radius-3.*Scale)+Wing*(10.*Scale);
+            const FVector2D Tip=Centre+Axis*(Radius+8.*Scale);
+            Line(Side,Tip,Shadow,7.f);
+            Line(Side,Tip,Peach,3.8f);
+            for(int32 I=0;I<3;++I)
+            {
+                const FVector2D A=Edge(I/3.),D=Edge((I+1)/3.);
+                const float Weight=6.f-I*1.6f+2.f*B.Force;
+                Line(A,D,Shadow,Weight+2.6f);
+                Line(A,D,Red,Weight);
+            }
+        }
+    }
+    if(FeedbackState.Underfoot<.54f)
+    {
+        const float T=FeedbackState.Underfoot/.54f;
+        const double R=(42.+T*22.)*Scale;
+        for(const FVector2D V:{FVector2D(0,-1),FVector2D(1,0),FVector2D(0,1),FVector2D(-1,0)})
+        {
+            const FVector2D Arm(-V.Y*10.*Scale,V.X*10.*Scale), Mid=Centre+V*R;
+            Line(Mid-Arm,Mid+Arm,{.05f,.015f,.002f,1-T},6.f);
+            Line(Mid-Arm,Mid+Arm,{1,.22f,.01f,1-T},3.f);
+        }
+    }
+    const auto& M=State->Marker;
+    if(P.Life<=0 || M.Age>=M.Duration())return;
+    const FVector At=Hud.Project(M.Point);
+    if(At.Z<=0 || At.X<0 || At.X>W || At.Y<0 || At.Y>H)return;
+    const float T=M.Age/M.Duration(), Alpha=1.f-FrontierReaction::Smooth(T);
+    const bool Strong=M.Kind>=EConfirm::Breach;
+    const FLinearColor Ink(.01f,.018f,.035f,.9f*Alpha);
+    const FLinearColor Tint=M.Kind==EConfirm::Defeat?FLinearColor(1.f,.09f,.04f,Alpha):
+        M.Kind==EConfirm::Breach?FLinearColor(1.f,.7f,.06f,Alpha):
+        M.Kind==EConfirm::Plate?FLinearColor(.07f,.86f,1.f,Alpha):FLinearColor(1.f,1.f,1.f,Alpha);
+    const FVector2D Pivot(At.X,At.Y);
+    const double Gap=4.5+T*(Strong?7.:3.);
+    for(double X:{-1.,1.})for(double Y:{-1.,1.})
+    {
+        const FVector2D V(X*Scale,Y*Scale);
+        const auto A=Pivot+V*Gap,D=Pivot+V*(Gap+(Strong?7.:4.));
+        Line(A,D,Ink,Strong?5.8f:4.f);
+        Line(A,D,Tint,Strong?3.5f:2.f);
+        if(Strong)
+        {
+            const FVector2D End=D-FVector2D(5.*V.X,0);
+            Line(D,End,Ink,4.f);
+            Line(D,End,Tint,2.f);
+        }
+    }
 }
 
 void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
@@ -690,7 +851,6 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
         FLinearColor Spark=Burst.Color;
         Spark.A=1-T;
         Hud.Arc(Burst.Centre,Burst.Radius*Ease(T),0,2*PI,Spark);
-        if(Traces3D())continue;
         for(int32 I=0;I<16;++I)
         {
             const double A=I*(2*PI/16);
@@ -758,3 +918,70 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
     Hud.DrawRect(Color,X-13*Scale,Y-6*Scale,3*Scale,TH+12*Scale);
     Hud.DrawText(Label,Color,X,Y,Font,TextScale);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierCombatFXTest,"Frontier.Data.CombatFX",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
+bool FFrontierCombatFXTest::RunTest(const FString&)
+{
+    using namespace FrontierCombatFX;
+    FIndicators Ring;
+    auto Count=[&]()
+    {
+        int32 Total=0;
+        for(const auto& B:Ring.Arcs)Total+=B.Active()?1:0;
+        return Total;
+    };
+    Ring.Hit(FVector(100,0,0),0.f);
+    Ring.Hit(FVector(0,0,-108),5.f);
+    TestTrue(TEXT("No false bearing for a dodge or damage from the floor"),Count()==0 && Ring.Underfoot==0.f);
+    Ring.Hit(FVector(500,0,50),15.f);
+    const auto& B=Ring.Arcs[0];
+    for(double Pitch:{-55.,-12.,19.})
+    {
+        const auto Right=[&](double Yaw){return FRotator(Pitch,Yaw,0).Quaternion().GetAxisY().GetSafeNormal2D();};
+        TestTrue(TEXT("Front"),B.Screen(Right(0)).Equals(FVector2D(0,-1),.001));
+        TestTrue(TEXT("Rear"),B.Screen(Right(180)).Equals(FVector2D(0,1),.001));
+        TestTrue(TEXT("Left"),B.Screen(Right(90)).Equals(FVector2D(-1,0),.001));
+        TestTrue(TEXT("Right"),B.Screen(Right(-90)).Equals(FVector2D(1,0),.001));
+    }
+    Ring.Advance(.4f);
+    Ring.Hit(FVector(500,20,0),100.f);
+    TestTrue(TEXT("Burst merges, force capped"),Count()==1 && B.Age==0 && B.Force==1.f);
+    for(int32 I=1;I<=7;++I)Ring.Hit(FRotator(0,45.*I,0).Vector()*300.,12.f);
+    TestEqual(TEXT("Bounded directions"),Count(),4);
+    Ring.Advance(.68f);
+    TestTrue(TEXT("Flank fades"),B.Active() && B.Alpha()>0 && B.Alpha()<.5f);
+    Ring.Advance(.25f);
+    TestEqual(TEXT("Old directions expire"),Count(),0);
+    FContact Marker;
+    Marker.Register(FVector::ZeroVector,EConfirm::Defeat);
+    Marker.Register(FVector::UpVector,EConfirm::Impact);
+    TestTrue(TEXT("Keep the stronger confirmation"),Marker.Kind==EConfirm::Defeat && Marker.Point.IsZero());
+    Marker.Age=.2f;
+    Marker.Register(FVector::UpVector,EConfirm::Plate);
+    TestTrue(TEXT("Next shot can replace it"),Marker.Kind==EConfirm::Plate && Marker.Age==0);
+    FWaves Waves;
+    Waves.Advance(0.f,3,true);
+    Waves.Add(FVector::ZeroVector,440.f,EWave::Blast,true);
+    for(int32 I=0;I<32;++I)Waves.Add(FVector(0,I,0),100.f,EWave::Defeat,false);
+    TestEqual(TEXT("Mobile wave budget"),Waves.Active.Num(),2);
+    TestTrue(TEXT("Primary survives a volley"),Waves.Active[0].Kind==EWave::Blast);
+    Waves.Advance(.46f,3,true);
+    TestEqual(TEXT("Only blast remains"),Waves.Active.Num(),1);
+    Waves.Advance(.10f,3,true);
+    TestTrue(TEXT("No lingering waves"),Waves.Active.IsEmpty());
+    FrontierImpact::FPool Pool;
+    for(const bool Cold:{true,false})
+    {
+        const auto Layer=Cold?FrontierImpact::Ion:FrontierImpact::Hot;
+        Pool.DrawWave({FVector(400,-10,5),385.f,.14f,EWave::Blast,Cold});
+        const auto& Instances=Pool.Batch[Layer].Transforms;
+        TestEqual(TEXT("One rim and six jets"),Instances.Num(),18);
+        for(const auto& Pose:Instances)
+            TestTrue(TEXT("Finite effect transforms"),Pose.IsValid() && Pose.GetScale3D().GetMin()>0.);
+    }
+    return true;
+}
+#endif

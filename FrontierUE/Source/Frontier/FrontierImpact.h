@@ -2,6 +2,8 @@
 
 #include "FrontierFrustum.h"
 #include "FrontierReaction.h"
+#include "FrontierCombatFX.h"
+#include "FrontierMobile.h"
 #include "FrontierRigMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/Actor.h"
@@ -83,6 +85,7 @@ namespace FrontierImpact
         TArray<FSpark> Sparks;
         TArray<FTrace> Traces;
         TArray<FMark> Marks;
+        FrontierCombatFX::FWaves Waves;
         // Never consume the RNG of a mission, AI, reward roll or weapon.
         FRandomStream Stream{0x17ACA42};
         int32 Detail=0;
@@ -111,6 +114,8 @@ namespace FrontierImpact
         void Advance(float Dt,int32 Quality)
         {
             Detail=FrontierReaction::Quality(Quality);
+            if(FrontierMobile::Enabled()) Detail=FMath::Min(Detail,2);
+            Waves.Advance(Dt,Detail,FrontierMobile::Enabled());
             for(int32 I=Sparks.Num()-1;I>=0;--I)
             {
                 auto& S=Sparks[I];
@@ -200,10 +205,52 @@ namespace FrontierImpact
                     0.f,Duration,Size,float(Stream.FRandRange(-17.f,17.f)),Floor,Tint,false});
             }
         }
+        // The same emissive mesh used by the weapon tracers makes a broken
+        // shock front. Unlike a projected HUD circle this respects walls and
+        // depth. Local transforms are immutable and shared across all waves.
+        void DrawWave(const FrontierCombatFX::FWave& Wave)
+        {
+            using FrontierCombatFX::EWave;
+            struct FWheel
+            {
+                FVector Radial[12];
+                FQuat Tangent[12];
+                FQuat Jet[12];
+                FWheel()
+                {
+                    for(int32 I=0;I<12;++I)
+                    {
+                        Radial[I]=FRotator(0,I*30.,0).Vector();
+                        Tangent[I]=FRotator(0,I*30.+90.,0).Quaternion();
+                        Jet[I]=FRotator(29.+(I%5)*10.,I*30.,0).Quaternion();
+                    }
+                }
+            };
+            static const FWheel Wheel;
+            const double T=Wave.Age/Wave.Duration();
+            const double Left=1.-T;
+            const bool Blast=Wave.Kind==EWave::Blast;
+            const double R=Wave.Radius*(1.-.91*Left*Left);
+            const double Width=(Blast?10.:6.)*Left;
+            const double Z=(Blast?9.:5.)+19.*T*Left;
+            auto& Rim=Batch[Wave.Cold?Ion:Hot].Transforms;
+            for(int32 I=0;I<12;++I)
+            {
+                Rim.Emplace(Wheel.Tangent[I],Wave.Base+Wheel.Radial[I]*R+FVector(0,0,Z),
+                    FVector(.0047*R*Left,.01*Width,.012*Width));
+                if(I%2 || T>.47)continue;
+                const double Pulse=1.-T/.47;
+                const double Reach=FMath::Min(160.,Wave.Radius)*(.19+.58*Pulse)*(I%3==0?1.:.77);
+                const FVector Centre=Wave.Base+Wheel.Jet[I].GetAxisX()*(Reach*.5+T*164.);
+                Rim.Emplace(Wheel.Jet[I],Centre,FVector(.01*Reach*Pulse,.024*Width*Pulse,.024*Width*Pulse));
+            }
+        }
         void Render(const FFrontierFrustum& Camera,const FVector& Muzzle)
         {
             if(!Ready())return;
             for(auto& Layer:Batch)Layer.Transforms.Reset();
+            for(const auto& Wave:Waves.Active)
+                if(!Camera.Outside(Wave.Base))DrawWave(Wave);
             for(const auto& T:Traces)
             {
                 const double Age=T.Age/T.Life;

@@ -46,21 +46,52 @@ namespace FrontierTouch
             for (auto& Percent:ButtonSize) Percent=100;
             if (!Preferences) return;
             bManualFire=!Preferences->bAutoAim;
-            Size[0]=Preferences->StickLSize;
-            Size[1]=Preferences->StickRSize;
-            Center[0]={Preferences->StickLX,Preferences->StickLY};
-            Center[1]={Preferences->StickRX,Preferences->StickRY};
-            MoveSensitivity=Preferences->MoveSensitivity;
-            AimSensitivity=Preferences->AimSensitivity;
-            StickOpacity=Preferences->StickOpacity;
-            ButtonOpacity=Preferences->ButtonOpacity;
-            if (Preferences->HudSizes.Num()==ButtonCount)
+            Load(*Preferences);
+        }
+        FStickConfig(const FFrontierHudProfile& Profile,bool Manual) : FStickConfig()
+        {
+            bManualFire=Manual;
+            Load(Profile);
+        }
+        template<typename T>
+        void Store(T& Out) const
+        {
+            Out.StickLX=Center[0].X; Out.StickLY=Center[0].Y;
+            Out.StickRX=Center[1].X; Out.StickRY=Center[1].Y;
+            Out.StickLSize=Size[0]; Out.StickRSize=Size[1];
+            Out.MoveSensitivity=MoveSensitivity;
+            Out.AimSensitivity=AimSensitivity;
+            Out.StickOpacity=StickOpacity;
+            Out.ButtonOpacity=ButtonOpacity;
+            Out.HudCenters.Reset();
+            if (bCustom) Out.HudCenters.Append(Custom,ButtonCount);
+            Out.HudSizes.Reset();
+            for (const int32 Percent:ButtonSize)
+                if (Percent!=100)
+                {
+                    Out.HudSizes.Append(ButtonSize,ButtonCount);
+                    break;
+                }
+        }
+    private:
+        template<typename T>
+        void Load(const T& In)
+        {
+            Size[0]=In.StickLSize;
+            Size[1]=In.StickRSize;
+            Center[0]={In.StickLX,In.StickLY};
+            Center[1]={In.StickRX,In.StickRY};
+            MoveSensitivity=In.MoveSensitivity;
+            AimSensitivity=In.AimSensitivity;
+            StickOpacity=In.StickOpacity;
+            ButtonOpacity=In.ButtonOpacity;
+            if (In.HudSizes.Num()==ButtonCount)
                 for (int32 I=0;I<ButtonCount;++I)
-                    ButtonSize[I]=FMath::Clamp(Preferences->HudSizes[I],75,150);
-            if (Preferences->HudCenters.Num()==ButtonCount)
+                    ButtonSize[I]=FMath::Clamp(In.HudSizes[I],75,150);
+            if (In.HudCenters.Num()==ButtonCount)
                 for (int32 I=0;I<ButtonCount;++I)
                 {
-                    Custom[I]=Preferences->HudCenters[I];
+                    Custom[I]=In.HudCenters[I];
                     bCustom|=Custom[I].X>=0.;
                 }
         }
@@ -246,17 +277,34 @@ namespace FrontierTouch
         {
             return FBox2D(FVector2D(X,Y)*Scale,FVector2D(X+W,Y+H)*Scale);
         }
-        FBox2D Tab(int32 I) const { return Rect(24+172*I,20,164,92); }
-        FBox2D Command(int32 Index) const { return Rect(Width/Scale-1192+160*Index,20,152,92); }
+        // The toolbar at maximum size begins 666 reference pixels from the
+        // right. Expand labels on wider phones without moving into that area.
+        float Extra() const { return FMath::Clamp((Width/Scale-1920)/250,0.f,1.f); }
+        FBox2D Tab(int32 I) const
+        {
+            const float Pitch=138+34*Extra();
+            return Rect(24+Pitch*I,20,Pitch-8,92);
+        }
+        FBox2D Profile(int32 Index) const { return Rect(582+136*Extra()+84*Index,20,78,92); }
+        FBox2D Command(int32 Index) const
+        {
+            const float Pitch=122+38*Extra();
+            return Rect(Width/Scale-712-Pitch*(3-Index),20,Pitch-8,92);
+        }
         FBox2D Card(int32 I) const { return Rect(24+516*I,126,500,94); }
         FBox2D Step(int32 I,bool Plus) const { return Rect((Plus?430:30)+516*I,132,88,82); }
         FBox2D Slider(int32 I) const { return Rect(118+516*I,158,312,62); }
-        FBox2D Select(bool Next) const { return Rect(Next?352:24,126,90,94); }
-        FBox2D SizeStep(bool Plus) const { return Rect(Plus?864:458,126,90,94); }
-        FBox2D SizeSlider() const { return Rect(548,126,316,94); }
+        FBox2D Select(bool Next) const { return Rect(Next?320:24,126,90,94); }
+        FBox2D SizeStep(bool Plus) const { return Rect(Plus?772:426,126,90,94); }
+        FBox2D SizeSlider() const { return Rect(516,126,256,94); }
     };
     struct FStickEditor
     {
+        static constexpr int32 ProfileCount=3;
+        // Switching banks only exchanges local drafts. Cancel never changes
+        // the live layout, including edits made on a previously visited tab.
+        int32 ActiveProfile=0;
+        FStickConfig Profiles[ProfileCount];
         FStickConfig Draft;
         int32 Page=0; // layout, size, sensitivity, opacity
         int32 Selected=0; // size page: left, right, then Buttons[] in save order

@@ -946,14 +946,23 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else Text(L(TEXT("Cel i moment strzału wybierasz sam."),TEXT("Pick your target and fire manually.")),56,567,403,14,Ice,.5f,false);
         Button(D.bPaused?A::Resume:A::Home,D.bPaused?L(TEXT("WZNÓW"),TEXT("RESUME")):L(TEXT("GOTOWE"),TEXT("DONE")),56,608,403,60,true);
         Icon(I::Display,547,155,30,Aqua);
-        Text(L(TEXT("JAKOŚĆ GRAFIKI"),TEXT("GRAPHICS QUALITY")),583,155,287,19,White);
+        Text(L(TEXT("GRAFIKA"),TEXT("GRAPHICS")),578,155,174,19,White);
         const int32 Battery=Pref.BatteryMode;
         const int32 RunCap=FrontierMobile::ActiveFPS(Pref.FrameRate,Battery);
         const int32 IdleCap=FrontierMobile::MenuFPS(Pref.FrameRate,Battery);
         Text(FString::Printf(TEXT("%s %d   /   %s %d FPS"),EN?TEXT("Game"):TEXT("Gra"),RunCap,
-            EN?TEXT("Idle menu"):TEXT("Menu po 4 s"),IdleCap),873,155,318,14,Ice,1);
-        Box(1208,142,1,26,Edge);
-        Text(FString::Printf(TEXT("%s   %d%%"),EN?TEXT("3D scale"):TEXT("Skala 3D"),FrontierMobile::RenderPercent(Pref.Quality,Battery)),1222,155,151,15,Aqua,1);
+            EN?TEXT("Idle menu"):TEXT("Menu po 4 s"),IdleCap),748,155,320,14,Ice,1);
+        const int32 Ceiling=FrontierMobile::RenderPercent(Pref.Quality,Battery);
+        if(FrontierMobile::Enabled())
+        {
+            const FString ScaleLabel=Pref.bAdaptiveResolution
+                ? FString::Printf(TEXT("3D  /  Auto   %d–%d%%"),FrontierMobile::ScaleFloor(Ceiling),Ceiling)
+                : FString::Printf(TEXT("3D  /  %s   %d%%"),EN?TEXT("Fixed"):TEXT("Stała"),Ceiling);
+            Button(A::Adaptive,TEXT(""),1092,130,283,48,false,Pref.bAdaptiveResolution);
+            Text(ScaleLabel,1108,154,223,15,White);
+            Icon(I::Arrow,1352,154,16,Aqua);
+        }
+        else Text(FString::Printf(TEXT("%s   %d%%"),EN?TEXT("3D scale"):TEXT("Skala 3D"),Ceiling),1108,155,265,15,Aqua,1);
         const FString Presets[]={L(TEXT("Niska"),TEXT("Low")),L(TEXT("Średnia"),TEXT("Medium")),L(TEXT("Wysoka"),TEXT("High")),TEXT("Ultra")};
         for (int32 N=0;N<4;++N) Button(A::Quality,Presets[N],526+N*215,189,204,51,false,Pref.Quality==N,N);
         Button(A::Rate,FString::Printf(TEXT("%s    /    %d FPS"),EN?TEXT("Frame limit"):TEXT("Limit klatek"),Pref.FrameRate),526,251,248,51);

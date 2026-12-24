@@ -27,16 +27,27 @@ namespace FrontierCreature
             return FVector3f(X,Y,Z);
         }
     };
-    struct FVertex
+    // Keep every original corner and triangle, including hard edges. A corner
+    // can share its point with one neighbour, its normal with a different one
+    // and its material with many more. Each index includes the owning joint.
+    struct FCorner { uint16 Point,Normal,Material; };
+    struct FBoundVector
     {
-        FVector3f Pos,Normal;
+        FVector3f Value;
         uint8 Bone;
+    };
+    struct FPaint
+    {
         FColor Paint;
+        uint8 Bone;
         bool Glow;
     };
     struct FSkin
     {
-        TArray<FVertex> Bind;
+        TArray<FCorner> Bind;
+        TArray<FBoundVector> Points,Normals;
+        TArray<FPaint> Palette;
+        TArray<FColor> BaseColors;
         TArray<int32> Indices;
         TArray<FTransform3f> Poses;
         int32 Bones=0;
@@ -51,18 +62,38 @@ namespace FrontierCreature
             if(Vertices<1 || Vertices>65535 || Triangles<=0 || Triangles>393216 || Triangles%3 ||
                Bones<1 || Bones>Capacity || !In.Fits(Vertices*20+Triangles*2+Frames*Bones*40))return false;
             Bind.Reserve(Vertices);
+            BaseColors.Reserve(Vertices);
+            // Maps are temporary. Runtime only walks dense arrays, without
+            // hashing or allocations in the per-vertex loop.
+            TMap<TPair<FVector3f,uint8>,uint16> PositionId;
+            TMap<uint32,uint16> NormalId,PaintId;
+            PositionId.Reserve(Vertices);
+            NormalId.Reserve(Vertices/2);
+            PaintId.Reserve(Vertices/8);
             for(int32 I=0;I<Vertices;++I)
             {
                 auto& V=Bind.AddDefaulted_GetRef();
-                V.Pos=In.Vector();
-                const int32 X=In.Next<uint8>()-127,Y=In.Next<uint8>()-127,Z=In.Next<uint8>()-127;
-                V.Normal=FVector3f(float(X),float(Y),float(Z)).GetSafeNormal();
-                if(V.Normal.IsNearlyZero())V.Normal=FVector3f::UpVector;
-                V.Bone=In.Next<uint8>();
+                const FVector3f Pos=In.Vector();
+                const uint8 X=In.Next<uint8>(),Y=In.Next<uint8>(),Z=In.Next<uint8>(),Bone=In.Next<uint8>();
                 const uint8 R=In.Next<uint8>(),G=In.Next<uint8>(),B=In.Next<uint8>();
-                V.Glow=In.Next<uint8>()>=204;
-                V.Paint=FLinearColor::FromSRGBColor(FColor(R,G,B,255)).ToFColor(false);
-                if(V.Bone>=Bones || V.Pos.ContainsNaN() || V.Pos.GetAbsMax()>4096)return false;
+                const bool Glow=In.Next<uint8>()>=204;
+                if(Bone>=Bones || Pos.ContainsNaN() || Pos.GetAbsMax()>4096)return false;
+                const TPair<FVector3f,uint8> PositionKey(Pos,Bone);
+                V.Point=PositionId.FindOrAdd(PositionKey,uint16(Points.Num()));
+                if(V.Point==Points.Num()) Points.Add(FBoundVector{Pos,Bone});
+                const uint32 NormalKey=uint32(Bone)<<24 | uint32(X)<<16 | uint32(Y)<<8 | Z;
+                V.Normal=NormalId.FindOrAdd(NormalKey,uint16(Normals.Num()));
+                if(V.Normal==Normals.Num())
+                {
+                    FVector3f Normal=FVector3f(float(X-127),float(Y-127),float(Z-127)).GetSafeNormal();
+                    if(Normal.IsNearlyZero())Normal=FVector3f::UpVector;
+                    Normals.Add(FBoundVector{Normal,Bone});
+                }
+                const uint32 PaintKey=uint32(Bone)<<24 | uint32(Glow)<<31 | uint32(R)<<16 | uint32(G)<<8 | B;
+                V.Material=PaintId.FindOrAdd(PaintKey,uint16(Palette.Num()));
+                if(V.Material==Palette.Num())
+                    Palette.Add(FPaint{FLinearColor::FromSRGBColor(FColor(R,G,B,255)).ToFColor(false),Bone,Glow});
+                BaseColors.Add(Palette[V.Material].Paint);
             }
             Indices.Reserve(Triangles);
             for(int32 I=0;I<Triangles;I+=3)
@@ -86,10 +117,11 @@ namespace FrontierCreature
             int32 Counts[Capacity]={};
             for(const auto& V:Bind)
             {
-                const float Z=Poses[V.Bone].TransformPosition(V.Pos).Z;
+                const auto& Point=Points[V.Point];
+                const float Z=Poses[Point.Bone].TransformPosition(Point.Value).Z;
                 Base=FMath::Min(Base,Z);Top=FMath::Max(Top,Z);
-                Upper[V.Bone]+=Z;
-                ++Counts[V.Bone];
+                Upper[Point.Bone]+=Z;
+                ++Counts[Point.Bone];
             }
             // Keep the lift of flying species. Some Hangar rigs start at the pelvis.
             Base=FMath::Min(Base,0.f);
@@ -128,19 +160,15 @@ namespace FrontierCreature
     struct FBuffers
     {
         TArray<FVector> P,N;
-        TArray<FColor> Colors;
+        TArray<FColor> Colors,Tints;
+        TArray<FVector3f> Points,Normals;
         void Skin(UProceduralMeshComponent& Mesh,const FSkin& Rig,float Idle,float Phase,float Move,
                   float Warn,float Snap,float Hit,float Fall,bool Create,FVector3f Bend,bool Cold)
         {
             FTransform3f Joints[Capacity];
-            FVector3f Inv[Capacity];
-#if PLATFORM_ANDROID
-            bool Uniform[Capacity];
-#endif
             const float Angle=Bend.Size();
             const FVector3f Axis=FVector3f::CrossProduct(FVector3f::UpVector,Bend).GetSafeNormal();
             const FVector3f Hips(0,0,Rig.Base+Rig.Height*.34f);
-            float Flash[Capacity];
             auto Sample=[&](int32 Joint,int32 Start,float Clock)
             {
                 int32 I=FMath::FloorToInt(Clock);
@@ -175,55 +203,69 @@ namespace FrontierCreature
                     J.SetTranslation(Hips+Tilt.RotateVector(J.GetTranslation()-Hips));
                     J.SetRotation(Tilt*J.GetRotation());
                 }
-                Flash[I]=Hit*(.2f+.8f*Rig.Upper[I]);
+            }
+            const auto& Paint=Expand(Rig,Joints,Warn,Hit,Fall,Cold);
+            if(Create)Mesh.CreateMeshSection(0,P,Rig.Indices,N,{},Paint,{},false);
+            else Mesh.UpdateMeshSection(0,P,N,{},Paint,{});
+        }
+
+        const TArray<FColor>& Expand(const FSkin& Rig,const FTransform3f* Joints,
+                                     float Warn,float Hit,float Fall,bool Cold)
+        {
+            FVector3f Inv[Capacity];
+            bool Uniform[Capacity];
+            for(int32 I=0;I<Rig.Bones;++I)
+            {
+                const auto& J=Joints[I];
                 Inv[I]=FVector3f::OneVector/J.GetScale3D();
-#if PLATFORM_ANDROID
                 const FVector3f Scale=J.GetScale3D();
                 Uniform[I]=Scale.X==Scale.Y && Scale.Y==Scale.Z;
-#endif
             }
+            Points.SetNumUninitialized(Rig.Points.Num(),EAllowShrinking::No);
+            Normals.SetNumUninitialized(Rig.Normals.Num(),EAllowShrinking::No);
+            float Low=10000;
+            for(int32 I=0;I<Rig.Points.Num();++I)
+            {
+                const auto& V=Rig.Points[I];
+                Points[I]=Joints[V.Bone].TransformPosition(V.Value);
+                if(Fall!=0.f) Low=FMath::Min(Low,Points[I].Z);
+            }
+            for(int32 I=0;I<Rig.Normals.Num();++I)
+            {
+                const auto& V=Rig.Normals[I];
+                const auto& Joint=Joints[V.Bone];
+                // Bind normals are normalized and every scale is positive. Only
+                // nonuniformly scaled joints need inverse scaling and normalization.
+                Normals[I]=Uniform[V.Bone] ? Joint.TransformVectorNoScale(V.Value) :
+                    Joint.TransformVectorNoScale(V.Value*Inv[V.Bone]).GetSafeNormal();
+            }
+            const double Floor=Fall==0.f ? Rig.Base:FMath::Lerp(Rig.Base,Low,Fall);
             const int32 Num=Rig.Bind.Num();
             P.SetNumUninitialized(Num,EAllowShrinking::No);
             N.SetNumUninitialized(Num,EAllowShrinking::No);
-            Colors.SetNumUninitialized(Num,EAllowShrinking::No);
-            float Low=10000;
             for(int32 I=0;I<Num;++I)
             {
                 const auto& V=Rig.Bind[I];
-                const auto& Joint=Joints[V.Bone];
-                const FVector3f Pos=Joint.TransformPosition(V.Pos);
-                P[I]=FVector(Pos);
-#if PLATFORM_ANDROID
-                // Bind normals are normalized and every scale is positive. Only
-                // nonuniformly scaled joints need inverse scaling and normalization.
-                if(Fall==0.f) P[I].Z-=Rig.Base;
-                else Low=FMath::Min(Low,Pos.Z);
-                N[I]=FVector(Uniform[V.Bone] ? Joint.TransformVectorNoScale(V.Normal) :
-                    Joint.TransformVectorNoScale(V.Normal*Inv[V.Bone]).GetSafeNormal());
-                if(Warn==0.f && Hit==0.f && Fall==0.f)
-                {
-                    Colors[I]=V.Paint;
-                    continue;
-                }
-#else
-                Low=FMath::Min(Low,Pos.Z);
-                N[I]=FVector(Joint.TransformVectorNoScale(V.Normal*Inv[V.Bone]).GetSafeNormal());
-#endif
+                P[I]=FVector(Points[V.Point]);
+                P[I].Z-=Floor;
+                N[I]=FVector(Normals[V.Normal]);
+            }
+            if(Warn==0.f && Hit==0.f && Fall==0.f) return Rig.BaseColors;
+            Tints.SetNumUninitialized(Rig.Palette.Num(),EAllowShrinking::No);
+            for(int32 I=0;I<Rig.Palette.Num();++I)
+            {
+                const auto& V=Rig.Palette[I];
                 const auto Tint=V.Paint;
                 const float Heat=V.Glow?Warn:.12f*Warn;
-                const float Spark=Flash[V.Bone];
+                const float Spark=Hit*(.2f+.8f*Rig.Upper[V.Bone]);
                 const float Light=V.Glow ? 1.f-Fall : 1.f-.34f*Fall;
-                Colors[I]=FColor(uint8(FMath::Lerp(FMath::Lerp(float(Tint.R),255.f,Heat),Cold?76.f:255.f,Spark)*Light),
+                Tints[I]=FColor(uint8(FMath::Lerp(FMath::Lerp(float(Tint.R),255.f,Heat),Cold?76.f:255.f,Spark)*Light),
                                  uint8(FMath::Lerp(float(Tint.G),Cold?215.f:112.f,Spark)*Light),
                                  uint8(FMath::Lerp(FMath::Lerp(float(Tint.B),52.f,Heat),Cold?255.f:39.f,Spark)*Light),255);
             }
-            if(!PLATFORM_ANDROID || Fall!=0.f)
-            {
-                const double Floor=FMath::Lerp(Rig.Base,Low,Fall);
-                for(auto& V:P)V.Z-=Floor;
-            }
-            if(Create)Mesh.CreateMeshSection(0,P,Rig.Indices,N,{},Colors,{},false);
-            else Mesh.UpdateMeshSection(0,P,N,{},Colors,{});
+            Colors.SetNumUninitialized(Num,EAllowShrinking::No);
+            for(int32 I=0;I<Num;++I) Colors[I]=Tints[Rig.Bind[I].Material];
+            return Colors;
         }
     };
     FBuffers& Scratch()
@@ -342,3 +384,119 @@ void FFrontierCreature::Hide(float Time,bool Dead)
         Mesh.Reset();
     }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierEnemyBudget,"Frontier.Data.EnemyBudget",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierEnemyBudget::RunTest(const FString&)
+{
+    using namespace FrontierCreature;
+    // Independent flat reference from the original asset. Exercise the old
+    // mobile fast path as well, so plain walking isn't charged for tinting.
+    struct FFlat
+    {
+        FVector3f Pos,Normal;
+        uint8 Bone;
+        FColor Paint;
+        bool Glow;
+    };
+    TArray<FFlat> Flat;
+    FBuffers Indexed,Reference;
+    FReader Source;
+    if(!TestTrue(TEXT("Creature source"),FFileHelper::LoadFileToArray(Source.Bytes,
+        *(FPaths::ProjectContentDir()/TEXT("FrontierData/Creatures.bin"))) && Source.Fits(8)))return false;
+    Source.Cursor=8;
+    int32 Corners=0,PointCount=0,NormalCount=0,PaintCount=0;
+    double FlatMs=0,IndexedMs=0;
+    for(int32 Model=0;Model<FrontierCreature::Count;++Model)
+    {
+        const auto* Rig=FrontierCreature::Get(Model);
+        if(!TestNotNull(TEXT("Valid skeleton"),Rig) || !Source.Fits(12))return false;
+        const int32 Num=Source.Next<int32>(),Indices=Source.Next<int32>(),Bones=Source.Next<int32>();
+        if(!TestTrue(TEXT("Same asset"),Num==Rig->Bind.Num() && Indices==Rig->Indices.Num() &&
+            Bones==Rig->Bones && Source.Fits(Num*20+Indices*2+Frames*Bones*40)))return false;
+        Flat.SetNumUninitialized(Num);
+        for(auto& V:Flat)
+        {
+            V.Pos=Source.Vector();
+            const int32 X=Source.Next<uint8>()-127,Y=Source.Next<uint8>()-127,Z=Source.Next<uint8>()-127;
+            V.Normal=FVector3f(float(X),float(Y),float(Z)).GetSafeNormal();
+            if(V.Normal.IsNearlyZero())V.Normal=FVector3f::UpVector;
+            V.Bone=Source.Next<uint8>();
+            if(V.Bone>=Bones)return false;
+            const uint8 R=Source.Next<uint8>(),G=Source.Next<uint8>(),B=Source.Next<uint8>();
+            V.Glow=Source.Next<uint8>()>=204;
+            V.Paint=FLinearColor::FromSRGBColor(FColor(R,G,B,255)).ToFColor(false);
+        }
+        Source.Cursor+=Indices*2+Frames*Bones*40;
+        Corners+=Num;
+        PointCount+=Rig->Points.Num();
+        NormalCount+=Rig->Normals.Num();
+        PaintCount+=Rig->Palette.Num();
+        Reference.P.SetNumUninitialized(Num);
+        Reference.N.SetNumUninitialized(Num);
+        Reference.Colors.SetNumUninitialized(Num);
+        // Warm both buffers before timing the vertex deformation only. The
+        // timings are diagnostics, never a pass condition under system load.
+        Indexed.Expand(*Rig,Rig->Poses.GetData(),1.f,1.f,0.f,false);
+        for(int32 Frame:{0,17,30,48,49,50})
+        {
+            const auto* Joints=Rig->Poses.GetData()+Frame*Bones;
+            const float Warn=Frame==48?.75f:0.f,Hit=Frame==49?.6f:0.f,Fall=Frame==50?1.f:0.f;
+            const bool Cold=(Model&1)!=0;
+            const double T0=FPlatformTime::Seconds();
+            FVector3f Inv[Capacity];
+            bool Uniform[Capacity];
+            float Flash[Capacity];
+            for(int32 I=0;I<Bones;++I)
+            {
+                const FVector3f Scale=Joints[I].GetScale3D();
+                Inv[I]=FVector3f::OneVector/Scale;
+                Uniform[I]=Scale.X==Scale.Y && Scale.Y==Scale.Z;
+                Flash[I]=Hit*(.2f+.8f*Rig->Upper[I]);
+            }
+            float Low=10000;
+            for(int32 I=0;I<Num;++I)
+            {
+                const auto& V=Flat[I];
+                const auto& Joint=Joints[V.Bone];
+                const auto Pos=Joint.TransformPosition(V.Pos);
+                Reference.P[I]=FVector(Pos);
+                if(Fall==0.f) Reference.P[I].Z-=Rig->Base;
+                else Low=FMath::Min(Low,Pos.Z);
+                Reference.N[I]=FVector(Uniform[V.Bone]?Joint.TransformVectorNoScale(V.Normal):
+                    Joint.TransformVectorNoScale(V.Normal*Inv[V.Bone]).GetSafeNormal());
+                if(Warn==0.f && Hit==0.f && Fall==0.f){Reference.Colors[I]=V.Paint;continue;}
+                const float Heat=V.Glow?Warn:.12f*Warn,Spark=Flash[V.Bone];
+                const float Light=V.Glow?1.f-Fall:1.f-.34f*Fall;
+                Reference.Colors[I]=FColor(
+                    uint8(FMath::Lerp(FMath::Lerp(float(V.Paint.R),255.f,Heat),Cold?76.f:255.f,Spark)*Light),
+                    uint8(FMath::Lerp(float(V.Paint.G),Cold?215.f:112.f,Spark)*Light),
+                    uint8(FMath::Lerp(FMath::Lerp(float(V.Paint.B),52.f,Heat),Cold?255.f:39.f,Spark)*Light),255);
+            }
+            if(Fall!=0.f)for(auto& V:Reference.P)V.Z-=FMath::Lerp(Rig->Base,Low,Fall);
+            const double T1=FPlatformTime::Seconds();
+            const auto& Colors=Indexed.Expand(*Rig,Joints,Warn,Hit,Fall,Cold);
+            const double T2=FPlatformTime::Seconds();
+            FlatMs+=(T1-T0)*1000.;
+            IndexedMs+=(T2-T1)*1000.;
+            for(int32 I=0;I<Num;++I)
+                if(!Reference.P[I].Equals(Indexed.P[I],.001) || !Reference.N[I].Equals(Indexed.N[I],.0001)
+                    || Reference.Colors[I]!=Colors[I])
+                {
+                    AddError(FString::Printf(TEXT("Enemy %d pose %d corner %d differs"),Model,Frame,I));
+                    return false;
+                }
+        }
+    }
+    TestTrue(TEXT("At least 35 percent fewer transforms"),PointCount+NormalCount<=Corners*1.3);
+    TestTrue(TEXT("At least 70 percent fewer tint operations"),PaintCount<=Corners*.3);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_ENEMY_BUDGET rigs=%d poses=6 vertices=%d points=%d normals=%d paints=%d flat_ms=%.3f indexed_ms=%.3f"),
+        FrontierCreature::Count,Corners,PointCount,NormalCount,PaintCount,FlatMs,IndexedMs);
+    return true;
+}
+#endif

@@ -55,7 +55,7 @@ private:
     bool Waiting=false;
     void Escort(AFrontierPilot& P,float Dt);
     void Render(AFrontierPilot& P);
-    void Think(AFrontierPilot& P, FAgent& A, float Dt);
+    void Think(AFrontierPilot& P, FAgent& A, float Dt, TArrayView<FAgent*> Neighbours);
     void Strike(AFrontierPilot& P, FAgent& A);
     void Damage(AFrontierPilot& P, float Amount);
 };

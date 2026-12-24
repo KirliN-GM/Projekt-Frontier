@@ -388,15 +388,24 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
         P.bCheckpoint=true;
         P.PlayCue(TEXT("SpinUp"));
     }
-    if (Current!=Sector)
+    const bool Changed=Current!=Sector;
+    if (Changed)
     {
         Current=Sector;
         Truce=.65f;
         for (auto& G:Guards) G.Tell=G.Burst=0;
     }
+    const FFrontierFrustum Camera(*P.View);
     for (int32 I=0;I<Guards.Num();++I)
     {
         auto& G=Guards[I];
+        // Hide the previous sector on transition. Retired meshes may still
+        // need the two-second cleanup, but inactive posts need no draw work.
+        if (G.Post.Sector!=Current && !Changed)
+        {
+            G.Figure.Hide(Time,false);
+            continue;
+        }
         if (G.Post.Sector==Current && G.Alive() && P.Life>0)
         {
             if (G.Stun>0) { G.Stun-=Dt; G.Red-=Dt; }
@@ -407,7 +416,7 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
             }
             else Update(P,G,I,Dt);
         }
-        Draw(P,G,I);
+        Draw(P,G,I,Camera);
     }
     DrawRegent(Guards.Last());
     AdvanceShip(P,Dt);
@@ -461,11 +470,11 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
         G.Burst=.11f;
         G.Cooldown=K.Delay;
         if (Along>0 && Along<=K.Reach+60 && FVector::DistSquared(Mount+Ray*Along,Player)<Radius*Radius
-            && Sees(P,Mount,Player) && !P.PilotMotion.Dodging())
+            && (Distance<1900. ? Visible:Sees(P,Mount,Player)) && !P.PilotMotion.Dodging())
         {
             const float Before=P.Life;
             Damage(P,K.Power);
-            if(P.Life<Before)P.WorldFx.ArmorHit(P,Mount);
+            if(P.Life<Before)P.WorldFx.ArmorHit(P,Mount,Before-P.Life);
         }
         return;
     }
@@ -511,7 +520,7 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
     bool Moved=false;
     for (double Angle : {0.,55.*Turn,-55.*Turn,91.*Turn,-91.*Turn})
     {
-        const FVector Delta=FRotator(0,Angle,0).RotateVector(Walk)*Step;
+        const FVector Delta=(Angle==0. ? Walk:FRotator(0,Angle,0).RotateVector(Walk))*Step;
         FVector To=G.Location+Delta;
         if (!Inside(Current,To)) continue;
         To.Z=FrontierRangeRules::DeckHeight(Current,To.Y);
@@ -522,8 +531,8 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
         {
             if (&Other==&G || Other.Post.Sector!=Current || !Other.Alive()) continue;
             const double Gap=K.Radius+Kit(Other.Post.Id).Radius+9.;
-            if (FVector::DistSquared2D(To,Other.Location)<Gap*Gap &&
-                FVector::DistSquared2D(To,Other.Location)<FVector::DistSquared2D(G.Location,Other.Location))
+            const double GapSq=FVector::DistSquared2D(To,Other.Location);
+            if (GapSq<Gap*Gap && GapSq<FVector::DistSquared2D(G.Location,Other.Location))
             {
                 Overlaps=true;
                 break;
@@ -544,17 +553,17 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
     G.Yaw=FMath::FixedTurn(G.Yaw,float(Heading),Dt*190.f);
 }
 
-void FFrontierPatrol::Draw(AFrontierPilot& P,FGuard& G,int32 Index) const
+void FFrontierPatrol::Draw(AFrontierPilot& P,FGuard& G,int32 Index,const FFrontierFrustum& Camera) const
 {
     const bool Show=G.Alive() && G.Post.Sector==Current;
-    if(!Show)G.Figure.Hide(Time,!G.Alive() && G.Post.Sector==Current && !FFrontierFrustum(*P.View).Outside(G.Location));
+    if(!Show)G.Figure.Hide(Time,!G.Alive() && G.Post.Sector==Current && !Camera.Outside(G.Location));
     const auto& K=FrontierWatch::Kit(G.Post.Id);
     const bool Crown=G.Post.Sector==4;
     const float Warn=Crown?(Regent.Delay>0?1-Regent.Delay/FMath::Max(.01f,Regent.Period):0):
         (G.Tell>0?1-G.Tell/(.68f+.11f*(Index%3)):0);
     const float Snap=Crown?Regent.Recoil/.27f:G.Burst/.11f;
     const bool Far=!Crown && Warn<=0 && Snap<=0 && G.Red<=0 && FVector::DistSquared2D(P.Feet(),G.Location)>2200.*2200.;
-    const bool Outside=Show && Far && FFrontierFrustum(*P.View).Outside(G.Location);
+    const bool Outside=Show && Far && Camera.Outside(G.Location);
     if (Outside) G.Figure.Hide(Time,false);
     const bool Detail=Outside || (Show && G.Figure.Draw(P,Crown?26:G.Post.Id,
         G.Location,G.Yaw,Time,K.Height,Warn,Snap,G.Red/.12f,Far?.095f:.025f));

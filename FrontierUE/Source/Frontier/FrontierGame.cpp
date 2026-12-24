@@ -314,6 +314,7 @@ bool AFrontierPilot::CanRecordCareer() const
 
 void AFrontierPilot::Retry()
 {
+    WorldFx.ResetFeedback(*this);
     AimPitch=0;
     if (bShip) { Patrol.Retry(*this); return; }
     Pads.Clear();
@@ -533,6 +534,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
             if (!AutoShotClear()) { GunDelay=0; break; }
         }
         GunDelay += 1.f / Rate;
+        ++Debrief.Shots;
         --Ammo;
         if (Ammo <= 0) Reload = FMath::Max(.01f,Kit.Reload);
         // Keep the aim aligned to the centre line and check the short path to the muzzle.
@@ -599,8 +601,9 @@ void AFrontierPilot::UpdateDuel(float Seconds)
     if (Duel.DamageDue > 0 && !WorldFx.Shielded() && !PilotMotion.Dodging() && !IsRushing())
     {
         const float Defence=IncomingMultiplier();
+        const float Before=Life;
         Life -= FrontierBalance::BossDamage(MapId,Duel.DamageDue)*(1.f-Campaign.Classes[RoleIndex].Armor*.01f)*Defence;
-        WorldFx.ArmorHit(*this,BossPosition()+FVector(0,0,180));
+        WorldFx.ArmorHit(*this,BossPosition()+FVector(0,0,180),Before-Life);
         Hurt = .28f;
         PlayCue(TEXT("Hurt"));
         if (Life <= 0)

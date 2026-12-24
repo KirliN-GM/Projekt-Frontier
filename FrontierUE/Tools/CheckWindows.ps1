@@ -46,16 +46,18 @@ if ($PilotControls) {
         Write-Output "PASS $Name"
     }
     if (1 -in $Maps) {
-        $tests='TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio'
+        $tests='TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career'
         Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
-            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio;Quit"',
+            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career;Quit"',
             '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
         # A fixed timestep/benchmark suppresses UE's actual FPS limiter.
         $normalFlags=$common
         try {
             $common=@($common | Where-Object {$_ -notin '-benchmark','-fps=30'})
+            $power=@('FRONTIER_POWER_QA PASS')
+            if ($MobilePreview) { $power+='FRONTIER_RENDER_QA PASS' }
             Invoke-FrontierControlCheck 'Battery' @('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-FrontierPowerQA',
-                '-seconds=25') @('FRONTIER_POWER_QA PASS')
+                '-seconds=25') $power
         } finally { $common=$normalFlags }
         Invoke-FrontierControlCheck 'ClassBalance' @('/Game/Maps/RedArsenal?Mission=16?Launch','-FrontierVerify',
             '-FrontierAutoBalance','-seconds=2') @('FRONTIER_AUTO_BALANCE PASS trials=10')
@@ -138,7 +140,12 @@ if ($Route) {
         if (($events -join ',') -notmatch '^7,(8,)?5,9,(10,)?6$') {
             throw "Unexpected story order on map $id ($events). Check $log"
         }
+        # Includes startup and shutdown. Compare the same set of maps on the same host.
         Write-Output $pass.Value
+        if ($null -ne $run.TotalProcessorTime) {
+            Write-Output ('FRONTIER_PROCESS map={0} frames={1} cpu_ms={2} elapsed_ms={3}' -f $id,$pass.Groups[1].Value,
+                [int]$run.TotalProcessorTime.TotalMilliseconds,[int]($run.ExitTime-$run.StartTime).TotalMilliseconds)
+        }
     }
     return
 }
@@ -198,8 +205,11 @@ foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_MENU_TEST PASS','FRONTIE
     if(!$txt.Contains($token)){throw "Missing $token in $log"}
 }
 $count=[regex]::Matches($txt,'FRONTIER_MENU_SHOT frame=').Count
-if($count -ne 31){throw "Only $count views in $log"}
-if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 31){throw "Missing mobile views in $log"}
+if($count -ne 35){throw "Expected 35 views, got $count in $log"}
+if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 35){throw "Missing mobile views in $log"}
+foreach ($key in 'combatFx','debriefPL','debriefEmpty','debriefError') {
+    if ($txt -notmatch "FRONTIER_MENU_SHOT frame=\d+ $key\b"){throw "Missing $key in $log"}
+}
 # Successful button presses alone do not catch an empty scene capture. Sample the
 # fixed 720p test poses from helmet to boots. Limits separate the current five
 # armours from their unoccupied hangars and the isolated floating weapon case.

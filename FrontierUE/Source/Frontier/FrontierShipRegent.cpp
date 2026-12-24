@@ -20,6 +20,12 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
     const auto& Data=P.Campaign.Maps[0];
     const FVector Feet=P.Feet(), Eye=Feet+FVector(0,0,100);
     const auto Hero=XY(Feet);
+    auto StrikePilot=[&](float Power,const FVector& From)
+    {
+        const float Before=P.Life;
+        Damage(P,Power);
+        if(P.Life<Before)P.WorldFx.ArmorHit(P,From,Before-P.Life);
+    };
     const bool Hidden=P.RoleIndex==0 && P.PowerLeft>0;
     G.Red-=Dt;
     G.Burst-=Dt;
@@ -56,7 +62,7 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
             FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(13.8f),Query);
         if (Wall) Length*=Hit.Time;
         const bool Contact=R::HitsBolt(Shot,Length,Hero,Feet.Z) && Clear(Begin);
-        if (Contact) Damage(P,Shot.Power);
+        if (Contact) StrikePilot(Shot.Power,Eye-At(Shot.Axis,0)*100.);
         Shot.At=Shot.At+Shot.Axis*Length;
         Shot.Left-=Length;
         if (Wall || Contact || Shot.Left<=.1) Shot=Regent.Bolts[--Regent.ShotCount];
@@ -83,14 +89,17 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
             const double Advanced=FMath::Max(0.,FVector::DotProduct(Axis,Slide(Axis*Step)));
             Regent.Travel+=Advanced;
             const bool Hit=Regent.HitsRam(XY(Start),Advanced,Hero,Feet.Z) && Clear(Start+FVector(0,0,100));
-            if (Hit) Damage(P,Regent.Damage);
+            if (Hit) StrikePilot(Regent.Damage,Start+FVector(0,0,100));
             if (Hit || Advanced<.32*Step || Regent.Travel>=Regent.Distance-2.5 || Regent.Delay< -1.5f)
                 Regent.Finish();
             return;
         }
         G.Burst=.12f;
         P.PlayCue(Regent.Attack==R::Rivets?TEXT("Pulse"):TEXT("OrbCast"));
-        if (Regent.Hits(Hero,Feet.Z) && Clear(At(Regent.Source,100))) Damage(P,Regent.Damage);
+        for(int32 I=0;I<Regent.ZoneCount;++I)
+            P.WorldFx.Explosion(P,At(Regent.Zones[I],92),float(R::Get(Regent.Attack).Width),true);
+        if (Regent.Hits(Hero,Feet.Z) && Clear(At(Regent.Source,100)))
+            StrikePilot(Regent.Damage,At(Regent.Source,100));
         Regent.Release();
         // A muzzle behind a pillar must never create a projectile on its other side.
         for (int32 I=Regent.ShotCount-1;I>=0;--I)

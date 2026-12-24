@@ -3,6 +3,7 @@
 #include "FrontierStory.h"
 #include "FrontierReactions.h"
 #include "FrontierRewards.h"
+#include "FrontierMobile.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
 #include "FrontierGlyphs.h"
@@ -163,6 +164,7 @@ void AFrontierHUD::DrawHUD()
         DrawLine(Tip.X,Tip.Y,Tip.X+Scale*(-12*Dir.X+Sign*7*Dir.Y),Tip.Y+Scale*(-12*Dir.Y-Sign*7*Dir.X),HudSignalTint,3);
 
     DrawAutoTarget(*P,Scale);
+    P->WorldFx.Feedback(*P,*this,Scale);
     // Fixed-width gauges on the left, mission in the centre and touch targets on the right.
     const auto& Stats=P->Career->ForRole(P->RoleIndex);
     const int32 Next=Stats.Threshold();
@@ -178,6 +180,7 @@ void AFrontierHUD::DrawHUD()
     {
         FrontierDeck::DrawCaption(*Canvas,Str,{(x+Align*w)*Scale,y*Scale},w*Scale,pt*Scale,Col,Align);
     };
+#include "FrontierChest.inl"
     Block(16,16,312,80,HudPanelTint);
     Block(16,16,3,80,Health);
     Block(29,27,45,58,FLinearColor(.03f,.085f,.115f));
@@ -222,20 +225,31 @@ void AFrontierHUD::DrawHUD()
     Text(Status,29,135,182,10,P->PowerLeft>0?Gold:Ice);
     Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),P->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
-        Text(FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS),Total-140,130,116,12,HudSignalTint,1);
+    {
+        FString Reading=FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS);
+        if(FrontierMobile::Enabled() && P->Preferences->bAdaptiveResolution)
+            Reading+=FString::Printf(TEXT("  /  3D %d%%"),P->SceneScale.Current);
+        Text(Reading,Total-209,130,185,12,HudSignalTint,1);
+    }
     if (P->bCareerWriteError || P->bPractice)
         Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,
             (P->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
-#include "FrontierChest.inl"
     if (P->Life<=0)
     {
-        const float Left=Total*.5f-318, Top=H/Scale*.5f-145;
-        Block(Left,Top,636,290,HudPanelTint);
-        Block(Left,Top,636,4,Danger);
-        Text(EN?TEXT("PILOT DOWN"):TEXT("POLEGŁEŚ"),Left+20,Top+46,596,23,Danger,.5f);
-        Text(EN?TEXT("Return to the checkpoint"):TEXT("Powrót do punktu kontrolnego"),Left+25,Top+130,586,17,Ice,.5f);
-        Block(Left+68,Top+211,500,56,Gold);
-        Text(EN?TEXT("R   /   Tap to retry"):TEXT("R   /   Dotknij, aby ponowić"),Left+78,Top+239,480,15,FLinearColor::Black,.5f);
+        // Keep the fall visible through the centre. The retry button stays
+        // live at its original hit box while the two status lines extend.
+        const float Mid=Total*.5f,Y=H/Scale*.5f;
+        const float Recover=FrontierRewards::Ease(P->WorldFx.DownAge/.62f);
+        Block(0,0,Total,H/Scale,{.015f,.006f,.01f,.15f+.19f*Recover});
+        Block(Mid-257,Y-176,514,94,HudPanelTint);
+        const float Bar=64.f+193.f*Recover;
+        Block(Mid-Bar,Y-176,Bar*2.f,4,Danger);
+        Text(EN?TEXT("PILOT DOWN"):TEXT("POLEGŁEŚ"),Mid-240,Y-143,480,22,Danger,.5f);
+        Text(EN?TEXT("Return to the checkpoint"):TEXT("Powrót do punktu kontrolnego"),Mid-240,Y-107,480,15,Ice,.5f);
+        const float RetryY=Y+FrontierRewards::Center(false);
+        Block(Mid-257,RetryY-35,514,70,HudPanelTint);
+        Block(Mid-250,RetryY-28,500,56,Gold);
+        Text(EN?TEXT("R   /   Tap to retry"):TEXT("R   /   Dotknij, aby ponowić"),Mid-240,RetryY,480,15,FLinearColor::Black,.5f);
         return;
     }
     P->WorldFx.Draw(*P,*this);

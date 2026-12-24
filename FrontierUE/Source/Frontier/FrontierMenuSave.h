@@ -4,6 +4,28 @@
 #include "GameFramework/SaveGame.h"
 #include "FrontierMenuSave.generated.h"
 
+// The active HUD still uses the original fields on UFrontierMenuSave. Only the
+// other two profiles need additional storage. Auto/Pro and swapping stick roles
+// are player-wide choices, independent of touch geometry.
+USTRUCT()
+struct FFrontierHudProfile
+{
+    GENERATED_BODY()
+
+    UPROPERTY(SaveGame) int32 MoveSensitivity = 100;
+    UPROPERTY(SaveGame) int32 AimSensitivity = 100;
+    UPROPERTY(SaveGame) int32 StickOpacity = 100;
+    UPROPERTY(SaveGame) int32 ButtonOpacity = 100;
+    UPROPERTY(SaveGame) TArray<FVector2D> HudCenters;
+    UPROPERTY(SaveGame) TArray<int32> HudSizes;
+    UPROPERTY(SaveGame) float StickLX = -1.f;
+    UPROPERTY(SaveGame) float StickLY = -1.f;
+    UPROPERTY(SaveGame) float StickRX = -1.f;
+    UPROPERTY(SaveGame) float StickRY = -1.f;
+    UPROPERTY(SaveGame) float StickLSize = 1.5f;
+    UPROPERTY(SaveGame) float StickRSize = 1.f;
+};
+
 // Launch preferences only. Mission progress and earned items have a separate lifecycle.
 UCLASS()
 class FRONTIER_API UFrontierMenuSave : public USaveGame
@@ -28,6 +50,9 @@ public:
     UPROPERTY(SaveGame) TArray<FVector2D> HudCenters;
     // Missing in older saves. Empty means the original size for every button.
     UPROPERTY(SaveGame) TArray<int32> HudSizes;
+    // Older saves become A. The inactive slots follow alphabetical order.
+    UPROPERTY(SaveGame) int32 ActiveHudProfile = 0;
+    UPROPERTY(SaveGame) FFrontierHudProfile OtherHudProfiles[2];
     UPROPERTY(SaveGame) int32 DialogueLevel = 85;
     UPROPERTY(SaveGame) bool bCrewReplies = true;
     UPROPERTY(SaveGame) int32 PilotVoice = 0;
@@ -39,6 +64,7 @@ public:
     UPROPERTY(SaveGame) float StickRSize = 1.f;
     UPROPERTY(SaveGame) int32 FrameRate = 60;
     UPROPERTY(SaveGame) int32 BatteryMode = 1;
+    UPROPERTY(SaveGame) bool bAdaptiveResolution = true;
     // Absent in older menu saves, default to the original overhead camera.
     UPROPERTY(SaveGame) int32 ViewMode = 0;
 

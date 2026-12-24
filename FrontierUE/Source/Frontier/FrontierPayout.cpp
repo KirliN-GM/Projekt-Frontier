@@ -19,6 +19,10 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
 {
     if (bCleared || Life<=0) return;
     bCleared=true;
+    Debrief.bSide=bSide;
+    Debrief.Enemies=FMath::Max(Kills,Defeated.Num())+1; // Both routes report non-boss kills.
+    Debrief.LevelBefore=Career->ForRole(RoleIndex).Level;
+    OutcomeAge=0.f;
     Pads.Clear();
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->DisableMovement();
@@ -50,8 +54,41 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
             SumPremium=Career->GetPremium()-Premium;
             for (int32 I=0;I<Materials.Num();++I) SumMats+=Career->GetMaterials()[I]-Materials[I];
             OutcomeFirst=Count;
+            Debrief.Snapshot(Career->GetItems(),Count);
         }
         else { bCareerWriteError=true; bChest=false; }
     }
     BeginFlight(true);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "FrontierRewards.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierDebriefTest,"Frontier.Data.Debrief",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FFrontierDebriefTest::RunTest(const FString&)
+{
+    FFrontierDebrief Result;
+    TestEqual(TEXT("New run"),Result.Clock(),FString(TEXT("00:00")));
+    Result.ActiveSeconds=3599.97;
+    TestEqual(TEXT("Rounds down"),Result.Clock(),FString(TEXT("59:59")));
+    Result.ActiveSeconds=3723.;
+    TestEqual(TEXT("Long run"),Result.Clock(),FString(TEXT("1:02:03")));
+    TArray<FFrontierItem> Inventory;
+    Inventory.SetNum(8);
+    for(int32 I=0;I<8;++I) Inventory[I].InstanceId=FString::FromInt(I);
+    for(int32 N=0;N<=3;++N)
+    {
+        Result.Snapshot(Inventory,8-N);
+        TestEqual(TEXT("Only loot from this extraction"),Result.Gear.Num(),N);
+        for(int32 I=0;I<Result.Gear.Num();++I)
+            TestEqual(TEXT("Identity"),Result.Gear[I].InstanceId,FString::FromInt(8-N+I));
+    }
+    Inventory.Reset();
+    TestEqual(TEXT("Independent snapshot"),Result.Gear.Num(),3);
+    Result.Snapshot(Inventory,INDEX_NONE);
+    TestTrue(TEXT("Training and failed saves grant no cards"),Result.Gear.IsEmpty());
+    TestFalse(TEXT("Skip reveal only once"),FrontierRewards::Skip(true,FrontierRewards::RevealTime));
+    return true;
+}
+#endif

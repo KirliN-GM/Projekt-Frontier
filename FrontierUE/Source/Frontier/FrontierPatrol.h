@@ -54,7 +54,7 @@ private:
     float Time=0,Truce=0;
     int32 Current=-1;
     void Update(AFrontierPilot& Pilot,FGuard& Guard,int32 Index,float Dt);
-    void Draw(AFrontierPilot& Pilot,FGuard& Guard,int32 Index) const;
+    void Draw(AFrontierPilot& Pilot,FGuard& Guard,int32 Index,const struct FFrontierFrustum& Camera) const;
     void Damage(AFrontierPilot& Pilot,float Power);
     void FinishObjective(AFrontierPilot& Pilot,bool Optional);
     void BuildShip(AFrontierPilot& Pilot);

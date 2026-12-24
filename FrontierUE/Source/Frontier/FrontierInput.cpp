@@ -4,11 +4,13 @@
 #include "FrontierFlight.h"
 #include "FrontierColony.h"
 #include "FrontierMenuSave.h"
+#include "FrontierMobile.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "Camera/CameraComponent.h"
@@ -41,6 +43,21 @@ void AFrontierPilot::Tick(float Seconds)
 #endif
     MixMusic();
     TickVoice();
+    if (FrontierMobile::Enabled() && Preferences->bAdaptiveResolution && !GIsEditor &&
+        !FApp::IsBenchmarking() && !bCheckRun && FApp::CanEverRender())
+    {
+        if(Deck.bOpen || Shuttle || bCleared || Life<=0 || Patrol.Panel!=INDEX_NONE || Range.Active())
+        {
+            if(SceneScale.Current!=SceneScale.Ceiling) SetSceneScale(SceneScale.Ceiling);
+            SceneScale.Reset(SceneScale.Ceiling);
+        }
+        else
+        {
+            int32 Target=FrontierMobile::ActiveFPS(Preferences->FrameRate,Preferences->BatteryMode);
+            if(GEngine && GEngine->GetMaxFPS()>0.f) Target=FMath::Min(Target,FMath::RoundToInt(GEngine->GetMaxFPS()));
+            TrackFrameTime(FApp::GetDeltaTime(),Target);
+        }
+    }
     SmoothedFPS=FMath::FInterpTo(SmoothedFPS,1.f/Seconds,Seconds,4.f);
     if (!Deck.bOpen || (Deck.Page!=FrontierDeck::EPage::Profile && Deck.Page!=FrontierDeck::EPage::Stash &&
         Deck.Page!=FrontierDeck::EPage::Classes && Deck.Page!=FrontierDeck::EPage::Weapons &&
@@ -79,6 +96,7 @@ void AFrontierPilot::Tick(float Seconds)
     if (Life <= 0 || bCleared)
     {
         if (bCleared) OutcomeAge+=Seconds;
+        else WorldFx.Fall(*this,Seconds);
         int32 W=0,H=0;
         PC->GetViewportSize(W,H);
         const float Scale=FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
@@ -120,6 +138,7 @@ void AFrontierPilot::Tick(float Seconds)
         UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?WaitForRelease?Launch"),RoleIndex));
         return;
     }
+    Debrief.ActiveSeconds+=Seconds;
     const FKey Keys[] = { EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five };
     if (CanChoose())
     {

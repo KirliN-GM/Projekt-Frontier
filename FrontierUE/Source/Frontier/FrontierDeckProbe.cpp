@@ -95,6 +95,26 @@ void AFrontierPilot::InspectDeck()
         {
             Click(A::Quality,2);
             if(!Limits(1,60))return;
+            if(FrontierMobile::Enabled())
+            {
+                // Allow the startup grace, five measurement windows and their cooldowns.
+                for(int32 I=0;I<8*34;++I)TrackFrameTime(1./34.,60);
+                const int32 Floor=FrontierMobile::ScaleFloor(74);
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_RENDER_QA requested=%d actual=%.1f expected=%d"),
+                    SceneScale.Current,100.f*FLegacyScreenPercentageDriver::GetCVarResolutionFraction(),Floor);
+                if(!Check(SceneScale.Current==Floor &&
+                    FMath::IsNearlyEqual(100.f*FLegacyScreenPercentageDriver::GetCVarResolutionFraction(),float(Floor),.1f),
+                    TEXT("3D scale under load")))return;
+                Click(A::Adaptive);
+                if(!Check(!Preferences->bAdaptiveResolution,TEXT("lock 3D scale")) || !Limits(1,60))return;
+                Click(A::Adaptive);
+                for(int32 I=0;I<130;++I)TrackFrameTime(1./38.,60);
+                const int32 Low=SceneScale.Current;
+                for(int32 I=0;I<2900;++I)TrackFrameTime(1./60.,60);
+                if(!Check(Preferences->bAdaptiveResolution && Low<74 && SceneScale.Current==74,
+                    TEXT("automatic recovery")) || !Limits(1,60))return;
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_RENDER_QA PASS floor=%d recovery=%d -> %d"),Floor,Low,SceneScale.Current);
+            }
             Click(A::Battery);
             if(!Limits(2,30))return;
         }
@@ -321,6 +341,8 @@ void AFrontierPilot::InspectDeck()
             StickEditor.Input(1920,1080,Rect.GetCenter(),true,true);
             StickEditor.Input(1920,1080,Rect.GetCenter(),false,false);
         };
+        Touch(Panel.Profile(1));
+        if(!Check(StickEditor.ActiveProfile==1 && Preferences->ActiveHudProfile==0,TEXT("profile B draft")))break;
         Touch(Panel.Tab(1));
         for(int32 N=0;N<3;++N)Touch(Panel.Select(true));
         for(int32 N=0;N<5;++N)Touch(Panel.SizeStep(true));
@@ -421,6 +443,7 @@ void AFrontierPilot::InspectDeck()
     case 231: Click(A::Sticks); break;
     case 232:
         if (Check(Deck.bPaused && Deck.Page==P::Sticks && StickEditor.Draft.ButtonSize[1]==125 &&
+                  Preferences->ActiveHudProfile==1 && StickEditor.ActiveProfile==1 &&
                   !GetCharacterMovement()->IsComponentTickEnabled(),
                   TEXT("layout editor during pause"))) DeckAction(A::Options);
         break;
@@ -431,6 +454,55 @@ void AFrontierPilot::InspectDeck()
         break;
     case 244: Click(A::Resume); break;
     case 257: Shot(P::Home, TEXT("resume"), false); break;
+    case 258:
+    {
+        const auto Fwd=GetActorForwardVector(),Right=GetActorRightVector();
+        const auto Origin=Feet()+FVector(0,0,100);
+        WorldFx.ArmorHit(*this,Origin+Right*660.+Fwd*460.,16.f);
+        WorldFx.Explosion(*this,Origin+Fwd*415.-Right*175.,215.f,false);
+        WorldFx.Contact(*this,Origin+Fwd*380.+Right*175.,Fwd,Feet().Z,20,0,false,false,false);
+        break;
+    }
+    case 261: Shot(P::Home,TEXT("combatFx"),false);break;
+    case 263:
+    {
+        // Visual fixtures only, using the existing three first models. Never write a payout.
+        if(!Check(Career->GetItems().Num()>=3 && !bCleared,TEXT("reward fixtures")))break;
+        TArray<FFrontierItem> Sample;
+        for(int32 I=0;I<3;++I)
+        {
+            auto& Item=Sample.Add_GetRef(Career->GetItems()[I]);
+            Item.Grade=I+1;
+            Item.bPending=true;
+        }
+        bCleared=bChest=true;
+        OutcomeFirst=0;
+        OutcomeAge=2.f;
+        SumXP=1750; SumCredits=2360; SumMats=14; SumPremium=3;
+        Debrief.ActiveSeconds=486.3; Debrief.Shots=1249; Debrief.Enemies=64;
+        Debrief.bSide=true;
+        Debrief.Snapshot(Sample,0);
+        Preferences->bEnglish=false;
+        Shot(P::Home,TEXT("debriefPL"),false);
+        break;
+    }
+    case 265:
+        Preferences->bEnglish=true;
+        Debrief.bSide=false;
+        Debrief.Gear.Reset();
+        Shot(P::Home,TEXT("debriefEmpty"),false);
+        break;
+    case 267:
+        bChest=false;
+        OutcomeFirst=INDEX_NONE;
+        Shot(P::Home,TEXT("debriefError"),false);
+        break;
+    case 269:
+        bCleared=false;
+        Debrief=FFrontierDebrief{};
+        SumXP=SumCredits=SumMats=SumPremium=0;
+        OutcomeAge=0.f;
+        break;
     case 270:
         if (Check(!Deck.bOpen && !Deck.bTravel && RoleIndex == 3 && GetCharacterMovement()->IsComponentTickEnabled(),
             TEXT("resume failed"))) SetDeckOpen(true);

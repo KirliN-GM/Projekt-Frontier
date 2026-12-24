@@ -3,6 +3,7 @@
 #include "FrontierRigIK.h"
 #include "FrontierAvatarMotion.h"
 #include "FrontierShowcase.h"
+#include "FrontierReaction.h"
 #include "Camera/CameraComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -65,17 +66,31 @@ void AFrontierPilot::UpdatePose(float Seconds,const FFrontierMotion::FStep& Step
     const FVector Local=GetActorQuat().UnrotateVector(GetVelocity());
     const float TurnRate=Seconds>0.f ? FMath::Clamp(Step.TurnDegrees/(Seconds*FFrontierMotion::TurnRate),-1.f,1.f) : 0.f;
     Gait.Advance(Seconds,float(Local.X),float(Local.Y),float(Local.Size2D()),Move->MaxWalkSpeed,
-        TurnRate,Move->IsMovingOnGround(),Rolling,Heavy,Reload);
+        TurnRate,Life<=0 || Move->IsMovingOnGround(),Rolling,Heavy,Reload);
     const float T=PilotMotion.Progress();
     const float Tuck=FFrontierGait::Smooth(5.f*FMath::Min(T,1.f-T));
-    FQuat Fold=FRotator(0,0,Life<=0 ? 88.f:0.f).Quaternion();
-    if (Rolling)
+    FQuat Fold=FQuat::Identity;
+    double Lowering=17.*Tuck;
+    if(Life<=0)
+    {
+        // The capsule remains fixed for retry. The body pitches back, knees
+        // fold, and the last incoming bearing biases the shoulder roll.
+        const FrontierReaction::FDown D(WorldFx.DownAge,Heavy);
+        const double Lean=88.*D.Drop-4.*D.Settle;
+        const double Side=WorldFx.DownSide*D.Drop;
+        Fold=FRotator(Lean,16.*Side,11.*Side).Quaternion();
+        Lowering=(Heavy?55.:62.)*(1.-FMath::Cos(FMath::DegreesToRadians(Lean)))-2.*D.Settle;
+        // Death freezes the capsule, even in mid-jump. Only the visual rig
+        // continues to fall to the deck sampled at the instant of impact.
+        Lowering+=FMath::Min(WorldFx.DownDistance,
+            .5*FrontierReaction::Gravity*WorldFx.DownAge*WorldFx.DownAge);
+    }
+    else if (Rolling)
     {
         const FVector Along=GetActorQuat().UnrotateVector(FVector(Step.X,Step.Y,0));
         Fold=FQuat(FVector(-Along.Y,Along.X,0).GetSafeNormal(SMALL_NUMBER,FVector::RightVector),
             2.f*PI*FFrontierGait::Smooth(T));
     }
-    const double Lowering=Life<=0 ? 53. : 17.*Tuck;
     Suit->SetRelativeLocationAndRotation(Fold.RotateVector(FVector(0,0,-98))-FVector(0,0,Lowering),Fold);
     BreathPhase+=Seconds;
     BarrelAngle=FMath::Fmod(BarrelAngle+Seconds*1280.f*Gait.Spin,360.f);
@@ -91,6 +106,8 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const auto Phase=FrontierAvatarMotion::Phase(ReloadTime,Weapon.Reload);
     const auto Feed=FrontierAvatarMotion::Reload(ClassId,bOptical,Phase,Balance);
     const auto Stance=FrontierAvatarMotion::Stance(ClassId,bOptical);
+    const double Collapse=!Portrait && Pilot.Life<=0?
+        FrontierReaction::Smooth(Pilot.WorldFx.DownAge/(Heavy?.54f:.36f)):0.;
     const double Age=Gait.TimeSinceShot();
     const double Brace=(1.-FrontierAvatarMotion::Ramp(Age,.16,.51))*(1.-Feed.Hold)*(1.-Tuck);
     const double Plant=Brace*(1.-.62*Gait.Speed);
@@ -117,7 +134,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const FQuat Tilt=FRotator(0,6.*Swing*Forward+10.*Side,1.8*Walk*Swing).Quaternion();
     FVector Hips(-2.-2.4*Gait.Landing+Stance.HipX*Plant-1.5*Absorb,
         -2.2*Swing*Walk+Idle.Shift*IdleBlend+Stance.HipY*Plant,
-        110.8+.45*Breath-(.8+3.*Swing*Swing)*Drive-7.*Gait.Landing-5.*Tuck+Stance.HipZ*Plant-.9*Absorb-2.*Hurt);
+        110.8+.45*Breath-(.8+3.*Swing*Swing)*Drive-7.*Gait.Landing-5.*Tuck+Stance.HipZ*Plant-.9*Absorb-2.*Hurt-21.*Collapse);
     FVector Root[2],Ankle[2];
     FQuat Boot[2];
     FCollisionQueryParams GroundCheck(SCENE_QUERY_STAT(FrontierRigFeet),false,&Pilot);
@@ -138,7 +155,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         const double Floor=16.26*FMath::Cos(Angle)+Toe*FMath::Abs(FMath::Sin(Angle));
         const double Depth=-1.4+Along*Gait.Forward+S*9.*Side+10.*Pivot*Swing*S;
         const double Lift=L+6.8*FMath::Max(0.,S*Swing)*FMath::Abs(Pivot);
-        Ankle[I]=FVector(Depth+Gait.Air*(24.*S*Gait.Lead-9.)-Tuck*20.,
+        Ankle[I]=FVector(Depth+Gait.Air*(24.*S*Gait.Lead-9.)-Tuck*20.-Collapse*(13.+S*6.),
             S*(Lateral+(Heavy ? 6.8-3.4*Walk : 0.)+2.8*Gait.Air),Floor+Lift
             +Gait.Air*(18.+8.*S*Gait.Lead)+36.*Tuck);
         const bool Contact=!Portrait && !Pilot.Shuttle && Seconds>0 && Ground>.6 && Pilot.GetCharacterMovement()->IsMovingOnGround();
@@ -226,7 +243,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const double HeadPitch=Portrait?0.:AimPitch;
     const FQuat Torso=FRotator(
         -4.-7.*Forward-4.*Gait.Air-10.*Gait.Landing-24.*Tuck+4.4*Absorb+.24*HeadPitch+6.*Hurt
-            +1.25*Pulse+Brace*Stance.SpinePitch-2.8*Feed.Hold+Act.Bow,
+            +1.25*Pulse+Brace*Stance.SpinePitch-2.8*Feed.Hold+Act.Bow-7.*Collapse,
         (Heavy?8.:16.)-4.*Swing*Forward+3.*Gait.Turn+IdleBlend*Idle.ChestYaw
             +Brace*Stance.SpineYaw+3.8*Absorb-7.*Feed.Hold+Act.Twist,
         4.*Side+3.*Gait.Turn+Swing*Drive+.82*Idle.Shift*IdleBlend
