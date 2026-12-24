@@ -1,5 +1,7 @@
 # Project Frontier w Unreal Engine 5.9
 
+**Android 0.1.3** · `Builds\Android\Frontier.apk` · [Sterowanie, radio i wyniki testów](Docs/UE-0.1.3.md)
+
 **Otwórz `C:\UNITY GRY\Project Frontier\FrontierUE` i kliknij dwukrotnie `Frontier.cmd`.** Gra uruchamia się w oknie 1280 × 720. Najpierw zobaczysz menu główne. Domyślnie zagrasz Tytanem na mapie 16. Kliknij **Graj** lub naciśnij **Enter**, aby od razu zagrać. Możesz też najpierw wybrać klasę i cel wyprawy.
 
 **Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym samym katalogu. Widok edytora pokazuje poziom `RedArsenal`. Dopiero **Play** wyświetla menu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego.
@@ -31,14 +33,32 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Bestiariusz | Porównaj statystyki gatunków na mapach, ataki bossów i liczniki spotkań. |
 | Strzelnica (T) | Sprawdź obrażenia, DPS i celność na trzech tarczach. |
 | Ustawienia → Konto i pomoc | Wybierz portret, ustaw nick, sprawdź wiadomości, alerty, historię zmian i lokalny formularz pomocy. |
-| Ustawienia (**O** na ekranie głównym) | Wybierz język menu PL lub EN, wybierz jakość grafiki, ustaw głośność muzyki i efektów osobno, ustaw kamerę, zamień strony joysticków i ustaw limit 30 lub 60 FPS. Limit dotyczy gry uruchomionej poza edytorem i trybem pomiarowym. Komunikaty podczas misji są po polsku. |
+| Ustawienia (**O** w menu lub w misji) | Wybierz język PL lub EN, tryb celowania, kamerę i jakość grafiki. Możesz włączyć licznik FPS i ustawić limit 30 lub 60 FPS. Limit działa poza edytorem i trybem pomiarowym. |
+| Ustawienia → Układ i czułość HUD | Przesuwaj drążki i przyciski, zmieniaj rozmiar drążków, czułość ruchu i celowania oraz widoczność sterowania. |
+| Ustawienia → Dźwięk | Ustaw głośność efektów, muzyki i dialogów. Wybierz głos postaci i zdecyduj, czy drużyna ma odpowiadać przez radio. |
 | Ustawienia → Sterowanie | Sprawdź skróty klawiaturowe i sposób wywołania pauzy na ekranie dotykowym. |
 
-Kłódki oznaczają niedostępne jeszcze zakładki **Baza**, **Gildia**, **Sklep** i **Bestiariusz**. Wartości XP i kredytów w opisach map pochodzą z kampanii Unity. Podgląd zadań pobocznych pokazuje planowane nagrody z Unity.
+Kłódki oznaczają niedostępne jeszcze zakładki **Gildia** i **Sklep**. **Bazę** otworzysz z menu głównego poza misją. Wartości XP i kredytów w opisach map pochodzą z kampanii Unity. Podgląd zadań pobocznych pokazuje planowane nagrody z Unity.
 
 **Zapis lokalny** obejmuje portret, zatwierdzoną klasę, wybraną mapę i ustawienia. Gra używa pliku `Saved/SaveGames/FrontierMenu.sav`. Sprzęt należy do zapisu kariery. Nie zapisujemy położenia w trwającej misji. Zmiana klasy lub przejście skrótem **M** w trakcie misji nie zmienia domyślnego wyboru w menu.
 
-**Pauza w misji.** Naciśnij **P** lub **Esc** albo użyj przycisku **PAUZA** w prawym górnym rogu ekranu. Koło zębate **OPCJE** lub klawisz **O** otwiera ustawienia i wstrzymuje rozgrywkę. Wybierz **WZNÓW**, aby wrócić bezpośrednio do gry. Możesz wznowić rozgrywkę lub potwierdzić opuszczenie wyprawy. Aby zmienić klasę lub cel w menu, najpierw opuść bieżącą misję. Jej niezapisany postęp przepadnie.
+**Pauza w misji.** Naciśnij **P** lub **Esc** albo wybierz **PAUZA**. Koło zębate **OPCJE** lub klawisz **O** otwiera ustawienia i wstrzymuje rozgrywkę. Domyślnie oba przyciski znajdują się w prawym górnym rogu. Wybierz **WZNÓW**, aby wrócić bezpośrednio do gry. Aby zmienić klasę lub cel w menu, najpierw opuść bieżącą misję. Jej niezapisany postęp przepadnie.
+
+## Celowanie i ogień
+
+W **Ustawieniach → Celowanie i ogień** wybierz jeden z dwóch trybów.
+
+- **Automatyczne (Auto)** działa domyślnie. Postać namierza widoczny cel w zasięgu broni i strzela samodzielnie. Przycisk **OGIEŃ** znika. Bursztynowa ramka oznacza, że postać obraca się w stronę celu. Turkusowa oznacza, że cel jest już na linii strzału. Przytrzymaj drążek celowania, aby samodzielnie się rozejrzeć. Puść go, aby wznowić namierzanie.
+- **Ręczne Pro** pozwala samodzielnie wybrać cel i moment strzału. Celuj drążkiem, a w widoku zza ramienia lub z oczu postaci także myszą z wciśniętym PPM. Przytrzymaj **OGIEŃ**, spację albo LPM poza przyciskami i drążkami.
+
+W trybie Auto naciskaj **Priorytet**, aby zmienić sposób wyboru celu.
+
+| Priorytet | Kogo wybiera postać |
+|---|---|
+| Zrównoważony | Preferuje bliskie cele przed sobą. Utrzymuje obecny cel, dopóki nie pojawi się wyraźnie lepszy. |
+| Najbliższy | Wybiera przeciwnika w najmniejszej odległości. |
+| Najmniej HP % | Wybiera przeciwnika, któremu pozostał najmniejszy procent zdrowia. |
+| Najgroźniejszy | Daje pierwszeństwo przeciwnikom przygotowującym atak, uwzględnia też poziom zagrożenia. |
 
 ## Kamera i wskaźniki
 
@@ -46,12 +66,26 @@ Kłódki oznaczają niedostępne jeszcze zakładki **Baza**, **Gildia**, **Sklep
 
 Po lewej widać poziom, HP i EXP aktywnej klasy, amunicję, moc i liczbę zgonów. EXP pokazuje postęp w bieżącym poziomie. Gra rozlicza doświadczenie i nagrody po ewakuacji na mapach 1–16.
 
-## Joysticki w trakcie misji
+## Drążki i przyciski w misji
 
-- Lewy drążek steruje kierunkiem i prędkością ruchu. Prawy obraca postać z kamerą. Domyślnie strzelasz osobnym przyciskiem. W ustawieniach możesz powiązać ogień z celowaniem.
-- Przeciągaj gałki palcami albo przytrzymaj lewy przycisk myszy i przeciągnij. Na komputerze możesz jednocześnie użyć WASD i celownika. Lewy przycisk poza panelem sterowania nadal odpowiada za strzał.
-- Wybierz **ZAMIEŃ** lub naciśnij **Tab**, żeby zamienić strony. Po zmianie puść gałki i dotknij ponownie. Układ zostaje zapisany.
-- Przyciski **SKOK**, **UNIK** i **MOC** działają niezależnie od drążków. Podczas odnowienia przycisk wyświetla pozostały czas.
+Domyślnie lewy drążek steruje kierunkiem i prędkością ruchu, a prawy obraca postać z kamerą. Przeciągaj je palcem albo myszą z wciśniętym LPM. **ZAMIEŃ** lub **Tab** zamienia funkcje drążków i zapisuje wybór. Po zamianie puść drążki i dotknij ich ponownie. **SKOK**, **UNIK** i **MOC** działają niezależnie od drążków. Podczas odnowienia przycisk wyświetla pozostały czas.
+
+Otwórz **Ustawienia → Układ i czułość HUD**. Zmiany zobaczysz od razu w podglądzie.
+
+| Zakładka | Co możesz zmienić |
+|---|---|
+| Położenie | Przeciągnij drążki na ich połowach ekranu i rozmieść przyciski, w tym zmianę broni, widoku, pauzę i opcje. Aby przesunąć **OGIEŃ**, najpierw wybierz **Ręczne Pro**. Czerwony krzyżyk oznacza zajęte miejsce. Po puszczeniu przycisk pozostanie w ostatnim dozwolonym miejscu. |
+| Rozmiar | Ustaw każdy drążek osobno w zakresie 75–200%. Domyślne wartości to 150% po lewej i 100% po prawej. |
+| Czułość | Ustaw ruch i celowanie osobno w zakresie 50–200%. Po zamianie stron czułość podąża za funkcją drążka. |
+| Widoczność | Ustaw osobno widoczność drążków i przycisków w zakresie 25–100%. |
+
+Wybierz **ZASTOSUJ**, żeby zapisać ustawienia, albo **ANULUJ**, żeby odrzucić zmiany. Aby przywrócić cały domyślny układ, wybierz **DOMYŚLNE**, a potem **ZASTOSUJ**.
+
+## Dźwięk i odpowiedzi drużyny
+
+Naciśnij **O** lub wybierz **OPCJE** w misji. W sekcji **Dźwięk** przeciągnij suwaki **Efekty w grze**, **Muzyka** i **Dialogi**. Przyciski **−** i **+** zmieniają poziom o 5 punktów procentowych. Na klawiaturze wybierz suwak klawiszem **Tab** i użyj strzałek w lewo i w prawo. **Wycisz efekty** pozostawia dialogi i muzykę włączone.
+
+Wybierz głos **Nova**, **Atlas** lub **Echo**. Przycisk **Odsłuch** odtwarza przykładową kwestię wybranej klasy, gdy głośność dialogów jest większa od zera. W misji postać od czasu do czasu komentuje m.in. przeładowanie, unik i użycie mocy. Przełącznik **Odpowiedzi drużyny** pozwala wyłączyć reakcje innych postaci, zachowując wypowiedzi własnego pilota.
 
 ## Postępy w Unreal Engine
 
@@ -59,7 +93,7 @@ Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuac
 
 **Opcjonalny import z Unity** jest dostępny na ekranie **Profil** przed pierwszym zapisem kariery. Jeśli chcesz zachować starą postać z Unity, wykonaj import przed rozpoczęciem misji i zmianą ekwipunku. Szczegóły opisuje [instrukcja eksportera](Tools/UnityExport/README.md). Samo uruchomienie gry nie odczytuje PlayerPrefs.
 
-Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Szansa na skrzynkę wynosi 80%. Skrót B w kompilacji deweloperskiej prowadzi na trening bez nagród. Ukończone cele oraz zgony są zliczane także przy ponownych przejściach.
+Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Każda udana ewakuacja zapisana w karierze daje skrzynkę. Skrót B w kompilacji deweloperskiej prowadzi na trening bez nagród. Ukończone cele oraz zgony są zliczane także przy ponownych przejściach.
 
 ## Sterowanie podczas misji na komputerze
 
@@ -67,8 +101,9 @@ Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Szansa 
 |---|---|
 | Ruch i obrót postaci z kamerą | WASD i Q/E |
 | Wybór przy starcie w promieniu 6 m | 1 Zwiadowca, 2 Szturmowiec, 3 Medyk, 4 Technik, 5 Tytan |
-| Strzał do przodu | Spacja lub lewy przycisk myszy, R przeładowuje częściowo zużyty magazynek, pusty przeładowuje się automatycznie |
-| Druga broń | W plecaku wybierz Broń II. W misji użyj X lub dotknij nazwy zapasowej broni poniżej amunicji. |
+| Strzał | W Auto postać strzela sama. W Pro użyj spacji lub LPM poza drążkami i przyciskami. |
+| Przeładowanie | R przeładowuje częściowo zużyty magazynek, pusty przeładowuje się automatycznie. |
+| Druga broń | W plecaku wybierz Broń II. W misji użyj X lub dotknij nazwy zapasowej broni, domyślnie poniżej amunicji. |
 | Skok i unik | F i lewy Shift |
 | Umiejętność klasy | C |
 | Zmiana widoku | V |
@@ -83,7 +118,7 @@ Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Szansa 
 
 ## Co można sprawdzić
 
-- **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Ewakuacja po zwycięstwie losuje skrzynkę z szansą 80%. Gra otwiera skrzynię automatycznie. Zawiera ona kredyty i może dać pancerz, broń, moduł lub walutę premium. Sprzęt trafia do wspólnego magazynu.
+- **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Po zwycięskiej ewakuacji gra automatycznie otwiera skrzynię. Zawiera ona kredyty i może dać pancerz, broń, moduł lub walutę premium. Sprzęt trafia do wspólnego magazynu.
 - **Statek Frontier** ma pięć sekcji, cztery śluzy, 24 strażników i Regenta. Rozwiąż zadania terminali, przejdź na mostek, pokonaj bossa i wejdź na pole ewakuacji na 1,5 s.
 - **Mapy 2–15** mają 137 sektorów oraz 22 dwupoziomowe kładki. [Opis generatora](Tools/ColonyBake.md) zawiera sposób weryfikacji geometrii.
 - **Klasy** korzystają z animacji opartej na 19 kościach, wyposażonych modeli broni i widocznych pancerzy. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan szarżuje i zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.

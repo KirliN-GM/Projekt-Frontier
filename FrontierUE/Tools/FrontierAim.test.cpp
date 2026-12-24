@@ -42,6 +42,46 @@ int main()
     assert(C.Consider(Boss,true,1600,2000,1,Clear));
     assert(C.Target==Boss);
 
+    // One scene with four distinct answers. Resolve ties consistently even
+    // if spawn order changes. An explicit priority overrides an old lock.
+    struct Candidate { double Distance,Facing,HP,Threat; };
+    const Candidate Targets[]={
+        {450,0,1,0},{660,.8,.35,3},{890,.8,1,5},{550,1,1,0}
+    };
+    const int Expected[]={3,0,1,2};
+    int Priorities=0, Order[]={0,1,2,3};
+    do
+    {
+        for (int Mode : {Balanced,Nearest,LowestHealth,HighestThreat})
+        {
+            FSelection Pick(Mode==Balanced ? None : 3,Mode);
+            assert(Pick.Consider(Device,true,50,900,1,Clear));
+            for (int Id:Order)
+            {
+                const auto& T=Targets[Id];
+                Pick.Consider(Id,true,T.Distance,900,T.Facing,Clear,T.HP,T.Threat);
+            }
+            assert(!Pick.Consider(4,true,20,900,1,Blocked,.01,100));
+            assert(!Pick.Consider(4,false,20,900,1,Clear,.01,100));
+            assert(!Pick.Consider(4,true,901,900,1,Clear,.01,100));
+            assert(!Pick.Consider(Device,true,1,900,1,Clear,.01,100));
+            assert(Pick.Target==Expected[Mode]);
+            ++Priorities;
+        }
+    } while (std::next_permutation(Order,Order+4));
+    FSelection Danger(1,HighestThreat);
+    assert(Danger.Consider(1,true,250,1000,1,Clear,1,ThreatScore(8,false)));
+    assert(Danger.Consider(2,true,900,1000,-1,Clear,1,ThreatScore(0,true)));
+    assert(!Danger.Consider(3,true,960,1000,-1,Clear,1,ThreatScore(0,true)));
+    FSelection Invalid(None,77);
+    assert(Invalid.Consider(0,true,450,1000,0,Clear));
+    assert(Invalid.Consider(3,true,550,1000,1,Clear));
+    const TTarget<V> Screen{{500,0,0},60,180};
+    assert(Screen.InFrontOf({0,0,123},{1,0,0},840));
+    assert(!Screen.InFrontOf({0,0,123},{1,0,0},440));
+    assert(!Screen.InFrontOf({0,0,123},{0,1,0},840));
+    assert(!Screen.InFrontOf({0,0,300},{1,0,0},840));
+
     int Cases=0;
     for (double Scale : {.46,.505,.55,.56,1.})
     for (double Offset : {-180.,0.,180.,450.})
@@ -99,5 +139,5 @@ int main()
         assert((Choice-Lane(Arrival)).Size()<1.);
         ++Leads;
     }
-    std::printf("PASS: locks, obstacles, objective, boss, %d ray comparisons, 5 movement rates, %d intercepts\n",Cases,Leads);
+    std::printf("PASS: locks, obstacles, objective, boss, %d priority cases, %d ray comparisons, 5 movement rates, %d intercepts\n",Priorities,Cases,Leads);
 }

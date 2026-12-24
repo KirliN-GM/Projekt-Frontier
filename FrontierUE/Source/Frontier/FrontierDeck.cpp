@@ -158,10 +158,11 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.Go(P::Profile);
         return;
     }
-    if (Action!=A::Mute && Action!=A::Music && Action!=A::Effects && Action!=A::PilotVoice && Action!=A::VoiceSample) PlayCue(TEXT("Uplink"));
-    if (Deck.Drag!=A::None && (Action==A::Effects || Action==A::Music))
+    if (Action!=A::Mute && Action!=A::Music && Action!=A::Effects && Action!=A::Dialogue && Action!=A::PilotVoice && Action!=A::VoiceSample) PlayCue(TEXT("Uplink"));
+    if (Deck.Drag!=A::None && (Action==A::Effects || Action==A::Music || Action==A::Dialogue))
     {
         if (Action==A::Effects) { Pref.bMuted=false; Pref.EffectsLevel=FMath::Clamp(Choice,0,100); }
+        else if (Action==A::Dialogue) Pref.DialogueLevel=FMath::Clamp(Choice,0,100);
         else Pref.MusicLevel=FMath::Clamp(Choice,0,100);
         return; // A slider drag saves on release and never logs every pointer sample.
     }
@@ -304,6 +305,16 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         AutoTarget=INDEX_NONE;
         Deck.bSuppressFire=true;
         Pads.Clear();
+        SaveChoices();
+        break;
+    case A::AimPriority:
+        if (!Pref.bAutoAim) break;
+        Pref.AimPriority=(Pref.AimPriority+1)%4;
+        AutoTarget=INDEX_NONE;
+        SaveChoices();
+        break;
+    case A::CrewReplies:
+        Pref.bCrewReplies=!Pref.bCrewReplies;
         SaveChoices();
         break;
     case A::Sticks:
@@ -451,10 +462,10 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (Choice<0 || Choice>3) break;
         Pref.Quality=Choice; ApplyGraphics(); SaveChoices(); break;
     case A::Meter: Pref.bMeter=!Pref.bMeter; SaveChoices(); break;
-    case A::Music: case A::Effects:
+    case A::Music: case A::Effects: case A::Dialogue:
     {
         const bool Fx=Action==A::Effects;
-        int32& Value=Fx?Pref.EffectsLevel:Pref.MusicLevel;
+        int32& Value=Fx?Pref.EffectsLevel:(Action==A::Dialogue?Pref.DialogueLevel:Pref.MusicLevel);
         Value=FMath::Clamp(Choice>=0?Choice:Value+(Choice==-1?-5:5),0,100);
         if (Fx) Pref.bMuted=false;
         SaveChoices();
@@ -592,6 +603,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     const bool bTap = PC.WasInputKeyJustPressed(EKeys::TouchKeys[0]);
     const bool bToggle = PC.WasInputKeyJustPressed(EKeys::Escape) || PC.WasInputKeyJustPressed(EKeys::P)
         || PC.WasInputKeyJustPressed(EKeys::Android_Back);
+    PaceDeck(bTouch || bTap || bToggle || PC.IsInputKeyDown(EKeys::LeftMouseButton));
     if (!Deck.bOpen)
     {
         const bool Options=PC.WasInputKeyJustPressed(EKeys::O);
@@ -707,7 +719,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
                 Deck.DragX=Point.X;
             }
             else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Index==-3 &&
-                (Deck.Targets[T].Action==A::Music || Deck.Targets[T].Action==A::Effects))
+                (Deck.Targets[T].Action==A::Music || Deck.Targets[T].Action==A::Effects || Deck.Targets[T].Action==A::Dialogue))
             {
                 Deck.bDragTouch=bTap;
                 Deck.Drag=Deck.Targets[T].Action;
@@ -730,7 +742,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     if (Deck.bKeyboard && Deck.Targets.IsValidIndex(Deck.Focus))
     {
         const auto Selected=Deck.Targets[Deck.Focus];
-        if (Selected.Action==A::Effects || Selected.Action==A::Music)
+        if (Selected.Action==A::Effects || Selected.Action==A::Music || Selected.Action==A::Dialogue)
         {
             if (PC.WasInputKeyJustPressed(EKeys::Left)) {DeckAction(Selected.Action,-1); return true;}
             if (PC.WasInputKeyJustPressed(EKeys::Right)) {DeckAction(Selected.Action,-2); return true;}

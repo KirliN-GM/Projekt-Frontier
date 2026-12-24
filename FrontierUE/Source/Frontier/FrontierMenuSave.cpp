@@ -36,7 +36,13 @@ bool UFrontierMenuSave::HasValidSettings() const
     {
         return (X==-1.f && Y==-1.f) || (X>=0 && X<=1 && Y>=0 && Y<=1);
     };
+    if (!HudCenters.IsEmpty() && HudCenters.Num()!=9) return false;
+    for (const auto& Point:HudCenters)
+        if (!Center(Point.X,Point.Y)) return false;
     return Quality>=0 && Quality<=3 && MusicLevel>=0 && MusicLevel<=100 && EffectsLevel>=0 && EffectsLevel<=100
+        && DialogueLevel>=0 && DialogueLevel<=100 && AimPriority>=0 && AimPriority<4
+        && MoveSensitivity>=50 && MoveSensitivity<=200 && AimSensitivity>=50 && AimSensitivity<=200
+        && StickOpacity>=25 && StickOpacity<=100 && ButtonOpacity>=25 && ButtonOpacity<=100
         && PilotVoice>=0 && PilotVoice<=2
         && Center(StickLX,StickLY) && Center(StickRX,StickRY)
         && StickLSize>=.75f && StickLSize<=2.f && StickRSize>=.75f && StickRSize<=2.f
@@ -135,8 +141,26 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Saved->PilotVoice=1;
     Saved->StickLX=.18f; Saved->StickLY=.62f; Saved->StickRX=.84f; Saved->StickRY=.71f;
     Saved->StickLSize=.85f; Saved->StickRSize=1.35f;
+    Saved->HudCenters.Init(FVector2D(-1.,-1.),9);
+    Saved->HudCenters[3]=FVector2D(.74,.37);
+    Saved->MoveSensitivity=170; Saved->AimSensitivity=55;
+    Saved->StickOpacity=30; Saved->ButtonOpacity=75;
+    Saved->DialogueLevel=65; Saved->bCrewReplies=false; Saved->AimPriority=3;
     TestTrue(TEXT("Save Pro and custom layout"),Saved->WriteSlot(Slot));
     const auto* Layout=UFrontierMenuSave::ReadSlot(Slot);
+    TestTrue(TEXT("Independent HUD positions, controls, dialogue and targeting persisted"),
+        Layout->HudCenters==Saved->HudCenters && Layout->MoveSensitivity==170 && Layout->AimSensitivity==55 &&
+        Layout->StickOpacity==30 && Layout->ButtonOpacity==75 && Layout->DialogueLevel==65 &&
+        !Layout->bCrewReplies && Layout->AimPriority==3);
+    Saved->HudCenters[3].Y=2.;
+    TestFalse(TEXT("Reject positions outside the screen"), Saved->HasValidSettings());
+    Saved->HudCenters.Reset();
+    Saved->AimPriority=4;
+    TestFalse(TEXT("Reject invalid priority"),Saved->HasValidSettings());
+    Saved->AimPriority=0;
+    Saved->DialogueLevel=-1;
+    TestFalse(TEXT("Reject invalid dialogue gain"),Saved->HasValidSettings());
+    Saved->DialogueLevel=0;
     TestTrue(TEXT("Pro, voice and both sticks persisted"),!Layout->bAutoAim && Layout->PilotVoice==1 &&
         Layout->StickLX==.18f && Layout->StickLY==.62f && Layout->StickRX==.84f && Layout->StickRY==.71f &&
         Layout->StickLSize==.85f && Layout->StickRSize==1.35f);

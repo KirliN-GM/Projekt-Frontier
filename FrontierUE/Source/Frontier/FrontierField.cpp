@@ -303,8 +303,11 @@ FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,
     if (!Agents.IsValidIndex(Index)) return {};
     const auto& A=Agents[Index];
     if (A.Boss || A.HP<=0 || !A.Visible) return {};
-    const double Scale=.46+.045*FrontierEncounters::Species[A.Id].Rank;
-    return {A.Feet,130.*Scale,380.*Scale};
+    const auto& Kind=FrontierEncounters::Species[A.Id];
+    const double Scale=.46+.045*Kind.Rank;
+    const float MaxHP=FrontierEncounters::Levels[A.Id][P.MapId-1].Integrity;
+    return {A.Feet,130.*Scale,380.*Scale,A.HP/FMath::Max(1.f,MaxHP),
+            FrontierAim::ThreatScore(Kind.Threat,A.Action && A.Wind>0)};
 }
 
 void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float DamageValue)

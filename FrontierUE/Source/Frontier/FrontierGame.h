@@ -52,7 +52,10 @@ private:
     friend struct FFrontierWorld;
     UPROPERTY() TObjectPtr<UTexture2D> GuideAtlas;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> RosterMaterial;
-    void LoadGuide();
+    void LoadGuide(int32 Entry);
+    int32 GuideRow = INDEX_NONE;
+    void TrimMobileDeck(const AFrontierPilot& Pilot);
+    void DrawAutoTarget(const AFrontierPilot& Pilot,float Scale);
     void DrawDeck(AFrontierPilot& Pilot);
     void DrawControls(AFrontierPilot& Pilot);
     void DrawFlight(const AFrontierPilot& Pilot);
@@ -92,6 +95,7 @@ private:
     void TickVoice();
     void PreviewPilotVoice(int32 Role);
     FString PilotSubtitle;
+    int32 ReplySpeaker=INDEX_NONE;
     int32 OutcomePage=0;
     int32 MapId = 16;
     int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
@@ -107,6 +111,9 @@ private:
     FVector FiringDirection() const;
     void ApplyGraphics();
     void SetMenuBackdropHidden(bool bHide);
+    double DeckActiveUntil = 0.;
+    bool bDeckLimited = false;
+    void PaceDeck(bool Active);
     TWeakObjectPtr<class UGameViewportClient> HiddenBackdrop;
     void MixMusic();
     void EditAccount(bool bName);
@@ -139,10 +146,12 @@ private:
     FVector TraceAim() const;
     int32 AutoTarget = INDEX_NONE;
     bool AutoAim(float Seconds, bool bManualLook);
+    FrontierAim::TTarget<FVector> CurrentAutoTarget() const;
     bool AutoShotClear() const;
     void SetupDeck();
 #if WITH_DEV_AUTOMATION_TESTS
     int32 MenuFrame = 0, MenuHold = 0;
+    void VerifyAutoBalance();
     bool bMenuProbe = false;
     void InspectDeck();
     int32 StickFrame = 0;

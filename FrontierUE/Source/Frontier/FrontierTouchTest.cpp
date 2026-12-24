@@ -167,6 +167,7 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
             return Editor.Input(Size.X,Size.Y,Rect.GetCenter(),true,false);
         };
         Editor.Begin(Preferences);
+        Tap(Panel.Tab(1));
         Tap(Panel.Step(0,false));
         Tap(Panel.Step(1,true));
         // Fast FP can evaluate 21 / 20.f as 21 * .05f, one ULP above 1.05f.
@@ -186,6 +187,7 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         Check(Preview.Hat[0].Equals(Left+Delta,.01) && Preview.Hat[1].Equals(Right,.01),
             TEXT("off-centre grab keeps offset and moves only left"));
         Drag(Right,Right+FVector2D(-90,-130)*Layout.Scale);
+        Tap(Panel.Tab(1));
         Tap(Panel.Step(1,false));
         Preview=FLayout(Size.X,Size.Y,Editor.Draft);
         Check(Preview.Hat[0].Equals(Left+Delta,.01) && Preview.Hat[1].Equals(Right+FVector2D(-90,-130)*Layout.Scale,.01),
@@ -200,6 +202,57 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         const FLayout Twice(Size.X*2,Size.Y*2,Preferences);
         Check((Layout.Hat[0]*2).Equals(Twice.Hat[0],.01) && (Layout.Hat[1]*2).Equals(Twice.Hat[1],.01),
             TEXT("normalized positions follow screen resolution"));
+        // All nine action keys use normalized centres, not just the visible
+        // four combat tiles. The weapon key remains editable with one gun.
+        Editor.Begin(Preferences);
+        Tap(Panel.Command(0));
+        Editor.Apply(Preferences);
+        for (int32 I=0;I<ButtonCount;++I)
+        {
+            Editor.Begin(Preferences);
+            FLayout Initial(Size.X,Size.Y,Editor.Draft);
+            const FVector2D To=FVector2D(640,348)*Initial.Scale;
+            const FVector2D Grab(4*Initial.Scale,-5*Initial.Scale);
+            Drag(Initial.Position(I)+Grab,To+Grab);
+            FLayout Moved(Size.X,Size.Y,Editor.Draft);
+            Moved.WeaponKey=true;
+            Check(Moved.Position(I).Equals(To,.01) && Moved.Hit(To)==Buttons[I],TEXT("drag button and dispatch at new location"));
+            Check(Moved.Hit(Initial.Position(I))!=Buttons[I],TEXT("previous location no longer handles taps"));
+            Drag(To,Left);
+            Drag(To,Initial.Position((I+1)%ButtonCount));
+            Drag(To,Panel.Tab(0).GetCenter());
+            Check(FLayout(Size.X,Size.Y,Editor.Draft).Position(I).Equals(To,.01),TEXT("reject occupied button, stick or tab"));
+            Editor.Apply(Preferences);
+            FLayout Restored(Size.X*2,Size.Y*2,Preferences);
+            Restored.WeaponKey=true;
+            Check(Restored.Position(I).Equals(To*2,.01) && Restored.Hit(To*2)==Buttons[I],TEXT("button scales on restore"));
+            Preferences->HudCenters.Reset();
+        }
+        Editor.Begin(Preferences);
+        Tap(Panel.Tab(2));
+        Drag(Panel.Slider(0).GetCenter(),{0,0});
+        Drag(Panel.Slider(1).GetCenter(),{float(Size.X),0});
+        Tap(Panel.Tab(3));
+        Tap(Panel.Step(0,false));
+        Drag(Panel.Slider(1).GetCenter(),{0,0});
+        Check(Preferences->MoveSensitivity==100 && Preferences->ButtonOpacity==100,TEXT("draft separate from saved game"));
+        Editor.Apply(Preferences);
+        Check(Preferences->MoveSensitivity==50 && Preferences->AimSensitivity==200 &&
+            Preferences->StickOpacity==95 && Preferences->ButtonOpacity==25,TEXT("independent gain and opacity"));
+        Layout=FLayout(Size.X,Size.Y,Preferences);
+        State.Clear();
+        Sample=FSample{};
+        Press(0,Left+Up*.5);
+        Press(1,Right+East*.5);
+        Read();
+        Check(Input.StickForward<.44f && Input.StickTurn>.58f &&
+            FMath::IsNearlyEqual(State.Stick[0].Size(),.5,1.e-5),TEXT("movement and look response without distorting thumb"));
+        Sample.Contacts[0].Point=Left+FVector2D(0,-Layout.StickRadius[0]*.5);
+        Sample.Contacts[1].Point=Right+East*.5;
+        Read(true);
+        Check(Input.StickRight<.44f && State.LookY<-.58f,TEXT("gain follows swapped roles and vertical aim"));
+        Check(Response({0,.07},200).Y==.07 && Response({1,0},50).X==1.,TEXT("gain preserves dead zone and full speed"));
+        Preferences->StickRSize=.95f;
         Preferences->bAutoAim=true;
         Editor.Begin(Preferences);
         Tap(Panel.Command(0));
@@ -210,7 +263,9 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         Editor.Apply(Preferences);
         Check(Preferences->StickLX==-1.f && Preferences->StickRX==-1.f && Preferences->StickLY==-1.f &&
             Preferences->StickRY==-1.f && Preferences->StickLSize==1.5f && Preferences->StickRSize==1.f &&
-            Preferences->bAutoAim,TEXT("reset preserves auto mode"));
+            Preferences->bAutoAim && Preferences->MoveSensitivity==100 && Preferences->AimSensitivity==100 &&
+            Preferences->StickOpacity==100 && Preferences->ButtonOpacity==100 &&
+            Preferences->HudCenters.IsEmpty(),TEXT("reset preserves auto mode and restores all HUD preferences"));
     }
     return true;
 }

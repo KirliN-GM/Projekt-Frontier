@@ -1,5 +1,7 @@
 #include "FrontierRange.h"
 #include "FrontierAim.h"
+#include "FrontierReticle.h"
+#include "FrontierTouch.h"
 #include "FrontierBalance.h"
 
 #include "Camera/CameraComponent.h"
@@ -352,7 +354,7 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
     const auto Dir=FRotator(Pitch,Yaw,0).Vector();
     const bool Laser=Role==4 || Role==3;
     const double Reach=Choices[Weapon].Reach;
-    FrontierAim::FSelection Pick(Locked);
+    FrontierAim::FSelection Pick(Locked,Pilot.Preferences->AimPriority);
     Locked=INDEX_NONE;
     bOnTarget=false;
     double Best=.990268; // In Pro, only the readout follows the nearest aimed plate.
@@ -382,7 +384,8 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
             [&](double Ahead){ return Origin+Position(I,bMoving ? Time+float(Ahead) : 0.f); });
         const auto Offset=Point-Eye;
         if (Pick.Consider(I,Full.Life<=0 || D.Shield.Life>0,Offset.Size()-Radius,Reach,Dot,
-            [&](){ return Hit(Eye,Offset.GetSafeNormal(),Reach,Point,Radius)>=0.; }))
+            [&](){ return Hit(Eye,Offset.GetSafeNormal(),Reach,Point,Radius)>=0.; },
+            Full.Life>0 ? D.Shield.Life/Full.Life : 1.))
             AimPoint=Point;
     }
     if (Pick.Target!=INDEX_NONE)
@@ -543,10 +546,11 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
         return;
     }
     auto Axis=[&](FKey A,FKey B){ return float(Hold(A))-float(Hold(B)); };
-    FVector2D Walk=Hat[1-Index];
+    FVector2D Walk=FrontierTouch::Response(Hat[1-Index],Pilot.Preferences->MoveSensitivity);
+    const FVector2D AimInput=FrontierTouch::Response(Hat[Index],Pilot.Preferences->AimSensitivity);
     if (Walk.IsNearlyZero()) Walk=FVector2D(Axis(EKeys::D,EKeys::A),Axis(EKeys::S,EKeys::W));
-    const double Turn=Hat[Index].X+Axis(EKeys::E,EKeys::Q)+Axis(EKeys::Right,EKeys::Left);
-    const double Tilt=-Hat[Index].Y+Axis(EKeys::Up,EKeys::Down);
+    const double Turn=AimInput.X+Axis(EKeys::E,EKeys::Q)+Axis(EKeys::Right,EKeys::Left);
+    const double Tilt=-AimInput.Y+Axis(EKeys::Up,EKeys::Down);
     if (Action==None && Time==0 && (Stick || !Walk.IsNearlyZero() || Trigger || Turn!=0 || Tilt!=0)) bRunning=true;
     const float Dt=bRunning ? FMath::Min(Seconds,.1f):0.f;
     Time+=Dt;
@@ -573,13 +577,15 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
         FrontierDeck::DrawCaption(Canvas,Str,{X*S,Y*S},Width*S,S*Height,Color,.5f);
     };
     auto Box=[&](float X,float Y,float Width,float Height,FLinearColor Color) { HUD.DrawRect(Color,X*S,Y*S,Width*S,Height*S); };
+    auto Fade=[](FLinearColor Color,int32 Opacity){ Color.A*=.01f*Opacity; return Color; };
     auto Button=[&](int32 Id,const FString& Title,bool Lit=false)
     {
         const auto& R=L.Keys[Id];
         const auto D=R.GetSize(),C=R.GetCenter();
-        Box(R.Min.X,R.Min.Y,D.X,D.Y,Lit ? Aqua:Blue);
-        Box(R.Min.X,R.Max.Y-2,D.X,2,Lit ? Paper:Aqua);
-        Text(Title,C.X,C.Y,D.X-16,14,Lit ? Ink:Paper);
+        const int32 Alpha=Pilot.Preferences->ButtonOpacity;
+        Box(R.Min.X,R.Min.Y,D.X,D.Y,Fade(Lit ? Aqua:Blue,Alpha));
+        Box(R.Min.X,R.Max.Y-2,D.X,2,Fade(Lit ? Paper:Aqua,Alpha));
+        Text(Title,C.X,C.Y,D.X-16,14,Fade(Lit ? Ink:Paper,Alpha));
     };
     Box(0,0,W,88,Ink);
     const auto& Zone=Pilot.Campaign.Maps[Map-1];
@@ -639,8 +645,7 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
     Cross(FVector2D(Mid,H*.5)*S,Paper,0);
     if (Locked>=0 && bAssist)
     {
-        const auto P=HUD.Project(Discs[Locked].Point);
-        if (P.Z>0) Cross(FVector2D(P.X,P.Y),Aqua,0);
+        FrontierReticle::Draw(HUD,Discs[Locked].Point,Pilot.View->GetRightVector(),Radius,Radius,S,bOnTarget);
     }
     if (Time<Feedback)
     {
@@ -666,6 +671,7 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
         const auto C=L.Keys[Left+I].GetCenter();
         auto Ring=[&](FVector2D O,double RadiusPx,float Thick,FLinearColor Color)
         {
+            Color=Fade(Color,Pilot.Preferences->StickOpacity);
             FVector2D Last=O+FVector2D(RadiusPx,0);
             for (int32 J=1;J<=36;++J)
             {
@@ -681,7 +687,8 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
         Ring(K,15,29,Ink);
         Ring(K,29,3,Paper);
         const bool Move=(I==0)!=Pilot.bSwap;
-        Text(Move ? (EN?TEXT("MOVE"):TEXT("RUCH")):(EN?TEXT("AIM"):TEXT("CEL")),K.X,K.Y,50,10,Aqua);
+        Text(Move ? (EN?TEXT("MOVE"):TEXT("RUCH")):(EN?TEXT("AIM"):TEXT("CEL")),K.X,K.Y,50,10,
+             Fade(Aqua,Pilot.Preferences->StickOpacity));
     }
 }
 #if WITH_DEV_AUTOMATION_TESTS

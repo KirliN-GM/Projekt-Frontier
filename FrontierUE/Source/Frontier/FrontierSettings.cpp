@@ -5,8 +5,11 @@
 #include "FrontierGlyphs.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Components/AudioComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
 #include "Scalability.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -18,9 +21,72 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SBoxPanel.h"
 
+void AFrontierPilot::PaceDeck(bool Active)
+{
+    if (!FrontierMobile::Enabled() || !GEngine || !Preferences || GIsEditor ||
+        FApp::IsBenchmarking() || bCheckRun) return;
+    if (!Deck.bOpen && !Active && !bDeckLimited) return;
+    const double Now=FPlatformTime::Seconds();
+    const bool Defending=Deck.Page==FrontierDeck::EPage::Base && Deck.BaseTab==2 && !Deck.Raid.Done();
+    const bool FullMenu=Deck.bOpen && !Deck.bTravel && !Range.Active() && !Shuttle && !Defending;
+    if (Active || !FullMenu) DeckActiveUntil=Now+FrontierMobile::DeckGraceSeconds;
+    // Slate covers keyboard, touch and controllers. A held drag also counts as
+    // interaction when the finger has stopped moving for several seconds.
+    double Idle=FrontierMobile::DeckGraceSeconds;
+    if (FSlateApplication::IsInitialized())
+    {
+        const auto& App=FSlateApplication::Get();
+        Idle=App.GetCurrentTime()-App.GetLastUserInteractionTime();
+    }
+    const bool Limit=FrontierMobile::LimitDeck(Preferences->FrameRate,FullMenu,Active,Now,DeckActiveUntil,Idle);
+    if (Limit==bDeckLimited) return;
+    // Do not increase an existing lower cap imposed by the platform.
+    if (Limit && GEngine->GetMaxFPS()<=FrontierMobile::IdleFPS) return;
+    bDeckLimited=Limit;
+    GEngine->SetMaxFPS(Limit?FrontierMobile::IdleFPS:Preferences->FrameRate);
+#if WITH_DEV_AUTOMATION_TESTS
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_MOBILE_IDLE idle=%d fps=%.0f selected=%d"),Limit,GEngine->GetMaxFPS(),Preferences->FrameRate);
+#endif
+}
+
+void AFrontierHUD::TrimMobileDeck(const AFrontierPilot& Pilot)
+{
+    if (!FrontierMobile::Enabled() || Pilot.Deck.bOpen) return;
+    static const FName Controls(TEXT("TouchControls"));
+    if (GuideRow==INDEX_NONE && !GuideAtlas && !RosterMaterial &&
+        (DeckArt.IsEmpty() || (DeckArt.Num()==1 && DeckArt.Contains(Controls)))) return;
+    // Drop strong references only. The engine can reclaim unused textures
+    // during normal GC without a forced collection on departure or resume.
+#if WITH_DEV_AUTOMATION_TESTS
+    int64 Bytes=GuideAtlas?GuideAtlas->CalcTextureMemorySizeEnum(TMC_ResidentMips):0;
+    int32 Count=GuideAtlas?1:0;
+#endif
+    GuideAtlas=nullptr;
+    GuideRow=INDEX_NONE;
+    RosterMaterial=nullptr;
+    for (auto It=DeckArt.CreateIterator();It;++It)
+    {
+        if (It.Key()==Controls) continue;
+#if WITH_DEV_AUTOMATION_TESTS
+        if (auto* Texture=It.Value().Get())
+        {
+            Bytes+=Texture->CalcTextureMemorySizeEnum(TMC_ResidentMips);
+            ++Count;
+        }
+#endif
+        It.RemoveCurrent();
+    }
+#if WITH_DEV_AUTOMATION_TESTS
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_MOBILE_TRIM textureRefs=%d residentMipBytes=%lld controlsKept=%d"),Count,Bytes,DeckArt.Contains(Controls));
+#endif
+}
+
 void AFrontierPilot::SetMenuBackdropHidden(bool bHide)
 {
     if (!FrontierMobile::Enabled()) return;
+    // SetDeckOpen and the range both go through here, including when leaving
+    // for a flight before HandleDeck can process another input frame.
+    PaceDeck(true);
     auto* Viewport=GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
     if (auto* Previous=HiddenBackdrop.Get())
     {

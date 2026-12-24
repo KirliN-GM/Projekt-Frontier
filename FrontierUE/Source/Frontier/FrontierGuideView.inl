@@ -47,8 +47,10 @@
             Box(516+32*N,245,1,295,FLinearColor(.025f,.14f,.16f,.23f));
             Box(516,245+32*N,295,1,FLinearColor(.025f,.14f,.16f,.23f));
         }
-        LoadGuide();
-        if (GuideAtlas) DrawTexture(GuideAtlas,X+517*S,Y+246*S,293*S,293*S,(Id%6+.005f)/6,(Id/6+.005f)/7,.99f/6,.99f/7);
+        LoadGuide(Id);
+        const float RowsOnTexture=FrontierMobile::Enabled()?1.f:7.f;
+        if (GuideAtlas) DrawTexture(GuideAtlas,X+517*S,Y+246*S,293*S,293*S,(Id%6+.005f)/6,
+            (Id/6-GuideRow+.005f)/RowsOnTexture,.99f/6,.99f/RowsOnTexture);
         else Icon(I::Beast,663,388,96,Aqua);
         EdgeBox(516,245,295,295,Edge);
         if (!Final && Area>0) Button(A::GuideMap,TEXT("‹"),516,553,58,49,false,false,Area);

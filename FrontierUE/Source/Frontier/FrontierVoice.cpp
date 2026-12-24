@@ -25,7 +25,7 @@ struct FFrontierVoice
     static bool Audible(const UFrontierMenuSave* Preferences)
     {
         static const bool NoSound=FParse::Param(FCommandLine::Get(),TEXT("NoSound"));
-        return Preferences && !Preferences->bMuted && Preferences->EffectsLevel>0 &&
+        return Preferences && Preferences->DialogueLevel>0 &&
             !NoSound && !IsRunningCommandlet() && FApp::CanEverRenderAudio();
     }
 
@@ -100,7 +100,7 @@ void AFrontierPilot::SpeakEnglish()
     if(auto* Wave=Voice.Queue(this,RadioEvent))
     {
         const float Pitch=(RadioEvent==2 || RadioEvent==5)?.93f:RadioEvent==4?1.045f:1.f;
-        const float Volume=.009f*Preferences->EffectsLevel;
+        const float Volume=.009f*Preferences->DialogueLevel;
         if(auto* Player=UGameplayStatics::SpawnSound2D(this,Wave,Volume,Pitch))
         {
             Voice.Channel=Player;
@@ -122,7 +122,7 @@ void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
     RadioVoice->PauseRadio(true);
     // Reuse the same class line so the player can compare voices directly.
     RadioVoice->Pilot.Play(this,PilotIndex,Preferences->bEnglish,Preferences->PilotVoice,0,
-        .009f*Preferences->EffectsLevel,true,PilotSubtitle);
+        .009f*Preferences->DialogueLevel,true,PilotSubtitle);
 #if WITH_DEV_AUTOMATION_TESTS
     if (bMenuProbe)
     {
@@ -137,6 +137,7 @@ void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
 
 void AFrontierPilot::TickVoice()
 {
+    ReplySpeaker=INDEX_NONE;
     const bool InMission=!Deck.bOpen && !Deck.bPaused && Life>0 && !bCleared &&
         !Shuttle && !bPractice && !Range.Active();
     if(!RadioVoice && !InMission)return;
@@ -151,7 +152,7 @@ void AFrontierPilot::TickVoice()
         return;
     }
     if(!RadioVoice)RadioVoice=MakeShared<FFrontierVoice>();
-    const float Gain=.009f*Preferences->EffectsLevel;
+    const float Gain=.009f*Preferences->DialogueLevel;
     if(auto* Player=RadioVoice->Channel.Get())
     {
         RadioVoice->PauseRadio(Deck.bOpen);
@@ -164,6 +165,9 @@ void AFrontierPilot::TickVoice()
     auto& Chatter=RadioVoice->Pilot;
     Chatter.Update(Dt,Options,Free,Options?Deck.Role:RoleIndex,Preferences->bEnglish,
         Preferences->PilotVoice,Gain,PilotSubtitle);
+    Chatter.UpdateReply(this,Dt,Free && Preferences->bCrewReplies,RoleIndex,Preferences->PilotVoice,
+        Preferences->bEnglish,Gain,PilotSubtitle);
+    ReplySpeaker=Chatter.ReplyRole;
     if(!InMission)
     {
         Chatter.Director.Tracking=false;
@@ -171,9 +175,12 @@ void AFrontierPilot::TickVoice()
     }
     const FrontierPilotVoice::FSnapshot State{Life,Defeated.Num(),Ammo,PowerLeft>0,Reload>0,
         PilotMotion.Dodging(),Magazines.Second};
-    const int32 Line=Chatter.Director.Advance(State,Dt,Free && Chatter.Remaining<=0);
+    const int32 Line=Chatter.Director.Advance(State,Dt,Free && Chatter.Remaining<=0 && !Chatter.Exchange.Next.Valid());
     if(Line!=INDEX_NONE)
+    {
         Chatter.Play(this,RoleIndex,Preferences->bEnglish,Preferences->PilotVoice,Line,Gain,false,PilotSubtitle);
+        Chatter.RespondLater(Preferences->bCrewReplies,Line);
+    }
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -225,6 +232,21 @@ bool FFrontierPilotVoiceQA::RunTest(const FString&)
         }
     }
     TestEqual(TEXT("All class subtitles are distinct"),Captions.Num(),120);
+    FExchange Exchange;
+    for (int32 Role=0;Role<5;++Role) for(int32 Line=0;Line<Lines;++Line) for (int32 Voice=0;Voice<Voices;++Voice)
+    {
+        const FrontierPilotVoice::FReply FirstReply=Response(Role,Line,Voice,0),Other=Response(Role,Line,Voice,1);
+        TestTrue(TEXT("Two valid responses per event"),FirstReply.Valid() && Other.Valid() &&
+            (FirstReply.Role!=Other.Role || FirstReply.Line!=Other.Line));
+        TestTrue(TEXT("Distinct speaker and voice"),FirstReply.Role!=Role && Other.Role!=Role &&
+            FirstReply.Voice!=Voice && Other.Voice!=Voice);
+        Exchange.Plan(FirstReply,Role,Voice,false,.3f);
+        TestTrue(TEXT("Radio, settings and class changes interrupt replies"),Exchange.Matches(true,Role,Voice,false)
+            && !Exchange.Matches(false,Role,Voice,false) && !Exchange.Matches(true,Role,Voice,true)
+            && !Exchange.Matches(true,FirstReply.Role,Voice,false) && !Exchange.Matches(true,Role,FirstReply.Voice,false));
+    }
+    Exchange.Clear();
+    TestFalse(TEXT("No queued response after cancellation"), Exchange.Next.Valid());
     TestFalse(TEXT("Bad role"),Bank.Load(5,false));
     TestNull(TEXT("Bad voice"),Bank.Queue(GetTransientPackage(),0,3));
     TestFalse(TEXT("Wrong language header"),Bank.Parse(4,false));

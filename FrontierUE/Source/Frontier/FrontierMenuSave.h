@@ -20,6 +20,14 @@ public:
     // The old bAutoFire flag only coupled the look stick to the trigger. Old
     // saves have no bAutoAim property and inherit the new default.
     UPROPERTY(SaveGame) bool bAutoAim = true;
+    UPROPERTY(SaveGame) int32 AimPriority = 0;
+    UPROPERTY(SaveGame) int32 MoveSensitivity = 100;
+    UPROPERTY(SaveGame) int32 AimSensitivity = 100;
+    UPROPERTY(SaveGame) int32 StickOpacity = 100;
+    UPROPERTY(SaveGame) int32 ButtonOpacity = 100;
+    UPROPERTY(SaveGame) TArray<FVector2D> HudCenters;
+    UPROPERTY(SaveGame) int32 DialogueLevel = 85;
+    UPROPERTY(SaveGame) bool bCrewReplies = true;
     UPROPERTY(SaveGame) int32 PilotVoice = 0;
     UPROPERTY(SaveGame) float StickLX = -1.f;
     UPROPERTY(SaveGame) float StickLY = -1.f;

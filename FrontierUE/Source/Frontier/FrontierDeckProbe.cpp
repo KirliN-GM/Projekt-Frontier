@@ -11,6 +11,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "FrontierMenuSave.h"
+#include "FrontierPilotVoice.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
 
@@ -220,11 +221,18 @@ void AFrontierPilot::InspectDeck()
         if (Check(Preferences->Map == 16 && Deck.Page == P::Home, TEXT("apply map"))) Click(A::Options);
         break;
     case 164: Click(A::Quality,1); break;
-    case 165: Click(A::Music,-2); break;
-    case 166: Click(A::Effects,-1); break;
+    case 165: Click(A::Music,-2); Click(A::Dialogue,-1); break;
+    case 166: Click(A::Effects,-1); Click(A::CrewReplies); break;
     case 167:
-        Check(Preferences->Quality==1 && Preferences->MusicLevel==40 && Preferences->EffectsLevel==95,
+        Check(Preferences->Quality==1 && Preferences->MusicLevel==40 && Preferences->EffectsLevel==95 &&
+            Preferences->DialogueLevel==80 && !Preferences->bCrewReplies,
             TEXT("independent volumes and quality"));
+        Click(A::CrewReplies);
+        for(int32 Priority=1;Priority<=4;++Priority)
+        {
+            Click(A::AimPriority);
+            Check(Preferences->AimPriority==Priority%4,TEXT("priority cycle"));
+        }
         Click(A::Quality,2); break;
     case 168:
         if (Check(Preferences->bAutoAim && Preferences->PilotVoice==0 &&
@@ -246,7 +254,7 @@ void AFrontierPilot::InspectDeck()
     case 173: Click(A::Rate); break;
     case 174:
         if (FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest")) &&
-            !Check(PilotSubtitle.IsEmpty(),TEXT("stop preview on language change and mute"))) break;
+            !Check(PilotSubtitle.IsEmpty(),TEXT("stop preview on language change"))) break;
         if (Check(Preferences->bEnglish && Preferences->bMuted && bSwap && Preferences->FrameRate == 30,
             TEXT("settings toggles"))) Shot(P::Options, TEXT("english"));
         break;
@@ -255,23 +263,53 @@ void AFrontierPilot::InspectDeck()
         if (Check(!Preferences->bAutoAim,TEXT("manual Pro"))) Click(A::Sticks);
         break;
     case 177: Shot(P::Sticks,TEXT("sticks")); break;
-    case 178: DeckAction(A::Options); break;
-    case 179: Click(A::Controls); break;
-    case 181: Shot(P::Controls, TEXT("controls")); break;
+    case 178: StickEditor.Page=1; Shot(P::Sticks,TEXT("stickSize")); break;
+    case 179: StickEditor.Page=2; Shot(P::Sticks,TEXT("sensitivity")); break;
+    case 180: StickEditor.Page=3; Shot(P::Sticks,TEXT("opacity")); break;
+    case 181: DeckAction(A::Options); break;
+    case 182: Click(A::Controls); break;
+    case 183: Shot(P::Controls, TEXT("controls")); break;
     case 184: Click(A::Options); break;
-    case 185: Click(A::AimMode,0); break;
+    case 185: Click(A::AimMode,0); DeckAction(A::Dialogue,0); break;
     case 186:
         if (Check(Preferences->bAutoAim,TEXT("restore automatic fire"))) Click(A::PilotVoice,2);
         break;
     case 187:
         if (FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest")))
         {
-            if (!Check(PilotSubtitle.IsEmpty(),TEXT("mute blocks preview"))) break;
-            Click(A::Mute);
+            if (!Check(PilotSubtitle.IsEmpty(),TEXT("zero dialogue blocks preview"))) break;
+            DeckAction(A::Dialogue,80);
             Click(A::PilotVoice,2);
-            if (!Check(!PilotSubtitle.IsEmpty(),TEXT("English preview"))) break;
+            if (!Check(!PilotSubtitle.IsEmpty() && Preferences->bMuted,TEXT("English preview with muted effects"))) break;
+            // Drive the real channel and asynchronous bank read. Advance the
+            // conversation clock in this test only, without blocking live play.
+            for(int32 Id=0;Id<5;++Id)
+            {
+                FrontierPilotVoice::FPlayback Test;
+                Test.Director.Random.Initialize(128);
+                FString Caption;
+                const bool English=(Id&1)!=0;
+                Test.Play(this,Id,English,0,2,.8f,false,Caption);
+                if(!Check(!Caption.IsEmpty() && Test.Channel.IsValid(),TEXT("crew caller")))break;
+                Test.RespondLater(false,2);
+                if(!Check(!Test.Loading.IsValid(),TEXT("crew disabled")))break;
+                for(int32 Retry=0;Retry<8 && !Test.Loading.IsValid();++Retry)Test.RespondLater(true,2);
+                const auto Expected=Test.Exchange.Next;
+                if(!Check(Expected.Valid() && Test.Loading.IsValid() &&
+                    Test.Loading.WaitFor(FTimespan::FromSeconds(3)),TEXT("crew async bank")))break;
+                const float Delay=Test.Exchange.Wait+.01f;
+                Test.Update(Delay,false,true,Id,English,0,.8f,Caption);
+                Test.UpdateReply(this,Delay,true,Id,0,English,.8f,Caption);
+                if(!Check(Test.ReplyRole==Expected.Role && Test.ReplyRole!=Id && Test.Channel.IsValid() &&
+                    Test.Channel->IsPlaying() && !Caption.IsEmpty(),TEXT("crew response did not start")))break;
+                Test.UpdateReply(this,.01f,false,Id,0,English,.8f,Caption);
+                if(!Check(!Test.Channel.IsValid() && Caption.IsEmpty(),TEXT("interrupt crew reply")))break;
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW_AUDIO PASS caller=%d partner=%d"),Id,Expected.Role);
+            }
+            Click(A::Mute);
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_PILOT_AUDIO PASS"));
         }
+        else DeckAction(A::Dialogue,80);
         if (Check(Preferences->PilotVoice==2,TEXT("select Echo"))) Click(A::Home);
         break;
     case 188: Click(A::Stash); break;

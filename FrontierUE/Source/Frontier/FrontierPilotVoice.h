@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Async.h"
 #include "Components/AudioComponent.h"
 #include "Containers/StringConv.h"
 #include "Kismet/GameplayStatics.h"
@@ -140,10 +141,71 @@ namespace FrontierPilotVoice
         }
     };
 
+    // Pairs refer to existing localized class utterances in PilotVoice.json.
+    // Each event has two possible responses. No combat state is changed by a call.
+    struct FReply
+    {
+        int32 Role=INDEX_NONE, Line=INDEX_NONE, Voice=0;
+        bool Valid() const { return Role>=0 && Role<5 && Line>=0 && Line<Lines && Voice>=0 && Voice<Voices; }
+    };
+
+    inline FReply Response(int32 From,int32 Line,int32 Voice,int32 Variant)
+    {
+        if(From<0 || From>=5 || Line<0 || Line>=Lines || Voice<0 || Voice>=Voices)return {};
+        struct FOption {int32 Index,Cue;};
+        // Rows are power, reload, kill, dodge, hurt, opening fire. Columns are
+        // two responses and a spare when the speaker would answer themselves.
+        static constexpr FOption Pairs[Actions][3]={
+            {{0,7},{1,10},{3,10}},
+            {{4,11},{1,11},{0,10}},
+            {{3,5},{1,4},{0,6}},
+            {{0,7},{4,11},{1,11}},
+            {{2,10},{2,11},{1,11}},
+            {{0,7},{3,10},{1,11}}
+        };
+        const int32 Action=Line/2;
+        FOption Pick=Pairs[Action][Variant&1];
+        if(Pick.Index==From)Pick=Pairs[Action][2];
+        // Keep the response relevant to the line that just played.
+        if(Action==Power && From==2)Pick=Variant&1?FOption{1,6}:FOption{3,6};
+        if(Action==Power && From==4)Pick=Variant&1?FOption{2,6}:FOption{0,6};
+        if(Action==Kill && From==0 && Line==5)Pick=Variant&1?FOption{3,10}:FOption{1,7};
+        if(Action==Hurt && From==2)Pick=Variant&1?FOption{1,11}:FOption{4,11};
+        if(Action==Dodge && From==0)Pick=Variant&1?FOption{4,11}:FOption{1,11};
+        if(Action==Fire && From==0)Pick=Variant&1?FOption{1,10}:FOption{4,11};
+        if(Action==Fire && From==1)Pick=Variant&1?FOption{0,7}:FOption{3,10};
+        if(Action==Reload && From==1)Pick=Variant&1?FOption{0,10}:FOption{4,11};
+        if(Action==Reload && From==4)Pick=Variant&1?FOption{1,11}:FOption{0,10};
+        if(Action==Kill && From==1)Pick=Variant&1?FOption{0,6}:FOption{3,5};
+        const int32 Style=(Voice+1+Pick.Index%2)%Voices;
+        return {Pick.Index,Pick.Cue,Style};
+    }
+
+    struct FExchange
+    {
+        FReply Next;
+        int32 Caller=INDEX_NONE,Style=INDEX_NONE;
+        bool English=false;
+        float Wait=0.f;
+        void Plan(FReply Clip,int32 Role,int32 Voice,bool EN,float Delay)
+        {
+            Next=Clip; Caller=Role; Style=Voice; English=EN; Wait=Delay;
+        }
+        bool Matches(bool Free,int32 Role,int32 Voice,bool EN) const
+        {
+            return Free && Caller==Role && Style==Voice && English==EN;
+        }
+        void Clear(){Next={};Caller=INDEX_NONE;Wait=0.f;}
+    };
+
     struct FPlayback
     {
         FBank Bank;
         FDirector Director;
+        FExchange Exchange;
+        TFuture<TSharedPtr<FBank,ESPMode::ThreadSafe>> Loading;
+        float ReplyCooldown=0.f;
+        int32 ReplyRole=INDEX_NONE, LastResponse=INDEX_NONE;
         TWeakObjectPtr<UAudioComponent> Channel;
         bool Preview=false;
         int32 Style=0;
@@ -155,6 +217,65 @@ namespace FrontierPilotVoice
             Channel.Reset();
             Remaining=0;
             Preview=false;
+            ReplyRole=INDEX_NONE;
+            Exchange.Clear();
+            Loading={};
+        }
+
+        void RespondLater(bool Enabled,int32 Line)
+        {
+            if(!Enabled || Preview || Remaining<=0 || ReplyCooldown>0.f || !Channel.IsValid())return;
+            const int32 Action=Line/2;
+            if(Director.Random.FRand()>(Action==Hurt || Action==Reload?.80f:.50f))return;
+            int32 Variant=Director.Random.RandRange(0,1);
+            FReply Reply=Response(Bank.Role,Line,Style,Variant);
+            if(Reply.Role*Lines+Reply.Line==LastResponse)Reply=Response(Bank.Role,Line,Style,Variant^1);
+            if(!Reply.Valid())return;
+            Exchange.Plan(Reply,Bank.Role,Style,Bank.English,Remaining+Director.Random.FRandRange(.13f,.34f));
+            const bool EN=Bank.English;
+            // Only raw bytes are touched on the worker. Never capture world,
+            // actor or playback pointers across a pause, map change or teardown.
+            Loading=Async(EAsyncExecution::ThreadPool,[Id=Reply.Role,EN]()
+            {
+                TSharedPtr<FBank,ESPMode::ThreadSafe> Buf=MakeShared<FBank,ESPMode::ThreadSafe>();
+                Buf->Load(Id,EN);
+                return Buf;
+            });
+        }
+
+        void UpdateReply(UObject* Owner,float Dt,bool Free,int32 Role,int32 Voice,bool English,float Gain,FString& Subtitle)
+        {
+            ReplyCooldown=FMath::Max(0.f,ReplyCooldown-Dt);
+            if(!Exchange.Next.Valid() && ReplyRole==INDEX_NONE)return;
+            if(!Exchange.Matches(Free,Role,Voice,English))
+            {
+                if(ReplyRole!=INDEX_NONE){Stop();Subtitle.Reset();}
+                else {Exchange.Clear();Loading={};}
+                return;
+            }
+            if(!Exchange.Next.Valid())return;
+            Exchange.Wait-=Dt;
+            if(Exchange.Wait>0.f || Remaining>0.f)return;
+            if(Exchange.Wait<-.6f || !Loading.IsValid()){Exchange.Clear();Loading={};return;}
+            if(!Loading.IsReady())return;
+            const FReply Reply=Exchange.Next;
+            Exchange.Next={};
+            const auto Buf=Loading.Get();
+            Loading={};
+            if(!Buf || Buf->Role!=Reply.Role || Buf->English!=English)return;
+            if(auto* Wave=Buf->Queue(Owner,Reply.Line,Reply.Voice))
+            {
+                if(auto* Player=UGameplayStatics::SpawnSound2D(Owner,Wave,Gain*.90f))
+                {
+                    Channel=Player;
+                    ReplyRole=Reply.Role;
+                    LastResponse=Reply.Role*Lines+Reply.Line;
+                    Remaining=Wave->Duration+.14f;
+                    Subtitle=Buf->Captions[Reply.Line];
+                    ReplyCooldown=Director.Random.FRandRange(15.f,23.f);
+                    UE_LOG(LogTemp,Verbose,TEXT("FRONTIER_CREW from=%d partner=%d line=%d"),Role,ReplyRole,Reply.Line);
+                }
+            }
         }
 
         void Play(UObject* Owner,int32 Role,bool English,int32 Voice,int32 Line,float Gain,bool IsPreview,FString& Subtitle)
@@ -184,10 +305,21 @@ namespace FrontierPilotVoice
             if(!Player || Remaining<=0 || !(Preview?CanPreview:CanSpeak) ||
                Role!=Bank.Role || English!=Bank.English || Voice!=Style)
             {
-                Stop();
+                if((Remaining<=0 || !Player) && Exchange.Next.Valid() && CanSpeak &&
+                    Exchange.Matches(true,Role,Voice,English))
+                {
+                    if(Player)Player->Stop();
+                    Channel.Reset();
+                    Remaining=0.f;
+                }
+                else Stop();
                 Subtitle.Reset();
             }
-            else if(!FMath::IsNearlyEqual(Player->VolumeMultiplier,Gain))Player->SetVolumeMultiplier(Gain);
+            else
+            {
+                const float Desired=ReplyRole==INDEX_NONE?Gain:Gain*.90f;
+                if(!FMath::IsNearlyEqual(Player->VolumeMultiplier,Desired))Player->SetVolumeMultiplier(Desired);
+            }
         }
         ~FPlayback(){Stop();}
     };

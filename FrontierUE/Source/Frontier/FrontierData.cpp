@@ -156,7 +156,8 @@ bool ReadMap(const FJsonObject& Row, int32 ExpectedId, FFrontierMap& Map)
         int32 Id = 0;
         const FJsonObject* Sector = ObjectAt(*Names, I);
         if (!Sector || !Integer(*Sector, TEXT("id"), Id) || Id != I + 1
-            || !String(*Sector, TEXT("namePL"), Map.Sectors.AddDefaulted_GetRef()))
+            || !String(*Sector, TEXT("namePL"), Map.Sectors.AddDefaulted_GetRef())
+            || !String(*Sector, TEXT("nameEN"), Map.SectorsEN.AddDefaulted_GetRef()))
         {
             return false;
         }
@@ -267,8 +268,8 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
             const auto* Objective = ObjectAt(*Objectives,J);
             FString Label;
             if (!Objective || !Integer(*Objective,TEXT("id"),Link) || Link != J
-                || !String(*Objective,TEXT("kind"),Label) || !String(*Objective,TEXT("namePL"),Label)
-                || !String(*Objective,TEXT("nameEN"),Label))
+                || !String(*Objective,TEXT("kind"),Label) || !String(*Objective,TEXT("namePL"),Map.ObjectivesPL.AddDefaulted_GetRef())
+                || !String(*Objective,TEXT("nameEN"),Map.ObjectivesEN.AddDefaulted_GetRef()))
             {
                 OutError = FString::Printf(TEXT("Błędny cel %d mapy %d."),J,Map.Id);
                 return false;
@@ -482,6 +483,10 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     TestEqual(TEXT("Chest percent"), Data.ChestPercent, 100);
     TestEqual(TEXT("Polish names"), Data.Maps[15].Name, FString(TEXT("Czerwony Arsenał")));
     TestEqual(TEXT("English destination"), Data.Maps[15].NameEN, FString(TEXT("Red Arsenal")));
+    TestEqual(TEXT("English sector"), Data.Maps[15].SectorsEN[0], FString(TEXT("Armory")));
+    TestEqual(TEXT("English job"), Data.Maps[15].ObjectivesEN[0], FString(TEXT("Scan the crate label")));
+    for (int32 J=0; J<Data.Jobs.Num(); ++J)
+        TestEqual(TEXT("Arsenal objective order"), Data.Maps[15].ObjectivesPL[J], Data.Jobs[J].Label);
     TestEqual(TEXT("English boss"), Data.Maps[15].BossEN, FString(TEXT("Commandant")));
     TestEqual(TEXT("Polish location"), Data.Maps[0].Description, FString(TEXT("Statek zwiadowczy")));
     TestEqual(TEXT("English location"), Data.Maps[0].DescriptionEN, FString(TEXT("Scout ship")));

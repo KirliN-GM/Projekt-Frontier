@@ -46,10 +46,12 @@ if ($PilotControls) {
         Write-Output "PASS $Name"
     }
     if (1 -in $Maps) {
-        $tests='TwinSticks','StickBounds','MenuSave','Pilot','English'
+        $tests='TwinSticks','StickBounds','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal'
         Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
-            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.MenuSave+Frontier.Audio;Quit"',
+            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal;Quit"',
             '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
+        Invoke-FrontierControlCheck 'ClassBalance' @('/Game/Maps/RedArsenal?Mission=16?Launch','-FrontierVerify',
+            '-FrontierAutoBalance','-seconds=2') @('FRONTIER_AUTO_BALANCE PASS trials=10')
     }
     foreach ($id in $Maps) {
         if ($id -lt 1 -or $id -gt 16){throw "Invalid map $id"}
@@ -126,7 +128,7 @@ if ($Route) {
     }
     return
 }
-$flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-seconds=12','-ResX=1280','-ResY=720',('-abslog="'+$log+'"'))+$common
+$flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-FrontierShowLock','-seconds=12','-ResX=1280','-ResY=720',('-abslog="'+$log+'"'))+$common
 if($Armory){
     $log=Join-Path $Output $(if ($DX11){'Armory11.log'}else{'Armory.log'})
     $flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-ArmoryProbe','-seconds=6',
@@ -141,6 +143,11 @@ if($run.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Item $log).La
 }
 $txt=[IO.File]::ReadAllText($log)
 if ($PilotAudio -and !$txt.Contains('FRONTIER_PILOT_AUDIO PASS')){throw "Pilot voice playback failed. Check $log"}
+if ($PilotAudio) {
+    foreach ($caller in 0..4) {
+        if (!$txt.Contains("FRONTIER_CREW_AUDIO PASS caller=$caller partner=")){throw "No crew reply for class $caller in $log"}
+    }
+}
 if($txt -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_MENU_TEST FAIL|Failed to compile Material|Failed to find shader') {
     throw "Windows content error. Check $log"
 }
@@ -176,8 +183,8 @@ foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_MENU_TEST PASS','FRONTIE
     if(!$txt.Contains($token)){throw "Missing $token in $log"}
 }
 $count=[regex]::Matches($txt,'FRONTIER_MENU_SHOT frame=').Count
-if($count -ne 26){throw "Only $count views in $log"}
-if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 26){throw "Missing mobile views in $log"}
+if($count -ne 29){throw "Only $count views in $log"}
+if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 29){throw "Missing mobile views in $log"}
 # Successful button presses alone do not catch an empty scene capture. Sample the
 # fixed 720p test poses from helmet to boots. Limits separate the current five
 # armours from their unoccupied hangars and the isolated floating weapon case.

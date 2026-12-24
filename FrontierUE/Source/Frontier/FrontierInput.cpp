@@ -274,7 +274,7 @@ void AFrontierPilot::Tick(float Seconds)
         else StopJumping();
     }
     // Stick ownership swaps with the horizontal look axis. Top-down always stays horizontal.
-    const float Vertical=Controls.bLookHeld ? -float(Pads.Stick[bSwap?0:1].Y) : 0.f;
+    const float Vertical=Controls.bLookHeld ? -Pads.LookY : 0.f;
     float KeyPitch=float(PC->IsInputKeyDown(EKeys::Up))-float(PC->IsInputKeyDown(EKeys::Down));
     if (Preferences->ViewMode!=0 && PC->IsInputKeyDown(EKeys::RightMouseButton))
     {

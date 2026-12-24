@@ -54,6 +54,7 @@ void AFrontierHUD::DrawHUD()
         Label(P->LoadError,20,20,Danger);
         return;
     }
+    TrimMobileDeck(*P);
     if (P->Shuttle) { DrawFlight(*P); return; }
     if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }
     if (P->bShip && P->Patrol.DrawConsole(*P,*this,*Canvas)) return;
@@ -74,8 +75,14 @@ void AFrontierHUD::DrawHUD()
     const FVector Target = P->bShip ? P->Patrol.Target(Sector,P->Feet(),ShipTarget) : bJobs ? Data.Jobs[P->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
         (P->bCheckpoint ? P->BossPosition() : Data.Gate + FVector(350,0,0));
     const float Distance = FVector::Dist(Target,P->Feet())*.01;
-    FString Order = P->bShip ? P->Patrol.Order(Sector,P->Preferences->bEnglish) : bJobs ? Data.Jobs[P->JobIndex].Label : Duel.HP <= 0 ? TEXT("Dotrzyj do ewakuacji") :
-        (P->bCheckpoint ? FString::Printf(TEXT("%s    /    %s %d"),*(P->Preferences->bEnglish?Arena.BossEN:Arena.Boss),P->Preferences->bEnglish?TEXT("phase"):TEXT("faza"),Duel.Phase) : TEXT("Przejdź przez bramę"));
+    const bool EN=P->Preferences->bEnglish;
+    const auto& Objectives=EN?Arena.ObjectivesEN:Arena.ObjectivesPL;
+    FString Order;
+    if(P->bShip) Order=P->Patrol.Order(Sector,EN);
+    else if(bJobs) Order=Objectives.IsValidIndex(P->JobIndex)?Objectives[P->JobIndex]:Data.Jobs[P->JobIndex].Label;
+    else if(Duel.HP<=0) Order=EN?TEXT("Reach extraction"):TEXT("Dotrzyj do ewakuacji");
+    else if(P->bCheckpoint) Order=FString::Printf(TEXT("%s    /    %s %d"),*(EN?Arena.BossEN:Arena.Boss),EN?TEXT("phase"):TEXT("faza"),Duel.Phase);
+    else Order=EN?TEXT("Go through the gate"):TEXT("Przejdź przez bramę");
     if (!P->bShip && P->Field.Breakable>0)
         Order=FString::Printf(TEXT("%s   /   %.0f HP"),*(P->Preferences->bEnglish?Arena.MissionEN:Arena.Mission),P->Field.Breakable);
     if (bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->JobIndex].Hold-P->Hold);
@@ -154,8 +161,8 @@ void AFrontierHUD::DrawHUD()
     for (int32 Sign : {-1,1})
         DrawLine(Tip.X,Tip.Y,Tip.X+Scale*(-12*Dir.X+Sign*7*Dir.Y),Tip.Y+Scale*(-12*Dir.Y-Sign*7*Dir.X),HudSignalTint,3);
 
+    DrawAutoTarget(*P,Scale);
     // Fixed-width gauges on the left, mission in the centre and touch targets on the right.
-    const bool EN=P->Preferences->bEnglish;
     const auto& Stats=P->Career->ForRole(P->RoleIndex);
     const int32 Next=Stats.Threshold();
     const float Total=W/Scale;
@@ -188,7 +195,7 @@ void AFrontierHUD::DrawHUD()
     Block(336,16,Total-670,68,HudPanelTint);
     Block(336,16,3,68,HudSignalTint);
     Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
-         Sector+1,*Arena.Sectors[Sector]),354,35,Total-706,11,Ice);
+         Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35,Total-706,11,Ice);
     Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,Total-706,14,HudPaperTint);
     if (!P->bShip && !P->bCheckpoint && P->Field.Optional.Num())
     {
@@ -212,13 +219,6 @@ void AFrontierHUD::DrawHUD()
     Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),P->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
         Text(FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS),Total-140,103,116,12,HudSignalTint,1);
-    if (P->SecondaryIndex!=INDEX_NONE && P->Life>0 && !P->bCleared)
-    {
-        Block(16,153,312,44,HudPanelTint);
-        Block(16,153,3,44,Gold);
-        Text(FString::Printf(TEXT("X   /   %s   %s"),P->Magazines.Second?TEXT("I"):TEXT("II"),*P->Holstered.Weapon),29,175,216,13,Gold);
-        Text(FString::Printf(TEXT("%d / %d"),P->Magazines.Other,P->Holstered.Capacity),245,175,69,11,Ice,1);
-    }
     if (P->bCareerWriteError || P->bPractice)
         Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,
             (P->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
@@ -265,8 +265,12 @@ void AFrontierHUD::DrawHUD()
     {
         const float X=Total*.5f-290,Y=H/Scale-135;
         Block(X,Y,500,63,FLinearColor(.003f,.012f,.026f,.91f));
-        Block(X,Y,3,63,HudSignalTint);
-        Text((EN?Kit.NameEN:Kit.Name).ToUpper(),X+16,Y+15,470,11,HudSignalTint);
+        const bool Reply=Data.Classes.IsValidIndex(P->ReplySpeaker);
+        const auto& Speaker=Reply?Data.Classes[P->ReplySpeaker]:Kit;
+        const auto Accent=Reply?Gold:HudSignalTint;
+        Block(X,Y,3,63,Accent);
+        Text((EN?Speaker.NameEN:Speaker.Name).ToUpper(),X+16,Y+15,310,11,Accent);
+        if(Reply) Text(EN?TEXT("SQUAD"):TEXT("DRUŻYNA"),X+326,Y+15,158,10,Ice,1);
         Text(P->PilotSubtitle,X+16,Y+41,470,15,HudPaperTint);
     }
     DrawControls(*P);

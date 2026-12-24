@@ -22,7 +22,8 @@ struct FFrontierMap
     int32 SideXP = 0, SideCredits = 0;
     float HP = 0.f;
     float Armor = 0.f;
-    TArray<FString> Sectors;
+    TArray<FString> Sectors, SectorsEN;
+    TArray<FString> ObjectivesPL, ObjectivesEN;
 };
 
 struct FFrontierClass

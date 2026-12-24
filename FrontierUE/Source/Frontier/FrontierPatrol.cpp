@@ -182,6 +182,7 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
         const auto& K=Kit(Entry.Id);
         const auto& Map=Pilot.Campaign.Maps[0];
         G.HP=K.Rank==3 ? FrontierRangeRules::FShield{Map.HP,Map.Armor}:FrontierRangeRules::Guard(K.Rank,K.Weight);
+        G.MaxHP=FMath::Max(1.f,G.HP.Life);
         G.Yaw=Entry.Sector ? -90.f:180.f;
         if (Emergency)
         {
@@ -233,7 +234,8 @@ FrontierAim::TTarget<FVector> FFrontierPatrol::AimTarget(int32 Index,int32 Secto
     const auto& G=Guards[Index];
     if (!G.Alive() || G.Post.Sector!=Sector || (Sector==4 && !Mission.Sealed)) return {};
     const auto& K=FrontierWatch::Kit(G.Post.Id);
-    return {G.Location,K.Radius,K.Height};
+    return {G.Location,K.Radius,K.Height,G.HP.Life/G.MaxHP,
+            FrontierAim::ThreatScore(FrontierEncounters::Species[G.Post.Id].Threat,G.Tell>0 && G.Stun<=0)};
 }
 
 void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float Power)

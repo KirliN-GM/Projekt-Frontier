@@ -912,50 +912,65 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     if (D.Page==P::Options)
     {
         Box(35,111,445,579,Panel); EdgeBox(35,111,445,579,Edge); Box(35,111,115,4,Aqua);
-        Box(497,111,908,249,Panel); EdgeBox(497,111,908,249,Edge);
-        Box(497,376,908,314,Panel); EdgeBox(497,376,908,314,Edge);
+        Box(497,111,908,211,Panel); EdgeBox(497,111,908,211,Edge);
+        Box(497,337,908,353,Panel); EdgeBox(497,337,908,353,Edge);
         Icon(I::Settings,82,146,30,Aqua);
         Text(L(TEXT("USTAWIENIA"),TEXT("SETTINGS")),119,146,325,20,White);
         const FString Labels[]={L(TEXT("Język"),TEXT("Language")),L(TEXT("Ruch"),TEXT("Movement")),L(TEXT("Kamera"),TEXT("Camera")),
-            L(TEXT("Układ joysticków"),TEXT("Joystick layout")),L(TEXT("Sterowanie"),TEXT("Controls")),L(TEXT("Konto i pomoc"),TEXT("Account & help"))};
+            L(TEXT("Układ i czułość HUD"),TEXT("HUD & sensitivity")),L(TEXT("Sterowanie"),TEXT("Controls")),L(TEXT("Konto i pomoc"),TEXT("Account & help"))};
         const FString Values[]={EN?TEXT("English"):TEXT("Polski"),Pilot.bSwap?L(TEXT("Prawy drążek"),TEXT("Right stick")):L(TEXT("Lewy drążek"),TEXT("Left stick")),
             Pref.ViewMode==0?L(TEXT("Z góry"),TEXT("Top down")):Pref.ViewMode==1?L(TEXT("Zza ramienia"),TEXT("Shoulder")):L(TEXT("Z oczu postaci"),TEXT("First person"))};
         const A Actions[]={A::Language,A::Swap,A::Camera,A::Sticks,A::Controls,A::Account};
         const I Marks[]={I::Language,I::Swap,I::Camera,I::Control,I::Settings,I::Pilot};
         for(int32 N=0;N<6;++N)
         {
-            const float Pos=176+N*54;
-            const bool Hot=Button(Actions[N],TEXT(""),56,Pos,403,49);
-            Icon(Marks[N],89,Pos+25,23,Hot?White:Aqua);
-            Text(Labels[N],119,Pos+25,N<3?117:282,16,White);
-            if (N<3) Text(Values[N],240,Pos+25,163,15,Aqua,1);
-            Icon(I::Arrow,430,Pos+25,16,Hot?White:Ice);
+            const float Pos=172+N*46;
+            const bool Hot=Button(Actions[N],TEXT(""),56,Pos,403,43);
+            Icon(Marks[N],89,Pos+21,23,Hot?White:Aqua);
+            Text(Labels[N],119,Pos+21,N<3?117:282,16,White);
+            if (N<3) Text(Values[N],240,Pos+21,163,15,Aqua,1);
+            Icon(I::Arrow,430,Pos+21,16,Hot?White:Ice);
         }
-        Text(L(TEXT("CELOWANIE I OGIEŃ"),TEXT("AIM AND FIRE")),56,519,403,14,Ice);
-        Button(A::AimMode,L(TEXT("Automatyczne"),TEXT("Automatic")),56,540,197,54,false,Pref.bAutoAim,0);
-        Button(A::AimMode,L(TEXT("Ręczne Pro"),TEXT("Manual Pro")),262,540,197,54,false,!Pref.bAutoAim,1);
+        Text(L(TEXT("CELOWANIE I OGIEŃ"),TEXT("AIM AND FIRE")),56,466,403,14,Ice);
+        Button(A::AimMode,L(TEXT("Automatyczne"),TEXT("Automatic")),56,484,197,49,false,Pref.bAutoAim,0);
+        Button(A::AimMode,L(TEXT("Ręczne Pro"),TEXT("Manual Pro")),262,484,197,49,false,!Pref.bAutoAim,1);
+        if (Pref.bAutoAim)
+        {
+            const FString Rules[]={L(TEXT("Zrównoważony"),TEXT("Balanced")),L(TEXT("Najbliższy"),TEXT("Nearest")),
+                L(TEXT("Najmniej HP %"),TEXT("Lowest HP %")),L(TEXT("Najgroźniejszy"),TEXT("Highest threat"))};
+            Button(A::AimPriority,TEXT(""),56,542,403,51);
+            Text(L(TEXT("Priorytet"),TEXT("Priority")),72,567,120,15,White);
+            Text(Rules[Pref.AimPriority],196,567,208,15,Aqua,1);
+            Icon(I::Arrow,430,568,16,Aqua);
+        }
+        else Text(L(TEXT("Cel i moment strzału wybierasz sam."),TEXT("Pick your target and fire manually.")),56,567,403,14,Ice,.5f,false);
         Button(D.bPaused?A::Resume:A::Home,D.bPaused?L(TEXT("WZNÓW"),TEXT("RESUME")):L(TEXT("GOTOWE"),TEXT("DONE")),56,608,403,60,true);
         Icon(I::Display,547,155,30,Aqua);
         Text(L(TEXT("JAKOŚĆ GRAFIKI"),TEXT("GRAPHICS QUALITY")),583,155,416,19,White);
         Text(FString::Printf(TEXT("%s   %d%%"),EN?TEXT("3D scale"):TEXT("Skala 3D"),FrontierMobile::RenderPercent(Pref.Quality)),1100,155,273,15,Aqua,1);
         const FString Presets[]={L(TEXT("Niska"),TEXT("Low")),L(TEXT("Średnia"),TEXT("Medium")),L(TEXT("Wysoka"),TEXT("High")),TEXT("Ultra")};
-        for (int32 N=0;N<4;++N) Button(A::Quality,Presets[N],526+N*215,197,204,62,false,Pref.Quality==N,N);
-        Button(A::Rate,FString::Printf(TEXT("%s    /    %d FPS"),EN?TEXT("Frame limit"):TEXT("Limit klatek"),Pref.FrameRate),526,274,419,60);
+        for (int32 N=0;N<4;++N) Button(A::Quality,Presets[N],526+N*215,189,204,51,false,Pref.Quality==N,N);
+        Button(A::Rate,FString::Printf(TEXT("%s    /    %d FPS"),EN?TEXT("Frame limit"):TEXT("Limit klatek"),Pref.FrameRate),526,251,419,51);
         Button(A::Meter,L(TEXT("Licznik FPS"),TEXT("FPS counter"))+FString(TEXT("    /    "))+
-            (Pref.bMeter?L(TEXT("WŁ."),TEXT("ON")):L(TEXT("WYŁ."),TEXT("OFF"))),956,274,419,60,false,Pref.bMeter);
-        Icon(I::Sound,547,415,32,Aqua);
-        Text(L(TEXT("DŹWIĘK"),TEXT("AUDIO")),583,415,325,19,White);
-        Button(A::Mute,Pref.bMuted?L(TEXT("Włącz efekty"),TEXT("Enable effects")):L(TEXT("Wycisz efekty"),TEXT("Mute effects")),1120,390,255,50,false,Pref.bMuted);
-        for (int32 N=0;N<2;++N)
+            (Pref.bMeter?L(TEXT("WŁ."),TEXT("ON")):L(TEXT("WYŁ."),TEXT("OFF"))),956,251,419,51,false,Pref.bMeter);
+        Icon(I::Sound,547,374,32,Aqua);
+        Text(L(TEXT("DŹWIĘK"),TEXT("AUDIO")),583,374,220,19,White);
+        Button(A::CrewReplies,L(TEXT("Odpowiedzi drużyny"),TEXT("Squad replies"))+
+            FString(Pref.bCrewReplies?(EN?TEXT("   ON"):TEXT("   WŁ.")):(EN?TEXT("   OFF"):TEXT("   WYŁ."))),835,351,306,46,false,Pref.bCrewReplies);
+        Button(A::Mute,Pref.bMuted?L(TEXT("Włącz efekty"),TEXT("Enable effects")):L(TEXT("Wycisz efekty"),TEXT("Mute effects")),1152,351,223,46,false,Pref.bMuted);
+        const A Channels[]={A::Effects,A::Music,A::Dialogue};
+        const int32 Levels[]={Pref.EffectsLevel,Pref.MusicLevel,Pref.DialogueLevel};
+        const FString ChannelText[]={L(TEXT("Efekty w grze"),TEXT("Game effects")),L(TEXT("Muzyka"),TEXT("Music")),L(TEXT("Dialogi"),TEXT("Dialogue"))};
+        for (int32 N=0;N<3;++N)
         {
-            const A Mode=N?A::Music:A::Effects;
-            const int32 Value=N?Pref.MusicLevel:Pref.EffectsLevel;
-            const float Pos=478+69*N;
+            const A Mode=Channels[N];
+            const int32 Value=Levels[N];
+            const float Pos=434+58*N;
             const auto Tint=!N && Pref.bMuted?Faded:Aqua;
-            Text(N?L(TEXT("Muzyka"),TEXT("Music")):L(TEXT("Efekty w grze"),TEXT("Game effects")),526,Pos,194,16,White);
-            Button(Mode,TEXT("−"),730,Pos-29,60,58,false,false,-1);
-            Button(Mode,TEXT("+"),1230,Pos-29,60,58,false,false,-2);
-            const bool Hot=Hit(Mode,-3,D.BarStart-15,Pos-32,D.BarWidth+30,64);
+            Text(ChannelText[N],526,Pos,194,16,White);
+            Button(Mode,TEXT("−"),730,Pos-25,60,50,false,false,-1);
+            Button(Mode,TEXT("+"),1230,Pos-25,60,50,false,false,-2);
+            const bool Hot=Hit(Mode,-3,D.BarStart-15,Pos-27,D.BarWidth+30,54);
             const float Fill=D.BarWidth*Value*.01f;
             Box(D.BarStart,Pos-4,D.BarWidth,8,Edge);
             if (Fill>0) Box(D.BarStart,Pos-4,Fill,8,Tint);
@@ -966,11 +981,11 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         const TCHAR* Voices[]={TEXT("Nova"),TEXT("Atlas"),TEXT("Echo")};
         for (int32 N=0;N<3;++N)
             Button(A::PilotVoice,Voices[N],730+N*154,591,145,52,false,Pref.PilotVoice==N,N);
-        const bool Audible=!Pref.bMuted && Pref.EffectsLevel>0;
+        const bool Audible=Pref.DialogueLevel>0;
         const bool PreviewHot=Button(Audible?A::VoiceSample:A::None,TEXT(""),1192,591,183,52);
         Icon(I::Sound,1218,617,21,Audible?(PreviewHot?White:Aqua):Faded);
         Text(L(TEXT("Odsłuch"),TEXT("Preview")),1238,617,121,15,Audible?White:Faded,.5f);
-        const FString Hint=!Audible?L(TEXT("Włącz efekty i zwiększ ich głośność, aby usłyszeć głos."),TEXT("Enable effects and turn up their volume to hear the pilot.")):
+        const FString Hint=!Audible?L(TEXT("Zwiększ głośność dialogów, aby usłyszeć postać."),TEXT("Raise the dialogue volume to hear the pilot.")):
             !Pilot.PilotSubtitle.IsEmpty()?Pilot.PilotSubtitle:
             L(TEXT("Wybierz głos, aby usłyszeć kwestię swojej klasy."),TEXT("Select a voice to hear a line from your class."));
         Text(Hint,526,664,849,13,Ice,0,false);
@@ -1038,6 +1053,6 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
           TEXT("Auto targets and fires at visible enemies in range. Release the look stick to resume tracking.")):
             L(TEXT("W trybie Pro celuj drążkiem lub myszą z wciśniętym PPM. Strzelaj przyciskiem OGIEŃ, spacją lub LPM."),
               TEXT("In Pro, aim with the stick or hold RMB and move the mouse. Shoot with FIRE, Space or LMB.")),241,552,958,15,Ice,0,false);
-    Button(A::Sticks,L(TEXT("UKŁAD JOYSTICKÓW"),TEXT("JOYSTICK LAYOUT")),241,588,462,68);
+    Button(A::Sticks,L(TEXT("UKŁAD I CZUŁOŚĆ HUD"),TEXT("HUD & SENSITIVITY")),241,588,462,68);
     Button(A::Options,L(TEXT("WRÓĆ DO USTAWIEŃ"),TEXT("BACK TO SETTINGS")),717,588,482,68);
 }
