@@ -5300,6 +5300,29 @@
         "duration": 6,
         "cooldown": 18
       }
+    },
+    {
+      "id": 5,
+      "role": "Breacher",
+      "namePL": "Taran",
+      "nameEN": "Breacher",
+      "hp": 148,
+      "speed": 4.65,
+      "armor": 20,
+      "weapon": "Breach",
+      "allowedKinds": [
+        "Shotgun"
+      ],
+      "classScale": 1.9047619047619047,
+      "hit": 120,
+      "rate": 2.4,
+      "dps": 288,
+      "power": {
+        "namePL": "Wyłom",
+        "nameEN": "Breach",
+        "duration": 6,
+        "cooldown": 24
+      }
     }
   ],
   "categories": [
@@ -5438,7 +5461,7 @@
       "level": 1,
       "kind": "Shotgun",
       "slotName": "None",
-      "playable": false,
+      "playable": true,
       "modelGuid": "151e029d1711cd94aad698464405c883",
       "material": "Overview",
       "meshGuid": "d45d53d246b1cf7419c0b8ecb360ebe1"
@@ -5456,7 +5479,7 @@
       "level": 1,
       "kind": "Shotgun",
       "slotName": "None",
-      "playable": false,
+      "playable": true,
       "modelGuid": "9da4953a25d695b498d74a6ff0daf789",
       "material": "Overview",
       "meshGuid": "08178acaa5ce56840a18b8b6b84a562b"
@@ -5564,7 +5587,7 @@
       "level": 1,
       "kind": "Shotgun",
       "slotName": "None",
-      "playable": false,
+      "playable": true,
       "modelGuid": "a0c4ae0014ac6534385e2b5a40e322e1",
       "material": "Overview",
       "meshGuid": "e13b4b11d1509b7479c5871e3daa1b52"

@@ -3,6 +3,8 @@
 // This is an encounter model, not an engine replay. Exposures and input errors
 // are assumptions. See Docs/Przezywalnosc.md for how to interpret the output.
 #include "../Source/Frontier/FrontierBalance.h"
+#include "../Source/Frontier/FrontierArsenal.h"
+#include "../Source/Frontier/FrontierFlight.h"
 #include "../Source/Frontier/FrontierDuel.h"
 #include "../Source/Frontier/FrontierEncounterRules.h"
 #include "../Source/Frontier/FrontierRangeRules.h"
@@ -22,7 +24,7 @@
 
 using namespace FrontierEncounters;
 #define CHECK(X) do { if(!(X)){std::cerr<<"Survival line "<<__LINE__<<" failed "<<#X<<'\n';std::exit(1);} } while(0)
-constexpr int Roles=5, Stages=16;
+constexpr int Roles=FrontierStash::RoleCount, Stages=16;
 constexpr float Dt=.05f;
 struct Random
 {
@@ -59,7 +61,7 @@ struct Item
 Map maps[Stages];
 Kit base[2][Roles];
 std::vector<Weapon> catalog;
-int legacyChestRate;
+int legacyChestRate, importedCount;
 // Optional sensitivity analysis. These values never affect a standard replay.
 struct Trial { float healing=0,techHP=0,techArmor=0; } trial;
 void read()
@@ -69,10 +71,22 @@ void read()
     CHECK(count>0 && count<=240 && legacyChestRate==80);
     catalog.resize(count);
     for(auto& d:catalog) CHECK(std::cin>>d.category>>d.slot>>d.level>>d.capacity>>d.damage>>d.rate>>d.accuracy>>d.range>>d.reload);
+    importedCount=count;
+    int breacherGun=-1;
+    for (const auto& model:FrontierArsenal::Designs)
+    {
+        if(!model.IsNew || !FrontierStash::PlayableKind(model.Kind)) continue;
+        if(&model==FrontierArsenal::Find("Breach")) breacherGun=int(catalog.size());
+        const auto& d=model.Stats;
+        catalog.push_back({model.Kind,0,1,d.Capacity,d.Damage,d.Rate,d.Accuracy,d.Range,d.Reload});
+    }
+    CHECK(breacherGun>=0 && std::count_if(catalog.begin(),catalog.end(),
+        [](const Weapon& d){return d.category==3;})==7);
     for(int variant=0;variant<2;++variant) for(int i=0;i<Roles;++i)
     {
         auto& k=base[variant][i];
         CHECK(std::cin>>k.gun>>k.Hit>>k.Rate>>k.HP>>k.Armor>>k.Speed>>k.Duration>>k.Cooldown);
+        if(i==5){CHECK(k.gun==-1);k.gun=breacherGun;}
         const auto& d=catalog.at(k.gun);
         CHECK(variant?FrontierStash::Fits(i,d.category):FrontierStash::LegacyFits(i,d.category));
         k.capacity=d.capacity;k.reload=d.reload;k.range=d.range;
@@ -138,7 +152,8 @@ struct Career
     void start(int id,bool updated)
     {
         role=id;tuned=updated;
-        for(auto& k:base[tuned]) bag.push_back({false,-1,k.gun});
+        for(int i=0;i<Roles;++i) if(tuned || role==5 || i<5)
+            bag.push_back({false,-1,base[tuned][i].gun});
     }
     bool fits(int category,int weight=-1) const
     {
@@ -160,7 +175,9 @@ struct Career
         {
             // Version 7 used Atlas for the Technician and allowed Titan to
             // borrow it. Reproduce the previously measured starter damage.
-            constexpr float multiplier[]={3.10f,1.f,.91f,1.065f,1.52f};
+            // The sixth slot is a counterfactual using the same Breach in both variants.
+            constexpr float multiplier[]={3.10f,1.f,.91f,1.065f,1.52f,1.f};
+            static_assert(sizeof(multiplier)/sizeof(multiplier[0])==Roles);
             k.Hit*=multiplier[role];
             if(role==3) k.HP=125.f;
         }
@@ -224,6 +241,7 @@ struct Career
             if(n>=6) best.Hit*=1.1f;
         }
         best.HP*=health;best.Armor=100.f-(100.f-best.Armor)*incoming;best.reload*=interval;
+        best.reload*=FrontierBase::ReloadScale(role,build,colony);
         const float initial=best.range;
         for(int slot=1;slot<16;++slot)
         {
@@ -297,6 +315,8 @@ struct Career
                 for(int i=0;i<int(catalog.size());++i)
                 {
                     const auto& d=catalog[i];
+                    // The published five-class baseline predates native designs and shotguns.
+                    if(!tuned && role<5 && (i>=importedCount || d.category==3)) continue;
                     if(d.level<=level && (d.category==FrontierStash::Module)==module &&
                         (!focused || fits(d.category))) pool.push_back(i);
                 }
@@ -347,12 +367,32 @@ struct Pilot
             ready=FFrontierMotion::RecoverySeconds;
         }
     }
-    float tick(bool boss,bool fighting=true)
+    void approach(float& metres) const
+    {
+        if(role==5 && metres>4.5f) metres=std::max(4.5f,metres-k.Speed*Dt);
+    }
+    float shotgunHit(float metres,double scale) const
+    {
+        // Model a centred pattern against the same finite cylinder as field combat.
+        // Scale approximates the ship patrols. There is no cover in this simulation.
+        float fraction=0.f;
+        for(int i=0;i<FrontierBalance::Pellets;++i)
+        {
+            const double angle=(2*(i-1)+row.fired%2)*.5235987755982988;
+            const double spread=i==0?0.:.049,axis=1./std::sqrt(1.+spread*spread);
+            const double t=FrontierFlight::BossHit(-metres*100./scale,0.,190.,axis,
+                axis*spread*std::cos(angle),axis*spread*std::sin(angle),k.range*100./scale);
+            if(t>=0.) fraction+=FrontierBalance::Payload(i)*FrontierBalance::Breach(role,power>0,t*scale);
+        }
+        return k.Hit*fraction;
+    }
+    float tick(bool boss,bool fighting=true,float metres=0.f,double scale=1.)
     {
         ready-=Dt;rolling-=Dt;power-=Dt;cooldown-=Dt;aim-=Dt;
         if(fighting && cooldown<=0 && rolling<=0 && (role!=2 || life<k.HP*.8f) && rng.chance(Dt*(.55f+skill)))
         {
             power=k.Duration;cooldown=k.Cooldown;
+            if(role==5){ammo=k.capacity;reload=0.f;}
         }
         // Time actually inside the medic's 3.5 m zone during strafing.
         if(role==2 && power>0 && rng.chance(.13f+.21f*skill)) life=std::min(k.HP,life+k.HP*k.healing*Dt);
@@ -363,7 +403,7 @@ struct Pilot
             delay=0;return 0;
         }
         delay-=Dt;
-        if(aim>0 || rolling>0 || !fighting){delay=std::max(0.f,delay);return 0;}
+        if(aim>0 || rolling>0 || !fighting || (role==5 && metres>k.range)){delay=std::max(0.f,delay);return 0;}
         float hit=0;
         while(delay<=0 && ammo>0)
         {
@@ -371,7 +411,8 @@ struct Pilot
             ++row.fired;
             if(rng.chance((boss?.68f:.49f)+.27f*skill))
             {
-                hit+=k.Hit*FrontierBalance::WeaponDamage(role,tuned && power>0);++row.hits;
+                hit+=role==5 ? shotgunHit(metres,scale) : k.Hit*FrontierBalance::WeaponDamage(role,tuned && power>0);
+                ++row.hits;
             }
             if(--ammo==0) reload=k.reload;
             if(rng.chance(.18f/k.Rate)) aim=.1f+rng.unit()*.4f;
@@ -452,7 +493,8 @@ void patrol(const Map& m,Pilot& p,const std::vector<int>& ids,std::vector<int>& 
         {
             CHECK(++elapsed<20000);
             auto& target=visible.front();
-            target.health-=p.tick(false);
+            for(auto& c:visible) p.approach(c.range);
+            target.health-=p.tick(false,true,target.range,.46+.045*Species[target.id].Rank);
             for(auto& c:visible)
             {
                 if(p.life<=0) break;
@@ -488,7 +530,7 @@ bool arena(const Map& m,Pilot& p,bool tuned)
     }
     FFrontierDuel d;d.Reset(life,armor);d.bActive=true;
     int phase=1,index=0,frames=0;
-    float wait=.75f,range=14,heading=0,hold=0;
+    float wait=.75f,range=14,heading=0,hold=0,px=0,pz=585;
     bool winding=false;
     FAttack attack{};
     p.acquire();
@@ -496,7 +538,9 @@ bool arena(const Map& m,Pilot& p,bool tuned)
     {
         CHECK(++frames<500000);
         p.row.bossTime+=Dt;
-        d.Hit(p.tick(true));
+        if(m.id==16) range=std::hypot(px-d.X,pz-d.Z);
+        else p.approach(range);
+        d.Hit(p.tick(true,true,range));
         if(!d.bActive) break;
         if(m.id==16)
         {
@@ -505,11 +549,26 @@ bool arena(const Map& m,Pilot& p,bool tuned)
             // to reacquire the target. No perfect knowledge of future attacks.
             if(hold<=0 && p.rng.chance(Dt*(.4f-.25f*p.skill))) hold=.35f+1.15f*p.rng.unit();
             hold-=Dt;
-            if(hold<=0 || p.rolling>0) heading+=p.k.Speed*Dt/10.f;
-            const float x=10*std::sin(heading),z=575.f+10*std::cos(heading);
+            if(p.role==5)
+            {
+                // Close on the moving boss, then follow a 4.5 m orbit within the
+                // same speed budget. Reacquiring aim pauses both axes of motion.
+                if(hold<=0 || p.rolling>0)
+                {
+                    if(range<5.f) heading+=p.k.Speed*Dt/4.5f;
+                    const float dx=d.X+4.5f*std::sin(heading)-px,dz=d.Z+4.5f*std::cos(heading)-pz;
+                    const float step=std::min(1.f,p.k.Speed*Dt/std::max(.01f,std::hypot(dx,dz)));
+                    px+=dx*step;pz+=dz*step;
+                }
+            }
+            else
+            {
+                if(hold<=0 || p.rolling>0) heading+=p.k.Speed*Dt/10.f;
+                px=10*std::sin(heading);pz=575.f+10*std::cos(heading);
+            }
             if(d.Move!=FFrontierDuel::Idle && d.Remaining>0 && d.Remaining<=Dt*1.1f) p.dodge();
             d.bCloaked=p.hidden();
-            d.Step(Dt,x,z);
+            d.Step(Dt,px,pz);
             p.hurt(tuned?FrontierBalance::BossDamage(m.id,d.DamageDue):d.DamageDue);
         }
         else
@@ -551,7 +610,7 @@ bool arena(const Map& m,Pilot& p,bool tuned)
         {
             ++p.row.boss;
             if(p.row.boss>=12) return false;
-            p.spawn();wait=.75f;range=14;heading=hold=0;winding=false;phase=1;index=0;
+            p.spawn();wait=.75f;range=14;heading=hold=0;px=0;pz=585;winding=false;phase=1;index=0;
             const float savedLife=d.HP,savedArmor=d.Armor;
             d.Reset(life,armor);d.bActive=true;
             d.HP=savedLife;d.Armor=savedArmor;

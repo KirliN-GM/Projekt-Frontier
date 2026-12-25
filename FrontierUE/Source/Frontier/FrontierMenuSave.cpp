@@ -60,7 +60,7 @@ bool UFrontierMenuSave::HasValidSettings() const
         && PilotVoice>=0 && PilotVoice<=2
         && InboxRead>=0 && InboxRead<=3 && InboxDeleted>=0 && InboxDeleted<=3 && NoticesRead>=0 && NoticesRead<=7
         && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
-        && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 5
+        && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 6
         && (Map >= 1 && Map <= 16) && (FrameRate == 30 || FrameRate == 60);
 }
 
@@ -148,6 +148,9 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     TestFalse(TEXT("Reject unknown camera"), Saved->WriteSlot(Slot));
     Saved->ViewMode = 0;
     Saved->Role = 5;
+    TestTrue(TEXT("Select Breacher"), Saved->WriteSlot(Slot));
+    TestEqual(TEXT("Restore Breacher on restart"), UFrontierMenuSave::ReadSlot(Slot)->Role, 5);
+    Saved->Role = 6;
     TestFalse(TEXT("Reject unknown pilot"), Saved->WriteSlot(Slot));
     Saved->Role = 3;
     Saved->Map = 2;

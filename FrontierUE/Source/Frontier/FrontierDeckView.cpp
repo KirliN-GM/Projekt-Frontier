@@ -152,7 +152,20 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     {
         Image(TEXT("FrontierFaces"),x,y,Width,Width,6,6,Id);
     };
+    constexpr int32 BreacherRole=5;
+    const bool Breacher=D.Role==BreacherRole;
     const TCHAR* Art[]={TEXT("menuArt"),TEXT("assault"),TEXT("medic"),TEXT("tech"),TEXT("heavyArt")};
+    auto PaintBreacher=[&](float x,float y,float w,float h)
+    {
+        UTexture2D* ArtTexture=BreacherArt();
+        if(!ArtTexture || !ArtTexture->GetSizeY()) return false;
+        const float Natural=float(ArtTexture->GetSizeX())/ArtTexture->GetSizeY();
+        const float Aspect=w/h;
+        const float DU=FMath::Min(1.f,Aspect/Natural),DV=FMath::Min(1.f,Natural/Aspect);
+        DrawTexture(ArtTexture,X+x*S,Y+y*S,w*S,h*S,(1.f-DU)*.5f,(1.f-DV)*.25f,DU,DV,
+                    FLinearColor::White,BLEND_Opaque);
+        return true;
+    };
     const float BgWidth=W/S;
     Box(-X/S,-Y/S,W/S,H/S,Night);
     const auto GradeColor=[&](int32 Grade)
@@ -161,19 +174,31 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         return Tints[FMath::Clamp(Grade,0,5)];
     };
 #include "FrontierInspectionView.inl"
+    const bool Dossier=Breacher && D.bDossier && (D.Page==P::Classes || D.Page==P::Profile);
     const bool Roster=bHome || D.Page==P::Classes || D.Page==P::Weapons;
-    Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,D.Role,.54f);
-    if (Roster)
+    // Both heavy operators deploy from the armored bay.
+    Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,Breacher?4:D.Role,.54f);
+    if (Roster && !RosterMaterial)
+    {
+        auto* Ink=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Roster.M_Roster"));
+        if(Ink) RosterMaterial=UMaterialInstanceDynamic::Create(Ink,this);
+    }
+    // Swapping the two views keeps the live rig playing in the thumbnail.
+    // Only one scene capture is sampled in either arrangement.
+    auto PaintOperator=[&](float x,float y,float w,float h)
+    {
+        UTexture* Body=Pilot.SuitRig.Preview(Pilot,D.Role,D.PreviewYaw);
+        if(!Body || !RosterMaterial) return false;
+        RosterMaterial->SetTextureParameterValue(TEXT("Operator"),Body);
+        DrawMaterial(RosterMaterial,X+x*S,Y+y*S,w*S,h*S,0,0,1,1);
+        return true;
+    };
+    if (Roster && !Dossier)
     {
         const float Height=bHome?547.f:622.f, Width=.75f*Height;
         const float Mid=bHome?657.f:653.f, Left=Mid-Width*.5f, Top=bHome?91.f:83.f;
-        if(!RosterMaterial)
-        {
-            auto* Ink=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Roster.M_Roster"));
-            if(Ink) RosterMaterial=UMaterialInstanceDynamic::Create(Ink,this);
-        }
         // Soft contact shadow projected on the floor, out of the costume capture.
-        const float Ground=Top+Height*(D.Role==4?.844f:D.Role==0?.866f:.878f);
+        const float Ground=Top+Height*(D.Role==4?.844f:(D.Role==0 || Breacher)?.866f:.878f);
         if (FrontierMobile::Enabled())
         {
             FMobileShade Shadow;
@@ -200,19 +225,23 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                   FLinearColor(.001f,.003f,.005f,.115f*(1.f-F)));
           }
         }
-        UTexture* Body=Pilot.SuitRig.Preview(Pilot,D.Role,D.PreviewYaw);
-        if(Body && RosterMaterial)
+        if(!PaintOperator(Left,Top,Width,Height))
         {
-            RosterMaterial->SetTextureParameterValue(TEXT("Operator"),Body);
-            DrawMaterial(RosterMaterial,X+Left*S,Y+Top*S,Width*S,Height*S,0,0,1,1);
+            if(Breacher) PaintBreacher(Left,Top,Width,Height);
+            else Image(Art[D.Role],Left,Top,Width,Height,D.Role==2||D.Role==3?4:1,1,D.Role==3?1:0);
         }
-        else Image(Art[D.Role],Left,Top,Width,Height,D.Role==2||D.Role==3?4:1,1,D.Role==3?1:0);
         if(!bHome) Hit(A::Rotate,0,Left,Top+26,Width,Height-62);
     }
-    else if (RosterMaterial)
+    else if (!Roster && RosterMaterial)
     {
         RosterMaterial->SetTextureParameterValue(TEXT("Operator"),nullptr);
         RosterMaterial=nullptr;
+    }
+    if (Dossier && D.Page==P::Classes)
+    {
+        PaintBreacher(453,96,400,600);
+        EdgeBox(453,96,400,600,Gold);
+        Hit(A::Dossier,1,453,96,400,600);
     }
     if (!bHome && D.Page!=P::Classes && D.Page!=P::Weapons) Box(-X/S,-Y/S,W/S,H/S,FLinearColor(.001f,.005f,.012f,.76f));
     // Gradients darken only the navigation and the two edges of the photograph.
@@ -366,6 +395,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Box(x,y,Width,Height,Night);
         if (UTexture* Preview=Pilot.SuitRig.Preview(Pilot,D.Role,D.PreviewYaw))
             DrawTexture(Preview,X+x*S,Y+y*S,Width*S,Height*S,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+        else if(Breacher) PaintBreacher(x,y,Width,Height);
         else Image(Art[D.Role],x,y,Width,Height);
         const bool Turning=Hit(A::Rotate,0,x,y,Width,Height);
         EdgeBox(x,y,Width,Height,Turning || D.Drag==A::Rotate?Aqua:Edge);
@@ -386,11 +416,12 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     };
     auto Roles=[&](float x,float y,float Width)
     {
-        const float Cell=(Width+6)/5;
-        for(int32 N=0;N<5;++N)
+        const float Cell=(Width+6)/Data.Classes.Num();
+        for(int32 N=0;N<Data.Classes.Num();++N)
         {
             const auto& R=Data.Classes[N];
-            Button(D.bPaused?A::None:A::Role,EN?R.NameEN:R.Name,x+N*Cell,y,Cell-6,50,false,N==D.Role,N);
+            const bool Hot=Button(D.bPaused?A::None:A::Role,TEXT(""),x+N*Cell,y,Cell-6,50,false,N==D.Role,N);
+            Text(EN?R.NameEN:R.Name,x+N*Cell+6,y+25,Cell-18,Cell<100?13:15,N==D.Role || Hot?Aqua:White,.5f);
         }
     };
     struct FLesson { const TCHAR* PL; const TCHAR* EN; };
@@ -425,8 +456,14 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         {TEXT("Wytrzymałość    +8 HP"),TEXT("Endurance    +8 HP")},
         {TEXT("Napęd luf    +3% szybkostrzelności"),TEXT("Barrel drive    +3% fire rate")},
         {TEXT("Ciężki kaliber    +4% obrażeń"),TEXT("Heavy caliber    +4% damage")},
+        {TEXT("Stalowy krok    +0,15 m/s"),TEXT("Steel stride    +0.15 m/s")},
+        {TEXT("Grodź    +2% pancerza"),TEXT("Bulkhead    +2% armor")},
+        {TEXT("Oblężenie    +1 s Wyłomu"),TEXT("Siege    +1 s Breach")},
+        {TEXT("Kartacz    +4% obrażeń"),TEXT("Buckshot    +4% damage")},
+        {TEXT("Podajnik    −5% czasu przeładowania"),TEXT("Shell feeder    −5% reload time")},
+        {TEXT("Drugi wyłom    −1 s odnowy"),TEXT("Second breach    −1 s cooldown")},
     };
-    static_assert(UE_ARRAY_COUNT(Lessons)==30);
+    static_assert(UE_ARRAY_COUNT(Lessons)==36);
     if (D.Page==P::Profile && !D.bPortraits)
     {
         Box(35,108,344,584,Panel); EdgeBox(35,108,344,584,Edge);
@@ -459,7 +496,15 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Text(L(TEXT("Problem z zapisem kariery"),TEXT("Career unavailable")),56,652,302,14,Gold,.5f);
         else if (Career.UsedBackup()) Text(L(TEXT("Odzyskano poprzedni zapis"),TEXT("Save recovered")),56,652,302,13,Gold,.5f);
         else Button(A::Account,L(TEXT("KONTO I POMOC"),TEXT("ACCOUNT & HELP")),56,631,302,43);
-        Studio(395,108,438);
+        if (Dossier)
+        {
+            PaintBreacher(395,108,438,584);
+            EdgeBox(395,108,438,584,Gold);
+        }
+        else Studio(395,108,438);
+        if (Breacher)
+            Button(A::Dossier,Dossier?L(TEXT("MODEL 3D"),TEXT("3D MODEL")):L(TEXT("PORTRET KLASY"),TEXT("CLASS PORTRAIT")),
+                   493,638,242,44,false,Dossier);
         Box(850,108,555,584,Panel); EdgeBox(850,108,555,584,Edge);
         Roles(865,125,525);
         Button(A::Details,L(TEXT("SPRZĘT"),TEXT("LOADOUT")),865,188,171,47,false,D.ProfileTab==0);
@@ -661,14 +706,14 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Text(Kits?L(TEXT("BROŃ KLASOWA"),TEXT("CLASS WEAPONS")):L(TEXT("WYBIERZ KLASĘ"),TEXT("SELECT CLASS")),55,164,293,17,Aqua);
         for (int32 N=0;N<Data.Classes.Num();N++)
         {
-            const float Pos=201+N*92;
+            const float Pos=194+N*79;
             const auto& Entry=Data.Classes[N];
             const bool Sel=N==D.Role;
-            const bool Hot=Button(D.bPaused?A::None:A::Role,TEXT(""),49,Pos,309,81,false,Sel,N);
+            const bool Hot=Button(D.bPaused?A::None:A::Role,TEXT(""),49,Pos,309,71,false,Sel,N);
             const FString Title=EN?Entry.NameEN:Entry.Name;
-            Text(FString::Printf(TEXT("0%d"),N+1),65,Pos+40,40,16,Sel||Hot?Aqua:Faded);
-            Text(Kits?Entry.Weapon:Title,119,Pos+28,211,18,Sel?Aqua:White);
-            Text(Kits?Title:Entry.Weapon,119,Pos+55,210,14,Ice,0,false);
+            Text(FString::Printf(TEXT("0%d"),N+1),65,Pos+35,40,16,Sel||Hot?Aqua:Faded);
+            Text(Kits?Entry.Weapon:Title,119,Pos+24,211,18,Sel?Aqua:White);
+            Text(Kits?Title:Entry.Weapon,119,Pos+48,210,14,Ice,0,false);
         }
         Box(934,128,471,549,Panel);
         EdgeBox(934,128,471,549,Edge);
@@ -686,6 +731,35 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Row(L(TEXT("Zasięg"),TEXT("Range")),FString::Printf(TEXT("%.1f m"),PilotClass.Range),Origin,533,Span);
             Button(A::InspectWeapon,L(TEXT("KATALOG 3D"),TEXT("3D CATALOG")),959,589,180,64,true);
             Button(A::Stash,L(TEXT("EKWIPUNEK KLASY"),TEXT("CLASS INVENTORY")),1149,589,231,64);
+        }
+        else if(Breacher)
+        {
+            const float PortraitX=1231, PortraitW=146;
+            if(Dossier)
+            {
+                Box(PortraitX,210,PortraitW,PortraitW*1.5f,Active);
+                if(!PaintOperator(PortraitX,207,PortraitW,PortraitW*4.f/3.f))
+                    Icon(I::Classes,PortraitX+73,302,52,Aqua);
+            }
+            else PaintBreacher(PortraitX,210,PortraitW,PortraitW*1.5f);
+            const bool ArtHot=Hit(A::Dossier,0,PortraitX,210,PortraitW,PortraitW*1.5f);
+            EdgeBox(PortraitX,210,PortraitW,PortraitW*1.5f,ArtHot?Aqua:Gold);
+            Box(PortraitX+1,395,PortraitW-2,33,Panel);
+            Text(Dossier?L(TEXT("MODEL 3D"),TEXT("3D MODEL")):L(TEXT("POWIĘKSZ"),TEXT("ENLARGE")),
+                 PortraitX+3,411,PortraitW-6,12,ArtHot?Aqua:Gold,.5f);
+            Text(L(TEXT("PIERWSZA LINIA"),TEXT("FRONT LINE")),Origin,234,254,13,Gold);
+            Text(L(TEXT("Ciężki pancerz"),TEXT("Heavy armor")),Origin,266,249,18,White);
+            Text(L(TEXT("Tylko strzelby"),TEXT("Shotguns only")),Origin,291,249,15,Aqua);
+            Row(L(TEXT("Zdrowie"),TEXT("Health")),FString::Printf(TEXT("%.0f"),PilotClass.HP),Origin,331,247);
+            Row(L(TEXT("Pancerz"),TEXT("Armor")),FString::Printf(TEXT("%.0f%%"),PilotClass.Armor),Origin,366,247);
+            Row(L(TEXT("Ruch"),TEXT("Speed")),FString::Printf(TEXT("%.1f m/s"),PilotClass.Speed),Origin,401,247);
+            Text(Skill.ToUpper(),Origin,459,139,17,Gold);
+            Text(FString::Printf(TEXT("%s %.1f s   /   %s %.1f s"),EN?TEXT("Duration"):TEXT("Czas"),PilotClass.Duration,
+                 EN?TEXT("Cooldown"):TEXT("Odnowienie"),PilotClass.Cooldown),Origin+140,459,Span-140,13,Ice,1,false);
+            Text(L(TEXT("Od razu uzupełniasz magazynek."),TEXT("Instantly fills your magazine.")),Origin,495,Span,15,White);
+            Text(L(TEXT("Otrzymujesz o 35% mniej obrażeń."),TEXT("You take 35% less damage.")),Origin,522,Span,15,White);
+            Text(L(TEXT("Do 5 m zadajesz o 40% więcej obrażeń."),TEXT("Deal 40% more damage within 5 m.")),Origin,549,Span,15,White);
+            Button(A::Apply,L(TEXT("WYBIERZ KLASĘ"),TEXT("SELECT CLASS")),959,589,421,64,true);
         }
         else
         {

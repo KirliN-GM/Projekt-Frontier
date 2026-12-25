@@ -48,6 +48,10 @@ class FRONTIER_API AFrontierHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD() override;
+    UTexture2D* BreacherArt();
+private:
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> BreacherPortrait;
+    bool bTriedBreacherPortrait=false;
 private:
     friend struct FFrontierPatrol;
     friend struct FFrontierField;
@@ -149,6 +153,7 @@ private:
     bool bEyes = false;
     FVector AimEnd = FVector::ZeroVector;
     FVector TraceAim() const;
+    FVector TraceShot(const FVector& Ray) const;
     int32 AutoTarget = INDEX_NONE;
     bool AutoAim(float Seconds, bool bManualLook);
     FrontierAim::TTarget<FVector> CurrentAutoTarget() const;

@@ -34,7 +34,7 @@ namespace FrontierPilotVoice
             Role=INDEX_NONE;
             const uint8* Data=Samples.GetData();
             const int32 Count=Samples.Num();
-            if(NewRole<0 || NewRole>=5 || Count<8 || Count>8+Lines*(182+Voices*(4+8*Rate)) ||
+            if(NewRole<0 || NewRole>=6 || Count<8 || Count>8+Lines*(182+Voices*(4+8*Rate)) ||
                FMemory::Memcmp(Data,"PVA1",4) || Data[4]!=NewRole || Data[5]!=int32(NewEnglish) ||
                Data[6]!=Voices || Data[7]!=Lines)return false;
 
@@ -68,7 +68,7 @@ namespace FrontierPilotVoice
 
         bool Load(int32 NewRole,bool NewEnglish)
         {
-            if(NewRole<0 || NewRole>=5)return false;
+            if(NewRole<0 || NewRole>=6)return false;
             if(Role==NewRole && English==NewEnglish)return true;
             Role=INDEX_NONE;
             const FString File=FString::Printf(TEXT("FrontierData/Pilot%s%d.bin"),NewEnglish?TEXT("EN"):TEXT("PL"),NewRole);
@@ -159,12 +159,12 @@ namespace FrontierPilotVoice
     struct FReply
     {
         int32 Role=INDEX_NONE, Line=INDEX_NONE, Voice=0;
-        bool Valid() const { return Role>=0 && Role<5 && Line>=0 && Line<Lines && Voice>=0 && Voice<Voices; }
+        bool Valid() const { return Role>=0 && Role<6 && Line>=0 && Line<Lines && Voice>=0 && Voice<Voices; }
     };
 
     inline FReply Response(int32 From,int32 Line,int32 Voice,int32 Variant)
     {
-        if(From<0 || From>=5 || Line<0 || Line>=Lines || Voice<0 || Voice>=Voices)return {};
+        if(From<0 || From>=6 || Line<0 || Line>=Lines || Voice<0 || Voice>=Voices)return {};
         struct FOption {int32 Index,Cue;};
         // Rows are power, reload, kill, dodge, hurt, opening fire. Columns are
         // two responses and a spare when the speaker would answer themselves.
@@ -190,6 +190,8 @@ namespace FrontierPilotVoice
         if(Action==Reload && From==1)Pick=Variant&1?FOption{0,10}:FOption{4,11};
         if(Action==Reload && From==4)Pick=Variant&1?FOption{1,11}:FOption{0,10};
         if(Action==Kill && From==1)Pick=Variant&1?FOption{0,6}:FOption{3,5};
+        if(Action==Reload && From==3 && (Variant&1))Pick=FOption{5,11};
+        if(Action==Power && From==1 && !(Variant&1))Pick=FOption{5,0};
         const int32 Style=(Voice+1+Pick.Index%2)%Voices;
         return {Pick.Index,Pick.Cue,Style};
     }

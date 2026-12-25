@@ -3,13 +3,15 @@
 // node --test FrontierUE/Tools/Data.test.cjs
 //
 // The importer reads the project's specific Unity YAML and C# declarations as text.
+// Native UE pilots are appended after parsing the fixed Unity role schema.
 // It never evaluates source, invokes Unity, or modifies Assets. New syntax, new
 // formulas or a changed catalog shape require review. The normalized input hashes
 // also flag changes outside the extracted fields when running --check in CI.
 //
 // Meters, seconds, percentages (0..100). A map's hp/armor belong to the boss.
 // Player armor is a percentage. Class DPS is continuous starting fire with no
-// talents, powers or attachments, following Dokumentacja/Symulacja.cjs. Gear.rate
+// talents, powers or attachments, following Dokumentacja/Symulacja.cjs for the
+// original five classes. Breacher damage is per blast at point-blank range. Gear.rate
 // is the raw inventory stat. Ranks use FoeCatalog indexes, not FoeDifficulty.
 // Boss rotations index maps[].attacks followed by maps[].specials, switching
 // at <= integrityThresholds (remaining HP + armor divided by their initial sum).
@@ -404,6 +406,28 @@ function fieldRoutes(maps, jobs, dialogue) {
     }
 }
 
+// Read the native UE design directly. Do not duplicate its item ID in Unity gear.
+function nativeBreach() {
+    const catalog=read(path.resolve(__dirname,'../Source/Frontier/FrontierArsenal.h'));
+    const [stats]=match(catalog,/\{"Breach",\s*3,\s*\d+,\s*\d+,\s*true,\s*\{([^}]+)\}\}/);
+    const [capacity,damage,rate,range,reload,accuracy]=size(numbers(stats),6,'Breach stats');
+    assert.ok([capacity,damage,rate,range,reload,accuracy].every(n=>n>0));
+    return {id:'Breach',category:3,playable:true,capacity,damage,rate,range,reload,accuracy};
+}
+
+function appendBreacher(classes, gear) {
+    size(classes,5,'legacy classes');
+    const {damage:baseDamage,rate}=nativeBreach();
+    const hit=120;
+    for (const weapon of size(gear.weapons.filter(w=>w.kind==='Shotgun'),3,'legacy shotguns'))
+        weapon.playable=true;
+    classes.push({
+        id:5,role:'Breacher',namePL:'Taran',nameEN:'Breacher',hp:148,speed:4.65,armor:20,
+        weapon:'Breach',allowedKinds:['Shotgun'],classScale:hit/baseDamage,hit,rate,dps:clean(hit*rate),
+        power:{namePL:'Wyłom',nameEN:'Breach',duration:6,cooldown:24}
+    });
+}
+
 function build(load = name => read(path.join(assets, name))) {
     const sourceHashes = {};
     function source(name) {
@@ -426,6 +450,7 @@ function build(load = name => read(path.join(assets, name))) {
     const items = equipment(source('FrontierGear/Resources/GearLibrary.asset'), lib, rules);
     const classes = players(items, scene, lib, script('WeaponShooting'), script('ProjectileMovement'),
         source('Campaign/Scout/CycloneLaser.cs'), source('FrontierLobby/ClassPower.cs') + '\n' + hangar('HeavyPilot'), gear('OutfitMenu'));
+    appendBreacher(classes,items);
     const enemies = bestiary(catalog, agent, gear('Bestiary'), count);
     const maps = worldData({
         travel, gantry, colony:hangar('ColonyPath'), hud:hangar('MissionHud'), contracts:hangar('MissionContracts'),
@@ -458,8 +483,8 @@ function validateLinks(data) {
     const unique = (rows,key) => assert.equal(new Set(rows.map(v=>v[key])).size,rows.length,'Duplicate '+key);
     const guid = value => assert.match(value,/^[0-9a-f]{32}$/);
     ids(maps,1); ids(classes); ids(enemies); ids(categories); ids(loot.grades); ids(loot.materials);
-    assert.deepEqual(classes.map(p=>p.role),['Scout','Assault','Medic','Technician','Heavy']);
-    assert.deepEqual(classes.map(p=>p.weapon),['Horizon','Vektor','Mica','Atlas','Cyclone']);
+    assert.deepEqual(classes.map(p=>p.role),['Scout','Assault','Medic','Technician','Heavy','Breacher']);
+    assert.deepEqual(classes.map(p=>p.weapon),['Horizon','Vektor','Mica','Atlas','Cyclone','Breach']);
     assert.deepEqual(maps.map(m=>m.bossId),[20,2,2,11,10,10,20,20,2,11,20,20,20,20,20,20]);
     assert.deepEqual(maps.map(m=>m.nameEN),'Frontier|Khepri|Nereida|Stratos|Eden-0|Borealis|Vulcan|Helix|Lumen|Nexus|Rusthaven|Bastion Helios|Ferrum Foundry|Night Arcade|Polar Station|Red Arsenal'.split('|'));
     assert.deepEqual(enemies.map(m=>m.nameEN),'Reaper|Firefly|Crown Crab|Hermit|Black Widow|Sparkbug|Needletail|Maw|Leaper|Finwing|Hornback|Tyrant|Borer|Blister|Cinderclaw|Talonstrike|Assault Hound|Howler|Sandquill|Bastion|Mining Colossus|Rotor|Prism|Walking Mine|Enforcer|Sentry'.split('|'));
@@ -478,6 +503,14 @@ function validateLinks(data) {
         else assert.equal(item.kind,modules.includes(item)?'Module':'Utility');
     }
     for (const p of classes) {
+        localized(p); localized(p.power);
+        if (p.role==='Breacher') {
+            assert.deepEqual(p.allowedKinds,['Shotgun']);
+            assert.ok(!weapons.some(w=>w.id===p.weapon));
+            const shotguns=weapons.filter(w=>w.kind==='Shotgun');
+            assert.ok(shotguns.length===3 && shotguns.every(w=>w.playable && w.category===3));
+            continue;
+        }
         const w=weapons.find(w=>w.id===p.weapon);
         assert.ok(w?.playable && p.allowedKinds.includes(w.kind),'Invalid starter '+p.weapon);
         assert.deepEqual(p.allowedKinds,p.role==='Heavy' ? ['Heavy','Laser'] : [['Sniper'],['Rifle'],['SMG'],['Heavy']][p.id]);
@@ -522,7 +555,7 @@ function validateLinks(data) {
 function validate(data) {
     validateLinks(data);
     const {maps, classes, enemies, weapons, modules, utilities, loot} = data;
-    size(maps,16,'maps'); size(classes,5,'classes'); size(enemies,26,'enemies');
+    size(maps,16,'maps'); size(classes,6,'classes'); size(enemies,26,'enemies');
     size(weapons,53,'weapons'); size(modules,124,'modules'); size(utilities,63,'utilities');
     size(loot.grades,6,'grades');
     assert.equal(loot.materials.reduce((sum,m) => sum + m.weight, 0), 10000);
@@ -576,5 +609,5 @@ function main(args) {
         data.maps.length, 'maps,', data.classes.length, 'classes,', data.weapons.length, 'weapons,', data.enemies.length, 'species');
 }
 
-module.exports = {build,validate,read,assets,output};
+module.exports = {build,validate,read,assets,output,nativeBreach};
 if (require.main === module) main(process.argv.slice(2));

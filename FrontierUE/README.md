@@ -1,5 +1,7 @@
 # Project Frontier w Unreal Engine 5.9
 
+**Nowa klasa w Windows i UE** · [Taran, strzelby, Wyłom i rozwój postaci](Docs/Taran.md)
+
 **Windows i edytor UE** · [Profile HUD, reakcje na trafienia, raport z misji i wydajność](Docs/UE-Win64-Gameplay.md)
 
 **Android 0.1.4** · `Builds\Android\Frontier.apk` · [Nowe ustawienia, reakcje fabularne i testy](Docs/UE-0.1.4.md)
@@ -24,14 +26,14 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 
 | Ekran | Co możesz zrobić |
 |---|---|
-| Klasy (**C** na ekranie głównym) | Wskaż jedną z pięciu klas myszą, dotykiem lub klawiszami **1–5**. Kliknij **Wybierz klasę**. |
+| Klasy (**C** na ekranie głównym) | Wskaż jedną z sześciu klas myszą, dotykiem lub klawiszami **1–6**. Kliknij **Wybierz klasę**. |
 | Mapy (**M** na ekranie głównym) | Wybierz misję 1–16 i zajrzyj do **Odprawy**. Kliknij **Wybierz mapę**, a potem **Graj**. Podczas desantu i ewakuacji wybierz **Pomiń** lub wciśnij **Enter**, aby pominąć animację. Sceneria map 2–15 powstaje po wejściu do misji. |
 | Profil lub Ekwipunek → Buildy | Porównuj, zapisuj i wczytuj zestawy A, B i C dla każdej klasy. Jeżeli dopiero przenosisz karierę z Unity, wykonaj import przed zapisaniem pierwszego zestawu. |
 | Profil lub portret w prawym górnym rogu | Wybierz klasę i portret, obróć postać, obejrzyj sprzęt i parametry, wydaj punkty talentów. |
 | Uzbrojenie lub Ekwipunek | Porównuj modele, filtruj po klasie i rzadkości, zakładaj zdobyty sprzęt. Czerwone pozycje są niedostępne dla tej klasy. |
 | Ekwipunek (**I**) → Warsztat | Ulepsz broń lub pancerz, zmień osprzęt i kolor, połącz duplikaty lub odzyskaj materiały. |
 | Magazyn | Sprawdź wolne miejsca, odbierz sprzęt z dostaw lub zamień go na nieużywaną rzecz albo stos materiałów. |
-| Baza | Rozwijaj sześć budynków, prowadź badania pięciu klas i odpieraj ataki na Ares. |
+| Baza | Rozwijaj sześć budynków, prowadź badania sześciu klas i odpieraj ataki na Ares. |
 | Bestiariusz | Porównaj statystyki gatunków na mapach, ataki bossów i liczniki spotkań. |
 | Strzelnica (T) | Sprawdź obrażenia, DPS i celność na trzech tarczach. |
 | Ustawienia → Konto i pomoc | Wybierz portret, ustaw nick, sprawdź wiadomości, alerty, historię zmian i lokalny formularz pomocy. |
@@ -106,7 +108,7 @@ Na każdej mapie wykonanie wybranego zadania uruchamia krótki meldunek od osoby
 
 ## Postępy w Unreal Engine
 
-Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuacje i zdobyte skrzynie osobno dla każdej z pięciu klas. Wspólne są kredyty. Pliki `Saved/SaveGames/FrontierCareer_A.sav` i `FrontierCareer_B.sav` zapisują naprzemiennie dwie ostatnie wersje kariery. UE wybiera najnowszy poprawny zapis. Zapis kariery w wersji 2 zawiera również wspólny magazyn, wyposażenie klas i materiały. Odczyt zapisu w wersji 1 dodaje zestaw startowy bez utraty dotychczasowych wyników.
+Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuacje i zdobyte skrzynie osobno dla każdej z sześciu klas. Wspólne są kredyty. Pliki `Saved/SaveGames/FrontierCareer_A.sav` i `FrontierCareer_B.sav` zapisują naprzemiennie dwie ostatnie wersje kariery. UE wybiera najnowszy poprawny zapis. Zapis kariery w wersji 2 zawiera również wspólny magazyn, wyposażenie klas i materiały. Odczyt zapisu w wersji 1 dodaje zestaw startowy bez utraty dotychczasowych wyników.
 
 **Opcjonalny import z Unity** jest dostępny na ekranie **Profil** przed pierwszym zapisem kariery. Jeśli chcesz zachować starą postać z Unity, wykonaj import przed rozpoczęciem misji i zmianą ekwipunku. Szczegóły opisuje [instrukcja eksportera](Tools/UnityExport/README.md). Samo uruchomienie gry nie odczytuje PlayerPrefs.
 
@@ -138,7 +140,7 @@ Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Każda 
 - **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Po zwycięskiej ewakuacji gra automatycznie otwiera skrzynię. Zawiera ona kredyty i może dać pancerz, broń, moduł lub walutę premium. Sprzęt trafia do wspólnego magazynu.
 - **Statek Frontier** ma pięć sekcji, cztery śluzy, 24 strażników i Regenta. Rozwiąż zadania terminali, przejdź na mostek, pokonaj bossa i wejdź na pole ewakuacji na 1,5 s.
 - **Mapy 2–15** mają 137 sektorów oraz 22 dwupoziomowe kładki. [Opis generatora](Tools/ColonyBake.md) zawiera sposób weryfikacji geometrii.
-- **Klasy** korzystają z animacji opartej na 19 kościach, wyposażonych modeli broni i widocznych pancerzy. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan szarżuje i zwiększa szybkostrzelność i odporność na sześć sekund. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
+- **Klasy** korzystają z animacji opartej na 19 kościach, wyposażonych modeli broni i widocznych pancerzy. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan szarżuje i zwiększa szybkostrzelność i odporność na sześć sekund. Taran używa strzelb i ciężkiego pancerza. Wyłom od razu napełnia magazynek, na sześć sekund wzmacnia obronę i zwiększa obrażenia do pięciu metrów. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
 
 ![Sterowanie na mapie 16 w etapie 3](Docs/Etap3-HUD.png)
 ![Hangar statku Frontier](Docs/Frontier-Hangar.png)
@@ -173,10 +175,10 @@ Po kompilacji uruchom `./Tools/CheckMenu.ps1`. Test korzysta z osobnego zapisu `
 ## Odtwarzanie i testy
 
 - `./Tools/Check.ps1` porównuje dane z Unity, uruchamia testy Node i sprawdza 37 warunków ruchu i walki z bossem przez MSVC w C++17 i C++20. UnrealEditor-Cmd weryfikuje rozmieszczenie obiektów, kolizje, materiały i miejsce startu. Na osobnej kopii podglądu w Saved/PreviewQA mierzy ruch, obrót, pracę nóg, kamerę, skok i lądowanie w dwóch przebiegach gry po 150 klatek. Opcja `-SkipPilot` pomija część z postacią. Test nie kompiluje modułu Frontier.
-- `node Tools/MigrateData.cjs` eksportuje do Campaign.json dane 16 map, 154 sektorów, 5 klas, 53 definicji broni, 124 modułów, 63 przedmiotów użytkowych i 26 gatunków. Nie wszystkie bronie występują w aktualnej puli grywalnej. Dane obejmują 142 wpisy ataków oraz reguły nagród.
+- `node Tools/MigrateData.cjs` eksportuje do Campaign.json dane 16 map, 154 sektorów, 6 klas, 53 definicji broni, 124 modułów, 63 przedmiotów użytkowych i 26 gatunków. Nie wszystkie bronie występują w aktualnej puli grywalnej. Dane obejmują 142 wpisy ataków oraz reguły nagród.
 - `node Tools/Arsenal.cjs` tworzy Arsenal.json z opisem poziomu i sprawdza drogi przejścia. Po zmianie geometrii trzeba ponownie zbudować mapę.
 - `node Tools/MediaInventory.cjs` buduje Media.json z identyfikatorami, ścieżkami i sumami kontrolnymi. Dodanie `--check` do każdego z tych trzech poleceń sprawdza zgodność bez zapisu.
-- `node Tools/Pilots.cjs` zapisuje 494 elementy pięciu zestawów startowych, punkty obrotu oraz wyloty luf w Pilots.json. `Tools/BakePilots.py` generuje z nich 36 siatek i Blueprinty. Przy przebudowie użyj osobnego projektu roboczego z włączonym GeometryScripting, Campaign.json i Pilots.json w Content/FrontierData oraz pustymi katalogami Pilots i Playtest w Content/Frontier. Gotowy podgląd nie wymaga tego dodatku.
+- `node Tools/Pilots.cjs` zapisuje 525 elementów sześciu zestawów startowych, punkty obrotu oraz wyloty luf w Pilots.json. `Tools/BakePilots.py` generuje siatki i Blueprinty. Model Tarana powstaje w UE podczas gry z geometrii opisanej w `FrontierAvatarBreacher.h`. Przy przebudowie użyj osobnego projektu roboczego z włączonym GeometryScripting, Campaign.json i Pilots.json w Content/FrontierData oraz pustymi katalogami Pilots i Playtest w Content/Frontier. Gotowy podgląd nie wymaga tego dodatku.
 - `node Tools/Meshes.cjs` i `node Tools/Meshes.cjs --rigged` tworzą pliki wymiany GLB w Saved/Meshes. Po imporcie tekstur wykonaj w UE kolejno `Tools/ImportMeshes.py` i `Tools/ImportRigged.py`. W Originals są cztery oryginalne postacie i pięć broni. W Skinned są cztery postacie z 19 kośćmi każda i zestawami fizyki. UE przy imporcie usunął ze statycznego modelu Recon 1270 trójkątów o zerowej powierzchni. W etapie 5 wszystkie klasy korzystają z animacji proceduralnej. Tytan używa własnej geometrii na wspólnym szkielecie. Sprawdź katalog broni przez `node Tools/FrontierRig.cjs --check`.
 - Przy zmianie oświetlenia uruchom `node Tools/ArsenalLight.cjs`. W czystym projekcie tymczasowym w `Saved/LightStage1` umieść Arsenal.json w Content/FrontierData oraz DuneMetalWear i DuneSandField w Content/Frontier/Textures. Uruchom tam `BakeMap.py`, potem `LightMap.py`, następnie `VerifyMap.py`. Przenieś zweryfikowane Surfaces i RedArsenal.umap do projektu. Zwykła przebudowa mapy używa istniejących materiałów.
 - Po kompilacji modułu import można powtórzyć poleceniami poniżej z poziomu FrontierUE. Przy zmianie katalogu instalacji popraw pierwszą linię. Przebudowa nadpisuje wygenerowaną mapę, także ręczne zmiany w jej obrębie. Przed przebudową zatwierdź własne zmiany w Git.

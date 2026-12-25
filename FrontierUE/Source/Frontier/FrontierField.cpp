@@ -310,9 +310,8 @@ FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,
             FrontierAim::ThreatScore(Kind.Threat,A.Action && A.Wind>0)};
 }
 
-void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float DamageValue)
+void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float DamageValue,const FVector& Ray)
 {
-    const FVector Ray=P.FiringDirection();
     double Nearest=FVector::DotProduct(Ray,End-Origin);
     if (Nearest<=0) return;
     FAgent* Victim=nullptr;
@@ -332,6 +331,7 @@ void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
     }
     if (!Victim && !Device) return;
     End=Origin+Ray*Nearest;
+    DamageValue*=FrontierBalance::Breach(P.RoleIndex,P.PowerLeft>0,Nearest);
     if (!Victim)
     {
         Breakable=FMath::Max(0.f,Breakable-DamageValue);

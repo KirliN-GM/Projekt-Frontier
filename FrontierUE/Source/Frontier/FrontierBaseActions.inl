@@ -10,7 +10,7 @@
     case A::BaseSlot:
         if (Deck.Page!=P::Base || Choice<0) break;
         if (Action==A::BaseTab && Choice<3) Deck.BaseTab=Choice;
-        if (Action==A::BaseRole && Choice<5) Deck.BaseRole=Choice;
+        if (Action==A::BaseRole && Campaign.Classes.IsValidIndex(Choice)) Deck.BaseRole=Choice;
         if (Action==A::BaseSite && Choice<6) Deck.BaseSite=Choice;
         if (Action==A::BaseSlot && Choice<6) Deck.BaseSlot=Choice;
         Deck.BaseStatus=0;

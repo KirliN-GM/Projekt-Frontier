@@ -27,7 +27,7 @@ void AFrontierPilot::InspectDeck()
     if (MenuFrame < 0 || MenuFrame >= 307) return;
     if(MenuHold>0){--MenuHold;return;}
     ++MenuFrame;
-    if(MenuFrame==24 || MenuFrame==56 || MenuFrame==58 || MenuFrame==60 || MenuFrame==62)MenuHold=6;
+    if(MenuFrame==24 || MenuFrame==56 || MenuFrame==58 || MenuFrame==60 || MenuFrame==62 || MenuFrame==68)MenuHold=6;
     auto Check = [&](bool bOk, const TCHAR* Reason)
     {
         if (!bOk && MenuFrame >= 0)
@@ -143,7 +143,7 @@ void AFrontierPilot::InspectDeck()
     if (FParse::Param(FCommandLine::Get(),TEXT("ArmoryProbe")))
     {
         // Optional isolated capture run. The normal deck test still yields the
-        // normal set of captures in order, including all five operators.
+        // normal set of captures in order, including all six operators.
         auto CaptureWeapon=[&](int32 Kind,int32 Grade,bool Catalog)
         {
             if (!Check(Deck.Page==P::Inspection && Deck.Inspector && Deck.Inspector->Ready(),TEXT("weapon capture"))) return;
@@ -196,11 +196,14 @@ void AFrontierPilot::InspectDeck()
     case 3: Click(A::Base); break;
     case 4: Shot(P::Base,TEXT("base")); break;
     case 5: Click(A::BaseTab,1); break;
-    case 6: Shot(P::Base,TEXT("research")); break;
-    case 7: Click(A::BaseTab,2); break;
-    case 8: Click(A::Home); break;
-    case 9: Click(A::Range); break;
-    case 19: Shot(P::Home,TEXT("range")); break;
+    case 6: Click(A::BaseRole,5); break;
+    case 7:
+        if(Check(Deck.BaseRole==5,TEXT("Breacher research available"))) Shot(P::Base,TEXT("research"));
+        break;
+    case 8: Click(A::BaseTab,2); break;
+    case 9: Click(A::Home); break;
+    case 10: Click(A::Range); break;
+    case 20: Shot(P::Home,TEXT("range")); break;
     case 22: Check(Range.VerifyBench(*this),TEXT("firing range")); break;
     case 23: Click(A::Storage); break;
     case 24: Click(A::Home); break;
@@ -236,6 +239,22 @@ void AFrontierPilot::InspectDeck()
     case 62: Click(A::Role, 3); break;
     case 67:
         if (Check(Deck.Role == 3, TEXT("pilot selection"))) Shot(P::Classes, TEXT("classes"));
+        break;
+    case 68: Click(A::Role,5); break;
+    case 69:
+        if(Check(Deck.Role==5 && Campaign.Classes.IsValidIndex(Deck.Role) && !Deck.bDossier,TEXT("Breacher model")))
+            Shot(P::Classes,TEXT("breacher"));
+        break;
+    case 70:
+        Preferences->bEnglish=true;
+        Click(A::Dossier,0);
+        break;
+    case 71:
+        if(Check(Deck.Role==5 && Deck.bDossier,TEXT("Breacher class portrait"))) Shot(P::Classes,TEXT("breacherEN"));
+        break;
+    case 72:
+        Preferences->bEnglish=false;
+        Click(A::Role,3);
         break;
     case 73: Click(A::Apply); break;
     case 79:
@@ -370,7 +389,7 @@ void AFrontierPilot::InspectDeck()
             if (!Check(!PilotSubtitle.IsEmpty() && Preferences->bMuted,TEXT("English preview with muted effects"))) break;
             // Drive the real channel and asynchronous bank read. Advance the
             // conversation clock in this test only, without blocking live play.
-            for(int32 Id=0;Id<5;++Id)
+            for(int32 Id=0;Id<Campaign.Classes.Num();++Id)
             {
                 FrontierPilotVoice::FPlayback Test;
                 Test.Director.Random.Initialize(128);
@@ -507,7 +526,28 @@ void AFrontierPilot::InspectDeck()
         if (Check(!Deck.bOpen && !Deck.bTravel && RoleIndex == 3 && GetCharacterMovement()->IsComponentTickEnabled(),
             TEXT("resume failed"))) SetDeckOpen(true);
         break;
-    case 276: Click(A::Maps); break;
+    case 271: Preferences->bEnglish=false; Click(A::Profile); break;
+    case 272: Click(A::Role,5); break;
+    case 273: Click(A::Details,2); break;
+    case 274: Click(A::Dossier); break;
+    case 275:
+        if(Check(Deck.Role==5 && Preferences->Role==5 && Deck.ProfileTab==2 && Deck.bDossier,
+            TEXT("Breacher portrait and talents"))) Shot(P::Profile,TEXT("breacherTalents"));
+        break;
+    case 276: Click(A::Stash); break;
+    case 277:
+        if(Check(Deck.Role==5 && Deck.ItemOrder.Contains(Career->EquippedAt(5,0)),TEXT("Breacher equipped shotgun")))
+            Shot(P::Stash,TEXT("breacherGear"));
+        break;
+    case 278:
+        Range.Start(*this);
+        if (Check(Range.VerifyBench(*this),TEXT("Breacher range, payload and reload"))) Click(A::Role,3);
+        break;
+    case 279: Click(A::Home); break;
+    case 280: Click(A::Home); break;
+    case 281:
+        if(Check(Deck.Role==3 && Preferences->Role==3,TEXT("restore test pilot"))) Click(A::Maps);
+        break;
     case 282: Click(A::Browse,1); break;
     case 288: Click(A::Map,1); break;
     case 294: Click(A::Apply); break;

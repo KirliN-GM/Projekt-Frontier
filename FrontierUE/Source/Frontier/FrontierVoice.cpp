@@ -267,7 +267,7 @@ bool FFrontierPilotVoiceQA::RunTest(const FString&)
         FrontierStory::Split(FrontierStory::Say(Transmission.Call,English),First,Second);
         TestTrue(TEXT("Field message fits"),!First.IsEmpty() && First.Len()<=63 && Second.Len()<=63);
     };
-    for(int32 Role=0;Role<5;Role++)
+    for(int32 Role=0;Role<6;Role++)
     {
         for(bool English:{false,true})
         {
@@ -288,9 +288,9 @@ bool FFrontierPilotVoiceQA::RunTest(const FString&)
             }
         }
     }
-    TestEqual(TEXT("All class subtitles are distinct"),Captions.Num(),120);
+    TestEqual(TEXT("All class subtitles are distinct"),Captions.Num(),144);
     FExchange Exchange;
-    for (int32 Role=0;Role<5;++Role) for(int32 Line=0;Line<Lines;++Line) for (int32 Voice=0;Voice<Voices;++Voice)
+    for (int32 Role=0;Role<6;++Role) for(int32 Line=0;Line<Lines;++Line) for (int32 Voice=0;Voice<Voices;++Voice)
     {
         const FrontierPilotVoice::FReply FirstReply=Response(Role,Line,Voice,0),Other=Response(Role,Line,Voice,1);
         TestTrue(TEXT("Two valid responses per event"),FirstReply.Valid() && Other.Valid() &&
@@ -304,11 +304,11 @@ bool FFrontierPilotVoiceQA::RunTest(const FString&)
     }
     Exchange.Clear();
     TestFalse(TEXT("No queued response after cancellation"), Exchange.Next.Valid());
-    TestFalse(TEXT("Bad role"),Bank.Load(5,false));
+    TestFalse(TEXT("Bad role"),Bank.Load(6,false));
     TestNull(TEXT("Bad voice"),Bank.Queue(GetTransientPackage(),0,3));
-    TestFalse(TEXT("Wrong language header"),Bank.Parse(4,false));
+    TestFalse(TEXT("Wrong language header"),Bank.Parse(5,false));
     Bank.Samples.Pop();
-    TestFalse(TEXT("Truncated PCM"),Bank.Parse(4,true));
+    TestFalse(TEXT("Truncated PCM"),Bank.Parse(5,true));
     TestNull(TEXT("Invalidated index"),Bank.Queue(GetTransientPackage(),0,0));
     Bank.Samples.Reset();
     TestFalse(TEXT("Empty file"),Bank.Parse(0,false));

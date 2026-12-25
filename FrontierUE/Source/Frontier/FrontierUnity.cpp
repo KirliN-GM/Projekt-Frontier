@@ -116,9 +116,9 @@ namespace
     bool Tracks(const FJsonObject& Root, const FJsonObject& Career, FSnapshot& Target)
     {
         const FRows *Classes = nullptr, *Talents = nullptr;
-        if (!Career.TryGetArrayField(TEXT("classes"), Classes) || Classes->Num() != 5 ||
-            !Root.TryGetArrayField(TEXT("talents"), Talents) || Talents->Num() != 5) return false;
-        for (int32 I = 0; I < 5; ++I)
+        if (!Career.TryGetArrayField(TEXT("classes"), Classes) || Classes->Num() != ExportClassCount ||
+            !Root.TryGetArrayField(TEXT("talents"), Talents) || Talents->Num() != ExportClassCount) return false;
+        for (int32 I = 0; I < ExportClassCount; ++I)
         {
             const FJsonObject* Row = AsObject((*Classes)[I]);
             FTrack& T = Target.Classes.AddDefaulted_GetRef();
@@ -134,7 +134,7 @@ namespace
     bool DecodeItem(const FJsonObject& Row, bool bArmor, bool bPending, FItem& Item)
     {
         constexpr int32 AllKits = (1 << 20) - 1; // five roles plus three parked presets each
-        constexpr int32 Equipped = (1 << 5) - 1;
+        constexpr int32 Equipped = (1 << ExportClassCount) - 1;
         if (!Int(Row, TEXT("grade"), Item.Grade, 5) ||
             !Int(Row, TEXT("stars"), Item.Stars, 5) ||
             !Flag(Row, TEXT("favorite"), Item.bFavorite)) return false;
@@ -195,9 +195,9 @@ namespace
 
         int32 Active = 0;
         const FRows* Cursor = nullptr;
-        if (Gear.TryGetArrayField(TEXT("activePresets"), Cursor) && Cursor && Cursor->Num()==5)
+        if (Gear.TryGetArrayField(TEXT("activePresets"), Cursor) && Cursor && Cursor->Num()==ExportClassCount)
         {
-            for (int32 I=0;I<5;++I)
+            for (int32 I=0;I<ExportClassCount;++I)
             {
                 int32 Preset=0;
                 if (Number((*Cursor)[I],Preset,0,2)) Target.Classes[I].ActiveBuild=Preset;

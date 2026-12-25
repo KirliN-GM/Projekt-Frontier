@@ -1,4 +1,5 @@
 #include "FrontierPatrol.h"
+#include "FrontierBalance.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -238,11 +239,10 @@ FrontierAim::TTarget<FVector> FFrontierPatrol::AimTarget(int32 Index,int32 Secto
             FrontierAim::ThreatScore(FrontierEncounters::Species[G.Post.Id].Threat,G.Tell>0 && G.Stun<=0)};
 }
 
-void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float Power)
+void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float Power,const FVector& Direction)
 {
     // The pilot's TraceAim has already clipped the endpoint to the nearest
     // obstruction. Clamp again by the projection to reject an offset muzzle hit.
-    const FVector Direction=P.FiringDirection();
     double Limit=FVector::DotProduct(End-Origin,Direction);
     if (Limit<=0 || !FVector::PointsAreNear(End,Origin+Direction*Limit,.5)) return;
     FGuard* Victim=nullptr;
@@ -260,6 +260,7 @@ void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,
     }
     if (!Victim) return;
     End=Origin+Direction*Limit;
+    Power*=FrontierBalance::Breach(P.RoleIndex,P.PowerLeft>0,Limit);
     const float ArmorBefore=Victim->HP.Armor;
     HitGuard(P,Victim,Power);
     Victim->Figure.Recoil(Direction,Power,ArmorBefore>0,ArmorBefore>0 && Victim->HP.Armor<=0,Time);

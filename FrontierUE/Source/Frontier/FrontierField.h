@@ -19,7 +19,7 @@ struct FFrontierField
     FString SideLabel(bool English) const;
     void Retry(AFrontierPilot& Pilot);
     void Tick(AFrontierPilot& Pilot,float Seconds);
-    void Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Damage);
+    void Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Damage,const FVector& ShotDirection);
     void Rush(AFrontierPilot& Pilot,const FVector& Start,const FVector& End,bool bWave,float Damage);
     bool Repel(AFrontierPilot& Pilot,int32 Index,const FVector& Delta);
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;

@@ -12,9 +12,9 @@ function vector(v) {
     assert.equal(v.length,3);
     assert(v.every(Number.isFinite));
 }
-test('the checked-in five pilot poses can be rebuilt from Unity',()=>{
+test('five Unity pilots plus the native UE Breacher have reproducible poses',()=>{
     assert(fs.readFileSync(output,'utf8').replace(/\r\n/g,'\n')===serialize(build()));
-    assert.equal(pilots.length,5);
+    assert.equal(pilots.length,6);
     for(const [id,p] of pilots.entries()){
         assert.equal(id,p.id);
         assert.equal(p.namePL,campaign.classes[id].namePL);
@@ -46,7 +46,7 @@ test('all animated groups have usable pivots, bounded primitives and valid mater
 test('original skeleton measures from the deck and Titan overrides the shared joint locations',()=>{
     for(const p of pilots){
         const {head,armR,armL,legR,legL}=p.pivots;
-        const heavy=p.id===4;
+        const heavy=p.id===4 || p.id===5;
         close(head[1],heavy?1.75111:1.71359);
         close(armR[0],heavy?.30:.22816);
         close(armL[0],-armR[0]);
@@ -60,7 +60,7 @@ test('original skeleton measures from the deck and Titan overrides the shared jo
     }
 });
 test('the firing hand is on the grip and all muzzle distances agree with the original emitters',()=>{
-    const tips=[.76,.53,.36,.56,.782];
+    const tips=[.76,.53,.36,.56,.782,.5];
     for(const p of pilots){
         const grip=p.pivots.weapon;
         const hand=p.parts.find(part=>part.kind==='armR' && part.shape==='Sphere' && part.p[2]>.35);

@@ -14,6 +14,21 @@ namespace FrontierShowcase
     {
         using namespace FrontierAvatarMotion;
         const double T=std::fmod(Seconds,18.0);
+        if(Role==5)
+        {
+            // Count shells on the harness, roll the shotgun in to check the
+            // chamber, then signal the squad with a slow raised fist.
+            const double Look=Pulse(T,.3,1.18,1.6,2.64);
+            const double Tap=Pulse(T,3.8,4.69,5.87,6.82);
+            const double CheckGun=Pulse(T,7.44,8.48,10.,11.25);
+            const double Fist=Pulse(T,12.21,13.07,14.01,15.09);
+            const double Nod=Pulse(T,13.22,13.48,13.58,13.95);
+            const double Scan=Pulse(T,15.03,16.02,16.67,17.91);
+            return {Fist,Nod*.24,CheckGun,Tap,Look,
+                2*Look-27*Tap-18*CheckGun-7*Nod,
+                21*Look-12*Tap+14*CheckGun+12*Fist-22*Scan,
+                5*Look-7*Tap-6*CheckGun+8*Fist-5*Scan,-6*Tap-3*CheckGun-2*Nod};
+        }
         const double Wave=Pulse(T,.62,1.35,2.52,3.37);
         const double Oscillate=std::sin((T-1.35)*8.55)*Pulse(T,1.19,1.58,2.26,2.7);
         // Medic examines the plate first, technician checks the laser first.

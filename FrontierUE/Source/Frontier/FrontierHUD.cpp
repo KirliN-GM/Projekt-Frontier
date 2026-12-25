@@ -91,9 +91,15 @@ void AFrontierHUD::DrawHUD()
     if (P->Hurt > 0) DrawRect(FLinearColor(1,0,0,.42f*P->Hurt),0,0,W,H);
     if (P->PowerLeft>0)
     {
-        const FLinearColor Tints[] = {{.12f,.85f,1},{1,.34f,.09f},{.18f,1,.48f},{.26f,.58f,1},{1,.14f,.02f}};
+        const FLinearColor Tints[] = {{.12f,.85f,1},{1,.34f,.09f},{.18f,1,.48f},{.26f,.58f,1},{1,.14f,.02f},{1,.56f,.085f}};
         const float Radius=P->RoleIndex==2 ? FrontierBalance::MedicRadius : P->RoleIndex==3 ? FrontierBalance::DroneRadius : 78.f;
         Arc((P->RoleIndex==2 ? P->FieldAnchor : P->Feet())+FVector(0,0,9),Radius,0,2*PI,Tints[P->RoleIndex]);
+        if (P->RoleIndex==5 && P->Preferences->ViewMode==0)
+        {
+            const double Look=FMath::DegreesToRadians(double(P->GetActorRotation().Yaw));
+            const auto Ground=P->Feet()+FVector(0,0,9);
+            Arc(Ground,500.,Look-.36,.72,Tints[5]);
+        }
     }
     if (P->Flash > 0 && !P->WorldFx.Traces3D() && P->RoleIndex==3)
     {
@@ -309,8 +315,8 @@ void AFrontierHUD::DrawHUD()
               TEXT("WASD   ruch       Q / E   obrót       Cel i ogień AUTO       F   skok       Shift   unik"))
         : (EN?TEXT("WASD   move       Q / E   turn       Space   fire       F   jump       Shift   dodge"):
               TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"));
-    if(bStart) Hint=EN?TEXT("Starting class    1  Scout     2  Assault     3  Medic     4  Technician     5  Titan"):
-                      TEXT("Klasa przy starcie    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan");
+        if(bStart) Hint=EN?TEXT("Class    1  Scout     2  Assault     3  Medic     4  Technician     5  Titan     6  Breacher"):
+                          TEXT("Klasa    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan     6  Taran");
     Label(Hint,20*Scale,H-34*Scale,HudPaperTint,1.1f);
     Label(EN?TEXT("V   View     P   Pause"):TEXT("V   Widok     P   Pauza"),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
     if (P->bShip || P->MapId==16) Label(P->bShip ? (EN?TEXT("M    Red Arsenal"):TEXT("M    Czerwony Arsenał")) :

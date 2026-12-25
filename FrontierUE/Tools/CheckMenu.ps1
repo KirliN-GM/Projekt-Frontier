@@ -38,7 +38,7 @@ if ($MobilePreview) {
 }
 if ($Scene -gt 0) {
     $hostLevel=if($Scene -eq 1){'MapOne'}else{'RedArsenal'}
-    $pilot=($Scene-1)%5
+    $pilot=($Scene-1)%6
     $log=if ($Measure){"$root\Saved\Profile-$Scene.log"}else{"$root\Saved\View-$Scene.log"}
     $flags = @($flags | Where-Object { $_ -notmatch '^-abslog|^/Game/Maps/|^-FrontierMenuTest|^-DeckFlow|^-seconds=' })
     $flags += @("/Game/Maps/${hostLevel}?Pilot=${pilot}?Mission=${Scene}?Launch",'-FrontierVerify',('-abslog="' + $log + '"'))
@@ -100,8 +100,8 @@ try {
     }
     $shots = @(Get-ChildItem -LiteralPath "$root\Saved\Screenshots\WindowsEditor" -Filter 'ScreenShot*.png' -File |
         Where-Object { $_.LastWriteTime -ge $started -and $_.Length -gt 0 } | Sort-Object Name)
-    if ($shots.Count -ne 35) { throw "Expected 35 screenshots, got $($shots.Count). See $log" }
-    if ($MobilePreview -and ([regex]::Matches($report,'FRONTIER_MOBILE_VIEW ').Count -ne 35)) {
+    if ($shots.Count -ne 39) { throw "Expected 39 screenshots, got $($shots.Count). See $log" }
+    if ($MobilePreview -and ([regex]::Matches($report,'FRONTIER_MOBILE_VIEW ').Count -ne 39)) {
         throw 'Missing mobile font or backdrop checks.'
     }
     Write-Output "PASS Frontier menu $Width x $Height mobilePreview=$MobilePreview"

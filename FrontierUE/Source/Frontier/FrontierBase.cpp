@@ -1,5 +1,6 @@
 #include "FrontierCareer.h"
 #include "FrontierBaseRules.h"
+#include "FrontierUnity.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -10,7 +11,8 @@ FrontierBase::FState UFrontierCareer::GetColony() const
     Result.Credits=Credits;
     Result.Wins=RaidWins;
     if (SiteLevels.Num()==6) for (int32 I=0;I<6;++I) Result.Levels[I]=SiteLevels[I];
-    if (Studies.Num()==5) for (int32 I=0;I<5;++I) Result.Research[I]=Studies[I];
+    static_assert(UE_ARRAY_COUNT(Result.Research)==ClassCount);
+    if (Studies.Num()==ClassCount) for (int32 I=0;I<ClassCount;++I) Result.Research[I]=Studies[I];
     if (Materials.Num()==6) for (int32 I=0;I<6;++I) Result.Stock[I]=Materials[I];
     return Result;
 }
@@ -18,7 +20,7 @@ FrontierBase::FState UFrontierCareer::GetColony() const
 bool UFrontierCareer::ValidBase() const
 {
     const bool bLegacy=SiteLevels.IsEmpty() && Studies.IsEmpty() && !RaidWins;
-    return (bLegacy || (SiteLevels.Num()==6 && Studies.Num()==5)) && GetColony().Valid();
+    return (bLegacy || (SiteLevels.Num()==6 && Studies.Num()==ClassCount)) && GetColony().Valid();
 }
 
 bool UFrontierCareer::CommitBase(const FrontierBase::FState& State)
@@ -29,7 +31,7 @@ bool UFrontierCareer::CommitBase(const FrontierBase::FState& State)
     SiteLevels.Reset();
     SiteLevels.Append(State.Levels,6);
     Studies.Reset();
-    Studies.Append(State.Research,5);
+    Studies.Append(State.Research,ClassCount);
     Materials.Reset();
     Materials.Append(State.Stock,6);
     Credits=State.Credits;
@@ -95,7 +97,8 @@ bool UFrontierCareer::RestoreBase(const FString& Body)
                 if (!Integer((*Values)[I],Output[I])) return false;
             return true;
         };
-        if (!Row(TEXT("levels"),Parsed.Levels,6) || !Row(TEXT("research"),Parsed.Research,5)) return false;
+        if (!Row(TEXT("levels"),Parsed.Levels,6) ||
+            !Row(TEXT("research"),Parsed.Research,FrontierUnity::ExportClassCount)) return false;
         const auto Wins=(*Settlement)->TryGetField(TEXT("raidWins"));
         if (Wins && !Integer(Wins,Parsed.Wins)) return false;
         Parsed.Levels[0]=FMath::Clamp(Parsed.Levels[0],1,20);
@@ -105,7 +108,7 @@ bool UFrontierCareer::RestoreBase(const FString& Body)
     SiteLevels.Reset();
     SiteLevels.Append(Parsed.Levels,6);
     Studies.Reset();
-    Studies.Append(Parsed.Research,5);
+    Studies.Append(Parsed.Research,ClassCount);
     RaidWins=Parsed.Wins;
     return true;
 }
@@ -131,7 +134,7 @@ bool FFrontierSettlementTest::RunTest(const FString& Parameters)
         Draft->GetColony().Research[0]==65 && Draft->GetColony().Research[4]==0);
     TestTrue(TEXT("Restore complete settlement"),
         Draft->RestoreBase(TEXT(R"({"career":{"stock":{"settlement":{"levels":[20,17,13,9,20,12],"research":[63,4032,1,64,4095],"raidWins":7}}}})")) &&
-        Draft->ValidBase());
+        Draft->ValidBase() && Draft->GetColony().Research[4]==4095 && Draft->GetColony().Research[5]==0);
     TestTrue(TEXT("Bad input cannot reset existing progression"),
         !Draft->RestoreBase(TEXT(R"({"career":{"stock":{"settlement":{"levels":[2.5]}}}})")) &&
         !Draft->RestoreBase(TEXT(R"({"career":{"stock":{"settlement":{"research":"invalid"}}}})")) &&
@@ -145,7 +148,7 @@ bool FFrontierSettlementTest::RunTest(const FString& Parameters)
     const auto Before=Draft->GetColony(), After=Reloaded->GetColony();
     TestEqual(TEXT("Raid receipt"),After.Wins,Before.Wins);
     for (int32 I=0;I<6;++I) TestEqual(TEXT("Facility level"),After.Levels[I],Before.Levels[I]);
-    for (int32 I=0;I<5;++I) TestEqual(TEXT("Class studies"),After.Research[I],Before.Research[I]);
+    for (int32 I=0;I<UE_ARRAY_COUNT(After.Research);++I) TestEqual(TEXT("Class studies"),After.Research[I],Before.Research[I]);
     return true;
 }
 #endif

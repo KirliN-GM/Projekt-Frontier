@@ -2,6 +2,7 @@
 // This tests legal progression and finite, damaging loadouts, not survival or spatial AI.
 #include "../Source/Frontier/FrontierEncounterRules.h"
 #include "../Source/Frontier/FrontierBalance.h"
+#include "../Source/Frontier/FrontierLoadoutRules.h"
 
 constexpr bool SquadBalance()
 {
@@ -15,6 +16,8 @@ constexpr bool SquadBalance()
         SoloBoss(id,hp,armor);
         if(hp!=initial) return false;
     }
+    float payload=0.f;
+    for (int i=0;i<Pellets;++i) payload+=Payload(i);
     float hp=120.f,armor=80.f;
     SoloBoss(16,hp,armor);
     return hp==120.f && armor==80.f && BossWindup(12,1.f)==1.f &&
@@ -22,6 +25,10 @@ constexpr bool SquadBalance()
         InsideField(2,350.*350.,0.) && !InsideField(2,351.*351.,0.) && !InsideField(2,150.*150.,150.) &&
         InsideField(3,600.*600.,0.) && !InsideField(3,601.*601.,0.) &&
         Defence(3,true,true)==.5f && Defence(1,true,true)==.75f && Defence(0,false,true)==.75f &&
+        Defence(5,true,true)==.65f && Defence(5,true,false)==.65f && Defence(5,false,false)==1.f &&
+        Pellets==7 && payload>.99999f && payload<1.00001f && Payload(0)>Payload(1) &&
+        Breach(5,true,0.)==1.4f && Breach(5,true,500.)==1.4f && Breach(5,true,500.01)==1.f &&
+        Breach(5,false,500.)==1.f && Breach(4,true,500.)==1.f &&
         Heal(100.f,200.f,.5f)==103.f && Heal(0.f,120.f,1.f)==0.f && Heal(99.f,100.f,1.f)==100.f &&
         WeaponDamage(0,true)==1.2f && WeaponDamage(1,true)==1.15f && WeaponSpeed(4,true)==1.5f;
 }
@@ -260,8 +267,9 @@ void reactions()
 int main()
 {
     reactions();
-    Kit kits[5]{};
-    for(int i=0;i<5;i++)
+    constexpr int roles=FrontierStash::RoleCount;
+    Kit kits[roles]{};
+    for(int i=0;i<roles;i++)
     {
         auto& k=kits[i];
         CHECK(std::cin>>k.id>>k.hit>>k.rate>>k.capacity>>k.reload);
@@ -280,14 +288,14 @@ int main()
         m.jobs.resize(njobs);m.posts.resize(nposts);
         for(auto& j:m.jobs)CHECK(std::cin>>j.code>>j.hold>>j.x);
         for(auto& p:m.posts)CHECK(std::cin>>p.x>>p.z);
-        for(role=0;role<5;role++)
+        for(role=0;role<roles;role++)
         {
             Kit gun=kits[role];gun.rounds=gun.capacity;
             if(id==1)ship(m,gun);else field(m,gun);
             ++completed;
         }
     }
-    CHECK(completed==80&&bosses==completed);
-    std::cout<<"PASS "<<completed<<"/80 offline sorties, "<<volleys<<" waves, "<<downs<<" enemies, "
+    CHECK(completed==16*roles&&bosses==completed);
+    std::cout<<"PASS "<<completed<<"/"<<16*roles<<" offline sorties, "<<volleys<<" waves, "<<downs<<" enemies, "
              <<goals<<" main objectives, "<<panels<<" panels, "<<bosses<<" bosses, "<<bullets<<" shots.\n";
 }

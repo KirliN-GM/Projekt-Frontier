@@ -139,7 +139,7 @@ void AFrontierPilot::Tick(float Seconds)
         return;
     }
     Debrief.ActiveSeconds+=Seconds;
-    const FKey Keys[] = { EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five };
+    const FKey Keys[] = { EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six };
     if (CanChoose())
     {
         for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(Keys)); ++Index)

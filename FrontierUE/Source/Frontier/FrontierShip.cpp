@@ -117,7 +117,7 @@ namespace FrontierShip
 void FFrontierPatrol::BuildShip(AFrontierPilot& P)
 {
     using namespace FrontierShip;
-    for (int32 I=0;I<5;++I) Mission.Variant=(Mission.Variant+P.Career->ForRole(I).Evacuations%3)%3;
+    for (int32 I=0;I<P.Campaign.Classes.Num();++I) Mission.Variant=(Mission.Variant+P.Career->ForRole(I).Evacuations%3)%3;
     auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
     auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     auto Part=[&](UStaticMesh* Mesh,FVector Position)

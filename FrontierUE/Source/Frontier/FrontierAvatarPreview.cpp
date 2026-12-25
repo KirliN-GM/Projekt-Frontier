@@ -6,6 +6,7 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Engine/Scene.h"
@@ -104,9 +105,26 @@ namespace FrontierAvatar
     USceneCaptureComponent2D* StudioCamera(AActor& Actor,int32 Role,bool Cutout,double& IdleInterval)
     {
         if (!Cutout) Booth(Actor);
-        Light(Actor,FVector(195,-136,265),FColor(255,235,215),5.2f);
-        Light(Actor,FVector(163,154,100),FColor(144,196,255),3.7f);
-        Light(Actor,FVector(-110,38,235),Role==1 || Role==4?FColor(255,154,65):FColor(56,224,255),7.3f);
+        const bool Detailed=Role==5 && !FrontierMobile::Enabled() && FrontierStudioCapture::Quality()>=2;
+        if (Detailed)
+        {
+            // A single shadow map for the studio key, isolated from the mission.
+            const FVector Key(182.,-148.,239.);
+            auto* Lamp=Fixed<USpotLightComponent>(Actor,Key);
+            Lamp->SetRelativeRotation((FVector(0,0,115)-Key).Rotation());
+            Lamp->SetUseInverseSquaredFalloff(false);
+            Lamp->SetLightColor(FLinearColor::FromSRGBColor(FColor(255,235,211)));
+            Lamp->SetIntensity(6.6f);
+            Lamp->SetInnerConeAngle(21.f);
+            Lamp->SetOuterConeAngle(33.f);
+            Lamp->SetAttenuationRadius(414.f);
+            Lamp->SetCastShadows(true);
+            Lamp->SetShadowBias(.28f);
+            Lamp->RegisterComponent();
+        }
+        else Light(Actor,FVector(195,-136,265),FColor(255,235,215),5.2f);
+        Light(Actor,FVector(163,154,100),FColor(144,196,255),Detailed?2.45f:3.7f);
+        Light(Actor,FVector(-110,38,235),Role==1 || Role==4 || Role==5?FColor(255,154,65):FColor(56,224,255),7.3f);
         const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
         auto* Capture=Fixed<USceneCaptureComponent2D>(Actor,FVector(Lens.Distance,0,Lens.Height));
         Capture->SetRelativeRotation(FRotator(Lens.Pitch,180,0));
@@ -118,7 +136,7 @@ namespace FrontierAvatar
         Capture->ShowFlags.SetAtmosphere(false);
         Capture->ShowFlags.SetFog(false);
         Capture->ShowFlags.SetMotionBlur(false);
-        Capture->ShowFlags.SetDynamicShadows(false);
+        Capture->ShowFlags.SetDynamicShadows(Detailed);
         Capture->ShowFlags.SetTemporalAA(false);
         auto& Post=Capture->PostProcessSettings;
         Post.bOverride_AutoExposureMethod=true;
@@ -135,7 +153,7 @@ namespace FrontierAvatar
             Part->SetVisibleInSceneCaptureOnly(true);
             Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Part->SetGenerateOverlapEvents(false);
-            Part->SetCastShadow(false);
+            Part->SetCastShadow(Detailed);
             Capture->ShowOnlyComponent(Part);
         }
         auto* Frame=NewObject<UTextureRenderTarget2D>(Capture,NAME_None,RF_Transient);
@@ -153,6 +171,7 @@ namespace FrontierAvatar
             FrontierStudioCapture::ConfigureMobile(*Capture);
             Frame->InitAutoFormat(3*Units[Tier],4*Units[Tier]);
         }
+        else if (Detailed) Frame->InitAutoFormat(864,1152);
         else Frame->InitAutoFormat(Lens.Width,Lens.PixelsHigh);
         Frame->UpdateResourceImmediate(true);
         Capture->TextureTarget=Frame;
@@ -177,8 +196,7 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         Studio->Cutout=Cutout;
         Studio->Born=Now;
         Studio->bInvalid=true;
-        const FString Path=FString::Printf(TEXT("/Game/Frontier/Pilots/BP_Operator%d.BP_Operator%d_C"),Role,Role);
-        UClass* Class=LoadClass<AActor>(nullptr,*Path);
+        UClass* Class=ModelClass(Role);
         if (!Class) return nullptr;
         FActorSpawnParameters Opt;
         Opt.ObjectFlags|=RF_Transient;
@@ -221,7 +239,7 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         }
         double Clock=Now-Studio->Born;
 #if WITH_DEV_AUTOMATION_TESTS
-        if (Pilot.bMenuProbe && Cutout) Clock=Role==2?1.86:Role==3?5.95:Role==4?5.68:0.;
+        if (Pilot.bMenuProbe && Cutout) Clock=Role==2?1.86:Role==3?5.95:Role==4?5.68:Role==5?1.34:0.;
 #endif
         Studio->Dress.Solve(Pilot,FFrontierGait{},0,Clock,0,0,0,0,false,true);
         // The automated roster changes class every two frames. Capture the first

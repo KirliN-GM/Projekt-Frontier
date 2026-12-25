@@ -16,7 +16,7 @@ namespace FrontierBalance
     constexpr float Defence(int Role,bool Active,bool Protected)
     {
         // Strongest shield wins, never multiply overlapping fields.
-        const float Personal=!Active ? 1.f : Role==4 ? .4f : Role==3 ? .5f : Role==1 ? .75f : 1.f;
+        const float Personal=!Active ? 1.f : Role==5 ? .65f : Role==4 ? .4f : Role==3 ? .5f : Role==1 ? .75f : 1.f;
         return Protected && Personal>.75f ? .75f : Personal;
     }
     constexpr bool InsideField(int Role,double DistanceSq,double Height)
@@ -42,8 +42,15 @@ namespace FrontierBalance
     // do not normalize the bonus from a better magazine or a faster reload away.
     constexpr float StarterHit(int Role,float Base)
     {
-        constexpr float Weight[5]={3.10f,1.f,.91f,.97f,1.64f};
-        return Role>=0 && Role<5 ? Base*Weight[Role] : Base;
+        constexpr float Weight[]={3.10f,1.f,.91f,.97f,1.64f,1.f};
+        return Role>=0 && Role<6 ? Base*Weight[Role] : Base;
+    }
+
+    constexpr int Pellets=7;
+    constexpr float Payload(int Index) { return Index==0 ? .28f : .12f; }
+    constexpr float Breach(int Role,bool Active,double DistanceCm)
+    {
+        return Role==5 && Active && DistanceCm>=0. && DistanceCm<=500. ? 1.4f : 1.f;
     }
 
     // Cap the total pool for solo campaign encounters. Later bosses retain more

@@ -39,7 +39,8 @@ test('All 30 Unity talent identities, localized titles and effect multipliers', 
     const originalNodes = [...unity('PilotTalents').matchAll(/new\("([^"]+)","([^"]+)",Effect\.(\w+),(\d+)\)/g)];
     assert.equal(originalNodes.length,30);
     const nodes = [...rules.matchAll(/\{EBenefit::(\w+),(\d+)\}/g)].map(([,stat,step])=>[stat,step]);
-    assert.deepEqual(nodes, originalNodes.map(m=>m.slice(3)));
+    assert.deepEqual(nodes.slice(0,30), originalNodes.map(m=>m.slice(3)));
+    assert.deepEqual(nodes.slice(30), [['Speed','3'],['Armor','2'],['Duration','1'],['Damage','4'],['Reload','5'],['Cooldown','1']]);
     for (const [,pl,en] of originalNodes) assert.ok(view.includes('L(TEXT("'+pl+'"),TEXT("'+en+'"))'));
     const research = compact(unity('ResearchTree'));
     assert.ok(research.includes('3+3*(slot%3)+4*rank*rank;'));

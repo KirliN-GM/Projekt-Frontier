@@ -140,10 +140,10 @@
         BasePanel(379,179,538,515);
         BasePanel(931,179,474,515);
         Text(bStudy?L(TEXT("KLASY"),TEXT("CLASSES")):L(TEXT("BUDYNKI"),TEXT("FACILITIES")),56,212,285,18,White);
-        for (int32 N=0;N<(bStudy?5:6);++N)
+        for (int32 N=0;N<(bStudy?Data.Classes.Num():6);++N)
         {
-            const float Pos=244+N*(bStudy?87:73);
-            const float Span=bStudy?77:63;
+            const float Pos=244+N*73;
+            const float Span=63;
             const bool bMarked=N==(bStudy?ResearchRole:Site);
             const bool Hot=Button(bStudy?A::BaseRole:A::BaseSite,TEXT(""),51,Pos,298,Span,false,bMarked,N);
             const FString Title=bStudy?(EN?Data.Classes[N].NameEN:Data.Classes[N].Name):SiteNames[N];
@@ -189,12 +189,20 @@
                 L(TEXT("Taran"),TEXT("Ram")),
                 L(TEXT("Wytrzymałość"),TEXT("Endurance")),
                 L(TEXT("Napęd luf"),TEXT("Barrel drive")),
-                L(TEXT("Ciężki kaliber"),TEXT("Heavy caliber"))
+                L(TEXT("Ciężki kaliber"),TEXT("Heavy caliber")),
+                L(TEXT("Stalowy krok"),TEXT("Steel stride")),
+                L(TEXT("Grodź"),TEXT("Bulkhead")),
+                L(TEXT("Oblężenie"),TEXT("Siege")),
+                L(TEXT("Kartacz"),TEXT("Buckshot")),
+                L(TEXT("Podajnik"),TEXT("Shell feeder")),
+                L(TEXT("Drugi wyłom"),TEXT("Second breach"))
             };
+            static_assert(UE_ARRAY_COUNT(Projects)==6*UE_ARRAY_COUNT(FrontierBase::Plans));
             const FString Effects[]={L(TEXT("Zdrowie"),TEXT("Health")),L(TEXT("Pancerz"),TEXT("Armor")),
                 L(TEXT("Prędkość"),TEXT("Speed")),L(TEXT("Obrażenia"),TEXT("Damage")),
                 L(TEXT("Szybkostrzelność"),TEXT("Fire rate")),L(TEXT("Czas zdolności"),TEXT("Power duration")),
-                L(TEXT("Odnowienie"),TEXT("Cooldown")),L(TEXT("Taran"),TEXT("Ram damage"))};
+                L(TEXT("Odnowienie"),TEXT("Cooldown")),L(TEXT("Taran"),TEXT("Ram damage")),
+                L(TEXT("Przeładowanie"),TEXT("Reload time"))};
             const auto Node=FrontierBase::Plans[ResearchRole][NodeId];
             const int32 StatCode=static_cast<int32>(Node.Stat);
             const int32 Trained=FrontierBase::Rank(BuildMask,NodeId);
@@ -203,7 +211,7 @@
             const auto BoostText=[&](int32 Count)->FString
             {
                 if (StatCode==2) return FString::Printf(TEXT("+%.2f m/s"),Count*.05);
-                return FString::Printf(TEXT("%s%d%s"),StatCode==6?TEXT("-"):TEXT("+"),Count,
+                return FString::Printf(TEXT("%s%d%s"),(StatCode==6 || StatCode==8)?TEXT("-"):TEXT("+"),Count,
                     StatCode==0?TEXT(" HP"):(StatCode==5 || StatCode==6)?TEXT(" s"):TEXT("%"));
             };
             InvoiceTitle=Projects[6*ResearchRole+NodeId];

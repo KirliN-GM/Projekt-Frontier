@@ -18,7 +18,7 @@ struct FFrontierPatrol
     void Start(AFrontierPilot& Pilot);
     void Retry(AFrontierPilot& Pilot);
     void Tick(AFrontierPilot& Pilot,float Seconds);
-    void Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Power);
+    void Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Power,const FVector& ShotDirection);
     void Rush(AFrontierPilot& Pilot,const FVector& Start,const FVector& End,bool bWave,float Power);
     bool Repel(AFrontierPilot& Pilot,int32 Index,const FVector& Delta);
     bool CanRushTo(const FVector& Start,const FVector& End) const;

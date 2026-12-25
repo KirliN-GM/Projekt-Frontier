@@ -38,7 +38,12 @@ bool FFrontierSquadTest::RunTest(const FString&)
     TestEqual(TEXT("Scout under camouflage"),WeaponDamage(0,true),1.2f);
     TestEqual(TEXT("Assault under adrenaline"),WeaponDamage(1,true),1.15f);
     TestEqual(TEXT("Titan spin"),WeaponSpeed(4,true),1.5f);
-    for (int32 Role=0;Role<5;++Role)
+    TestEqual(TEXT("Breach mitigation"),Defence(5,true,true),.65f);
+    TestEqual(TEXT("Breach at five metres"),Breach(5,true,500.),1.4f);
+    TestEqual(TEXT("No long range bonus"),Breach(5,true,500.01),1.f);
+    TestEqual(TEXT("No passive bonus"),Breach(5,false,100.),1.f);
+    TestTrue(TEXT("A shell shares its damage"),FMath::IsNearlyEqual(Payload(0)+6*Payload(1),1.f));
+    for (int32 Role=0;Role<6;++Role)
         TestEqual(TEXT("No skill or shield outside activation"),
             WeaponDamage(Role,false)*WeaponSpeed(Role,false)*Defence(Role,false,false),1.f);
     return true;
@@ -159,6 +164,11 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
     {
         PowerLeft = Kit.Duration;
         PowerCooldown = Kit.Cooldown;
+        if (RoleIndex==5)
+        {
+            Ammo=Kit.Capacity;
+            Reload=0.f;
+        }
         FieldAnchor = Feet();
         if (RoleIndex==0 && Suit->GetChildActor()) Suit->GetChildActor()->SetActorHiddenInGame(true);
         if (RoleIndex==1) GetCharacterMovement()->MaxWalkSpeed = Kit.Speed*135;

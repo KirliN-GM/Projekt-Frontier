@@ -43,5 +43,68 @@
     "dodge": [["Ciężki sprzęt w ruchu!", "Heavy gear on the move!"], ["O włos!", "Missed me by an inch."]],
     "hurt": [["Pancerz trzyma!", "Armor's holding!"], ["Tylko na tyle was stać?", "Is that all you've got?"]],
     "fire": [["Zaczynamy koncert!", "Let's make some noise!"], ["Ogień zaporowy!", "Laying down fire!"]]
+  },
+  {
+    "role": "Breacher",
+    "power": [
+      [
+        "Robię wyłom! Za mną!",
+        "Breaching! On me!"
+      ],
+      [
+        "Odsuńcie się od drzwi!",
+        "Stand clear of the door!"
+      ]
+    ],
+    "reload": [
+      [
+        "Ładuję śrut. Kryj mnie.",
+        "Loading buckshot. Cover me."
+      ],
+      [
+        "Jeszcze jeden nabój.",
+        "One more shell."
+      ]
+    ],
+    "kill": [
+      [
+        "Przejście wolne.",
+        "Passage clear."
+      ],
+      [
+        "Ten już nie wstanie.",
+        "That one's staying down."
+      ]
+    ],
+    "dodge": [
+      [
+        "Schodzę w bok!",
+        "Moving aside!"
+      ],
+      [
+        "Robię miejsce!",
+        "Making room!"
+      ]
+    ],
+    "hurt": [
+      [
+        "Płyta trzyma!",
+        "Plate held!"
+      ],
+      [
+        "Oberwałem! Idę dalej.",
+        "I'm hit! Still moving."
+      ]
+    ],
+    "fire": [
+      [
+        "Podejdź bliżej.",
+        "Come a little closer."
+      ],
+      [
+        "Śrut na drogę!",
+        "Have some buckshot!"
+      ]
+    ]
   }
 ]

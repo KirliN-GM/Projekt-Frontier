@@ -81,8 +81,9 @@ bool FFrontierImportCheck::RunTest(const FString&)
     const auto& Items = Saved->GetItems();
     // At most one new starter per re-specialized class. Every source copy
     // retains its exact export index, even if its old mount became illegal.
-    if (!TestTrue(TEXT("All source items retained"), Items.Num()>=Source.Items.Num() &&
-        Items.Num()<=Source.Items.Num()+2)) return false;
+    if (!TestTrue(TEXT("All source items retained, plus Breacher starter"), Items.Num()>Source.Items.Num() &&
+        Items.Num()<=Source.Items.Num()+3 && Saved->EquippedAt(5,0)==Items.Num()-1 &&
+        Saved->ForRole(5).Level==1 && Saved->ForRole(5).Talents==0)) return false;
     bool bMatch = true;
     for (int32 Index = 0; Index < Source.Items.Num(); ++Index)
     {
@@ -114,7 +115,8 @@ bool FFrontierImportCheck::RunTest(const FString&)
         const auto& Item=Items[Index];
         bMatch &= !Item.Grade && !Item.bPending &&
             ((Item.Id==TEXT("Spectra") && Item.InstanceId==TEXT("starter-v4-3")) ||
-             (Item.Id==TEXT("Cyclone") && Item.InstanceId==TEXT("starter-v4-4")));
+             (Item.Id==TEXT("Cyclone") && Item.InstanceId==TEXT("starter-v4-4")) ||
+             (Item.Id==TEXT("Breach") && Item.InstanceId==TEXT("starter-5") && Item.RoleMask==32));
     }
     TestTrue(TEXT("Weapons, armor, modules, upgrades and active kits"), bMatch);
     if (!HasAnyErrors())

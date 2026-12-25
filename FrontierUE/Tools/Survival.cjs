@@ -18,11 +18,17 @@ const input=[];
 function send(...values){assert(values.every(Number.isFinite));input.push(values.join(' '));}
 send(samples,seed);
 const defs=[...campaign.weapons.filter(d=>d.playable),...campaign.modules];
-assert.equal(campaign.classes.length,5);assert.equal(campaign.maps.length,16);
+const roles=campaign.classes.length;
+const shotgun=require('./MigrateData.cjs').nativeBreach();
+assert.equal(roles,6);assert.equal(campaign.maps.length,16);
+assert.equal(campaign.classes[5].weapon,shotgun.id);
+assert.equal(campaign.classes[5].rate,shotgun.rate);
 send(defs.length,campaign.loot.victoryChestPercent);
 for(const d of defs)send(d.category,d.slot,d.level,d.capacity,d.damage,d.rate,d.accuracy,d.range,d.reload);
 for(const tuned of [false,true]) for(const c of campaign.classes){
-    const gun=defs.findIndex(d=>d.id===(tuned&&c.id===3?'Spectra':c.weapon));assert(gun>=0);
+    // The C++ driver loads native designs directly from FrontierArsenal.h.
+    const gun=defs.findIndex(d=>d.id===(tuned&&c.id===3?'Spectra':c.weapon));
+    assert(c.id===5?gun===-1:gun>=0);
     send(gun,c.hit,c.rate,c.hp,c.armor,c.speed,c.power.duration,c.power.cooldown);
 }
 for(const m of campaign.maps){
@@ -108,9 +114,9 @@ for(const tuned of [0,1]){
     }).join('\n'));
 }
 const before=rows.filter(r=>!r.tuned),after=rows.filter(r=>r.tuned);
-const pilots=samples*5;
+const pilots=samples*roles;
 const campaigns=new Map();
-const key=r=>r.sample*5+r.role;
+const key=r=>r.sample*roles+r.role;
 for(const r of rows){
     assert(r.hits<=r.fired && r.fired>0 && r.seconds>0);
     assert(r.items<=3*r.chest && r.fit<=r.items && r.chest<=r.won);
@@ -175,9 +181,10 @@ if(report){
     assert.equal(finishes(after),pilots);
     assert.equal(chests,after.length);
     assert(sum(after,'fit')/pieces>.75);
-    assert.equal(sum(before,'deaths'),6579); // Exact replay of the published Stage 7 reference.
-    assert.equal(sum(before,'chest'),12923);
-    assert.equal(sum(before,'fit'),5182);
+    const published=before.filter(r=>r.role<5);
+    assert.equal(sum(published,'deaths'),6579); // Exact replay of the five-class reference.
+    assert.equal(sum(published,'chest'),12923);
+    assert.equal(sum(published,'fit'),5182);
     assert(usesFullSet(after));
 }
 function usesFullSet(a){ return a.some(r=>r.sets===6); }
@@ -232,7 +239,9 @@ const setTable=table(['Części jednej rzadkości','Profile przed','Profile po',
         ['+5% HP','−5% przyjmowanych obrażeń','Klasy ofensywne +12% obrażeń, wsparcie +6% obrażeń i −12% czasu odnowienia'][i]]));
 const doc=`# Frontier UE • Przeżywalność, skrzynie i zestawy
 
-Porównanie etapu 7 i etapu 8 w modelu offline. Dla każdej wersji odtworzono ${plural(pilots)} kampanii, po ${samples} profili na klasę, z ziarnem ${seed}. Każdy profil rozpoczyna na pierwszej mapie i rozwija się aż do ewakuacji lub wyczerpania limitu prób. To prognoza zachowania reguł gry. Rzeczywiste próby w UE i wyniki graczy wymagają odrębnej interpretacji.
+Porównanie dawnych i bieżących zasad w modelu offline. Dla każdej wersji odtworzono ${plural(pilots)} kampanii, po ${samples} profili na klasę, z ziarnem ${seed}. Każdy profil rozpoczyna na pierwszej mapie i rozwija się aż do ewakuacji lub wyczerpania limitu prób. To prognoza zachowania reguł gry. Rzeczywiste próby w UE i wyniki graczy wymagają odrębnej interpretacji.
+
+Wariant „Przed” odtwarza etap 7 dla pierwotnych pięciu klas. Taran wtedy nie istniał. Jego kolumna „Przed” pokazuje, jak poradziłby sobie z obecną strzelbą i talentami przy dawnych zasadach walk z bossami oraz starszym rozkładzie nagród. Wariant „Po” uwzględnia wszystkie grywalne modele broni z obu katalogów.
 
 ## Wynik
 
@@ -246,7 +255,9 @@ W obu wersjach boss zachowuje uszkodzenia przy ponowieniu tej samej misji. Media
 
 ${classes}
 
-¹ Teoretyczny DPS ciągły na pierwszej mapie bez aktywnej mocy. Cykl obejmuje przeładowanie i odstępy między strzałami w magazynku. Każda klasa korzysta z jednego rodzaju broni. Zwiadowca używa karabinów snajperskich, Szturmowiec karabinów, Medyk pistoletów maszynowych, Technik laserów, a Tytan broni ciężkiej. Technik zaczyna ze Spectrą zamiast Atlasa. Tytan używa na początku własnego Cyclone.
+¹ Teoretyczny DPS ciągły na pierwszej mapie bez aktywnej mocy. Cykl obejmuje przeładowanie i odstępy między strzałami w magazynku. Każda klasa korzysta z jednego rodzaju broni. Zwiadowca używa karabinów snajperskich, Szturmowiec karabinów, Medyk pistoletów maszynowych, Technik laserów, Tytan broni ciężkiej, a Taran strzelb. Technik zaczyna ze Spectrą zamiast Atlasa. Tytan używa na początku własnego Cyclone.
+
+Taran skraca dystans do 4,5 m. Po aktywacji Wyłomu od razu ładuje strzelbę, dostaje o 35% mniej obrażeń i zadaje o 40% więcej obrażeń trafieniami do 5 m. Symulacja sprawdza siedem promieni względem uproszczonej bryły celu. Pomija osłony i trafienia wielu przeciwników jednym strzałem.
 
 Aktywny kamuflaż zwiększa siłę strzału o 20%, adrenalina o 15%. Tytan z aktywną mocą strzela o 50% szybciej. Profil Medyka odzyskuje 3% maksymalnych HP na sekundę w polu leczenia. Dron Technika pochłania połowę obrażeń właściciela. Wyniki dotyczą gry solo. Mechanika leczenia pilotów z tej samej wyprawy w promieniu 3,5 m oraz ochrony dronem w promieniu 6 m wymaga innych pilotów w tym samym świecie. Symulacja nie dolicza bonusów od sojuszników.
 

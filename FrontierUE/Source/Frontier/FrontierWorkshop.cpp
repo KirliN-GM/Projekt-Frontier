@@ -56,9 +56,9 @@ bool FFrontierForgeTest::RunTest(const FString&)
     const FString A=Root+TEXT("_A"),B=Root+TEXT("_B");
     if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0)) return false;
     auto* C=UFrontierCareer::ReadSlot(Root);
-    if (!TestTrue(TEXT("Isolated workshop"),C && C->Items.Num()==5 && !C->IsReadOnly())) return false;
+    if (!TestTrue(TEXT("Isolated workshop"),C && C->Items.Num()==6 && !C->IsReadOnly())) return false;
     C->SiteLevels={1,0,1,0,0,0};
-    C->Studies.Init(0,5);
+    C->Studies.Init(0,6);
     C->Materials[0]=10;
     const auto Serial=C->Items[0].InstanceId;
     TestTrue(TEXT("Upgrade"),C->Work(0,0,FrontierForge::Improve,0,Serial,0));
@@ -68,7 +68,7 @@ bool FFrontierForgeTest::RunTest(const FString&)
     TestTrue(TEXT("Flush once"),C->FlushLog() && C->Revision==2 && C->FlushLog() && C->Revision==2);
     TestTrue(TEXT("Boss record"),C->RecordBoss(1,16) && C->Sighting(41)==2 && C->Sighting(20)==2);
     const auto* Reloaded=UFrontierCareer::ReadSlot(Root);
-    TestTrue(TEXT("Reload"),Reloaded->Sighting(2)==2 && Reloaded->Sighting(41)==2 && Reloaded->Items.Num()==5 &&
+    TestTrue(TEXT("Reload"),Reloaded->Sighting(2)==2 && Reloaded->Sighting(41)==2 && Reloaded->Items.Num()==6 &&
         Reloaded->Items[0].Rank==1 && Reloaded->Materials[0]==7);
     TestFalse(TEXT("Invalid secret reward"),C->RecordEvacuation(0,20,20,16,nullptr,47));
     TestEqual(TEXT("Invalid payout rolls back"),C->ForRole(0).Evacuations,0);

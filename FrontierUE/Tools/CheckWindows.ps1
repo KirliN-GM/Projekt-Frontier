@@ -1,6 +1,6 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
-param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio)
+param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Package){$Package=Join-Path $root 'Builds\Windows'}
@@ -46,9 +46,9 @@ if ($PilotControls) {
         Write-Output "PASS $Name"
     }
     if (1 -in $Maps) {
-        $tests='TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career'
+        $tests='TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career','SquadRules','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range'
         Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
-            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career;Quit"',
+            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range;Quit"',
             '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
         # A fixed timestep/benchmark suppresses UE's actual FPS limiter.
         $normalFlags=$common
@@ -60,7 +60,7 @@ if ($PilotControls) {
                 '-seconds=25') $power
         } finally { $common=$normalFlags }
         Invoke-FrontierControlCheck 'ClassBalance' @('/Game/Maps/RedArsenal?Mission=16?Launch','-FrontierVerify',
-            '-FrontierAutoBalance','-seconds=2') @('FRONTIER_AUTO_BALANCE PASS trials=10')
+            '-FrontierAutoBalance','-seconds=2') @('FRONTIER_AUTO_BALANCE PASS trials=12')
     }
     foreach ($id in $Maps) {
         if ($id -lt 1 -or $id -gt 16){throw "Invalid map $id"}
@@ -69,15 +69,16 @@ if ($PilotControls) {
             Invoke-FrontierControlCheck "Sticks-$id" @("/Game/Maps/$($level)?Launch",'-FrontierStickTest','-seconds=12') @("FRONTIER_STICKS PASS map=$id")
         }
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
-        $pilot=($id+3)%5
+        $pilot=if($ForcePilot -ge 0){$ForcePilot}else{($id+3)%6}
         Invoke-FrontierControlCheck "Aim-$id" @("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
             '-FrontierVerify','-FrontierAutoAimTest','-seconds=2','-ExecCmds="showflag.Rendering 0"') @("FRONTIER_AUTO_AIM PASS map=$id role=$pilot")
     }
     return
 }
 if ($FieldArms) {
-    $expected='Horizon','Vektor','Mica','Spectra','Cyclone'
-    for ($pilot=0;$pilot -lt 5;$pilot++) {
+    $expected='Horizon','Vektor','Mica','Spectra','Cyclone','Breach'
+    for ($pilot=0;$pilot -lt 6;$pilot++) {
+        if($ForcePilot -ge 0 -and $ForcePilot -ne $pilot){continue}
         $id=$pilot+1
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
         $log=Join-Path $Output "ArmField-$pilot.log"
@@ -110,7 +111,7 @@ if ($Route) {
     foreach ($id in $Maps) {
         if ($id -lt 1 -or $id -gt 16){throw "Invalid map $id"}
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
-        $pilot=($id-1)%5
+        $pilot=if($ForcePilot -ge 0){$ForcePilot}else{($id-1)%6}
         $log=Join-Path $Output "Route-$id.log"
         $flags=@("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
             '-FrontierVerify','-FrontierRoute','-FrontierFlightTest','-FrontierCombat','-seconds=1800',
@@ -166,7 +167,7 @@ $txt=[IO.File]::ReadAllText($log)
 if ($PilotAudio -and !$txt.Contains('FRONTIER_PILOT_AUDIO PASS')){throw "Pilot voice playback failed. Check $log"}
 if ($PilotAudio -and !$txt.Contains('FRONTIER_EVENT_AUDIO PASS map=16 cue=8')){throw "Story response missing. Check $log"}
 if ($PilotAudio) {
-    foreach ($caller in 0..4) {
+    foreach ($caller in 0..5) {
         if (!$txt.Contains("FRONTIER_CREW_AUDIO PASS caller=$caller partner=")){throw "No crew reply for class $caller in $log"}
     }
 }
@@ -201,12 +202,12 @@ if ($Armory) {
     Write-Output "PASS armory. 9 families, 6 grades, orbit, zoom and owned copy"
     return
 }
-foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_MENU_TEST PASS','FRONTIER_CREATURE rigs=42','FRONTIER_MENU_SHOT frame=61 medic','FRONTIER_MENU_SHOT frame=67 classes'){
+foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_BREACHER portrait=1024x1536','FRONTIER_MENU_TEST PASS','FRONTIER_CREATURE rigs=42','FRONTIER_MENU_SHOT frame=61 medic','FRONTIER_MENU_SHOT frame=67 classes'){
     if(!$txt.Contains($token)){throw "Missing $token in $log"}
 }
 $count=[regex]::Matches($txt,'FRONTIER_MENU_SHOT frame=').Count
-if($count -ne 35){throw "Expected 35 views, got $count in $log"}
-if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 35){throw "Missing mobile views in $log"}
+if($count -ne 39){throw "Expected 39 views, got $count in $log"}
+if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 39){throw "Missing mobile views in $log"}
 foreach ($key in 'combatFx','debriefPL','debriefEmpty','debriefError') {
     if ($txt -notmatch "FRONTIER_MENU_SHOT frame=\d+ $key\b"){throw "Missing $key in $log"}
 }
@@ -218,7 +219,7 @@ $shots=@(Get-ChildItem (Join-Path $Output 'Saved\Screenshots\Windows') -Filter '
     Where-Object {$_.LastWriteTime -ge $begin -and $_.Length -gt 0} | Sort-Object Name)
 if ($shots.Count -ne $count -or $frames.Count -ne $count){throw "Missing screenshots from this run. Check $log"}
 Add-Type -AssemblyName System.Drawing
-foreach ($key in 'home','recon','assault','medic','classes'){
+foreach ($key in 'home','recon','assault','medic','classes','breacher'){
     $i=[array]::IndexOf($frames,$key)
     if ($i -lt 0){throw "Missing portrait view $key"}
     $bmp=[System.Drawing.Bitmap]::new($shots[$i].FullName)
@@ -238,4 +239,4 @@ foreach ($key in 'home','recon','assault','medic','classes'){
         }
     } finally { $bmp.Dispose() }
 }
-Write-Output "PASS cooked Windows game, $count UI views, 5 portraits, 42 rigs, code $($run.ExitCode)"
+Write-Output "PASS cooked Windows game, $count UI views, 6 portraits, 42 rigs, code $($run.ExitCode)"

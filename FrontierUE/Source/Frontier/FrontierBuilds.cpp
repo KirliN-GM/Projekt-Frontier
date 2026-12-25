@@ -19,7 +19,7 @@ bool UFrontierCareer::ValidBuilds() const
 
 void UFrontierCareer::RestoreBuilds(const FrontierUnity::FSnapshot& Source)
 {
-    if (Source.Classes.Num()!=ClassCount || !Builds.IsEmpty()) return;
+    if (Source.Classes.Num()!=FrontierUnity::ExportClassCount || !Builds.IsEmpty()) return;
     Builds.SetNum(ClassCount*BuildsPerRole);
     for (int32 Id=0;Id<Source.Items.Num();++Id)
     {
@@ -32,12 +32,12 @@ void UFrontierCareer::RestoreBuilds(const FrontierUnity::FSnapshot& Source)
         if (Mount<0 || Mount>=FFrontierBuildInfo::Side) continue;
         // The index is the original Unity export position. UE may have since consumed unrelated items.
         const FString Serial=FString::Printf(TEXT("unity-%d"),Id);
-        for (int32 Role=0;Role<ClassCount;++Role)
+        for (int32 Role=0;Role<FrontierUnity::ExportClassCount;++Role)
         {
             const auto& Track=Source.Classes[Role];
             for (int32 Slot=0;Slot<BuildsPerRole;++Slot)
             {
-                const int32 Bit=1<<(Role+(Slot==Track.ActiveBuild?0:(Slot+1)*ClassCount));
+                const int32 Bit=1<<(Role+(Slot==Track.ActiveBuild?0:(Slot+1)*FrontierUnity::ExportClassCount));
                 const bool Main=((Part.MainMask|Part.ModuleMask|Part.ParkedMain)&Bit)!=0;
                 const bool Side=((Part.SideMask|Part.ParkedSide)&Bit)!=0;
                 if (!Main && !Side) continue;
@@ -196,8 +196,8 @@ bool FFrontierBuildTest::RunTest(const FString&)
             TestTrue(TEXT("Remove isolated build fixture"),UGameplayStatics::DeleteGameInSlot(Slot,0));
     };
     auto* Pilot=C::ReadSlot(Root);
-    if (!TestTrue(TEXT("Fresh inventory"),Pilot && Pilot->Items.Num()==5 && !Pilot->IsReadOnly())) return false;
-    for (int32 Role=0;Role<5;++Role)
+    if (!TestTrue(TEXT("Fresh inventory"),Pilot && Pilot->Items.Num()==6 && !Pilot->IsReadOnly())) return false;
+    for (int32 Role=0;Role<6;++Role)
     {
         auto Copy=Pilot->Items[Role];
         Copy.RoleMask=0;
@@ -220,58 +220,58 @@ bool FFrontierBuildTest::RunTest(const FString&)
     {
         return Pilot->ChangeBuild(Role,Slot,Op,Pilot->CurrentRevision());
     };
-    TestFalse(TEXT("Unknown class"),Change(5,0,C::SaveBuild));
+    TestFalse(TEXT("Unknown class"),Change(6,0,C::SaveBuild));
     TestFalse(TEXT("Unknown slot"),Change(1,3,C::SaveBuild));
     TestFalse(TEXT("No empty restore"),Change(0,0,C::EquipBuild));
     TestFalse(TEXT("Reject stale dialog"),Pilot->ChangeBuild(0,0,C::SaveBuild,0));
-    for (int32 Role=0;Role<5;++Role)
+    for (int32 Role=0;Role<6;++Role)
     {
         if (!TestTrue(TEXT("A keeps original primary and no other slots"),Change(Role,0,C::SaveBuild) &&
-            Pilot->ToggleSecondary(Role,Role+5) && Pilot->Train(Role,0) && Pilot->ToggleItem(Role,10))) return false;
-        if (Role==4 && !TestTrue(TEXT("Equip armor"),Pilot->ToggleItem(Role,11))) return false;
+            Pilot->ToggleSecondary(Role,Role+6) && Pilot->Train(Role,0) && Pilot->ToggleItem(Role,12))) return false;
+        if (Role>=4 && !TestTrue(TEXT("Equip armor"),Pilot->ToggleItem(Role,13))) return false;
         if (!TestTrue(TEXT("B with secondary, modules and talents"),Change(Role,1,C::SaveBuild) &&
-            Pilot->ToggleItem(Role,Role+5) && Change(Role,2,C::ResetTalents) && Pilot->Train(Role,3) &&
+            Pilot->ToggleItem(Role,Role+6) && Change(Role,2,C::ResetTalents) && Pilot->Train(Role,3) &&
             Change(Role,2,C::SaveBuild))) return false;
     }
     Pilot=C::ReadSlot(Root);
-    if (!TestTrue(TEXT("All fifteen builds persist"),Pilot->Builds.Num()==15 && Pilot->GetItems().Num()==12)) return false;
-    for (int32 Role=0;Role<5;++Role)
+    if (!TestTrue(TEXT("All eighteen builds persist"),Pilot->Builds.Num()==18 && Pilot->GetItems().Num()==14)) return false;
+    for (int32 Role=0;Role<6;++Role)
     {
         TestTrue(TEXT("C reverses the two identical copies"),Pilot->InspectBuild(Role,2).bActive &&
-            Pilot->SecondaryAt(Role)==Role && Pilot->EquippedAt(Role,0)==Role+5 && Pilot->ForRole(Role).Talents==64);
+            Pilot->SecondaryAt(Role)==Role && Pilot->EquippedAt(Role,0)==Role+6 && Pilot->ForRole(Role).Talents==64);
         FFrontierClass Live;
         Live.Id=Role; Live.HP=100; Live.Hit=25; Live.Rate=5;
         auto Before=Live;
         const auto Preview=Pilot->InspectBuild(Role,1,&Before);
-        TestTrue(TEXT("Preview never equips"),Preview.Ready() && Preview.Modules==1 && Preview.Armor==(Role==4?1:0) &&
-            Preview.MainIndex==Role && Preview.SideIndex==Role+5 && Pilot->InspectBuild(Role,2).bActive);
+        TestTrue(TEXT("Preview never equips"),Preview.Ready() && Preview.Modules==1 && Preview.Armor==(Role>=4?1:0) &&
+            Preview.MainIndex==Role && Preview.SideIndex==Role+6 && Pilot->InspectBuild(Role,2).bActive);
         TestTrue(TEXT("B restores exact primary, secondary and talents"),Change(Role,1,C::EquipBuild) &&
-            Pilot->SecondaryAt(Role)==Role+5 && Pilot->EquippedAt(Role,0)==Role && Pilot->ForRole(Role).Talents==1);
+            Pilot->SecondaryAt(Role)==Role+6 && Pilot->EquippedAt(Role,0)==Role && Pilot->ForRole(Role).Talents==1);
         Pilot->ApplyLoadout(Role,Live);
         TestTrue(TEXT("Stat comparison matches equipped gear"),Before.HP==Live.HP && Before.Hit==Live.Hit &&
             Before.Capacity==Live.Capacity && Before.Armor==Live.Armor && Before.Speed==Live.Speed && Before.Rate==Live.Rate);
         TestTrue(TEXT("Empty slots remove previous mounts"),Change(Role,0,C::EquipBuild) && Pilot->InspectBuild(Role,0).bActive &&
             Pilot->SecondaryAt(Role)==INDEX_NONE && Pilot->ForRole(Role).Talents==0 && Pilot->Worn[Role].Num()==1);
-        TestTrue(TEXT("Protect parked copy from workshop"),Pilot->Quote(Role,Role+5,FrontierForge::Recycle,0).Reason==FrontierForge::InPreset);
+        TestTrue(TEXT("Protect parked copy from workshop"),Pilot->Quote(Role,Role+6,FrontierForge::Recycle,0).Reason==FrontierForge::InPreset);
     }
     auto* Stale=C::ReadSlot(Root);
     if (!TestTrue(TEXT("Clear then overwrite without consuming gear"),Change(0,2,C::ClearBuild) && !Pilot->InspectBuild(0,2).bSaved &&
-        Change(0,1,C::SaveBuild) && !Pilot->InBuild(5) && Pilot->GetItems().Num()==12)) return false;
+        Change(0,1,C::SaveBuild) && !Pilot->InBuild(6) && Pilot->GetItems().Num()==14)) return false;
     TestTrue(TEXT("Stale load rolls back talents, primary, secondary and module"),
         !Stale->ChangeBuild(4,2,C::EquipBuild,Stale->CurrentRevision()) && Stale->InspectBuild(4,0).bActive &&
-        Stale->Items[4].IsEquipped(4) && !Stale->Items[9].IsEquipped(4) && !Stale->Items[10].IsEquipped(4));
+        Stale->Items[4].IsEquipped(4) && !Stale->Items[10].IsEquipped(4) && !Stale->Items[12].IsEquipped(4));
     auto& Last=Pilot->Builds[14];
     Last.Serials[0]=TEXT("missing");
     const auto Original=Pilot->CurrentRevision();
     TestTrue(TEXT("Missing copy is never substituted"),Pilot->InspectBuild(4,2).Missing==1 && !Change(4,2,C::EquipBuild));
     Last.Serials[0]=Pilot->Items[0].InstanceId;
     TestTrue(TEXT("Class mismatch"),!Change(4,2,C::EquipBuild));
-    Last.Serials[0]=Pilot->Items[9].InstanceId;
+    Last.Serials[0]=Pilot->Items[10].InstanceId;
     Last.Talents=4095;
     TestTrue(TEXT("Talent budget checked before any changes"),!Change(4,2,C::EquipBuild) &&
         Pilot->CurrentRevision()==Original && Pilot->InspectBuild(4,0).bActive);
     Last.Talents=64;
-    Pilot->Items[9].RequiredLevel=11;
+    Pilot->Items[10].RequiredLevel=11;
     TestTrue(TEXT("Level gate prevents partial load"),!Change(4,2,C::EquipBuild) && Pilot->InspectBuild(4,0).bActive);
     return !HasAnyErrors();
 }

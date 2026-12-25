@@ -4,6 +4,7 @@
 #include "GameFramework/SaveGame.h"
 #include "FrontierBaseRules.h"
 #include "FrontierForge.h"
+#include "FrontierLoadoutRules.h"
 #include "FrontierCareer.generated.h"
 
 struct FFrontierClass;
@@ -30,8 +31,8 @@ struct FRONTIER_API FFrontierItem
     UPROPERTY(SaveGame) int32 Livery = 0;
     // Rebuilt from the shipped catalog when a save is loaded.
     int32 RequiredLevel = 1;
-    bool IsEquipped(int32 Role) const { return Role >= 0 && Role < 5 && (RoleMask & (1 << Role)) != 0; }
-    bool IsSecondary(int32 Role) const { return Role>=0 && Role<5 && (SideMask & (1<<Role))!=0; }
+    bool IsEquipped(int32 Role) const { return Role >= 0 && Role < FrontierStash::RoleCount && (RoleMask & (1 << Role)) != 0; }
+    bool IsSecondary(int32 Role) const { return Role>=0 && Role<FrontierStash::RoleCount && (SideMask & (1<<Role))!=0; }
     FString Label(bool bEnglish) const;
     FString Rarity(bool bEnglish) const;
     static FString GradeName(int32 GradeIndex,bool bEnglish);
@@ -151,8 +152,8 @@ private:
     friend class FFrontierCareerTest;
     friend class FFrontierStashTest;
     friend class FFrontierImportCheck;
-    static constexpr int32 CurrentVersion = 4;
-    static constexpr int32 ClassCount = 5;
+    static constexpr int32 CurrentVersion = 5;
+    static constexpr int32 ClassCount = FrontierStash::RoleCount;
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
     UPROPERTY(SaveGame) int64 Revision = 0;
     UPROPERTY(SaveGame) TArray<FFrontierCareerStats> Tracks;
@@ -176,8 +177,8 @@ private:
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;
-    mutable TArray<int32> Worn[5];
-    mutable int32 Sidearms[5]={};
+    mutable TArray<int32> Worn[ClassCount];
+    mutable int32 Sidearms[ClassCount]={};
     mutable int64 IndexedBuilds=-1;
     mutable TMap<FString,int32> SerialIndex;
     mutable TSet<FString> Reserved;
@@ -187,6 +188,7 @@ private:
     void CalculateLoadout(int32 Role,FFrontierClass& Pilot,int32 Preview,const FFrontierItem* InspectItem=nullptr,
         const FFrontierBuildInfo* Kit=nullptr) const;
     bool PrepareStash();
+    void GrantBreacherStarter();
     bool MigrateWeapons();
     bool ValidStash() const;
     bool AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies);

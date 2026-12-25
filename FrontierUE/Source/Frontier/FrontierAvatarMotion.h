@@ -26,7 +26,7 @@ namespace FrontierAvatarMotion
     {
         // Offset the pivot for the two long-barrel silhouettes. The off-axis
         // handle on a Titan shifts the centre towards the operator's right.
-        return Role==4 ? FLens{22.,12.,18.7}:Role==0 ? FLens{22.,5.,17.5}:FLens{12.,4.,16.8};
+        return Role==5 ? FLens{12.,2.,17.9}:Role==4 ? FLens{22.,12.,18.7}:Role==0 ? FLens{22.,5.,17.5}:FLens{12.,4.,16.8};
     }
     struct FIdle
     {
@@ -39,7 +39,7 @@ namespace FrontierAvatarMotion
         static constexpr FScan Scans[]={
             {3.1,.81,8.1,-27,-4,23,3},{2.85,.96,8.6,18,3,-15,-4},
             {3.75,.87,10.1,-16,8,21,2},{3.35,.93,9.3,14,12,-20,-3},
-            {4.25,1.07,11.6,15,-5,-12,4}};
+            {4.25,1.07,11.6,15,-5,-12,4},{3.92,1.18,10.8,-23,7,17,-2}};
         const auto& S=Scans[Role];
         const double Cycle=std::fmod(Clock/S.Period,1.);
         const double Breath=S.Depth*(2.*Ramp(Cycle<.41?Cycle/.41:(1.-Cycle)/.59,0,1)-1.);
@@ -64,7 +64,8 @@ namespace FrontierAvatarMotion
             {3.8,.6,-4.1,-12,-11,-2,-3,3.4,-1.5,.9,.87,.097},
             {-.4,2.6,-1.9,-3,5,-7,12,-5.6,-4.2,-1.8,.53,.069},
             {1.4,-3.9,-7.4,-7,-4,8,-8,-2.4,3.2,-3.4,1.04,.124},
-            {2.8,-5.2,-8.3,-9,-15,-4,4,2.1,-2.7,-1.1,.91,.108}};
+            {2.8,-5.2,-8.3,-9,-15,-4,4,2.1,-2.7,-1.1,.91,.108},
+            {-2.7,1.5,-5.4,-7,-5,2,-3,-1.2,-1.5,4.7,1.42,.192}};
         auto P=Profiles[Role];
         if (Laser) P.Strength=.58;
         return P;
@@ -96,16 +97,16 @@ namespace FrontierAvatarMotion
         const double Latch=Pulse(T,.68,.72,.72,.76);
         const double Tilt=Pulse(T,.29,.45,.50,.62);
         const double Swing=Pull*Pull;
-        const double Travel=Laser?12.3:Role==2?9.9:Role==0?11.5:Role==3?13.9:13.2;
+        const double Travel=Laser?12.3:Role==2?9.9:Role==0?11.5:Role==3?13.9:Role==5?15.7:13.2;
         const double X=Heavy?1.9-4.*Swing:8.4-3.5*Swing;
         const double Y=Heavy?-29.6-(Laser?10.7:13.2)*Pull+.9*Latch:-3.5-8.2*Swing;
         const double Z=Heavy?-21.1-3.5*Swing:(Role==2?-3.2:-4.7)-Travel*Pull+.7*Latch;
-        const double SupportX=(Heavy?19.4:Role==0?21.2:Role==2?15.1:Role==3?17.4:18.7)+(Heavy?0.:Balance);
+        const double SupportX=(Heavy?19.4:Role==0?21.2:Role==2?15.1:Role==3?17.4:Role==5?24.3:18.7)+(Heavy?0.:Balance);
         const double Arc=4.*Grasp*(1.-Grasp);
         const double Drop=Clamp((T-.45)/.24);
         return {Hold,Grasp,Pull,Latch,X,Y,Z,Tilt*(Laser?16:-12),Tilt*15,Tilt*(Heavy?11:-18),
             SupportX*(1.-Grasp)+X*Grasp,(Heavy?-36.:-2.2)*(1.-Grasp)+Y*Grasp-4.4*Arc,
-            (Heavy?9.:-.1)*(1.-Grasp)+Z*Grasp-4.3*Arc,
+            (Heavy?9.:Role==5?2.75:-.1)*(1.-Grasp)+Z*Grasp-4.3*Arc,
             Drop,T>=.45 && T<.69 ? 1.-Ramp(Drop,.74,1):0.,T>=.45 ? 1.-Ramp(T,.45,.50):0.};
     }
 }

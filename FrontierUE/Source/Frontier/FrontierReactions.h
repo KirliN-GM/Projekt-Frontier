@@ -76,11 +76,13 @@ namespace FrontierStory
         PF_MSG(0,"","Zmieniam częstotliwość. Zwiad, zejdź z osi ataku.",
             "Switching frequency. Scout, get out of the line of fire.",Move),
         PF_MSG(0,"","Teraz patrzy na mnie. Zabierzcie rannych za osłonę.",
-            "It's looking at me now. Get the wounded into cover.",Wounded)
+            "It's looking at me now. Get the wounded into cover.",Wounded),
+        PF_MSG(0,"","Pancerz puszcza. Podejdę bliżej, osłaniajcie mnie!",
+            "The plating is giving way. Cover me while I move in!",Suppress)
 #undef PF_MSG
     };
     static_assert(UE_ARRAY_COUNT(Reports)==UE_ARRAY_COUNT(Chapters));
-    static_assert(UE_ARRAY_COUNT(Countercalls)==5);
+    static_assert(UE_ARRAY_COUNT(Countercalls)==6);
 
     inline bool Extra(int32 Id){return Id>=FieldReport && Id<=PhaseResponse;}
     inline bool Reply(int32 Id){return Id==FieldResponse || Id==PhaseResponse;}

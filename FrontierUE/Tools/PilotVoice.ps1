@@ -7,9 +7,9 @@ $root=Split-Path -Parent $PSScriptRoot
 $assets=Join-Path $root 'Content\FrontierData'
 $utf8=[Text.UTF8Encoding]::new($false,$true)
 $scriptLines=[IO.File]::ReadAllText("$PSScriptRoot/PilotVoice.json",$utf8)|ConvertFrom-Json
-$roles=@('Scout','Assault','Medic','Technician','Titan')
+$roles=@('Scout','Assault','Medic','Technician','Titan','Breacher')
 $actions=@('power','reload','kill','dodge','hurt','fire')
-if ($scriptLines.Count -ne 5) { throw 'Expected five pilot classes' }
+if ($scriptLines.Count -ne 6) { throw 'Expected six pilot classes' }
 if (-not ('FrontierPilotPcm' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
@@ -124,7 +124,7 @@ try {
         $voice=New-Object -ComObject SAPI.SpVoice
         $voice.Volume=93
     }
-    for ($class=0; $class -lt 5; ++$class) {
+    for ($class=0; $class -lt $roles.Count; ++$class) {
         $role=$scriptLines[$class]
         if ($role.role -cne $roles[$class]) { throw "Unexpected role at $class" }
         for ($en=0; $en -le 1; ++$en) {
@@ -142,7 +142,8 @@ try {
                     $caption
                 }
             })
-            if (!$VerifyOnly) {
+            # Breacher is recorded separately and packaged by PackBreacher.cjs.
+            if (!$VerifyOnly -and $class -lt 5) {
                 $buffer=[IO.MemoryStream]::new()
                 $writer=[IO.BinaryWriter]::new($buffer)
                 try {
@@ -187,8 +188,8 @@ try {
             } finally { $reader.Dispose() }
         }
     }
-    if ($hashes.Count -ne 360 -or $captions.Count -ne 120) { throw 'Unexpected bank count' }
-    Write-Output ('PASS 10 PVA1 banks. 360 unique clips in {0:N1}s, min {1:N2}s, max {2:N2}s, min RMS {3:N0}' -f $duration,$shortest,$longest,$minRms)
+    if ($hashes.Count -ne 432 -or $captions.Count -ne 144) { throw 'Unexpected bank count' }
+    Write-Output ('PASS 12 PVA1 banks. 432 unique clips in {0:N1}s, min {1:N2}s, max {2:N2}s, min RMS {3:N0}' -f $duration,$shortest,$longest,$minRms)
 } finally {
     if ($voice) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($voice) }
     $sha.Dispose()

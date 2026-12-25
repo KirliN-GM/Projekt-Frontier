@@ -1,4 +1,5 @@
 #include "FrontierRange.h"
+#include "FrontierScatter.h"
 #include "FrontierAim.h"
 #include "FrontierReticle.h"
 #include "FrontierTouch.h"
@@ -31,7 +32,12 @@ namespace FrontierBay
     constexpr double Radius=89.;
     using FBuild=FrontierRigMesh::FBuilder;
 
-    UStaticMesh* Shell(UMaterialInterface* Material)
+    constexpr double Track(int32 Lane,bool Close)
+    {
+        return Close ? (Lane==0 ? 5. : Lane==1 ? 7. : 6.) : (Lane==0 ? 10. : Lane==1 ? 18. : 14.);
+    }
+
+    UStaticMesh* Shell(UMaterialInterface* Material,bool Close)
     {
         FBuild B(FVector::ZeroVector,100.);
         auto Box=[&](double X,double Y,double Z,double W,double H,double D,uint32 Color)
@@ -82,7 +88,7 @@ namespace FrontierBay
                 Box(X,.061,Z,.13,.02,1.2,Tone);
                 Box(X,.061,Z+.75,1.3,.02,.08,Silver);
             }
-            const double Z=I==0 ? 10:I==1 ? 18:14;
+            const double Z=Track(I,Close);
             Box(0,11.8,Z,38,.68,.7,Void);
             Box(0,11.43,Z,38,.13,.54,Silver);
             Box(0,11.7,Z-.37,37,.12,.1,Ice);
@@ -110,13 +116,20 @@ namespace FrontierBay
         return B.Bake(Material);
     }
 
-    FVector Position(int32 Lane,float T)
+    FVector Position(int32 Lane,float T,bool Close=false)
     {
+        const double X=100.*Track(Lane,Close);
+        if(Close)
+        {
+            if(Lane==0) return FVector(X,-300.+98.*FMath::Sin(1.14f*T),377.+19.*FMath::Sin(1.3f*T));
+            if(Lane==1) return FVector(X,120.*FMath::Sin(.82f*T),450.+38.*FMath::Sin(1.41f*T));
+            return FVector(X,338.+105.*FMath::Sin(1.31f*T),564.+59.*FMath::Sin(.92f*T));
+        }
         switch (Lane)
         {
-        case 0: return FVector(1000,-540+210*FMath::Sin(1.14f*T),304+24*FMath::Sin(1.3f*T));
-        case 1: return FVector(1800,310*FMath::Sin(.82f*T),450+68*FMath::Sin(1.41f*T));
-        default:return FVector(1400,700+287*FMath::Sin(1.31f*T),750+100*FMath::Sin(.92f*T));
+        case 0: return FVector(X,-540+210*FMath::Sin(1.14f*T),304+24*FMath::Sin(1.3f*T));
+        case 1: return FVector(X,310*FMath::Sin(.82f*T),450+68*FMath::Sin(1.41f*T));
+        default:return FVector(X,700+287*FMath::Sin(1.31f*T),750+100*FMath::Sin(.92f*T));
         }
     }
 
@@ -181,7 +194,7 @@ bool FFrontierRange::Build(AFrontierPilot& Pilot)
         Room.Add(Part);
         return Part;
     };
-    UStaticMesh* Walls=Shell(Material);
+    UStaticMesh* Walls=Shell(Material,Role==5);
     if (!Walls) return false;
     Spawn(Walls);
     FBuild Rail(FVector::ZeroVector,100.);
@@ -290,7 +303,7 @@ void FFrontierRange::Start(AFrontierPilot& Pilot)
         bMoving=false;
         Profile=1;
         Reset(Pilot);
-        if (Choices[Weapon].Reach<1750.f)
+        if (Role!=5 && Choices[Weapon].Reach<1750.f)
         {
             Eye=FrontierBay::Origin+FVector(290,-540,450);
             Pitch=(FrontierBay::Origin+FrontierBay::Position(0,0)-Eye).Rotation().Pitch;
@@ -352,7 +365,7 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
     using namespace FrontierBay;
     Pilot.View->SetFieldOfView(FMath::RadiansToDegrees(2.f*FMath::Atan(Aspect*FMath::Tan(FMath::DegreesToRadians(28.5f)))));
     const auto Dir=FRotator(Pitch,Yaw,0).Vector();
-    const bool Laser=Role==4 || Role==3;
+    const bool Laser=Role==4 || Role==3 || Role==5;
     const double Reach=Choices[Weapon].Reach;
     FrontierAim::FSelection Pick(Locked,Pilot.Preferences->AimPriority);
     Locked=INDEX_NONE;
@@ -361,7 +374,7 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
     for (int32 I=0;I<3;++I)
     {
         auto& D=Discs[I];
-        D.Point=Origin+Position(I,bMoving ? Time:0.f);
+        D.Point=Origin+Position(I,bMoving ? Time:0.f,Role==5);
         const FVector Delta=D.Point-Eye;
         const auto Pose=Delta.Rotation();
         D.Normal->SetWorldLocationAndRotation(D.Point,Pose);
@@ -381,7 +394,7 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
         // This isolated bay has no blockers between the bench and lanes.
         // Predict the same finite flight time used by Step, not a hitscan.
         const auto Point=FrontierAim::Lead(Eye,Laser || !bMoving ? 0. : Role==0 ? 4000. : 2000.,
-            [&](double Ahead){ return Origin+Position(I,bMoving ? Time+float(Ahead) : 0.f); });
+            [&](double Ahead){ return Origin+Position(I,bMoving ? Time+float(Ahead) : 0.f,Role==5); });
         const auto Offset=Point-Eye;
         if (Pick.Consider(I,Full.Life<=0 || D.Shield.Life>0,Offset.Size()-Radius,Reach,Dot,
             [&](){ return Hit(Eye,Offset.GetSafeNormal(),Reach,Point,Radius)>=0.; },
@@ -404,9 +417,21 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
 {
     using namespace FrontierBay;
     const auto& Spec=Choices[Weapon];
-    const bool Laser=Role==4 || Role==3;
+    const bool Laser=Role==4 || Role==3 || Role==5;
     const float Speed=Role==0 ? 4000.f:2000.f;
-    auto Sweep=[&](FPulse& P,float Length)
+    float PatternDamage[3]={};
+    auto RegisterHit=[&](int32 HitIndex,float Power,const FVector& Point)
+    {
+        auto& D=Discs[HitIndex];
+        const int32 Old=Score.Destroyed;
+        LastDamage=Score.Record(Power,D.Shield,Full);
+        D.Until=Time+(Score.Destroyed>Old ? .22f:.066f);
+        Feedback=Time+.2f;
+        Impact=Point;
+        Nearest=HitIndex;
+        if (bRunning && Time>=HitAt) { Pilot.PlayCue(TEXT("Hit")); HitAt=Time+.125f; }
+    };
+    auto Sweep=[&](FPulse& P,float Length,float Weight=1.f)
     {
         int32 HitIndex=INDEX_NONE;
         double Distance=Length;
@@ -419,15 +444,9 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
         P.At+=P.Direction*Distance;
         if (HitIndex>=0)
         {
-            auto& D=Discs[HitIndex];
-            const int32 Old=Score.Destroyed;
-            LastDamage=Score.Record(Spec.Power,D.Shield,Full);
-            D.Until=Time+(Score.Destroyed>Old ? .22f:.066f);
-            Feedback=Time+.2f;
-            Impact=P.At;
-            Nearest=HitIndex;
+            if(Role==5) PatternDamage[HitIndex]+=Spec.Power*Weight;
+            else RegisterHit(HitIndex,Spec.Power,P.At);
             P.Left=0;
-            if (bRunning && Time>=HitAt) { Pilot.PlayCue(TEXT("Hit")); HitAt=Time+.125f; }
         }
         const double Long=Laser ? Distance:48.;
         P.Visual->SetWorldLocationAndRotation(Laser ? (P.At+From)*.5:P.At-P.Direction*24.,P.Direction.Rotation());
@@ -456,14 +475,35 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
     if (Cooldown>0.f) Cooldown-=Dt;
     for (int32 N=0;Cooldown<=.00001f && N<12 && Rounds>0;++N)
     {
-        auto& P=Pulses[Score.Shots%Pulses.Num()];
+        auto& P=Pulses[Role==5 ? 0 : Score.Shots%Pulses.Num()];
         Cooldown+=Spec.Interval;
         Score.Fire(Time);
         if (--Rounds==0) ReloadLeft=FMath::Max(.01f,Spec.Reload);
         P.At=Eye;
         P.Direction=bAssist ? (AimPoint-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
         P.Left=Spec.Reach/Speed;
-        if (Laser)
+        if (Role==5)
+        {
+            const FFrontierScatter Pattern(P.Direction,Score.Shots,true);
+            for(int32 I=0;I<FrontierBalance::Pellets;++I)
+            {
+                auto& Ray=Pulses[I];
+                Ray.At=Eye;
+                Ray.Direction=Pattern.Ray(I);
+                Sweep(Ray,Spec.Reach,FrontierBalance::Payload(I));
+                Ray.Left=.044f;
+            }
+            // Resolve one shell per plate. A split pattern counts once for accuracy.
+            const int32 PreviousHits=Score.Hits;
+            for(int32 I=0;I<3;++I)
+                if(PatternDamage[I]>0)
+                {
+                    RegisterHit(I,PatternDamage[I],Discs[I].Point);
+                    PatternDamage[I]=0;
+                }
+            if(Score.Hits>PreviousHits) Score.Hits=PreviousHits+1;
+        }
+        else if (Laser)
         {
             Sweep(P,Spec.Reach);
             P.Left=.044f;
@@ -699,6 +739,15 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
     bool OK=Time>0 && Score.Shots>0 && Score.Hits>0 && Score.Hits<=Score.Shots &&
         Score.Useful>0 && !bRunning && !Room.IsEmpty();
     const int32 Size=Choices[Weapon].Capacity;
+    if (Role==5)
+    {
+        Reset(Pilot);
+        Place(Pilot,16.f/9.f);
+        Step(Pilot,1.f/60.f,true);
+        OK &= Score.Shots==1 && Score.Hits==1 && Rounds==Size-1 &&
+            FMath::IsNearlyEqual(Score.Useful,Choices[Weapon].Power,.01f);
+        for(int32 I=0;I<FrontierBalance::Pellets;++I) OK &= Pulses[I].Left>0;
+    }
     // Fire through a reload and check pause, reset and the first shot of the
     // following magazine. This uses the real transient room during menu QA.
     Reset(Pilot);
@@ -721,7 +770,7 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
         Step(Pilot,1.f/60.f,true);
         OK &= Locked==INDEX_NONE && Score.Shots==0 && Rounds==Size;
     }
-    Eye=FrontierBay::Origin+FVector(290,-540,450);
+    if(Role!=5) Eye=FrontierBay::Origin+FVector(290,-540,450);
     Place(Pilot,16.f/9.f,1.f/60.f,true);
     Step(Pilot,1.f/60.f,true);
     OK &= Locked==INDEX_NONE && Score.Shots==0;

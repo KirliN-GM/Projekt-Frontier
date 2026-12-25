@@ -124,7 +124,8 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (Deck.Page == P::Maps && Action != A::Map && Action != A::Browse && Action != A::Apply && Action != A::Start && Action != A::Briefing)
             Deck.Destination = Pref.Map;
         if ((Deck.Page == P::Classes || Deck.Page == P::Weapons) && Action != A::Role && Action!=A::Stash && Action!=A::Profile &&
-            Action != A::Classes && Action != A::Weapons && Action != A::Apply && Action != A::Start && Action != A::InspectWeapon)
+            Action != A::Classes && Action != A::Weapons && Action != A::Apply && Action != A::Start && Action != A::InspectWeapon &&
+            Action != A::Rotate && Action!=A::Dossier)
             Deck.Role = Pref.Role;
     }
     if (Action==A::Home && Deck.Page==P::Inspection)
@@ -339,7 +340,15 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.bPortraits=!Deck.bPortraits;
         Deck.Go(P::Profile);
         break;
+    case A::Dossier:
+        if(Deck.Role==5 && (Deck.Page==P::Classes || Deck.Page==P::Profile))
+        {
+            Deck.bDossier=!Deck.bDossier;
+            Deck.Go(Deck.Page);
+        }
+        break;
     case A::Rotate:
+        Deck.bDossier=false;
         Deck.PreviewYaw=FMath::UnwindDegrees(Deck.PreviewYaw+Choice);
         break;
     case A::Details: Deck.ProfileTab=FMath::Clamp(Choice,0,2); Deck.Go(P::Profile); break;
@@ -523,6 +532,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     case A::Role:
         if (!Deck.bPaused && Campaign.Classes.IsValidIndex(Choice))
         {
+            if (Deck.Role!=Choice) Deck.bDossier=false;
             Deck.Role=Choice;
             if (Deck.Page==P::Profile || Deck.Page==P::Stash || Deck.Page==P::Builds)
             {
@@ -700,6 +710,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     if (bToggle || PC.WasInputKeyJustPressed(EKeys::BackSpace))
     {
         if (Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::P)) DeckAction(A::Resume);
+        else if (Deck.bDossier && !Deck.bPortraits) DeckAction(A::Dossier);
         else if (Deck.Page==P::Account && Deck.bDelete) Deck.bDelete=false;
         else if (Deck.Page==P::Account && Deck.AccountDetail>=0) DeckAction(A::Account,Deck.AccountSection);
         else if (Deck.Page==P::Controls || Deck.Page==P::Account) DeckAction(A::Options);
@@ -793,15 +804,16 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
             DeckAction(A::PickItem,Deck.ItemOrder[FMath::Clamp(Pos+Dir*5,0,Deck.ItemOrder.Num()-1)]);
         }
     }
-    if (Deck.Page==P::Classes || Deck.Page==P::Profile || Deck.Page==P::Stash || Deck.Page==P::Builds)
+    if (Deck.Page==P::Classes || Deck.Page==P::Weapons || Deck.Page==P::Profile || Deck.Page==P::Stash || Deck.Page==P::Builds)
     {
-        if (Deck.Page==P::Stash || (Deck.Page==P::Profile && !Deck.bPortraits))
+        if (Deck.Page==P::Classes || Deck.Page==P::Weapons || Deck.Page==P::Stash || (Deck.Page==P::Profile && !Deck.bPortraits))
         {
             if (PC.WasInputKeyJustPressed(EKeys::Q)) DeckAction(A::Rotate,-30);
             if (PC.WasInputKeyJustPressed(EKeys::E)) DeckAction(A::Rotate,30);
         }
-        const FKey Numbers[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five};
-        for (int32 I=0;I<5;++I) if (PC.WasInputKeyJustPressed(Numbers[I])) DeckAction(A::Role,I);
+        const FKey Numbers[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+        for (int32 I=0;I<static_cast<int32>(UE_ARRAY_COUNT(Numbers));++I)
+            if (PC.WasInputKeyJustPressed(Numbers[I])) DeckAction(A::Role,I);
     }
     return true;
 }

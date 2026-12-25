@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierScatter.h"
 #include "FrontierAim.h"
 #include "FrontierReticle.h"
 #include "FrontierBalance.h"
@@ -127,7 +128,7 @@ void AFrontierPilot::BeginPlay()
     bSwap = Preferences->bSwap;
     bWaitForMapRelease = GetWorld()->URL.HasOption(TEXT("WaitForRelease"));
     const FString Requested = FString(GetWorld()->URL.GetOption(TEXT("Pilot="),TEXT("")));
-    if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,4);
+    if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,Campaign.Classes.Num()-1);
     for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
                               TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
                               TEXT("Warning"), TEXT("Wave"), TEXT("OrbBurst"), TEXT("Medic"), TEXT("Surge"), TEXT("Vent")})
@@ -273,8 +274,7 @@ void AFrontierPilot::Choose(int32 Index)
     Life = Pilot.HP;
     Ammo = Pilot.Capacity;
     GetCharacterMovement()->MaxWalkSpeed = Pilot.Speed * 100;
-    const FString Model = FString::Printf(TEXT("/Game/Frontier/Pilots/BP_Operator%d.BP_Operator%d_C"),Index,Index);
-    UClass* Rig = LoadClass<AActor>(nullptr,*Model);
+    UClass* Rig = FFrontierRig::ModelClass(Index);
     const AActor* PreviousModel = Suit->GetChildActor();
     Joints.Reset();
     if (Rig) Suit->SetChildActorClass(Rig);
@@ -388,8 +388,13 @@ FVector AFrontierPilot::FiringDirection() const
 
 FVector AFrontierPilot::TraceAim() const
 {
+    return TraceShot(FiringDirection());
+}
+
+FVector AFrontierPilot::TraceShot(const FVector& Ray) const
+{
     const FVector Origin=GetActorLocation()+FVector(0,0,25);
-    const FVector End=Origin+FiringDirection()*(100.f*Campaign.Classes[RoleIndex].Range);
+    const FVector End=Origin+Ray*(100.f*Campaign.Classes[RoleIndex].Range);
     FHitResult Result;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierFire),false,this);
     if (GetWorld()->LineTraceSingleByChannel(Result,Origin,MuzzleLocation(),ECC_Visibility,Params)
@@ -539,27 +544,43 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
         if (Ammo <= 0) Reload = FMath::Max(.01f,Kit.Reload);
         // Keep the aim aligned to the centre line and check the short path to the muzzle.
         const FVector Origin = GetActorLocation() + FVector(0,0,25);
-        const FVector Ray = FiringDirection();
-        ShotEnd = Preferences->ViewMode==0 && !bAutomatic ? TraceAim() : AimEnd;
-        // Intersect the actual vertical span, including oblique shots from the catwalk.
-        const FVector Relative=Origin-BossPosition();
-        const double HitAt=FrontierFlight::BossHit(Relative.X,Relative.Y,Relative.Z,Ray.X,Ray.Y,Ray.Z,
-            FVector::DotProduct(ShotEnd-Origin,Ray));
-        if (bShip) Patrol.Fire(*this,Origin,ShotEnd,Damage);
-        else if (!bCheckpoint) Field.Fire(*this,Origin,ShotEnd,Damage);
-        else if (Duel.bActive && HitAt>=0.)
+        const FVector Axis=FiringDirection();
+        const bool Scatter=RoleIndex==5;
+        const FFrontierScatter Pattern(Axis,Debrief.Shots,Scatter);
+        // Keep a central pellet on the reticle. Six outer rays test cover independently.
+        // Debit a shell and kick the weapon just once. The full pattern sums to one hit.
+        const int32 Count=Scatter?FrontierBalance::Pellets:1;
+        for(int32 N=0;N<Count;++N)
         {
-            ShotEnd=Origin+Ray*HitAt;
-            const bool WasAlive=Duel.HP>0;
-            const float ArmorBefore=Duel.Armor;
-            Duel.Hit(Damage);
-            if(WasAlive)WorldFx.BossHit(*this,ShotEnd,Ray,Damage,ArmorBefore);
-            if (WasAlive && Duel.HP<=0 && CanRecordCareer())
-                bCareerWriteError |= !Career->RecordBoss(RoleIndex,MapId);
+            const FVector Ray=Pattern.Ray(N);
+            FVector End=Scatter || (Preferences->ViewMode==0 && !bAutomatic) ? TraceShot(Ray) : AimEnd;
+            const double Limit=FVector::DotProduct(End-Origin,Ray);
+            if (Scatter && (Limit<=0. || !FVector::PointsAreNear(End,Origin+Ray*Limit,.5)))
+            {
+                if(!N) ShotEnd=End;
+                continue;
+            }
+            float Part=Scatter ? Damage*FrontierBalance::Payload(N) : Damage;
+            if (bShip) Patrol.Fire(*this,Origin,End,Part,Ray);
+            else if (!bCheckpoint) Field.Fire(*this,Origin,End,Part,Ray);
+            else if (Duel.bActive && Duel.HP>0)
+            {
+                const FVector Relative=Origin-BossPosition();
+                const double HitAt=FrontierFlight::BossHit(Relative.X,Relative.Y,Relative.Z,Ray.X,Ray.Y,Ray.Z,Limit);
+                if(HitAt>=0.)
+                {
+                    End=Origin+Ray*HitAt;
+                    const float ArmorBefore=Duel.Armor;
+                    Part*=FrontierBalance::Breach(RoleIndex,PowerLeft>0,HitAt);
+                    Duel.Hit(Part);
+                    WorldFx.BossHit(*this,End,Ray,Part,ArmorBefore);
+                    if (Duel.HP<=0 && CanRecordCareer()) bCareerWriteError |= !Career->RecordBoss(RoleIndex,MapId);
+                }
+            }
+            if (!N) ShotEnd=End;
+            WorldFx.Impact(*this,End,Part);
+            if (Life<=0) return;
         }
-        Gait.Fired = true;
-        WorldFx.Impact(*this,ShotEnd,Damage);
-        if (Life<=0) return;
         Flash = .052f;
         if (CueDelay <= 0) { PlayCue(TEXT("Pulse")); CueDelay = .085f; }
     }

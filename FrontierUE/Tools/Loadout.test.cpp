@@ -10,7 +10,7 @@ int main()
     using namespace FrontierTraining;
     // Imported counts are cross-checked against Campaign.json by Profile.test.cjs.
     constexpr int Models[]={8,10,6,3,9,4,3,5,5,124,63};
-    constexpr int Expected[]={140,144,142,139,138};
+    constexpr int Expected[]={140,144,142,139,138,137};
     int Added[9]={}, Originals[9]={}, Active=0, Total=0;
     for (const auto& Row : FrontierArsenal::Designs)
     {
@@ -26,7 +26,8 @@ int main()
     }
     assert(!FrontierArsenal::Find(nullptr) && !FrontierArsenal::Find("Vekt") &&
         !FrontierArsenal::Find("Vektor2") && !FrontierArsenal::Find(""));
-    assert(Total==89 && Active==53);
+    assert(Total==89 && Active==60);
+    static_assert(RoleCount==6 && Fits(5,3) && Fits(5,-1,2) && !Fits(5,-1,1) && !Fits(5,-1,0));
     static_assert(ChestPercent==100);
     int Focus=0;
     for (int Roll=0;Roll<100;++Roll) Focus+=Focused(Roll);
@@ -34,18 +35,19 @@ int main()
     for (int Kind=0;Kind<9;++Kind)
     {
         int Owners=0;
-        for (int Role=0;Role<5;++Role) Owners+=Fits(Role,Kind);
-        assert(Owners==int(Kind==2 || Kind==1 || Kind==0 || Kind==7 || Kind==5));
+        for (int Role=0;Role<RoleCount;++Role) Owners+=Fits(Role,Kind);
+        assert(Owners==int(Kind==2 || Kind==1 || Kind==0 || Kind==7 || Kind==5 || Kind==3));
+        assert(Fits(5,Kind)==(Kind==3));
         assert(PlayableKind(Kind)==bool(Owners));
         assert(Originals[Kind]==Models[Kind] && Added[Kind]==4);
     }
     assert(LegacyFits(3,5) && LegacyFits(4,7) && !Fits(3,5) && !Fits(4,7));
     assert(Fits(3,7) && Fits(4,5) && !LegacyFits(3,7));
-    for (int Role=-1;Role<=5;++Role)
+    for (int Role=-1;Role<=RoleCount;++Role)
     for (int N=-1;N<=7;++N)
     {
         const auto B=SetBonus(Role,N);
-        const bool ValidCount=Role>=0 && Role<5 && N>=2 && N<=6;
+        const bool ValidCount=Role>=0 && Role<RoleCount && N>=2 && N<=6;
         const bool Support=Role==2 || Role==3;
         assert(B.Health==(ValidCount?.05f:0.f));
         assert(B.Incoming==(ValidCount && N>=4?.95f:1.f));
@@ -53,7 +55,7 @@ int main()
         assert(B.Cooldown==(ValidCount && N==6 && Support?.88f:1.f));
     }
     int Decisions=0;
-    for (int Role=0;Role<5;++Role)
+    for (int Role=0;Role<RoleCount;++Role)
     for (int Grade=0;Grade<6;++Grade)
     {
         int Allowed=0;
@@ -69,9 +71,9 @@ int main()
             Decisions+=6;
         }
         assert(Allowed==Expected[Role]);
-        assert(!Fits(-1,Module) && !Fits(5,Module) && !Fits(Role,Utility));
+        assert(!Fits(-1,Module) && !Fits(RoleCount,Module) && !Fits(Role,Utility));
     }
-    assert(Decisions==8820);
+    assert(Decisions==10584);
     for (int Primary=1;Primary<=150;++Primary)
     for (int Side=1;Side<=150;++Side)
     {

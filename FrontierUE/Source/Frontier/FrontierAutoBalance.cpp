@@ -50,13 +50,29 @@ void AFrontierPilot::VerifyAutoBalance()
     AddTarget(23,600,0,1.f);
     constexpr int32 Expected[]={3,0,1,2};
     int32 Completed=0;
-    bool OK=Campaign.Classes.Num()==5 && GetActorLocation().Equals(Bench,1.);
+    bool OK=Campaign.Classes.Num()==6 && GetActorLocation().Equals(Bench,1.);
     for (int32 Id=0;Id<Campaign.Classes.Num();++Id)
     for (int32 Hz : {30,60})
     {
         RoleIndex=Id;
         const auto& Kit=Campaign.Classes[Id];
         const float Dt=1.f/Hz;
+        // The shotgun range is 9 m. Put the pilot 7 m from the boss and
+        // bring the farthest target inside its effective range for this trial.
+        if (Id==5)
+        {
+            const FVector Closer=Bench+FVector(600,0,0);
+            SetActorLocation(Closer,false,nullptr,ETeleportType::TeleportPhysics);
+            const FVector Offsets[]={{0,-500,0},{625,360,0},{800,-460,0},{600,0,0}};
+            for (int32 I=0;I<4;++I) Field.Agents[I].Feet=Feet()+.9*Offsets[I];
+            Ammo=0;
+            Reload=1.f;
+            PowerLeft=PowerCooldown=0.f;
+            UpdatePower(.001f,true,FVector::ForwardVector,false);
+            OK &= Ammo==Kit.Capacity && Reload<=0 && PowerLeft>0 && IncomingMultiplier()==.65f;
+            ClearPower();
+            PowerCooldown=0.f;
+        }
         Life=Kit.HP;
         bCheckpoint=false;
         int32 Matched=0;

@@ -14,10 +14,12 @@ function label(){const len=int();assert(len>0&&len<512);at+=len;return bytes.toS
 function point(){const p=[real()/100,real()/100,real()/100];assert(p.every(Number.isFinite));return p}
 const data=[],mapRows=[];
 function send(...values){assert(values.every(Number.isFinite));data.push(values.join(' '))}
-assert.equal(campaign.classes.length,5);assert.equal(campaign.maps.length,16);
+const shotgun=require('./MigrateData.cjs').nativeBreach();
+assert.equal(campaign.classes.length,6);assert.equal(campaign.maps.length,16);
 for(const [i,c] of campaign.classes.entries()){
-    const gun=campaign.weapons.find(g=>g.id===(i===3?'Spectra':c.weapon));
-    assert.equal(c.id,i);assert.equal(gun.category,[2,1,0,7,5][i]);assert(gun.playable);
+    const gun=i===5?shotgun:campaign.weapons.find(g=>g.id===(i===3?'Spectra':c.weapon));
+    assert.equal(c.id,i);assert.equal(gun.category,[2,1,0,7,5,3][i]);assert(gun.playable);
+    if(i===5){assert.equal(c.weapon,gun.id);assert.equal(c.rate,gun.rate);assert.equal(c.hit,gun.damage*c.classScale)}
     send(c.id,c.hit,c.rate,gun.capacity,gun.reload);
 }
 for(const [i,m] of campaign.maps.entries()){
@@ -82,7 +84,8 @@ function reject(row,field,bad,diagnostic){
     assert(result.stderr.includes(diagnostic),result.stderr);
 }
 reject(4,3,0,'k.capacity>0');                       // heavy: empty magazine
+reject(5,4,0,'k.reload>0');                         // breacher: missing reload
 reject(mapRows[1]+1,0,0,'Circuits');              // missing ship console
 reject(mapRows[10]+1,2,900,'job==int');           // job beyond the closed gate
 reject(mapRows[16],8,560,'m.spawn<m.exit');      // exit before the Commandant
-console.log('PASS 4 negative controls, no files or player saves mutated.');
+console.log('PASS 5 negative controls, no fixtures or player saves mutated.');

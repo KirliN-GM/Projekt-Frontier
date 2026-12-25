@@ -1,6 +1,7 @@
 #include "FrontierData.h"
 #include "FrontierBalance.h"
 #include "FrontierArmory.h"
+#include "FrontierArsenal.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -194,7 +195,7 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
     int32 Version = 0;
     if (!Integer(Root, TEXT("schemaVersion"), Version) || Version != 1
         || !Root.TryGetArrayField(TEXT("maps"), Maps) || Maps->Num() != 16
-        || !Root.TryGetArrayField(TEXT("classes"), Classes) || Classes->Num() != 5
+        || !Root.TryGetArrayField(TEXT("classes"), Classes) || Classes->Num() != UE_ARRAY_COUNT(FrontierStash::Starters)
         || !Root.TryGetArrayField(TEXT("weapons"), Weapons) || Weapons->Num() != 53
         || !Root.TryGetArrayField(TEXT("enemies"), Enemies) || Enemies->Num() != 26
         || !Root.TryGetArrayField(TEXT("materials"), Materials) || Materials->Num() != 2
@@ -300,6 +301,22 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
             return false;
         }
         Pilot.Weapon=FrontierStash::Starters[I];
+        // New designs have no Unity GUID. Use the same stats as the workshop.
+        if (const auto* Native=FrontierArsenal::Find(TCHAR_TO_UTF8(*Pilot.Weapon)); Native && Native->IsNew)
+        {
+            const auto& Stats=Native->Stats;
+            if (Native->Kind!=FrontierStash::WeaponKinds[I] || Stats.Range<=0 ||
+                Stats.Reload<=0 || Stats.Capacity<1 || !FMath::IsNearlyEqual(Pilot.Rate,Stats.Rate))
+            {
+                OutError=FString::Printf(TEXT("Inconsistent starter weapon %s"),*Pilot.Weapon);
+                return false;
+            }
+            Pilot.Capacity=Stats.Capacity;
+            Pilot.Range=Stats.Range;
+            Pilot.Reload=Stats.Reload;
+            Pilot.Hit=FrontierBalance::StarterHit(I,Pilot.Hit);
+            continue;
+        }
         const FJsonObject* Weapon = WeaponsById.FindRef(Pilot.Weapon);
         int32 Kind=-1, Level=-1;
         bool Playable=false;
@@ -522,9 +539,11 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
         FMath::IsNearlyEqual(Data.Classes[2].Duration*FrontierBalance::MedicHealPerSecond,.24f));
     TestEqual(TEXT("Pilot weapon"), Data.Classes[4].Weapon, FString(TEXT("Cyclone")));
     TestEqual(TEXT("Technician laser"), Data.Classes[3].Weapon, FString(TEXT("Spectra")));
-    constexpr float Ranges[] = {46.f, 26.f, 19.f, 22.f, 30.f};
-    constexpr float Reloads[] = {3.2f, 2.f, 1.55f, 2.f, 4.15f};
-    constexpr int32 Capacities[] = {5, 30, 33, 52, 101};
+    TestEqual(TEXT("Six playable pilots"),Data.Classes.Num(),6);
+    TestEqual(TEXT("Breacher starts with a shotgun"),Data.Classes[5].Weapon,FString(TEXT("Breach")));
+    constexpr float Ranges[] = {46.f, 26.f, 19.f, 22.f, 30.f, 9.f};
+    constexpr float Reloads[] = {3.2f, 2.f, 1.55f, 2.f, 4.15f, 1.83f};
+    constexpr int32 Capacities[] = {5, 30, 33, 52, 101, 5};
     for (int32 I = 0; I < Data.Classes.Num(); ++I)
     {
         TestEqual(TEXT("Weapon range (m)"), Data.Classes[I].Range, Ranges[I]);

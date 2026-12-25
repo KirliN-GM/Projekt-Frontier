@@ -529,7 +529,7 @@ void AFrontierPilot::Fly(APlayerController& PC,float Seconds)
         PlayCue(S.Walk.Phase<.5f?TEXT("Metal0"):TEXT("Metal1"));
         S.NextStep+=80.f;
     }
-    S.Walk.Advance(Dt,Speed,0,Speed,690,0,true,false,RoleIndex==4,0);
+    S.Walk.Advance(Dt,Speed,0,Speed,690,0,true,false,RoleIndex>=4,0);
     SuitRig.Solve(*this,S.Walk,Dt,BreathPhase+T,0,-22,BarrelAngle,0,false,false);
 
     FVector Eye,Target;

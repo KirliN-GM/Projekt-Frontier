@@ -1,6 +1,7 @@
 #include "FrontierRig.h"
 #include "FrontierRigMesh.h"
 #include "FrontierAvatarTitan.h"
+#include "FrontierAvatarBreacher.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
 #include "FrontierArmory.h"
@@ -10,6 +11,7 @@
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -353,8 +355,8 @@ void Configure(UPrimitiveComponent& Piece,AActor& Owner)
 
 UPoseableMeshComponent* Bind(AActor& Owner,int32 Index,int32* Map)
 {
-    if (Index<0 || Index>4) return nullptr;
-    static const TCHAR* Names[]={TEXT("Recon"),TEXT("Assault"),TEXT("Medic"),TEXT("Technician"),TEXT("Recon")};
+    static const TCHAR* Names[]={TEXT("Recon"),TEXT("Assault"),TEXT("Medic"),TEXT("Technician"),TEXT("Recon"),TEXT("Recon")};
+    if (Index<0 || Index>=int32(UE_ARRAY_COUNT(Names))) return nullptr;
     const FString Path=FString::Printf(TEXT("/Game/Frontier/Skinned/%s/SkeletalMeshes/%s.%s"),Names[Index],Names[Index],Names[Index]);
     auto* Asset=LoadObject<USkeletalMesh>(nullptr,*Path);
     if (!Asset) return nullptr;
@@ -385,6 +387,67 @@ UPoseableMeshComponent* Bind(AActor& Owner,int32 Index,int32* Map)
 }
 }
 
+UClass* FFrontierRig::ModelClass(int32 Role)
+{
+    // The operator blueprint supplies the named child sockets only. Breacher's
+    // complete silhouette, including head, hands and boots, is generated here.
+    const int32 Host=Role==5?0:Role;
+    const FString ModelPath=FString::Printf(TEXT("/Game/Frontier/Pilots/BP_Operator%d.BP_Operator%d_C"),Host,Host);
+    return LoadClass<AActor>(nullptr,*ModelPath);
+}
+
+namespace FrontierRig
+{
+struct FPlateWriter
+{
+    FBuilder& Target;
+    FPolygonGroupID Armor, Signal;
+    int32 GlassMin=MAX_int32, GlassMax=INDEX_NONE;
+    void visor(bool Active)
+    {
+        Target.Group=Active?Signal:Armor;
+        const int32 Next=Target.Mesh.VertexInstances().Num();
+        if(Active) GlassMin=FMath::Min(GlassMin,Next);
+        else GlassMax=Next;
+    }
+    void Occlude(const FrontierBreacher::Shelter& Shade) const
+    {
+        const auto Positions=Target.Attr.GetVertexPositions();
+        const auto Normals=Target.Attr.GetVertexInstanceNormals();
+        auto Colors=Target.Attr.GetVertexInstanceColors();
+        for(const FVertexInstanceID Id:Target.Mesh.VertexInstances().GetElementIDs())
+        {
+            if(Id.GetValue()>=GlassMin && Id.GetValue()<GlassMax)continue;
+            const FVector3f P=Positions[Target.Mesh.GetVertexInstanceVertex(Id)];
+            const FVector3f N=Normals[Id];
+            const float K=float(Shade.light({P.X,P.Y,P.Z},{N.X,N.Y,N.Z}));
+            if(K>.999f)continue;
+            const FVector4f C=Colors[Id];
+            Colors[Id]=FVector4f(C.X*K,C.Y*K,C.Z*K,C.W);
+        }
+    }
+    FVertexInstanceID vertex(FrontierBreacher::P P,FrontierBreacher::P N,uint32 Color) const
+    {
+        return Target.V(FVector(P.x,P.y,P.z),FVector(N.x,N.y,N.z),Color);
+    }
+    void tri(FVertexInstanceID A,FVertexInstanceID B,FVertexInstanceID C) const {Target.Face(A,B,C);}
+};
+
+FrontierBreacher::Paints PlateColors(const FEquipment& Kit)
+{
+    FrontierBreacher::Paints P;
+    uint32* Slots[]={&P.helmet,&P.chest,&P.boots,&P.gloves,&P.legs,&P.pack};
+    for(int32 I=0;I<6;++I)
+    {
+        const auto& F=Kit.Slots[I];
+        if(!F.On()) continue;
+        if(F.Livery>0) *Slots[I]=F.Color();
+        P.trim[I]=F.Trim();
+    }
+    return P;
+}
+}
+
 void FFrontierRig::Build(AFrontierPilot& Pilot)
 {
     AActor* Owner=Pilot.Suit->GetChildActor();
@@ -401,22 +464,23 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
     const auto& Loadout=Pilot.Campaign.Classes[Role];
     const FEquipment Kit(*Pilot.Career,Role,Loadout.Weapon,
         Pilot.Magazines.Second && Pilot.RoleIndex==Role?Pilot.SecondaryIndex:INDEX_NONE);
-    const bool Reuse=&Owner==Model.Get() && ClassId==Role;
+    const bool SameOwner=&Owner==Model.Get();
+    const bool Reuse=SameOwner && ClassId==Role;
     if (Reuse && Appearance==Kit.Signature) return;
     for (auto& Layer:Layers) if (auto* C=Layer.Piece.Get()) C->DestroyComponent();
     Layers.Reset();
-    if (!Reuse)
+    if (!SameOwner)
     {
         Pieces.Reset();
         TInlineComponentArray<UStaticMeshComponent*> Components(&Owner);
         for (auto* Part:Components)
             if (Part->ComponentTags.Num()) Pieces.Add(Part->ComponentTags[0],Part);
         Skin=Bind(Owner,Role,BoneIndex);
-        ClassId=Role;
         Model=&Owner;
         if (!Skin.IsValid())
             UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG no matching skeleton for class %d"),Role);
     }
+    ClassId=Role;
     Appearance=Kit.Signature;
     bReplacement=bOptical=bSegmented=false;
     Balance=0.;
@@ -432,7 +496,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         Layers.Add(FLayer{C,Key});
         return true;
     };
-    BarrelTip=Loadout.Muzzle-Socket;
+    BarrelTip=Loadout.Muzzle-(Role==5?FVector(37.,12.,146.):Socket);
     auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
     auto* Plate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
     if (!Plate) Plate=Material;
@@ -462,7 +526,9 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
     }
     if (Material)
     {
-        bSegmented=Role==4 || !Skin.IsValid();
+        bSegmented=Role==4 || Role==5 || !Skin.IsValid();
+        const auto BreacherPaint=PlateColors(Kit);
+        static TWeakObjectPtr<UStaticMesh> BareBreacher[Count];
         // Keep authored local coordinates and pivots, not a rescaled scout body.
         TUniquePtr<FrontierAvatarTitan::FSculpt> Heavy;
         // A portrait and the field player can share bare surfaces. These weak
@@ -471,8 +537,45 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         for (int32 I=Pelvis;I<Count;++I)
         {
             if (I==Spent) continue;
-            FBuilder B;
             if (I==Gun || I==Rotor) continue;
+            if (Role==5 && (I<Bones || I==Sleeve))
+            {
+                // Cache by body joint only when no item changes its finish.
+                const int32 LimbIndex=I>=ThighR?I-SideStride:I;
+                const bool Bare=I==Pelvis || LimbIndex==CoatL || LimbIndex==HemL ? !Kit.Slots[4].On() :
+                    I==Head ? !Kit.Slots[0].On() : I==Spine ? !Kit.Slots[1].On() && !Kit.Slots[5].On() :
+                    LimbIndex==ShoulderL ? !Kit.Slots[1].On() :
+                    LimbIndex==AnkleL ? !Kit.Slots[2].On() :
+                    LimbIndex==KneeL ? !Kit.Slots[2].On() && !Kit.Slots[4].On() :
+                    LimbIndex==ThighL ? !Kit.Slots[4].On() : !Kit.Slots[3].On();
+                if (Bare && BareBreacher[I].IsValid())
+                {
+                    Store(BareBreacher[I].Get(),I);
+                    continue;
+                }
+                FBuilder Shell;
+                UMaterialInstanceDynamic* Emitter=nullptr;
+                FPlateWriter Writer{Shell,Shell.Group,Shell.Group};
+                if(I==Head)
+                {
+                    if(auto* Shader=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal")))
+                    {
+                        Emitter=UMaterialInstanceDynamic::Create(Shader,GetTransientPackage());
+                        Emitter->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.45f,.34f,.018f));
+                        Writer.Signal=Shell.Mesh.CreatePolygonGroup();
+                        Shell.Attr.GetPolygonGroupMaterialSlotNames()[Writer.Signal]=TEXT("Signal");
+                    }
+                }
+                FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,!PLATFORM_ANDROID && !PLATFORM_IOS};
+                if(I==Sleeve) Suit.hand(-1.,true); else Suit.joint(I);
+                Writer.Occlude(Suit.shade);
+                Shell.FitEquipmentUVs();
+                UStaticMesh* Surface=Shell.Bake(Plate,Emitter);
+                if(Bare) BareBreacher[I]=Surface;
+                if(!Store(Surface,I)) UE_LOG(LogTemp,Error,TEXT("FRONTIER_RIG Breacher joint %d failed"),I);
+                continue;
+            }
+            FBuilder B;
             if (I==Magazine)
             {
                 if (bReplacement) continue;
@@ -528,8 +631,8 @@ void FFrontierRig::SetView(AFrontierPilot& Pilot) const
 void FFrontierRig::ShowModel(bool BodyVisible,bool GunVisible) const
 {
     using namespace FrontierRig;
-    const bool Heavy=ClassId==4 && bSegmented;
-    const bool Fallback=!Heavy && (!Skin.IsValid() || ClassId==4);
+    const bool Heavy=(ClassId==4 || ClassId==5) && bSegmented;
+    const bool Fallback=!Heavy && (!Skin.IsValid() || ClassId==4 || ClassId==5);
     auto Show=[](UPrimitiveComponent* Item,bool Visible)
     {
         if (Item && Item->IsVisible()!=Visible) Item->SetVisibility(Visible);

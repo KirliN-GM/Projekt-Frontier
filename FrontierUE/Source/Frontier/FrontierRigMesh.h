@@ -142,13 +142,19 @@ namespace FrontierRigMesh
             return Info;
         }
 
-        UStaticMesh* Bake(UMaterialInterface* Material)
+        UStaticMesh* Bake(UMaterialInterface* Material, UMaterialInterface* Signal=nullptr)
         {
             if (!Material || Mesh.Triangles().Num()==0) return nullptr;
             auto* Shape = NewObject<UStaticMesh>(GetTransientPackage(),NAME_None,RF_Transient);
             FStaticMaterial Slot(Material,TEXT("Armor"));
             Slot.UVChannelData=StreamingUVs();
             Shape->GetStaticMaterials().Add(MoveTemp(Slot));
+            if(Signal)
+            {
+                FStaticMaterial Lens(Signal,TEXT("Signal"));
+                Lens.UVChannelData=Shape->GetStaticMaterials()[0].UVChannelData;
+                Shape->GetStaticMaterials().Add(MoveTemp(Lens));
+            }
             UStaticMesh::FBuildMeshDescriptionsParams Params;
             Params.bFastBuild = true;
             Params.bCommitMeshDescription = false;

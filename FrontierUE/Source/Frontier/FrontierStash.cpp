@@ -123,7 +123,7 @@ int32 Requirement(const FFrontierItem& Item)
 
 bool Eligible(const FFrontierItem& Item, int32 Role, int32 Level)
 {
-    if (Role < 0 || Role >= 5 || Level < Item.RequiredLevel) return false;
+    if (Role < 0 || Role >= RoleCount || Level < Item.RequiredLevel) return false;
     if (Item.ArmorType >= 0) return Fits(Role,-1,Item.Weight);
     const auto* D = Catalog().Find(Item.Id);
     return D && Fits(Role,D->Kind);
@@ -263,10 +263,37 @@ bool UFrontierCareer::Inspect(int32 Role,const FFrontierItem& Pick,FFrontierClas
     return true;
 }
 
+void UFrontierCareer::GrantBreacherStarter()
+{
+    // Keep every existing item's index and preserve equipped/parked copy IDs.
+    // At the hard serialization limit the campaign's default gun remains usable.
+    if (Items.Num()>=32768) return;
+    auto& Gun=Items.AddDefaulted_GetRef();
+    Gun.Id=FrontierStash::Starters[5];
+    Gun.InstanceId=TEXT("starter-5");
+    Gun.RoleMask=1<<5;
+    IndexedRevision=IndexedBuilds=-1;
+}
+
 bool UFrontierCareer::PrepareStash()
 {
     using namespace FrontierStash;
     if (Catalog().IsEmpty() || Version < 1 || Version > CurrentVersion) return false;
+    static_assert(ClassCount==FrontierUnity::ExportClassCount+1);
+    // UE can omit a default-valued Version. Recognize old careers by their
+    // shape instead. A sixth slot is appended only on a five-track read.
+    bool bAddStarter=Tracks.Num()==FrontierUnity::ExportClassCount && Revision>0;
+    if (bAddStarter)
+    {
+        for (const auto& Item:Items)
+            if ((Item.RoleMask|Item.SideMask) & ~((1<<FrontierUnity::ExportClassCount)-1)) return false;
+        if (!Studies.IsEmpty() && Studies.Num()!=FrontierUnity::ExportClassCount) return false;
+        if (!Builds.IsEmpty() && Builds.Num()!=FrontierUnity::ExportClassCount*BuildsPerRole) return false;
+        Tracks.AddDefaulted_GetRef().ClassId=FrontierUnity::ExportClassCount;
+        if (!Studies.IsEmpty()) Studies.Add(0);
+        if (!Builds.IsEmpty()) Builds.SetNum(ClassCount*BuildsPerRole);
+    }
+    if (Tracks.Num()!=ClassCount) return false;
     if (SiteLevels.IsEmpty() && Studies.IsEmpty() && !UnitySnapshot.IsEmpty())
     {
         if (!RestoreBase(UnitySnapshot)) return false;
@@ -286,6 +313,7 @@ bool UFrontierCareer::PrepareStash()
     {
         if (!Items.IsEmpty() || !Materials.IsEmpty()) return false;
         Materials.Init(0,6);
+        bAddStarter=false;
         for (int32 Role=0; Role<ClassCount; ++Role)
         {
             auto& Item = Items.AddDefaulted_GetRef();
@@ -309,6 +337,7 @@ bool UFrontierCareer::PrepareStash()
     // Also check unversioned assignments. Migration is idempotent and strictly
     // limited to legacy legal mounts, including inactive A/B/C presets.
     if (Revision>0 && !MigrateWeapons()) return false;
+    if (bAddStarter) GrantBreacherStarter();
     Version=CurrentVersion;
     return true;
 }
@@ -421,7 +450,7 @@ bool UFrontierCareer::ValidStash() const
         Ids.Add(Item.InstanceId);
         const int32 Slot = SlotOf(Item);
         const int32 WornMask = Item.RoleMask | Item.SideMask;
-        if ((Item.bPending && WornMask) || Slot < 0 || (WornMask & ~31) || (Item.RoleMask & Item.SideMask) ||
+        if ((Item.bPending && WornMask) || Slot < 0 || (WornMask & ~((1<<ClassCount)-1)) || (Item.RoleMask & Item.SideMask) ||
             (Masks[Slot] & Item.RoleMask) || (Item.SideMask && Slot != 0) ||
             (Secondaries & Item.SideMask)) return false;
         Masks[Slot] |= Item.RoleMask;
@@ -488,7 +517,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
 {
     using namespace FrontierStash;
     FrontierUnity::FSnapshot Parsed;
-    if (!CanImportUnity() || !FrontierUnity::Read(Body,Parsed) || Parsed.Classes.Num() != ClassCount) return false;
+    if (!CanImportUnity() || !FrontierUnity::Read(Body,Parsed) || Parsed.Classes.Num()!=FrontierUnity::ExportClassCount) return false;
     // Build an independent transaction. No part of the current career changes on rejection.
     auto* Draft = NewObject<UFrontierCareer>();
     Draft->SlotBase = SlotBase;
@@ -504,7 +533,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
         Draft->Encounters.AddZeroed(16);
     }
     if (!Draft->RestoreBase(Body)) return false;
-    for (int32 I=0; I<ClassCount; ++I)
+    for (int32 I=0; I<Parsed.Classes.Num(); ++I)
     {
         auto& T = Draft->Tracks[I];
         T.Level = Parsed.Classes[I].Level;
@@ -539,6 +568,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     }
     Draft->RestoreBuilds(Parsed);
     if (!Draft->MigrateWeapons()) return false;
+    Draft->GrantBreacherStarter();
     if (!Draft->Store())
     {
         bReadOnly = Draft->bReadOnly;
@@ -735,7 +765,9 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
     if (!Tracks.IsValidIndex(Role) || Role != Pilot.Id) return;
     const FDefinition* Base = Catalog().Find(Starters[Role]);
     if (!Base) return;
-    FrontierBase::Apply(Pilot,Role,Kit?Kit->Talents:Tracks[Role].Talents,GetColony());
+    const int32 Talents=Kit?Kit->Talents:Tracks[Role].Talents;
+    const auto Colony=GetColony();
+    FrontierBase::Apply(Pilot,Role,Talents,Colony);
     // Normalize against the class's baked starting DPS; magazine/reload changes
     // are already simulated by UE, and must not also be baked into the cadence.
     const auto Cadence = [](const FDefinition& D) { return FMath::Clamp(FMath::Sqrt(D.Rate/6.f),.55f,1.35f); };
@@ -796,6 +828,7 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
     Pilot.HP *= Health;
     if (Incoming != 1.f) Pilot.Armor = 100.f-(100.f-Pilot.Armor)*Incoming;
     Pilot.Reload *= Interval;
+    Pilot.Reload*=FrontierBase::ReloadScale(Role,Talents,Colony);
     const auto* Gun = Catalog().Find(Pilot.Weapon);
     const float StartRange = Pilot.Range;
     float Accuracy = Gun ? Gun->Accuracy : 100.f;
@@ -838,7 +871,7 @@ bool FFrontierStashTest::RunTest(const FString&)
             D->Slot==0 && D->bPlayable==PlayableKind(Model.Kind));
         if (D && D->bPlayable) ++PlayableCount;
     }
-    TestEqual(TEXT("Only active weapon categories enter chests"),PlayableCount,53);
+    TestEqual(TEXT("Only active weapon categories enter chests"),PlayableCount,60);
     for (int32 G=0;G<6;++G)
     {
         TestEqual(TEXT("Complete gear and armor catalog"),UFrontierCareer::Library(G).Num(),294);
@@ -849,7 +882,7 @@ bool FFrontierStashTest::RunTest(const FString&)
             const auto* Model=FrontierArsenal::Find(TCHAR_TO_UTF8(*Entry.Id));
             TestTrue(TEXT("Weapon has a 3D design and grade gate"),Model && Entry.RequiredLevel==Levels[G]);
             if (!Model) continue;
-            for (int32 R=0;R<5;++R)
+            for (int32 R=0;R<RoleCount;++R)
                 TestEqual(TEXT("Weapon class restriction"),Entry.FitsClass(R),Model->Kind==WeaponKinds[R]);
         }
     }
@@ -877,7 +910,9 @@ bool FFrontierStashTest::RunTest(const FString&)
     // A real legacy generation may have omitted Version because its value
     // matched the old class default. Reproduce the load with today's default.
     auto* NoTag=UFrontierCareer::ReadSlot(Memory);
-    if (NoTag->Items.Num()!=5) return false;
+    if (NoTag->Items.Num()!=6) return false;
+    NoTag->Tracks.SetNum(5);
+    NoTag->Items.SetNum(5);
     NoTag->Revision=8;
     NoTag->Items[3].Id=TEXT("Atlas");
     NoTag->Items[3].Rank=5;
@@ -892,27 +927,28 @@ bool FFrontierStashTest::RunTest(const FString&)
     TestTrue(TEXT("Legacy mounts survive a missing version tag and migrate once"),
         Upgraded && Upgraded->Version==UFrontierCareer::CurrentVersion &&
         Upgraded->PrepareStash() && Upgraded->Valid() && Upgraded->Revision==8 &&
-        Upgraded->Items.Num()==6 && Upgraded->Items[3].Id==TEXT("Atlas") && Upgraded->Items[3].Rank==5 &&
+        Upgraded->Items.Num()==7 && Upgraded->Items[3].Id==TEXT("Atlas") && Upgraded->Items[3].Rank==5 &&
         !Upgraded->Items[3].RoleMask && Upgraded->EquippedAt(3,0)==5 && Upgraded->InspectBuild(3,2).bActive &&
-        Upgraded->PrepareStash() && Upgraded->Items.Num()==6 && Upgraded->InspectBuild(3,2).bActive);
+        Upgraded->PrepareStash() && Upgraded->Items.Num()==7 && Upgraded->InspectBuild(3,2).bActive &&
+        Upgraded->EquippedAt(5,0)==6 && Upgraded->Builds.Num()==18);
     auto* Converted=UFrontierCareer::ReadSlot(Memory);
     const FString Shared=Fixture.Replace(TEXT("\"mainMask\":16"),TEXT("\"mainMask\":24"));
     TestTrue(TEXT("Formerly shared Unity heavy stays with Titan and adds a single Technician laser"),
-        Converted->ImportUnity(Shared) && Converted->Items.Num()==6 &&
+        Converted->ImportUnity(Shared) && Converted->Items.Num()==7 &&
         Converted->Items[0].RoleMask==16 && Converted->Items[5].Id==TEXT("Spectra") &&
         Converted->EquippedAt(3,0)==5 && Converted->InspectBuild(3,0).bActive &&
-        Converted->PrepareStash() && Converted->Items.Num()==6);
+        Converted->PrepareStash() && Converted->Items.Num()==7 && Converted->EquippedAt(5,0)==6);
     auto* Sets=UFrontierCareer::ReadSlot(Memory);
     for (int32 N=0;N<6;++N)
     {
         auto& Piece=Sets->Items.AddDefaulted_GetRef();
         Piece.ArmorType=N;
         Piece.Weight=2;
-        Piece.RoleMask=24;
+        Piece.RoleMask=56;
         Piece.Id=FString::Printf(TEXT("armor-%d-2"),N);
         Piece.InstanceId=FString::Printf(TEXT("gear-%d"),N);
     }
-    for (int32 Role:{3,4})
+    for (int32 Role:{3,4,5})
     {
         FFrontierClass Live;
         Live.Id=Role; Live.Weapon=Starters[Role]; Live.Hit=100; Live.HP=100; Live.Cooldown=30;
@@ -929,9 +965,37 @@ bool FFrontierStashTest::RunTest(const FString&)
             Sets->DescribeArmorSet(Role,Kit,true).Contains(TEXT("Vega 6/6")) &&
             Sets->DescribeArmorSet(Role,Kit,true).Contains(TEXT("cooldown"))==(Role==3));
     }
+    auto* Breacher=UFrontierCareer::ReadSlot(Memory);
+    if (!TestTrue(TEXT("Breach is available at level one"),Breacher->Items.Num()==6 &&
+        Breacher->EquippedAt(5,0)==5 && Breacher->Items[5].Id==TEXT("Breach") &&
+        Breacher->Items[5].RequiredLevel==1)) return false;
+    for (int32 I=0;I<5;++I)
+        TestTrue(TEXT("Both mounts require shotguns"),!Breacher->ToggleItem(5,I) &&
+            !Breacher->ToggleSecondary(5,I) && !Breacher->ToggleSecondary(I,5));
+    for (int32 Weight=0;Weight<3;++Weight)
+    {
+        FFrontierItem ArmorTest;
+        ArmorTest.ArmorType=1;
+        ArmorTest.Weight=Weight;
+        TestEqual(TEXT("Heavy armor only"),ArmorTest.FitsClass(5),Weight==2);
+    }
+    auto& ReserveGun=Breacher->Items.AddDefaulted_GetRef();
+    ReserveGun.Id=TEXT("Tremor");
+    ReserveGun.InstanceId=TEXT("test-shotgun");
+    Breacher->Tracks[5].Level=30;
+    TestTrue(TEXT("Train buckshot to unlock faster reload"),Breacher->Train(5,3) &&
+        !Breacher->Train(5,4) && Breacher->Train(5,3) && Breacher->Train(5,4) && Breacher->ToggleSecondary(5,6));
+    FFrontierClass Breaker;
+    Breaker.Id=5; Breaker.Weapon=TEXT("Breach"); Breaker.Hit=100; Breaker.Rate=2.4f;
+    auto Spare=Breaker;
+    Breacher->ApplyLoadout(5,Breaker);
+    TestTrue(TEXT("Shotgun reload perk works on both guns and previews"),
+        FMath::IsNearlyEqual(Breaker.Reload,1.83f*.95f,.0001f) &&
+        FMath::IsNearlyEqual(Breaker.Hit,108.f,.001f) &&
+        Breacher->PreviewLoadout(5,6,Spare) && FMath::IsNearlyEqual(Spare.Reload,2.34f*.95f,.0001f));
     auto* Pilot = UFrontierCareer::ReadSlot(Base);
     TestFalse(TEXT("Reject unknown models"), Pilot->ImportUnity(Fixture.Replace(TEXT("Cyclone"),TEXT("Unknown"))));
-    TestTrue(TEXT("Failed import leaves account fresh"), Pilot->CanImportUnity() && Pilot->Items.Num()==5 &&
+    TestTrue(TEXT("Failed import leaves account fresh"), Pilot->CanImportUnity() && Pilot->Items.Num()==6 &&
         !UGameplayStatics::DoesSaveGameExist(A,0));
     FrontierUnity::FSnapshot Next;
     TestTrue(TEXT("Import once and return settings"), Pilot->ImportUnity(Fixture,&Next) && Next.View == 2 && Next.bSwap);
@@ -946,7 +1010,7 @@ bool FFrontierStashTest::RunTest(const FString&)
     TestTrue(TEXT("Recover Unity presets from a v2 career without writing it"),
         Old->PrepareStash() && Old->InspectBuild(4,0).MainIndex==1 && Old->InspectBuild(4,1).bActive &&
         Old->Revision==1 && Old->Valid());
-    TestTrue(TEXT("Identity survives reload"), Reloaded->Items.Num()==5 && Pilot->Items.Num()==5 &&
+    TestTrue(TEXT("Identity survives reload"), Reloaded->Items.Num()==6 && Pilot->Items.Num()==6 &&
         Reloaded->Items[0].InstanceId == Pilot->Items[0].InstanceId &&
         Reloaded->Items[0].InstanceId != Reloaded->Items[1].InstanceId && Reloaded->UnitySnapshot == Fixture);
     TestTrue(TEXT("Imported rank, talent and funds"), Reloaded->Tracks[0].Talents==1 &&
@@ -957,14 +1021,14 @@ bool FFrontierStashTest::RunTest(const FString&)
     TestTrue(TEXT("Replacing primary only affects selected role"), Reloaded->ToggleItem(4,1) &&
         Reloaded->Items[0].RoleMask == 0 && Reloaded->Items[1].RoleMask == 16);
     TestTrue(TEXT("Stale writes roll back equipment"), !Pilot->ToggleItem(4,1) &&
-        Pilot->Items.Num() == 5 && Pilot->Items[0].RoleMask == 16 && !Pilot->Items[1].RoleMask);
+        Pilot->Items.Num() == 6 && Pilot->Items[0].RoleMask == 16 && !Pilot->Items[1].RoleMask);
     auto* Fresh = UFrontierCareer::ReadSlot(Base);
     FFrontierClass Titan;
     Titan.Id=4; Titan.Weapon=TEXT("Cyclone"); Titan.Hit=100; Titan.Armor=30; Titan.HP=100;
     FFrontierClass Before=Titan, Preview=Titan;
     const auto Armor=Fresh->SortedItems(4,2,1,true,false);
     TestTrue(TEXT("Filter preserves source index"),Armor.Num()==1 && Armor[0]==4);
-    TestEqual(TEXT("Weapon copies stay distinct"),Fresh->SortedItems(4,1,2,false,true).Num(),3);
+    TestEqual(TEXT("Weapon copies stay distinct"),Fresh->SortedItems(4,1,2,false,true).Num(),4);
     TestFalse(TEXT("Locked comparison rejected"),Fresh->PreviewLoadout(4,2,Preview));
     TestTrue(TEXT("Read-only preview"),Fresh->PreviewLoadout(4,4,Preview) && Fresh->Items[4].IsEquipped(4));
     Fresh->ApplyLoadout(4,Titan);
@@ -986,7 +1050,7 @@ bool FFrontierStashTest::RunTest(const FString&)
     TestTrue(TEXT("Reverse swap"),Fresh->ToggleItem(4,1) && Fresh->ToggleSecondary(4,0) && Fresh->SecondaryAt(4)==INDEX_NONE);
     TestTrue(TEXT("Successful extraction always delivers a chest and forges fifth fragment"),
         Fresh->RecordEvacuation(4) && Fresh->GetFragments()==0 && Fresh->Materials.Num()==6 &&
-        Fresh->Materials[5] >= 1 && Fresh->Items.Num()>=5 && Fresh->Items.Num()<=8 &&
+        Fresh->Materials[5] >= 1 && Fresh->Items.Num()>=6 && Fresh->Items.Num()<=9 &&
         Fresh->GetCredits()>=130 && Fresh->ForRole(4).Chests==1);
     auto* Check = UFrontierCareer::ReadSlot(Base);
     TestTrue(TEXT("Protect copy IDs"), Check->Items.Num()==Fresh->Items.Num());

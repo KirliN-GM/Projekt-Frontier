@@ -261,19 +261,22 @@ bool FFrontierCareerTest::RunTest(const FString&)
     auto* Legacy = UFrontierCareer::ReadSlot(Base);
     Legacy->Revision = 1;
     Legacy->Version = 1;
+    Legacy->Tracks.SetNum(5);
     Legacy->Items.Reset();
     Legacy->Materials.Reset();
     Legacy->Tracks[3].Experience = 57;
     TestTrue(TEXT("Write isolated legacy fixture"), StoreCareerCopy(Legacy,Primary));
     const auto* Migrated = UFrontierCareer::ReadSlot(Base);
     TestTrue(TEXT("Upgrade v1 without duplicating starter gear"), !Migrated->IsReadOnly() &&
-        Migrated->ForRole(3).Experience == 57 && Migrated->GetItems().Num() == 5 &&
-        UFrontierCareer::ReadSlot(Base)->GetItems().Num() == 5);
+        Migrated->ForRole(3).Experience == 57 && Migrated->GetItems().Num() == 6 &&
+        Migrated->EquippedAt(5,0)==5 && UFrontierCareer::ReadSlot(Base)->GetItems().Num() == 6);
     const auto* Original = LoadCareerCopy(Primary);
     TestTrue(TEXT("No migration writes on read"), Original && Original->Version == 1);
     TestTrue(TEXT("Remove isolated v1 fixture"), UGameplayStatics::DeleteGameInSlot(Primary,0));
     auto* Prior = UFrontierCareer::ReadSlot(Base);
-    if (!TestEqual(TEXT("Starter count"),Prior->Items.Num(),5)) return false;
+    if (!TestEqual(TEXT("Starter count"),Prior->Items.Num(),6)) return false;
+    Prior->Tracks.SetNum(5);
+    Prior->Items.SetNum(5);
     Prior->Version=3;
     Prior->Revision=7;
     Prior->Items[3].Id=TEXT("Atlas");
@@ -296,18 +299,52 @@ bool FFrontierCareerTest::RunTest(const FString&)
     TestTrue(TEXT("Write isolated v3 fixture"),StoreCareerCopy(Prior,Primary));
     auto* Updated=UFrontierCareer::ReadSlot(Base);
     TestTrue(TEXT("Migrate primary, reserve, builds and upgraded spare in memory"),
-        Updated->Valid() && Updated->Items.Num()==6 && Updated->Items[3].RoleMask==0 &&
+        Updated->Valid() && Updated->Items.Num()==7 && Updated->Items[3].RoleMask==0 &&
         Updated->Items[3].InstanceId==TEXT("starter-3") && Updated->Items[3].Id==TEXT("Atlas") &&
         Updated->Items[3].Rank==7 && Updated->Items[3].bFavorite &&
         Updated->EquippedAt(3,0)==5 && Updated->EquippedAt(4,0)==4 && Updated->SecondaryAt(4)==INDEX_NONE &&
-        Updated->InspectBuild(3,0).bActive && Updated->InspectBuild(4,0).bActive);
+        Updated->InspectBuild(3,0).bActive && Updated->InspectBuild(4,0).bActive &&
+        Updated->EquippedAt(5,0)==6 && Updated->Items[6].Id==TEXT("Breach"));
     const auto* Unchanged=LoadCareerCopy(Primary);
     TestTrue(TEXT("Only persist migration on successful action"),
         Unchanged && Unchanged->Version==3 && Updated->RecordObjective(3) &&
-        UFrontierCareer::ReadSlot(Base)->GetItems().Num()==6);
+        UFrontierCareer::ReadSlot(Base)->GetItems().Num()==7);
     TestTrue(TEXT("Remove isolated v3 fixture"),UGameplayStatics::DeleteGameInSlot(Primary,0));
     TestTrue(TEXT("Remove upgraded fixture"),UGameplayStatics::DeleteGameInSlot(Secondary,0));
-    TestFalse(TEXT("Unknown class"), Pilot->RecordDeath(5));
+    auto* PriorFour=UFrontierCareer::ReadSlot(Base);
+    PriorFour->Version=4;
+    PriorFour->Revision=3;
+    PriorFour->Tracks.SetNum(5);
+    PriorFour->Items.SetNum(5);
+    PriorFour->SiteLevels={20,10,10,10,10,0};
+    PriorFour->Studies={0,0,0,0,65};
+    PriorFour->Tracks[4].Level=5;
+    PriorFour->Tracks[4].Talents=65;
+    PriorFour->Tracks[4].Experience=33;
+    PriorFour->Builds.SetNum(15);
+    auto& SavedKit=PriorFour->Builds[14];
+    SavedKit.Serials.SetNum(FFrontierBuildInfo::Mounts);
+    SavedKit.Serials[0]=PriorFour->Items[4].InstanceId;
+    SavedKit.Talents=65;
+    TestTrue(TEXT("Write five-class v4 fixture"),StoreCareerCopy(PriorFour,Primary));
+    auto* NewCareer=UFrontierCareer::ReadSlot(Base);
+    if (!TestTrue(TEXT("Preserve Titan lab, perk, XP, C preset and gear"),NewCareer->Valid() &&
+        NewCareer->ForRole(4).Experience==33 && NewCareer->ForRole(4).Talents==65 &&
+        NewCareer->InspectBuild(4,2).bActive && NewCareer->GetColony().Research[4]==65 &&
+        NewCareer->Items.Num()==6 && NewCareer->EquippedAt(5,0)==5 && NewCareer->Items[5].Id==TEXT("Breach") &&
+        NewCareer->ForRole(5).Level==1 && !NewCareer->ForRole(5).Talents && !NewCareer->GetColony().Research[5] &&
+        !NewCareer->InspectBuild(5,2).bSaved)) return false;
+    TestTrue(TEXT("New class saves independently"),NewCareer->RecordEvacuation(5,106,32));
+    auto* SavedSix=UFrontierCareer::ReadSlot(Base);
+    int32 StarterCopies=0;
+    for (const auto& Item:SavedSix->Items) if (Item.InstanceId==TEXT("starter-5")) ++StarterCopies;
+    TestTrue(TEXT("New class XP and one starter persist"),SavedSix->ForRole(5).Level==2 &&
+        SavedSix->ForRole(5).Experience==6 && SavedSix->ForRole(4).Experience==33 &&
+        SavedSix->EquippedAt(5,0)==5 && SavedSix->InspectBuild(4,2).bActive &&
+        StarterCopies==1);
+    TestTrue(TEXT("Remove isolated v4 fixture"),UGameplayStatics::DeleteGameInSlot(Primary,0));
+    TestTrue(TEXT("Remove v5 fixture"),UGameplayStatics::DeleteGameInSlot(Secondary,0));
+    TestFalse(TEXT("Unknown class"), Pilot->RecordDeath(6));
     TestFalse(TEXT("Invalid payout"), Pilot->RecordEvacuation(4, -1, 0));
     TestTrue(TEXT("Death"), Pilot->RecordDeath(4));
     TestFalse(TEXT("Reject stale snapshot"), Stale->RecordObjective(0));

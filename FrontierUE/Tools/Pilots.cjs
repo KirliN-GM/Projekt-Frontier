@@ -80,7 +80,7 @@ const paint = [
 
 function make(spec,skeleton,lut) {
     const {id,role,namePL,weapon}=spec;
-    const heavy=id===4, scout=id===0, medic=id===2, tech=id===3, assault=id===1;
+    const breacher=id===5, heavy=id===4 || breacher, scout=id===0, medic=id===2, tech=id===3, assault=id===1;
     const {bones:b,span}=skeleton;
     const {t,gun:g,axis}=lut;
     const [shell,dark,web,light,trim] = heavy ? [t.Shirt,t.Joint,t.Belt,t.Light,t.Bone] : paint[id];
@@ -88,12 +88,12 @@ function make(spec,skeleton,lut) {
     const thigh = heavy ? add(b[0],lut.heavy('thighs')) : b[11];
     const head = heavy ? add(b[1],lut.heavy('head')) : b[2];
     const hip=b[0], elbowY=heavy ? shoulder[1]+lut.heavy('elbows')[1] : b[15][1];
-    const grip=add([0,shoulder[1],0],lut.ready[+heavy]);
-    const front = heavy ? .782 : (lut.muzzle[role] ?? lut.muzzle._);
-    const muzzle=add(grip,[0,heavy ? axis : .107,front]);
+    const grip=breacher?[.12,1.46,.37]:add([0,shoulder[1],0],lut.ready[+heavy]);
+    const front = breacher ? .5 : heavy ? .782 : (lut.muzzle[role] ?? lut.muzzle._);
+    const muzzle=add(grip,[0,heavy && !breacher ? axis : .107,front]);
     const mirror = ([x,y,z])=>[-x,y,z];
     const pivots={body:hip,head,armL:mirror(shoulder),armR:shoulder,legL:mirror(thigh),legR:thigh,weapon:grip};
-    if (heavy) pivots.rotor=add(grip,[0,axis,.296]);
+    if (heavy && !breacher) pivots.rotor=add(grip,[0,axis,.296]);
     const parts=[];
     let kind='body';
     function piece(shape,color,pos,size,yaw=0,pitch=0,roll=0) {
@@ -113,6 +113,39 @@ function make(spec,skeleton,lut) {
     }
     function longitudinal(c,p,length,diameter) {tube(c,p,[diameter,length,diameter],0,-90);}
     function lateral(c,p,length,diameter) {tube(c,p,[diameter,length,diameter],90,-90);}
+
+    // Native UE class. Lightweight socket reference for the migration tooling.
+    // The full articulated field and studio suit is authored in FrontierAvatarBreacher.h.
+    if(breacher) {
+        const plate='29484B', rubber='10161B', metal='39454C';
+        oval(rubber,hip,[.52,.32,.34]);
+        oval(metal,[0,1.454,0],[.55,.59,.39]);
+        box(plate,[0,1.528,.167],[.45,.29,.066]);
+        box(plate,[0,1.49,-.23],[.38,.46,.14]);
+        for(let i=0;i<5;i++)tube('C22919',[-.19+.036*i,1.456+.01*i,.242],[.032,.105,.032]);
+        kind='head';
+        oval(metal,[0,1.904,0],[.32,.34,.34]);
+        box(rubber,[0,1.895,.15],[.256,.167,.044]);
+        box('FFAC26',[0,1.912,.181],[.237,.03,.023]);
+        for(const s of sides) {
+            kind=s<0?'legL':'legR';
+            limb(rubber,pivots[kind],[s*.17,.14,0],.208);
+            box(plate,[s*.17,.334,.084],[.154,.33,.083]);
+            box(rubber,[s*.17,.047,.061],[.203,.094,.36]);
+            kind=s<0?'armL':'armR';
+            const elbow=[s*.339,1.33,.095], hand=s<0?[.098,1.488,.613]:grip;
+            limb(rubber,pivots[kind],elbow,.206);
+            limb(plate,elbow,hand,.17);
+            oval(rubber,hand,[.14,.136,.14]);
+            box(plate,[s*.354,1.654,0],[.284,.255,.324]);
+            if(s<0) for(const y of [1.619,1.69])box('F5AE21',[-.352,y,.168],[.184,.032,.016],0,0,23);
+        }
+        kind='weapon';
+        box(metal,add(grip,[0,.068,.04]),[.086,.126,.356]);
+        longitudinal(rubber,add(grip,[0,.107,.33]),.34,.056);
+        longitudinal(rubber,add(grip,[0,.056,.28]),.23,.038);
+        return {id,namePL,weapon,pivots,muzzle,parts};
+    }
 
     // Belt, abdominal layer, chest, collar. No geometry participates in gameplay collision.
     oval(heavy?t.Pants:dark,hip,heavy?[.51,.29,.34]:[.407,.30,.31]);
@@ -351,10 +384,11 @@ function make(spec,skeleton,lut) {
 function build() {
     const classes = JSON.parse(fs.readFileSync(path.join(data,'Campaign.json'),'utf8')).classes;
     assert.deepEqual(classes.map(c=>[c.id,c.role,c.weapon]),[
-        [0,'Scout','Horizon'],[1,'Assault','Vektor'],[2,'Medic','Mica'],[3,'Technician','Atlas'],[4,'Heavy','Cyclone']]);
+        [0,'Scout','Horizon'],[1,'Assault','Vektor'],[2,'Medic','Mica'],[3,'Technician','Atlas'],[4,'Heavy','Cyclone'],
+        [5,'Breacher','Breach']]);
     const rigs=poses.map((_,i)=>rig(i)), lut=tables();
     for (const suit of rigs) assert.deepEqual(suit.bones,rigs[0].bones);
-    return {pilots:classes.map(c=>make(c,rigs[c.id===4?0:c.id],lut)),sourceHashes:{...hashes}};
+    return {pilots:classes.map(c=>make(c,rigs[c.id>=4?0:c.id],lut)),sourceHashes:{...hashes}};
 }
 
 function serialize(result) {

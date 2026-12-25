@@ -17,10 +17,12 @@ struct FMagazines
 };
 constexpr int Module = 9, Utility = 10, ArmorBase = 16;
 constexpr int Levels[] = {1,1,7,15,25,35};
-constexpr int ArmorWeights[] = {1,0,1,2,2};
+constexpr int ArmorWeights[] = {1,0,1,2,2,2};
 // Both weapon mounts share a single category per role. Modules and armor
 // remain shareable. Keep the old rule strictly for reading legacy saves.
-constexpr int WeaponKinds[] = {2,1,0,7,5};
+constexpr int WeaponKinds[] = {2,1,0,7,5,3};
+constexpr int RoleCount = sizeof(WeaponKinds)/sizeof(WeaponKinds[0]);
+static_assert(sizeof(ArmorWeights)/sizeof(ArmorWeights[0])==RoleCount);
 constexpr bool PlayableKind(int Kind)
 {
     for (int Active : WeaponKinds) if (Kind==Active) return true;
@@ -28,7 +30,7 @@ constexpr bool PlayableKind(int Kind)
 }
 constexpr bool Fits(int Role,int Kind,int Weight=-1)
 {
-    if (Role<0 || Role>=5) return false;
+    if (Role<0 || Role>=RoleCount) return false;
     if (Weight>=0) return ArmorWeights[Role]==Weight;
     return Kind==Module || Kind==WeaponKinds[Role];
 }
@@ -48,7 +50,7 @@ struct FSetBonus
 };
 constexpr FSetBonus SetBonus(int Role,int Count)
 {
-    if (Role<0 || Role>=5 || Count<2 || Count>6) return {};
+    if (Role<0 || Role>=RoleCount || Count<2 || Count>6) return {};
     const bool Support=Role==2 || Role==3;
     return {.05f, Count>=4?.95f:1.f, Count==6?(Support?1.06f:1.12f):1.f,
         Count==6 && Support?.88f:1.f};

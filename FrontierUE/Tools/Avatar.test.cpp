@@ -1,9 +1,79 @@
 // Standalone C++17/20. Does not link Unreal, create a window or touch saves.
 #include "../Source/Frontier/FrontierAvatarTitan.h"
+#include "../Source/Frontier/FrontierAvatarBreacher.h"
 #include "../Source/Frontier/FrontierAvatarMotion.h"
 #include "../Source/Frontier/FrontierRigIK.h"
+#include "../Source/Frontier/FrontierShowcase.h"
 #include <cassert>
 #include <cstdio>
+#include <vector>
+
+struct BreacherMesh
+{
+    using P=FrontierBreacher::P;
+    std::vector<P> points;
+    std::vector<P> normals;
+    int faces=0;
+    int slitFaces=0;
+    bool lens=false;
+    void visor(bool active) {assert(active!=lens); lens=active;}
+    static double lengthSquared(P v) { return v.x*v.x+v.y*v.y+v.z*v.z; }
+    std::size_t vertex(P p,P n,FrontierBreacher::Paint c)
+    {
+        assert(lengthSquared(p)<70.*70. && std::abs(lengthSquared(n)-1.)<.003);
+        assert(c>0 && c<=0xffffff);
+        points.push_back(p);
+        normals.push_back(n);
+        return points.size()-1;
+    }
+    void tri(std::size_t i,std::size_t j,std::size_t k)
+    {
+        const auto a=points.at(i),b=points.at(j),c=points.at(k);
+        assert(lengthSquared((b-a).cross(c-a))>1.e-11);
+        if(lens) ++slitFaces;
+        ++faces;
+    }
+};
+
+static void checkBreacher(bool detailed)
+{
+    BreacherMesh mesh;
+    FrontierBreacher::Paints kit;
+    FrontierBreacher::Suit<BreacherMesh> rig{mesh,kit,detailed};
+    int ambient=0;
+    for(int i=0;i<19;++i)
+    {
+        const auto start=mesh.points.size();
+        rig.joint(i);
+        assert(rig.shade.count<FrontierBreacher::Shelter::Capacity);
+        for(std::size_t j=start;j<mesh.points.size();++j)
+        {
+            const double k=rig.shade.light(mesh.points[j],mesh.normals[j]);
+            assert(k>=.25 && k<=1.);
+            if(k<.9) ++ambient;
+        }
+        assert(mesh.points.size()>start+50);
+        if(i==5 || i==13)
+            for(std::size_t j=start;j<mesh.points.size();++j)
+                assert(mesh.points[j].z>=-16.26 && mesh.points[j].x>=-11.75 && mesh.points[j].x<=24.55);
+    }
+    const int body=mesh.faces;
+    assert(ambient>100);
+    std::printf("Plate contact shadow: %d / %zu vertices with >10%% occlusion\n",ambient,mesh.points.size());
+    rig.shade.count=0;
+    FrontierBreacher::Shelter shadow{};
+    shadow.add({0,0,0},FrontierBreacher::X,FrontierBreacher::Y,FrontierBreacher::Z,{4.,4.,4.});
+    assert(shadow.light({4,0,0},{1,0,0})==1.);
+    assert(shadow.light({5,0,0},{1,0,0})==1.);
+    assert(shadow.light({5,0,0},{-1,0,0})<shadow.light({8,0,0},{-1,0,0}));
+    assert(shadow.light({5,0,0},{0,1,0})<1.);
+    assert(shadow.light({15,0,0},{-1,0,0})==1.);
+    assert(!mesh.lens && mesh.slitFaces==8);
+    rig.hand(-1.,true);
+    assert(body<50000 && body>7500 && mesh.faces>body+330);
+    std::printf("Breacher %s: %d body triangles, %d first person glove triangles, 19 joints\n",
+        detailed?"high":"mobile",body,mesh.faces-body);
+}
 
 int main()
 {
@@ -49,15 +119,17 @@ int main()
     }
     assert(Vertices>10000 && Triangles>16000);
     std::printf("Titan: %zu joint-local vertices, %zu triangles on 17 of 19 bones\n",Vertices,Triangles);
+    checkBreacher(false);
+    checkBreacher(true);
     int Cycles=0;
-    for (int I=0;I<5;++I)
+    for (int I=0;I<6;++I)
     {
         // Sweep conservative end points of the helmet, soles, backpack and
         // lowered barrel. This checks camera maths, not the rendered image.
         const auto Lens=PortraitLens(I);
         const double Rad=FrontierAvatarTitan::FSculpt::Pi/180.;
         const double Cp=std::cos(Rad*Lens.Pitch),Sp=std::sin(Rad*Lens.Pitch);
-        const double Tip[]={114,95,80,97,102};
+        const double Tip[]={114,95,80,97,102,97};
         for(int Yaw=0;Yaw<360;++Yaw)
         {
             const double C=std::cos(Yaw*Rad),S=std::sin(Yaw*Rad);
@@ -74,6 +146,7 @@ int main()
             {
                 Check(-18,30*Side,0); Check(31,30*Side,0);
                 Check(23,20*Side,209); Check(-50,35*Side,180);
+                if(I==5) { Check(23,24*Side,213); Check(21,57*Side,183); }
                 Check(Tip[I],I==4?49.+Side*16.:14.5+Side*10.,82);
             }
         }
@@ -84,6 +157,12 @@ int main()
             {
                 const double T=double(Frame)/Fps;
                 const auto Current=Idle(I,T,T);
+                if(I==5)
+                {
+                    const auto P=FrontierShowcase::Sample(I,T);
+                    assert(P.Check+P.Wave+P.Vest<=1.);
+                    assert(std::abs(P.Yaw)<=24 && std::abs(P.Pitch)<=27);
+                }
                 assert(std::abs(Current.Shift)<1.8 && std::abs(Current.HeadYaw)<=27.);
                 assert(std::abs(Current.HeadYaw-Prev.HeadYaw)<99./Fps);
                 assert(std::abs(Current.Breath-Prev.Breath)<3./Fps);
@@ -116,5 +195,5 @@ int main()
             }
         }
     }
-    std::printf("PASS: 1800 portrait angles, 5 idle tracks at 30/60/120 fps, %d feed cycles, cartridge and palm lock\n",Cycles);
+    std::printf("PASS: 2160 portrait angles, 6 idle tracks at 30/60/120 fps, %d feed cycles, cartridge and palm lock\n",Cycles);
 }

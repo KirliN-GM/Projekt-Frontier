@@ -37,6 +37,7 @@ namespace FrontierRig
 
 struct FFrontierRig
 {
+    static UClass* ModelClass(int32 Role);
     void Build(AFrontierPilot& Pilot);
     void SetView(AFrontierPilot& Pilot) const;
     UTexture* Preview(AFrontierPilot& Pilot,int32 Role,float YawDegrees);

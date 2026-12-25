@@ -15,7 +15,7 @@ function changed(file, before, after) {
     });
 }
 
-test('rebuilding from Unity produces the checked-in JSON byte for byte', () => {
+test('rebuilding from Unity and native designs produces the checked-in JSON byte for byte', () => {
     assert.equal(JSON.stringify(build(), null, 2) + '\n', read(output));
 });
 
@@ -36,7 +36,7 @@ test('maps, localized objectives and unclaimed rewards', () => {
 });
 
 test('starting class stats agree with the historical balance simulation', () => {
-    const {classes} = data;
+    const classes = data.classes.slice(0,5);
     assert.deepEqual(classes.map(p => p.id),[0,1,2,3,4]);
     assert.deepEqual(classes.map(p => p.weapon),['Horizon','Vektor','Mica','Atlas','Cyclone']);
     assert.deepEqual(classes.map(p => p.hp),[90,120,100,110,160]);
@@ -45,6 +45,16 @@ test('starting class stats agree with the historical balance simulation', () => 
     assert.equal(classes[1].rate,8);
     assert.equal(classes[1].hit,31.875);
     assert.equal(classes[4].power.namePL,'Nocna zmiana');
+});
+
+test('native Breacher keeps slot 5 and unlocks all imported shotguns', () => {
+    const pilot=data.classes[5];
+    assert.equal(data.classes.length,6);
+    assert.deepEqual([pilot.id,pilot.role,pilot.namePL,pilot.weapon],[5,'Breacher','Taran','Breach']);
+    assert.deepEqual(pilot.allowedKinds,['Shotgun']);
+    assert.deepEqual([pilot.hp,pilot.armor,pilot.speed,pilot.hit,pilot.rate,pilot.dps],[148,20,4.65,120,2.4,288]);
+    assert.deepEqual(pilot.power,{namePL:'Wyłom',nameEN:'Breach',duration:6,cooldown:24});
+    assert.deepEqual(data.weapons.filter(w=>w.playable && w.category===3).map(w=>w.id).sort(),['Basil','Cinder','Rook']);
 });
 
 test('boss checks from FoeCatalog include unscaled armor and both phase openers', () => {
@@ -71,7 +81,7 @@ test('boss checks from FoeCatalog include unscaled armor and both phase openers'
 test('the chest roll is separate from item rolls, tier gates and materials', () => {
     const {loot,weapons,modules,utilities} = data;
     assert.equal(weapons.length+modules.length+utilities.length,240);
-    assert.equal(weapons.filter(w => w.playable).length,33);
+    assert.equal(weapons.filter(w => w.playable).length,36);
     assert.equal(loot.victoryChestPercent,80);
     assert.deepEqual([loot.armorPercent,loot.weaponPercent,loot.modulePercent,loot.premiumPercent],[40,30,8,5]);
     assert.deepEqual(loot.grades.map(g => g.firstMap),[4,1,7,10,13,18]);
@@ -157,6 +167,9 @@ test('reject relinked IDs, unknown materials and incomplete routes', () => {
         d=>d.enemies[3].id=2,
         d=>d.classes[1].weapon='Atlas',
         d=>d.classes[1].role='Medic',
+        d=>d.classes[5].allowedKinds.push('Heavy'),
+        d=>d.classes[5].weapon='Cyclone',
+        d=>d.weapons.find(w=>w.id==='Basil').playable=false,
         d=>d.weapons[5].material='Unknown',
         d=>d.modules[0].id=d.weapons[1].id,
         d=>d.materials.pop(),

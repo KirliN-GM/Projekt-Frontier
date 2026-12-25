@@ -75,7 +75,7 @@ static void Research(FState Base)
     Inventory Stash={ {1,2,0,1,1,1} };
     EXPECT(!Spend(Stash,7) && !Spend(Stash,-1) && Stash[0]==1);
     EXPECT(Spend(Stash,4) && !Stash[0] && !Stash[1] && !Stash[3] && Stash[4]==1);
-    EXPECT(!Study(Base,5,0,0,1) && !Study(Base,0,-1,0,1) && !Study(Base,-1,6,0,1));
+    EXPECT(!Study(Base,6,0,0,1) && !Study(Base,0,-1,0,1) && !Study(Base,-1,6,0,1));
     EXPECT(Laboratory(FState{},0,0,1).Gate==EGate::Lab);
     EXPECT(Laboratory(Base,0,0,0).Gate==EGate::Training);
     EXPECT(Laboratory(Base,0,1,4095).Gate==EGate::Previous);
@@ -85,7 +85,7 @@ static void Research(FState Base)
     Poor.Stock[1]=2;
     EXPECT(Study(Poor,0,0,0,3) && Poor.Total()==0 && Poor.Research[0]==1 && Poor.Research[1]==0);
     int Count=0;
-    for (int Role=0;Role<5;++Role)
+    for (int Role=0;Role<6;++Role)
     {
         for (int Branch=0;Branch<2;++Branch)
         {
@@ -111,7 +111,11 @@ static void Research(FState Base)
             EXPECT(Stats.HP>100 || Stats.Armor>0 || Stats.Speed>5 || Stats.Hit>10 || Stats.Rate>1);
         }
     }
-    EXPECT(Count==90 && Base.Valid() && Rush(63,Base)>1.50f && Rush(0,Base)==1.f);
+    EXPECT(Count==108 && Base.Valid() && Rush(63,Base)>1.50f && Rush(0,Base)==1.f);
+    EXPECT(Bonus(5,0,63,Base)==15 && Bonus(5,1,63,Base)==9 && Bonus(5,2,63,Base)==6);
+    EXPECT(Bonus(5,3,4032,Base)==18 && Bonus(5,4,4032,Base)==21 && Bonus(5,5,4032,Base)==6);
+    EXPECT(ReloadScale(5,4032,Base)>.78999f && ReloadScale(5,4032,Base)<.79001f);
+    EXPECT(ReloadScale(5,0,Base)==1.f && ReloadScale(4,4032,Base)==1.f);
     EXPECT(!Base.Sanitize(-1) && !Base.Sanitize(4096));
     for (int Lab=0;Lab<=20;++Lab)
     {
@@ -128,7 +132,7 @@ static void Research(FState Base)
             }
         }
     }
-    std::printf("90 studies, 86016 save masks; ");
+    std::printf("108 studies, 86016 save masks; ");
 }
 
 static void Assaults(FState Base)

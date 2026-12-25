@@ -19,7 +19,7 @@ constexpr int StudyPrice(int Slot,int Target) { return 3+3*(Slot%3)+4*Target*Tar
 struct FState
 {
     int Levels[6]={1,0,0,0,0,0};
-    int Research[5]={};
+    int Research[6]={};
     int Stock[6]={};
     int Credits=0, Wins=0;
 
@@ -106,7 +106,7 @@ constexpr bool Build(FState& State,int Site,int Expected)
 constexpr FBill Laboratory(const FState& State,int Role,int Slot,int BuildMask)
 {
     FBill Bill;
-    if (Role<0 || Role>=5 || Slot<0 || Slot>=6 || BuildMask<0 || BuildMask>4095 || !State.Valid()) return Bill;
+    if (Role<0 || Role>=6 || Slot<0 || Slot>=6 || BuildMask<0 || BuildMask>4095 || !State.Valid()) return Bill;
     const int Mask=State.Research[Role], Next=Rank(Mask,Slot)+1;
     if (Next>3) { Bill.Gate=EGate::Maximum; return Bill; }
     Bill.Total=StudyPrice(Slot,Next);
@@ -134,18 +134,19 @@ constexpr bool Study(FState& State,int Role,int Slot,int Expected,int BuildMask)
     return true;
 }
 
-enum class EBenefit { Health, Armor, Speed, Damage, Rate, Duration, Cooldown, Rush };
+enum class EBenefit { Health, Armor, Speed, Damage, Rate, Duration, Cooldown, Rush, Reload };
 struct FNode { EBenefit Stat; int Step; };
-inline constexpr FNode Plans[5][6]={
+inline constexpr FNode Plans[6][6]={
     {{EBenefit::Speed,3},{EBenefit::Armor,1},{EBenefit::Duration,1},{EBenefit::Damage,4},{EBenefit::Rate,2},{EBenefit::Cooldown,1}},
     {{EBenefit::Rate,4},{EBenefit::Damage,3},{EBenefit::Duration,1},{EBenefit::Health,5},{EBenefit::Armor,2},{EBenefit::Cooldown,1}},
     {{EBenefit::Health,6},{EBenefit::Cooldown,2},{EBenefit::Duration,1},{EBenefit::Speed,3},{EBenefit::Armor,1},{EBenefit::Rate,3}},
     {{EBenefit::Armor,2},{EBenefit::Health,4},{EBenefit::Cooldown,2},{EBenefit::Damage,3},{EBenefit::Rate,3},{EBenefit::Duration,1}},
-    {{EBenefit::Armor,2},{EBenefit::Speed,3},{EBenefit::Rush,12},{EBenefit::Health,8},{EBenefit::Rate,3},{EBenefit::Damage,4}}
+    {{EBenefit::Armor,2},{EBenefit::Speed,3},{EBenefit::Rush,12},{EBenefit::Health,8},{EBenefit::Rate,3},{EBenefit::Damage,4}},
+    {{EBenefit::Speed,3},{EBenefit::Armor,2},{EBenefit::Duration,1},{EBenefit::Damage,4},{EBenefit::Reload,5},{EBenefit::Cooldown,1}}
 };
 constexpr int Step(EBenefit Stat)
 {
-    return Stat==EBenefit::Health?3:Stat==EBenefit::Rush?5:(Stat==EBenefit::Speed || Stat==EBenefit::Damage)?2:1;
+    return Stat==EBenefit::Health?3:Stat==EBenefit::Rush?5:(Stat==EBenefit::Speed || Stat==EBenefit::Damage || Stat==EBenefit::Reload)?2:1;
 }
 constexpr int Bonus(int Role,int Slot,int Mask,const FState& State)
 {
@@ -154,11 +155,17 @@ constexpr int Bonus(int Role,int Slot,int Mask,const FState& State)
     return Trained*Node.Step+Lower(Trained,Rank(State.Research[Role],Slot))*Step(Node.Stat);
 }
 constexpr float Rush(int Mask,const FState& State) { return 1.f+.01f*Bonus(4,2,Mask,State); }
+// Apply after choosing the primary, reserve, or previewed gun. Its stats
+// replace the class's starter reload time in each of those paths.
+constexpr float ReloadScale(int Role,int Mask,const FState& State)
+{
+    return Role==5 ? 1.f-.01f*Bonus(Role,4,Mask,State) : 1.f;
+}
 
 template<typename PilotType>
 constexpr void Apply(PilotType& Pilot,int Role,int Mask,const FState& State)
 {
-    if (Role<0 || Role>=5 || !Mask) return;
+    if (Role<0 || Role>=6 || !Mask) return;
     for (int I=0;I<6;++I)
     {
         const float Value=static_cast<float>(Bonus(Role,I,Mask,State));
@@ -172,6 +179,7 @@ constexpr void Apply(PilotType& Pilot,int Role,int Mask,const FState& State)
         case EBenefit::Duration: Pilot.Duration+=Value; break;
         case EBenefit::Cooldown: Pilot.Cooldown-=Value; break;
         case EBenefit::Rush: break;
+        case EBenefit::Reload: break; // Applied after choosing the primary or secondary gun.
         }
     }
 }

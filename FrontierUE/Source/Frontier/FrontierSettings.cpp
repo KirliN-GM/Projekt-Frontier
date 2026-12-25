@@ -7,6 +7,9 @@
 #include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -382,4 +385,19 @@ void AFrontierPilot::EditAccount(bool bName)
         ];
     GetWorld()->GetGameViewport()->AddViewportWidgetContent(TextOverlay.ToSharedRef(),100);
     FSlateApplication::Get().SetKeyboardFocus(Input,EFocusCause::SetDirectly);
+}
+
+UTexture2D* AFrontierHUD::BreacherArt()
+{
+    if (!bTriedBreacherPortrait)
+    {
+        bTriedBreacherPortrait=true;
+        TArray<uint8> Encoded;
+        const FString File=FPaths::ProjectContentDir()/TEXT("FrontierData/Breacher.png");
+        if(FFileHelper::LoadFileToArray(Encoded,*File) && Encoded.Num()<10*1024*1024)
+            BreacherPortrait=FImageUtils::ImportBufferAsTexture2D(Encoded);
+        if (!BreacherPortrait) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_BREACHER Missing portrait")); }
+        else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_BREACHER portrait=%dx%d"),BreacherPortrait->GetSizeX(),BreacherPortrait->GetSizeY()); }
+    }
+    return BreacherPortrait.Get();
 }

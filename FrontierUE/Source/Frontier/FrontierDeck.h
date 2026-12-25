@@ -13,7 +13,7 @@ namespace FrontierDeck
         Bench, Recipe, Variant, ConfirmWork, CommitWork, Guide, Entry, GuideMap, Storage, Inbound, Outbound, Exchange,
         Builds, BuildSlot, BuildRequest, BuildConfirm, Briefing,
         InspectWeapon, InspectKind, InspectGrade, InspectStep, InspectZoom, InspectReset, InspectPan, InspectOrbit,
-        Sticks, PilotVoice, VoiceSample, AimPriority, Dialogue, CrewReplies, Battery, Adaptive };
+        Sticks, PilotVoice, VoiceSample, AimPriority, Dialogue, CrewReplies, Battery, Adaptive, Dossier };
 
     struct FTarget
     {
@@ -43,7 +43,7 @@ namespace FrontierDeck
         int32 Item = 0;
         int32 ImportResult = 0;
         int32 Filter = 0, Sort = 0, Rarity = -1, SlotFilter = -1;
-        bool bPortraits = false, bCollection = false, bFromProfile = false, bBriefing=false;
+        bool bPortraits = false, bCollection = false, bFromProfile = false, bBriefing=false, bDossier=false;
         int32 BaseTab=0,BaseSite=0,BaseSlot=0,BaseRole=0,BaseStatus=0;
         FrontierBase::FRaid Raid;
         int32 Recipe=0, Variant=0, BenchStatus=0;
@@ -81,6 +81,7 @@ namespace FrontierDeck
         void Go(EPage NewPage)
         {
             if (NewPage!=EPage::Inspection) Inspector.Reset();
+            if (Page!=NewPage) bDossier=false;
             Page = NewPage;
             Focus = INDEX_NONE;
             Targets.Reset();

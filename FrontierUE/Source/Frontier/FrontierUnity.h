@@ -7,6 +7,8 @@ namespace FrontierUnity
     constexpr int32 MaxBytes = 2 * 1024 * 1024;
     constexpr int32 MaxItems = 16384;
     constexpr int32 SpeciesCount = 26;
+    // Frozen export schema. Unity stores inactive loadouts in groups of five bits.
+    constexpr int32 ExportClassCount = 5;
 
     struct FTrack
     {
