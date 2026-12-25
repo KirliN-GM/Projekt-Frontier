@@ -3,7 +3,9 @@
 #include "FrontierRigMesh.h"
 #include "FrontierAvatarMotion.h"
 #include "FrontierStudioCapture.h"
+#include "ContentStreaming.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -19,6 +21,7 @@ struct FFrontierAvatarPreview
     TWeakObjectPtr<AActor> Actor;
     TWeakObjectPtr<USceneCaptureComponent2D> Camera;
     double Born=0., LastCapture=-1.;
+    double NextSuitRequest=0.;
     uint64 LastFrame=0;
     double IdleInterval=1./30.;
     float PreviousYaw=0.f;
@@ -261,6 +264,21 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         }
 #endif
         Studio->Dress.Solve(Pilot,FFrontierGait{},0,Clock,0,0,0,0,false,true);
+        // The studio is 1.2 km above the gameplay camera. The deck can stop
+        // world rendering, so report the real portrait lens to mip streaming.
+        // Use the target's resolution as the desired view size.
+        const float Width=float(Capture->TextureTarget->SizeX);
+        const float LensWidth=Width/FMath::Tan(FMath::DegreesToRadians(Capture->FOVAngle*.5f));
+        IStreamingManager::Get().AddViewInformation(Capture->GetComponentLocation(),Width,LensWidth,
+            1.f,false,.12f,Studio->Actor,Pilot.GetWorld());
+        // A scene-capture-only mesh can lose its visible-mip priority as the
+        // main view is hidden. Lease only this suit's device-allowed levels.
+        // Don't suspend streaming for world assets or change any global flag.
+        if(Role==5 && (First || Reframe || Now>=Studio->NextSuitRequest))
+        {
+            if(auto* Suit=Studio->Dress.Skin.Get()) Suit->PrestreamTextures(2.f,false);
+            Studio->NextSuitRequest=Now+1.5;
+        }
         // The automated roster changes class every two frames. Capture the first
         // pose immediately so there is no stale silhouette from the previous class.
         FrontierStudioCapture::Submit(*Capture,First || Reframe);

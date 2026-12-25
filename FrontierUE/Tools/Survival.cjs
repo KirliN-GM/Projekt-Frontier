@@ -1,4 +1,5 @@
 // node Tools/Survival.cjs [seed] [campaigns per class]. Replays both versions.
+// --boss-pairs isolates the change from 091562b. Defaults to 1000 per class.
 // Read-only to the game. Outputs are isolated in Saved/Survival unless --report.
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -11,7 +12,9 @@ let pos=4;
 const int=()=>routes.readInt32LE((pos+=4)-4),num=()=>routes.readFloatLE((pos+=4)-4);
 function skip(size){assert(size>=0 && pos+size<=routes.length);pos+=size;}
 const args=process.argv.slice(2).filter(s=>!s.startsWith('--')).map(Number);
-const [seed=20261223,samples=200]=args;
+const bossPairs=process.argv.includes('--boss-pairs');
+const [seed=bossPairs?20261225:20261223,samples=bossPairs?1000:200]=args;
+if(bossPairs) assert(!process.argv.includes('--calibrate'));
 assert(Number.isInteger(samples)&&samples>0&&samples<=1000);
 assert(Number.isInteger(seed)&&seed>0&&seed<=0xffffffff);
 const input=[];
@@ -49,7 +52,7 @@ for(const m of campaign.maps){
     posts.forEach(p=>send(...p));
 }
 assert.equal(pos,routes.length);
-const out=path.join(process.env.FRONTIER_TEST_OUTPUT || path.join(root,'Saved'),'Survival');
+const out=path.join(process.env.FRONTIER_TEST_OUTPUT || path.join(root,'Saved'),'Survival',bossPairs?'BossPairs-'+seed:'');
 fs.mkdirSync(out,{recursive:true});
 const src=path.join(__dirname,'Survival.cpp'),win=process.platform==='win32';
 const exe=path.join(out,win?'Survival.exe':'Survival');
@@ -64,7 +67,7 @@ if(win){
     execFileSync(path.join(tools,'cl.exe'),['/nologo','/std:c++17','/W4','/WX','/EHsc','/utf-8','/O2',src,'/Fe:'+exe],{cwd:out,env,stdio:'inherit'});
 }else execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror','-O2',src,'-o',exe],{cwd:out,stdio:'inherit'});
 const simulate=(params,runSeed=seed)=>execFileSync(exe,params.map(String),{
-    input:[samples+' '+runSeed,...input.slice(1)].join('\n')+'\n',encoding:'utf8',maxBuffer:24*1024*1024});
+    input:[samples+' '+runSeed,...input.slice(1)].join('\n')+'\n',encoding:'utf8',maxBuffer:48*1024*1024});
 const trials=[[.04,125,20],[.035,130,20],[.03,135,20],[.03,140,20],[.03,145,20],[.025,150,20],[.02,155,20],[.015,160,20]];
 function sensitivity(runSeed,settings){
     const data=[];
@@ -88,7 +91,7 @@ if(process.argv.includes('--calibrate')){
     fs.writeFileSync(path.join(out,'sensitivity-'+seed+'.csv'),csv.join('\n')+'\n');
     process.exit(0);
 }
-const result=simulate([]);
+const result=simulate(bossPairs?['--boss-pairs']:[]);
 const fields='tuned sample role skill map won level dps field boss seconds kills fired hits chest armor guns modules fit grade scrap alloys circuits cores crystals antimatter sets'.split(' ');
 fs.writeFileSync(path.join(out,'campaign.csv'),fields.join(',')+'\n'+result);
 const rows=result.trim().split(/\r?\n/).map(line=>{
@@ -143,6 +146,17 @@ const chests=sum(after,'chest'),pieces=sum(after,'items');
 const grades=campaign.loot.grades.map(g=>g.namePL);
 assert.equal(sum(after,'items'),grades.reduce((n,_,i)=>n+countGrade(after,i),0));
 for(const [a,b] of campaigns.values()){
+    assert(a.length && b.length);
+    if(bossPairs){
+        // Same pilot, natural upgrades and patrol encounters in both arms.
+        // A failed evacuation must never award or artificially reroll loot.
+        for(let i=0;i<Math.min(a.length,b.length);i++){
+            const x=a[i],y=b[i];
+            for(const f of ['skill','dps','kills','field','sets']) assert.equal(x[f],y[f]);
+            if(x.map<=5)for(const f of ['hits','fired','boss','seconds']) assert.equal(x[f],y[f]);
+            if(x.won&&y.won)for(const f of ['chest','guns','modules','armor','grade','fit'])assert.equal(x[f],y[f]);
+        }
+    }
     for(const r of a) if(r.won && b[r.map-1]?.won){
         // Same route and enemy rewards. Extra drops and changed weapon pools
         // deliberately decorrelate the gear rolls after a matching grade roll.
@@ -176,7 +190,7 @@ for(const [id,[a,b]] of campaigns){
         sum(b,'chest'),sum(b,'armor'),sum(b,'guns'),sum(b,'modules'),sum(b,'fit'),...grades.map((_,g)=>countGrade(b,g)),Math.max(...b.map(r=>r.sets))]);
 }
 const report=process.argv.includes('--report');
-if(report){
+if(report && !bossPairs){
     assert.equal(seed,20261223);assert.equal(samples,200);
     assert.equal(finishes(after),pilots);
     assert.equal(chests,after.length);
@@ -188,7 +202,7 @@ if(report){
     assert(usesFullSet(after));
 }
 function usesFullSet(a){ return a.some(r=>r.sets===6); }
-const write=(name,body)=>fs.writeFileSync(path.join(report?path.join(root,'Docs'):out,name),body);
+const write=(name,body)=>fs.writeFileSync(path.join(report&&!bossPairs?path.join(root,'Docs'):out,name),body);
 const csv=a=>'\ufeff'+a.map(row=>row.map(v=>String(v).replaceAll('"','""')).map(v=>/[;"\n]/.test(v)?'"'+v+'"':v).join(';')).join('\n')+'\n';
 write('Przezywalnosc.csv',csv(rowsByMap));
 write('Kampanie.csv',csv(runs));
@@ -196,6 +210,94 @@ const winning=list=>list.filter(r=>r.won);
 const beforeWon=winning(before),afterWon=winning(after);
 const bossP50=list=>list.length?fmt(pct(list,'seconds',.5),1):'—';
 const table=(header,lines)=>[header,header.map(()=> '---'),...lines].map(row=>'| '+row.join(' | ')+' |').join('\n');
+if(bossPairs){
+    if(report){
+        assert.equal(seed,20261225);assert.equal(samples,1000);
+        assert.equal(finishes(before),pilots);assert.equal(finishes(after),pilots);
+        assert.equal(after.length,pilots*16);
+        assert.equal(sum(before,'chest'),before.length);assert.equal(chests,after.length);
+        assert.equal(sum(before,'field'),sum(after,'field'));
+        assert(sum(after,'boss')<sum(before,'boss'));
+        assert.equal(countGrade(after,5),0);
+    }
+    const change=(x,y)=>plural(x)+' → '+plural(y);
+    const severity=(a,b)=>change(sum(a,'boss'),sum(b,'boss'));
+    const final=a=>a.filter(r=>r.map===16);
+    const profiles=[...campaigns.values()];
+    const pairScores=profiles.map(([a,b])=>sum(b,'boss')-sum(a,'boss'));
+    const overall=table(['Wariant','Pełne kampanie','Ewakuacje','Zgony na trasie','Zgony na arenach','Zgony razem','Mediana czasu na arenie'],
+        [before,after].map((a,i)=>[i?'Po':'Przed',plural(finishes(a)),plural(sum(a,'won')),plural(sum(a,'field')),
+            plural(sum(a,'boss')),plural(sum(a,'deaths')),bossP50(winning(a))+' s']));
+    const ranking=table(['Klasa','Ukończone','Zgony razem','Zgony na arenach','W tym Komendant','Śr. zgonów po','Kampanie bez zgonu po','90. percentyl zgonów po'],
+        campaign.classes.map(c=>{
+            const a=before.filter(r=>r.role===c.id),b=after.filter(r=>r.role===c.id);
+            const runsForRole=profiles.map(([,run])=>run).filter(r=>r[0].role===c.id&&finishes(r)).map(run=>({deaths:sum(run,'deaths')}));
+            return [c.namePL,change(finishes(a),finishes(b)),change(sum(a,'deaths'),sum(b,'deaths')),severity(a,b),
+                severity(final(a),final(b)),fmt(sum(b,'deaths')/samples),runsForRole.filter(r=>r.deaths===0).length,
+                runsForRole.length?pct(runsForRole,'deaths',.9):'—'];
+        }));
+    const levels=table(['Mapa','Zgony na arenie','W tym Taran','Zgony na trasie po','Mediana areny po','Mapy bez zgonu po'],
+        campaign.maps.map(m=>{
+            const a=before.filter(r=>r.map===m.id),b=after.filter(r=>r.map===m.id);
+            return [m.id+'. '+m.namePL,severity(a,b),severity(a.filter(r=>r.role===5),b.filter(r=>r.role===5)),
+                sum(b,'field'),bossP50(winning(b))+' s',ratio(noDeaths(b),b.length)];
+        }));
+    const byClass=table(['Klasa','Skrzynie','Ze sprzętem','Pancerze','Broń','Moduły','Zgodne z klasą'],
+        [...campaign.classes,{namePL:'Łącznie',id:-1}].map(c=>{
+            const a=c.id<0?after:after.filter(r=>r.role===c.id);
+            return [c.namePL,plural(sum(a,'chest')),ratio(gross(a),sum(a,'chest')),plural(sum(a,'armor')),
+                plural(sum(a,'guns')),plural(sum(a,'modules')),ratio(sum(a,'fit'),sum(a,'items'))];
+        }));
+    const byGrade=table(['Rzadkość','Pancerze','Broń','Moduły','Sztuki','Udział w sprzęcie'],
+        grades.map((name,i)=>{
+            const a=after.filter(r=>r.grade===i);
+            return [name,...['armor','guns','modules','items'].map(f=>plural(sum(a,f))),ratio(sum(a,'items'),pieces)];
+        }));
+    const summary=`# Frontier UE • Balans bossów z 25 grudnia 2026
+
+Warianty porównano na tych samych ${plural(pilots)} profilach. Każda klasa otrzymała ${plural(samples)} prób przejścia całej kampanii. Wariant „Przed” odtwarza zasady walk z wersji 091562b. „Po” wczytuje nowe parametry z kodu gry. Liczby ze strzałką oznaczają wynik przed korektą i po niej.
+
+${overall}
+
+Na arenach odnotowano o ${ratio(sum(before,'boss')-sum(after,'boss'),sum(before,'boss'))} mniej zgonów. Dla ${plural(pairScores.filter(v=>v<0).length)} profili wynik się poprawił, dla ${plural(pairScores.filter(v=>v>0).length)} pogorszył, a dla ${plural(pairScores.filter(v=>v===0).length)} pozostał taki sam. W końcowym wariancie ${plural(none)} profili ukończyło całą kampanię bez śmierci.
+
+## Zmiany w grze
+
+- Na mapach 6–15 pierwsze ostrzeżenie przed atakiem o zasięgu do 10 m trwa o 0,18 s dłużej. Przy podstawowej prędkości Tarana 4,65 m/s daje to do 84 cm dodatkowego ruchu. Liczy się zasięg techniki bossa. Zasada działa dla każdej klasy, również gdy pilot ma broń dystansową.
+- Komendant na mapie 16 zadaje 50% bazowej siły ataku zamiast 60%. To zmniejszenie przyjmowanych obrażeń o jedną szóstą przy niezmienionym pancerzu. Sekwencje, przejścia faz i pociski zachowują dotychczasowe tempo.
+- HP, pancerz, obrażenia graczy i progi nagród pozostały bez zmian. Karty bossów w bestiariuszu pokazują wartości wyjściowe po korekcie, przed eskalacją faz i redukcją obrażeń przez sprzęt pilota. Komendant uderza tarczą jeden raz.
+
+## Przeżywalność
+
+${ranking}
+
+Średnia obejmuje rozpoczęte kampanie. Ostatnia kolumna wskazuje liczbę zgonów, której nie przekroczyło co najmniej 90% ukończonych kampanii danej klasy. Zgony gracza nie zerują pozostałego życia bossa.
+
+${levels}
+
+## Wyposażenie po ewakuacji
+
+Wydano ${plural(chests)} skrzyń. Sprzęt trafił do ${plural(gross(after))} skrzyń, a ${plural(empty)} pozostało bez wyposażenia. Skrzynia może zawierać do trzech przedmiotów. Średnio na jedną skrzynię przypada ${fmt(pieces/chests,3)} sztuki. Zgodność obejmuje typ broni, wagę pancerza i wspólne moduły, bez sprawdzania miejsca w magazynie.
+
+${byClass}
+
+${byGrade}
+
+Ścieżki losowania sprzętu są takie same w obu wariantach. Program sprawdza każdą parę zakończonych map pod kątem liczby przedmiotów, dopasowania, rzadkości i materiałów. Sprzęt mityczny wymaga mapy 18, poza badanym zakresem.
+
+## Zakres i odtworzenie testu
+
+Symulacja offline działa z krokiem 50 ms, bez uruchamiania silnika. Na mapach 1–15 model przybliża celność, ekspozycję, czas reakcji i ruch. Dla każdego profilu poziom umiejętności wynosi od 0,12 do 0,94. Taran podchodzi na 4,5 m. Strzelba wykorzystuje siedem promieni. Na mapie 16 działa kod pojedynku Komendanta, z pociskami i ruchem pilota wokół celu. Zmiana czasu ataku zmienia też kolejność losowań w walce. Wzrost liczby zgonów w pojedynczej grupie może wystąpić pomimo spadku w całej próbie.
+
+Piloci walczą ze wszystkimi patrolami, rozwijają talenty i korzystają ze zdobytego sprzętu. Model pomija osłony, braki płynności, błędy nawigacji, zakupy i bonusy drużyny. Limit testu wynosi 12 zgonów na jednym bossie. Dane o śmierciach rzeczywistych graczy i wyniki bota w silniku należy analizować oddzielnie.
+
+Z katalogu projektu uruchom \`node Tools/Survival.cjs ${seed} ${samples} --boss-pairs\`. Pliki \`campaign.csv\`, \`Kampanie.csv\`, \`Przezywalnosc.csv\` i \`Survival-25.md\` trafią do \`Saved/Survival/BossPairs-${seed}\`. Wymagane są Node.js i kompilator C++17.
+`;
+    write('Survival-25.md',summary);
+    if(report)fs.writeFileSync(path.join(root,'Docs','Survival-25.md'),summary);
+    console.log('PASS isolated boss pairs',pilots,'deathless campaigns',none,'empty chests',empty,'fit',sum(after,'fit'));
+    process.exit(0);
+}
 const versions=table(['Wariant','Kampanie ukończone','Rozpoczęte mapy','Ewakuacje','Zgony','Zgony na rozpoczętą mapę','Zgony na arenie','Mediana zwycięskiej areny'],
     [before,after].map((a,i)=>[i?'Po':'Przed',finishes(a),plural(a.length),plural(sum(a,'won')),plural(sum(a,'deaths')),fmt(avg(a,'deaths')),plural(sum(a,'boss')),bossP50(winning(a))+' s']));
 const classes=table(['Klasa','DPS przed → po¹','Ukończone przed → po','Zgony po','Na arenie po','Zgony na kampanię po','Bez śmierci na mapie po','Mediana walki po','Dopasowane przedmioty po'],
@@ -275,7 +377,7 @@ Kontrola z innym ziarnem 228919 dała odpowiednio ${fmt(control[0][7],3)} zgonu 
 
 ${comparison}
 
-Limit sumy HP i pancerza bossa solo rośnie od 12 700 na pierwszej mapie do 27 700 na ostatniej, o 1000 na kolejny etap. Dotychczas rósł o 1540, do 35 800. Zachowano proporcje pancerza i zdrowia z Unity, z zaokrągleniem do punktu. Na mapach 13–15 czas ostrzeżenia wydłużono o 0,10 s i zmniejszono obrażenia bossów o 5%. Komendant zadaje 60% wcześniejszych obrażeń. Zachował sekwencje ataków, powtórki ostrzału i eskalację w kolejnych fazach.
+Limit sumy HP i pancerza bossa solo rośnie od 12 700 na pierwszej mapie do 27 700 na ostatniej, o 1000 na kolejny etap. Dotychczas rósł o 1540, do 35 800. Zachowano proporcje pancerza i zdrowia z Unity, z zaokrągleniem do punktu. Na mapach 13–15 czas ostrzeżenia wydłużono o 0,10 s i zmniejszono obrażenia bossów o 5%. Na mapach 6–15 pierwsze ostrzeżenie dla technik o zasięgu do 10 m trwa dodatkowo o 0,18 s dłużej. Komendant zadaje 50% bazowych obrażeń. Zachował sekwencje ataków, powtórki ostrzału i eskalację w kolejnych fazach.
 
 Ostatnia arena korzysta z osobnego modelu ruchu. Gracz krąży wokół środka placu i czasami zatrzymuje się przed strzałem. Na pozostałych mapach pozycjonowanie i reakcje na ostrzeżenia są przybliżone. Przebieg walki z Komendantem zależy od wybranej trasy, dlatego szczególnie ważna jest niezależna weryfikacja w silniku.
 

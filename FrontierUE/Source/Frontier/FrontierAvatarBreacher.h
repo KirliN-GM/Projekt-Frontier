@@ -750,7 +750,7 @@ struct Suit
         else side({0,12.5,-16.2},3.28,12.,.81,kit.trim[3]?kit.trim[3]:Deep,.62);
     }
 
-    void hand(double s,bool first)
+    void hand(double s,bool first,bool moving=false)
     {
         // Glove and cuff share the wrist pivot. Individual phalanges wrap
         // around the grip and support handguard.
@@ -761,6 +761,7 @@ struct Suit
         side({-.4,s*5.54,-6.8},8.1,6.9,1.4,Rail,1.34);
         for(int i=0;i<4;i++)
         {
+            if(moving && (s<0. || i==0)) continue;
             const double z=-3.85-i*2.67;
             panel({4.31,0,z},{4.7,10.,2.59},Black,.86);
             panel({2.85,-s*4.31,z},{5.4,3.57,2.51},Fabric,.76);
@@ -771,7 +772,7 @@ struct Suit
                 for(double y:{-1.,2.}) panel({7.16,s*y,z},{.41,.84,1.46},Black,.13);
             }
         }
-        side({-2.,-s*4.55,-4.8},7.63,3.4,4.,Black,.79,-31.);
+        if(!moving || s>0.) side({-2.,-s*4.55,-4.8},7.63,3.4,4.,Black,.79,-31.);
         if(first)
         {
             skin({{{0,0,1.},6.9,6.9,Black},{{0,0,9},8.2,8.2,kit.gloves},

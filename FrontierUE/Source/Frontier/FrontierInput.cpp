@@ -247,6 +247,16 @@ void AFrontierPilot::Tick(float Seconds)
     }
     // The controller tests can drive the weapon explicitly even with default settings.
     if ((Preferences->bAutoAim && !bCheckRun) || Deck.bSuppressFire) bFire=false;
+#if WITH_DEV_AUTOMATION_TESTS
+    // Optional real trigger / ability test. The normal camera probe stays
+    // neutral. Run each family once, preserving the actual cooldown and ammo.
+    if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierVisual")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierFXProbe")) && FrameIndex<61)
+    {
+        bFire=FrameIndex==19 || FrameIndex==39 || FrameIndex==55;
+        bPower=FrameIndex==12;
+    }
+#endif
     if (!Controls.bDodge && !bPower && (Pads.WeaponPressed || PC->WasInputKeyJustPressed(EKeys::X))) SwitchWeapon();
     if (PC->WasInputKeyJustPressed(EKeys::R) && Reload<=0 && Ammo<Campaign.Classes[RoleIndex].Capacity)
         Reload=FMath::Max(.01f,Campaign.Classes[RoleIndex].Reload);

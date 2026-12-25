@@ -170,7 +170,6 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
             Reload=0.f;
         }
         FieldAnchor = Feet();
-        if (RoleIndex==0 && Suit->GetChildActor()) Suit->GetChildActor()->SetActorHiddenInGame(true);
         if (RoleIndex==1) GetCharacterMovement()->MaxWalkSpeed = Kit.Speed*135;
         if (RoleIndex==3)
         {
@@ -204,6 +203,11 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
         Life=FrontierBalance::Heal(Life,Kit.HP,FMath::Min(Exposure,Seconds));
     }
     if (PowerLeft<=0) return;
+    // Enemies already see a cloaked target from frame zero via PowerLeft.
+    // Leave the suit visible only for the initial helmet activation gesture.
+    if (RoleIndex==0 && Kit.Duration-PowerLeft+Seconds>=.27f)
+        if (auto* ArmorActor=Suit->GetChildActor(); ArmorActor && !ArmorActor->IsHidden())
+            ArmorActor->SetActorHiddenInGame(true);
     if (RoleIndex==4)
     {
         // EnemyMovement.PushAway eases to rest. Keep completed entries until the

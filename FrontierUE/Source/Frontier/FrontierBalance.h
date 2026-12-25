@@ -64,14 +64,17 @@ namespace FrontierBalance
         Armor=Budget-Life;
     }
 
-    // The last three colony arenas have longer, more readable warning windows.
-    // Commandant attacks use a separate projectile system and one damage scale.
-    constexpr float BossWindup(int Map,float Delay)
+    // Let a heavy pilot at 4.5 m sidestep or back out of a close attack.
+    // Reach is the boss ability radius in metres, not the pilot's weapon
+    // range. Do not change combo echoes, ranged timings or early encounters.
+    constexpr float BossWindup(int Map,float Delay,float Reach)
     {
-        return Map>=13 && Map<=15 ? Delay+.10f : Delay;
+        const float Telegraph=Map>=13 && Map<=15 ? Delay+.10f : Delay;
+        return Map>=6 && Map<=15 && Reach>0.f && Reach<=10.f ? Telegraph+.18f : Telegraph;
     }
+    // The Commandant resolves separate projectiles. Scale once, after a hit.
     constexpr float BossDamage(int Map,float Power)
     {
-        return Map==16 ? Power*.60f : Map>=13 && Map<=15 ? Power*.95f : Power;
+        return Map==16 ? Power*.50f : Map>=13 && Map<=15 ? Power*.95f : Power;
     }
 }

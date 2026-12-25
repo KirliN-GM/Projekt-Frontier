@@ -1,4 +1,5 @@
 #include "FrontierCreature.h"
+#include "FrontierMobile.h"
 #include "FrontierReaction.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
@@ -127,6 +128,33 @@ namespace FrontierCreature
             Base=FMath::Min(Base,0.f);
             Height=Top-Base;
             if(Height<=10.f)return false;
+            // Shade downward-facing armour and contact edges in the rest pose
+            // once. Keep luminous attack indicators unchanged. A shaded paint
+            // is shared by every matching corner, including during hit flashes.
+            TArray<int32> Underside;
+            Underside.Init(INDEX_NONE,Palette.Num());
+            for(int32 I=0;I<Bind.Num();++I)
+            {
+                auto& Corner=Bind[I];
+                if(Palette[Corner.Material].Glow)continue;
+                const auto& Point=Points[Corner.Point];
+                const auto& Joint=Poses[Point.Bone];
+                const auto Axis=(Normals[Corner.Normal].Value/Joint.GetScale3D()).GetSafeNormal();
+                if(Joint.TransformVectorNoScale(Axis).Z>=-.35f &&
+                   Joint.TransformPosition(Point.Value).Z-Base>=Height*.08f)continue;
+                int32& Shadow=Underside[Corner.Material];
+                if(Shadow==INDEX_NONE)
+                {
+                    FPaint Dark=Palette[Corner.Material];
+                    Dark.Paint.R=uint8(Dark.Paint.R*74/100);
+                    Dark.Paint.G=uint8(Dark.Paint.G*79/100);
+                    Dark.Paint.B=uint8(Dark.Paint.B*85/100);
+                    if(Palette.Num()>=65536)return false;
+                    Shadow=Palette.Add(Dark);
+                }
+                Corner.Material=uint16(Shadow);
+                BaseColors[I]=Palette[Shadow].Paint;
+            }
             // Bone layouts vary between humanoids, drones and beasts. Weight
             // recoil by the rest height of each joint's geometry, keeping feet planted.
             for(int32 I=0;I<Bones;++I) if(Counts[I]>0)
@@ -162,6 +190,20 @@ namespace FrontierCreature
         TArray<FVector> P,N;
         TArray<FColor> Colors,Tints;
         TArray<FVector3f> Points,Normals;
+        // Bake one continuous wear projection at bind time. Shared corners
+        // agree across joints and the surface does not slide as they move.
+        TArray<FVector2D> DetailUV;
+        void MapDetail(const FSkin& Rig)
+        {
+            DetailUV.Reset(Rig.Bind.Num());
+            const double Scale=1./FMath::Clamp(Rig.Height*.27f,28.f,93.f);
+            for(const auto& Corner:Rig.Bind)
+            {
+                const auto& Point=Rig.Points[Corner.Point];
+                const auto Rest=Rig.Poses[Point.Bone].TransformPosition(Point.Value);
+                DetailUV.Emplace((Rest.X+.53*Rest.Y)*Scale,(Rest.Z-.65*Rest.Y)*Scale);
+            }
+        }
         void Skin(UProceduralMeshComponent& Mesh,const FSkin& Rig,float Idle,float Phase,float Move,
                   float Warn,float Snap,float Hit,float Fall,bool Create,FVector3f Bend,bool Cold)
         {
@@ -205,7 +247,12 @@ namespace FrontierCreature
                 }
             }
             const auto& Paint=Expand(Rig,Joints,Warn,Hit,Fall,Cold);
-            if(Create)Mesh.CreateMeshSection(0,P,Rig.Indices,N,{},Paint,{},false);
+            if(Create)
+            {
+                if(FrontierMobile::Enabled()) DetailUV.Reset();
+                else MapDetail(Rig);
+                Mesh.CreateMeshSection(0,P,Rig.Indices,N,DetailUV,Paint,{},false);
+            }
             else Mesh.UpdateMeshSection(0,P,N,{},Paint,{});
         }
 
@@ -299,14 +346,17 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     const bool Create=!Part || Model!=Index;
     if(!Part)
     {
-        auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+        UMaterialInterface* Paint=nullptr;
+        if(!FrontierMobile::Enabled())
+            Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
+        if(!Paint)Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
         if(!Paint)return false;
         Part=NewObject<UProceduralMeshComponent>(&Owner,NAME_None,RF_Transient);
         Part->SetMobility(EComponentMobility::Movable);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetGenerateOverlapEvents(false);
         Part->SetCanEverAffectNavigation(false);
-        Part->SetCastShadow(!PLATFORM_ANDROID);
+        Part->SetCastShadow(!FrontierMobile::Enabled());
         Part->SetMaterial(0,Paint);
         Mesh=Part;
     }
@@ -420,6 +470,9 @@ bool FFrontierEnemyBudget::RunTest(const FString&)
         if(!TestTrue(TEXT("Same asset"),Num==Rig->Bind.Num() && Indices==Rig->Indices.Num() &&
             Bones==Rig->Bones && Source.Fits(Num*20+Indices*2+Frames*Bones*40)))return false;
         Flat.SetNumUninitialized(Num);
+        Indexed.MapDetail(*Rig);
+        if(!TestTrue(TEXT("Finite bind coordinates"),Indexed.DetailUV.Num()==Num &&
+            !Indexed.DetailUV.ContainsByPredicate([](const FVector2D& UV){return UV.ContainsNaN();})))return false;
         for(auto& V:Flat)
         {
             V.Pos=Source.Vector();
@@ -431,6 +484,11 @@ bool FFrontierEnemyBudget::RunTest(const FString&)
             const uint8 R=Source.Next<uint8>(),G=Source.Next<uint8>(),B=Source.Next<uint8>();
             V.Glow=Source.Next<uint8>()>=204;
             V.Paint=FLinearColor::FromSRGBColor(FColor(R,G,B,255)).ToFColor(false);
+            const auto& Rest=Rig->Poses[V.Bone];
+            const auto Axis=(V.Normal/Rest.GetScale3D()).GetSafeNormal();
+            if(!V.Glow && (Rest.TransformVectorNoScale(Axis).Z<-.35f ||
+               Rest.TransformPosition(V.Pos).Z-Rig->Base<Rig->Height*.08f))
+                V.Paint=FColor(uint8(V.Paint.R*74/100),uint8(V.Paint.G*79/100),uint8(V.Paint.B*85/100),255);
         }
         Source.Cursor+=Indices*2+Frames*Bones*40;
         Corners+=Num;

@@ -74,7 +74,7 @@ def compare_pose(name, mesh, rig, doc):
     return len(names)
 
 
-def transfer(name):
+def transfer(name, surface=None):
     source = INPUT / (name + ".glb")
     blob = source.read_bytes()
     tag = hashlib.sha256(blob).hexdigest()
@@ -83,7 +83,7 @@ def transfer(name):
     asset_types = {base: ue.SkeletalMesh, base+"_Skeleton": ue.Skeleton, base+"_PhysicsAsset": ue.PhysicsAsset}
     obj = {p: existing(p,t,tag) for p,t in asset_types.items()}
     new = not any(obj.values())
-    mat = material(name)
+    mat = surface if surface else material(name)
     if new:
         task = ue.AssetImportTask()
         task.set_editor_properties({"filename": source.as_posix(), "destination_path": OUT,
@@ -108,6 +108,7 @@ def transfer(name):
     if mesh.get_editor_property("materials")[0].get_editor_property("material_interface") != mat:
         raise RuntimeError("Wrong material on "+name)
     ue.log(f"FRONTIER_RIG {name} {count} joints, {base}")
+    return mesh
 
 
 if __name__ == "__main__":

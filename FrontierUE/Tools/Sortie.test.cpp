@@ -20,8 +20,11 @@ constexpr bool SquadBalance()
     for (int i=0;i<Pellets;++i) payload+=Payload(i);
     float hp=120.f,armor=80.f;
     SoloBoss(16,hp,armor);
-    return hp==120.f && armor==80.f && BossWindup(12,1.f)==1.f &&
-        BossWindup(13,1.f)>1.f && BossDamage(13,10.f)<10.f && BossDamage(16,10.f)==6.f &&
+    return hp==120.f && armor==80.f && BossWindup(12,1.f,20.f)==1.f &&
+        BossWindup(5,1.f,4.7f)==1.f && BossWindup(6,1.f,10.f)>1.17f &&
+        BossWindup(6,1.f,10.01f)==1.f && BossWindup(13,1.f,19.f)>1.f &&
+        BossWindup(15,1.f,9.3f)>1.27f && BossWindup(16,1.f,6.04f)==1.f &&
+        BossDamage(12,10.f)==10.f && BossDamage(13,10.f)<10.f && BossDamage(16,10.f)==5.f &&
         InsideField(2,350.*350.,0.) && !InsideField(2,351.*351.,0.) && !InsideField(2,150.*150.,150.) &&
         InsideField(3,600.*600.,0.) && !InsideField(3,601.*601.,0.) &&
         Defence(3,true,true)==.5f && Defence(1,true,true)==.75f && Defence(0,false,true)==.75f &&

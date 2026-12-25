@@ -1,7 +1,10 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
 param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1,
-    [ValidateRange(0,18)][float]$PoseTime)
+    [ValidateRange(0,18)][float]$PoseTime,[switch]$WeaponFX,[switch]$ActionPoses)
+if ($ActionPoses -and $WeaponFX){throw 'Use separate runs for action keyframes and live weapon effects.'}
+if ($ActionPoses){$FieldArms=$true}
+if ($WeaponFX){$FieldArms=$true}
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Package){$Package=Join-Path $root 'Builds\Windows'}
@@ -86,6 +89,8 @@ if ($FieldArms) {
         $flags=@("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
             '-FrontierVerify','-FrontierVisual','-seconds=12','-ResX=1280','-ResY=720','-NoVSync',('-abslog="'+$log+'"'))+$common
         if($DX11){$flags+='-dx11'}
+        if($WeaponFX){$flags+='-FrontierFXProbe'}
+        if($ActionPoses){$flags+='-FrontierPoseAudit'}
         $begin=Get-Date
         $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
         if (!$run.WaitForExit(150000)){ $run.Kill(); throw "Camera timeout $pilot" }
@@ -101,6 +106,36 @@ if ($FieldArms) {
             if (!(Test-Path -LiteralPath $png) -or (Get-Item $png).LastWriteTime -lt $begin -or (Get-Item $png).Length -lt 4096){
                 throw "Missing field shot $png"
             }
+        }
+        if($WeaponFX) {
+            $metal=if($pilot -eq 3){'0'}else{'[1-9][0-9]*'}
+            $mist=if($pilot -eq 3){0}else{1}
+            if($report -notmatch "FRONTIER_DISCHARGE role=$pilot frame=20 shots=\d+ active=1" -or
+                $report -notmatch "FRONTIER_DISCHARGE role=$pilot frame=40 shots=[1-9]\d* active=0 cases=$metal vapor=[01] flash=1" -or
+                $report -notmatch "FRONTIER_DISCHARGE role=$pilot frame=60 shots=[1-9]\d* active=0 cases=$metal vapor=$mist flash=0"){
+                throw "Failed activation, muzzle, ejection or vapor probe for class $pilot. Check $log"
+            }
+            Write-Output "PASS class=$pilot weapon FX and activation"
+        }
+        if($ActionPoses) {
+            foreach($camera in 'Shoulder','Eyes'){
+                $first=[int]($camera -eq 'Eyes')
+                $frame=25+20*$first
+                $distinct=@{}
+                foreach($action in 'Power','Extract','Insert','Ready'){
+                    $png=Join-Path $Output "Saved\Screenshots\Windows\Map$id-$camera-$action.png"
+                    if (!(Test-Path -LiteralPath $png) -or (Get-Item $png).LastWriteTime -lt $begin -or (Get-Item $png).Length -lt 4096){
+                        throw "Missing $action pose in $camera for class $pilot"
+                    }
+                    if (!$report.Contains("FRONTIER_POSE PASS class=$pilot frame=$frame eyes=$first ")) {
+                        throw "Failed $camera $action pose alignment in $log"
+                    }
+                    $distinct[(Get-FileHash -LiteralPath $png).Hash]=$true
+                    $frame+=4
+                }
+                if($distinct.Count -ne 4){throw "Duplicate $camera frames in $log"}
+            }
+            Write-Output "PASS class=$pilot 8 operator poses"
         }
         Write-Output "PASS map=$id class=$pilot gun=$($expected[$pilot]) all cameras"
     }
@@ -151,7 +186,7 @@ if ($Route) {
     }
     return
 }
-$flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-FrontierShowLock','-seconds=12','-ResX=1280','-ResY=720',('-abslog="'+$log+'"'))+$common
+$flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-FrontierShowLock','-seconds=15','-ResX=1280','-ResY=720',('-abslog="'+$log+'"'))+$common
 if($PSBoundParameters.ContainsKey('PoseTime')){
     $flags+='-FrontierPoseTime='+$PoseTime.ToString([Globalization.CultureInfo]::InvariantCulture)
 }

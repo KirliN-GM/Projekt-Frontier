@@ -17,7 +17,7 @@ if (!(Test-Path -LiteralPath "$root\Binaries\Win64\UnrealEditor-Frontier.dll")) 
 [void][System.IO.Directory]::CreateDirectory("$root\Saved")
 $flags = @(
     ('"' + $root + '\Frontier.uproject"'), '/Game/Maps/RedArsenal', '-game', '-FrontierMenuTest', '-DeckFlow',
-    '-benchmark', '-fps=30', '-seconds=12', '-RenderOffscreen', '-windowed', "-ResX=$Width", "-ResY=$Height",
+    '-benchmark', '-fps=30', '-seconds=15', '-RenderOffscreen', '-windowed', "-ResX=$Width", "-ResY=$Height",
     '-dx11','-noraytracing','-NoLoadingScreen','-NoPython','-NoLiveCoding','-NoSound','-NoP4','-unattended',
     '-nosplash','-nopause','-NoCrashDialog','-NoZenAutoLaunch','-DDC-ForceMemoryCache','-NoAssetRegistryCache',
     '-NoEditorDomain','-NoAnalytics',

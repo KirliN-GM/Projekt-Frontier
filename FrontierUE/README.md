@@ -1,5 +1,7 @@
 # Project Frontier w Unreal Engine 5.9
 
+**Model Tarana i walka** · [Pancerz 3D, sześć klas i testy w UE](Docs/Taran.md#model-3d) · [Bilans 6000 kampanii i nagrody](Docs/Survival-25.md)
+
 **Klasy w Windows i UE** · [Taran, zbliżenie 3D, ruch, Wyłom i rozwój postaci](Docs/Taran.md)
 
 **Windows i edytor UE** · [Profile HUD, reakcje na trafienia, raport z misji i wydajność](Docs/UE-Win64-Gameplay.md)

@@ -27,11 +27,23 @@ Każdy talent ma trzy rangi. W każdej gałęzi kolejny talent wymaga co najmnie
 
 W ustawieniach głosu dostępne są Nova, Atlas i Echo. W każdym języku postać ma 12 kwestii, po dwie reakcje na aktywację mocy, przeładowanie, eliminację, unik, trafienie i strzał. Odstępy między wypowiedziami ograniczają ich częstotliwość. Dwa banki PVA1 zawierają łącznie 72 nagrania z napisami.
 
-Portret jest fotorealistyczną ilustracją. W misji i w obrotowym podglądzie gra wyświetla stylizowany model 3D z 19 ruchomymi częściami. Taran nosi hełm z przyciemnionym wizjerem, napierśnik z numerem 06 i pas z pięcioma nabojami. W menu sprawdza zapas amunicji, ogląda broń i unosi pięść. W walce po strzale cofa ramię i wraca do pozycji strzeleckiej. Przy zmianie kierunku biegu przenosi ciężar ciała na nogę podporową.
+## Model 3D
 
-Pełny model ciała ma 38 874 trójkąty. Wariant mobilny używa 19 172 trójkątów. Osobna rękawica w widoku pierwszoosobowym ma odpowiednio 2996 i 1584 trójkąty. Na wysokich ustawieniach Windows reflektor rzuca cienie na pancerz. Podgląd mobilny pomija ten reflektor.
+W menu i misjach Taran korzysta z siatki szkieletowej z ciężkimi płytami, bursztynowym wizjerem, żółtym oznaczeniem lewego naramiennika i nabojami na piersi. Obróć postać w zbliżeniu, by obejrzeć pas, mocowania i plecy. W menu Taran sprawdza zapas amunicji, ogląda broń i unosi pięść. Na wysokich ustawieniach Windows reflektor rzuca cienie na pancerz. Podgląd mobilny pomija ten reflektor.
 
-Wszystkie klasy korzystają z mapy detali powierzchni 1024 × 1024. Cztery pierwsze klasy zachowują własne tekstury kombinezonów. Na metalowych płytach i tkaninie światło inaczej odbija się od zarysowań i przetarć. Pliki materiałów znajdują się w `Content/Frontier/Surfaces`. Generator `Tools/PilotSurface.cjs` zapisuje źródłową teksturę w `Saved/PilotSurface`, a `Tools/PilotSurface.py` odtwarza materiały w edytorze UE z włączoną obsługą Pythona.
+Źródłem modelu jest widok postaci w pozie A, przekształcony przez Tripo H3.1 w Creative Claw. Źródłowy plik GLB zawiera 84 804 trójkąty i nieruchome dłonie. Skrypt `Tools/BreachScan.cjs` dopasowuje postać do 19 kości, przycina mankiety i usuwa nieruchome dłonie. Korpus przed importem ma 80 706 trójkątów i 45 163 wierzchołki. Gra dokłada rękawice, ruchome palce, broń i założony ekwipunek. Poziomy szczegółowości w UE mają progi rozmiaru ekranowego 1, 0,5, 0,25 i 0,125. Profil mobilny rozpoczyna od drugiego poziomu. W razie braku zasobu gra zachowuje wcześniejszy model segmentowy.
+
+Gotowa siatka znajduje się w `Content/Frontier/Skinned/Breacher/SkeletalMeshes`. Materiał `M_BreachCeramic` i trzy mapy 4096 × 4096 znajdują się obok w `BreachMaterials`. Materiał korzysta z koloru, chropowatości, metaliczności i normalnych. Zapisany plik projektu zawiera wszystkie zasoby potrzebne do gry.
+
+Do ponownego importu służy lokalny plik `Tools/TaranRaw.glb` o skrócie SHA-256 `CD3134A67555256072195B2DD31616391A771BB7761631B4F84B6BE4D90CAE46`. W katalogu projektu wykonaj `node Tools/BreachScan.cjs Tools/TaranRaw.glb`, a następnie uruchom w UE 5.9 skrypt `Tools/BreachScan.py` przez wtyczkę Python. Skrypt przypisuje materiał po imporcie samej geometrii. Zmiana geometrii wymaga czystego docelowego pakietu, ponieważ importer chroni istniejące zasoby przed nadpisaniem inną siatką.
+
+## Klasy i animacja
+
+Pozostałe pięć klas zachowuje własne modele bazowe. Nowe elementy geometrii w `FrontierPilotKit.h` dodają m.in. dalmierz Zwiadowcy, osłonę Szturmowca, oznaczenie ratunkowe Medyka i mocowania Tytana. Elementy korzystają z materiałów w `Content/Frontier/Surfaces`. Zakładany przedmiot zastępuje odpowiednią część zestawu.
+
+Każda klasa ma własny ruch przeładowania i aktywacji. Zwiadowca sięga do hełmu, Szturmowiec dociska kolbę, Medyk kieruje dłoń do drużyny, Technik sprawdza terminal, Tytan opiera ciężar na przedniej nodze, a Taran przeładowuje strzelbę podczas Wyłomu. Czasy działania umiejętności są niezależne od długości animacji.
+
+Ruch palców dłoni podtrzymującej broń jest widoczny w kamerze pierwszoosobowej wszystkich klas oraz w modelu Tarana. Profil mobilny upraszcza zgięcia paliczków. Łuski broni kinetycznej odbijają się od podłoża, lecz nie wykrywają ścian. Podgląd mobilny zmniejsza pulę efektów i wyłącza dodatkowe światło przy lufie.
 
 ## Weryfikacja
 
@@ -45,7 +57,19 @@ Zrzuty z testów są w `Builds/Windows/QA-UE/Taran`. Testy wykonano na Windows, 
 - `Tools/PilotVoice.ps1 -VerifyOnly` weryfikuje wszystkie 432 próbki i 144 napisy sześciu klas. Skrypt nie nadpisuje nagrań Tarana. Do ponownego złożenia jego banków z prywatnych nagrań służy `Tools/PackBreacher.cjs`.
 - `node Tools/Survival.cjs` symuluje rozwój i losowanie ekwipunku. Przy ziarnie 20261223 Taran ukończył 200 kampanii, z czego 48 bez śmierci. Odnotowano 572 zgony, w tym 447 podczas walk z bossami. Model zakłada podejście na 4,5 m i pomija osłony. To osobny test od przejścia map przez bota w silniku.
 
-### Test wersji Windows z 25 grudnia 2026
+### Test nowej siatki i balansu z 25 grudnia 2026
+
+Wersja Windows DX11 i profil mobilny Windows przeszły po 41 widoków menu. Testy misji objęły 18 widoków z trzech kamer, 48 ujęć podczas aktywacji i przeładowań oraz 18 ujęć efektów wystrzału. W 24 momentach chwytu odległość od punktu mocowania magazynka wyniosła 0,00000 cm w logu. To pomiar położenia dłoni względem punktu odniesienia. Poszczególne palce mogą wnikać w obudowę broni.
+
+Bot w UE ukończył Taranem wszystkie 16 osobno uruchamianych map. Po korekcie balansu podczas walk z bossami zginął 58 razy, poza arenami 6 razy. Łącznie były 64 zgony wobec wcześniejszych 67. Najwięcej problemów nadal sprawia mu mapa 15. Ostatnia korekta po tym teście dotyczyła wyłącznie wczytywania tekstur w podglądzie menu.
+
+| Mapa | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Zgony | 2 | 1 | 3 | 2 | 2 | 4 | 4 | 4 | 5 | 5 | 5 | 6 | 6 | 5 | 7 | 3 |
+
+Oddzielne [porównanie 1000 kampanii na klasę](Survival-25.md) używa symulacji walki z rozwojem wyposażenia. W tej próbie liczba zgonów na arenach spadła o 10,74%. Wyniki obu metod opisują różne zachowania i warunki walki.
+
+### Poprzedni test Windows z 25 grudnia 2026, wersja 091562b
 
 Bot grający Taranem ukończył każdą z 16 map w osobnej próbie. W teście z wyłączonym renderowaniem odnotowano 67 zgonów i 67 odrodzeń. Na areny bossów przypadły 62 zgony (92,5%). Najwięcej było ich na mapie 15. To wynik konkretnego sposobu sterowania botem. Nie mierzy liczby klatek na telefonie ani średniej liczby zgonów innych graczy.
 

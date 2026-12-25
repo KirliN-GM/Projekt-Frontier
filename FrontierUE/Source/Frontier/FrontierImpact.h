@@ -3,17 +3,18 @@
 #include "FrontierFrustum.h"
 #include "FrontierReaction.h"
 #include "FrontierCombatFX.h"
+#include "FrontierDischargeView.h"
 #include "FrontierMobile.h"
 #include "FrontierRigMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-// Transient geometry owned by this sortie. The four batches never collide, cast
+// Transient geometry owned by this sortie. The batches never collide, cast
 // shadows or influence the navmesh. No components or materials per shot.
 namespace FrontierImpact
 {
-    enum ELayer { Hot, Ion, Plate, Char, Layers };
+    enum ELayer { Hot, Ion, Plate, Char, Shell, Layers };
     struct FBatch
     {
         TWeakObjectPtr<UInstancedStaticMeshComponent> Mesh;
@@ -86,12 +87,13 @@ namespace FrontierImpact
         TArray<FTrace> Traces;
         TArray<FMark> Marks;
         FrontierCombatFX::FWaves Waves;
+        FrontierDischarge::FStage Weapon;
         // Never consume the RNG of a mission, AI, reward roll or weapon.
         FRandomStream Stream{0x17ACA42};
         int32 Detail=0;
         bool Contact=false;
 
-        void Init(AActor& Owner,UMaterialInterface* Metal,UMaterialInterface* Glow)
+        void Init(AActor& Owner,UMaterialInterface* Metal,UMaterialInterface* Glow,int32 Role,int32 Shots)
         {
             if(!Metal || !Glow)return;
             FrontierRigMesh::FBuilder Streak,Chip,Mark;
@@ -105,17 +107,34 @@ namespace FrontierImpact
             Batch[Ion].Init(Owner,Tail,Glow,{.13f,2.38f,5.1f});
             Batch[Plate].Init(Owner,Chip.Bake(Metal),nullptr,FLinearColor::White);
             Batch[Char].Init(Owner,Mark.Bake(Metal),nullptr,FLinearColor::White);
+            Batch[Shell].Init(Owner,Weapon.Init(Owner,Role,Shots,Metal),nullptr,FLinearColor::White);
             Sparks.Reserve(FrontierReaction::SparkBudget(3));
             Traces.Reserve(FrontierReaction::TraceBudget(3));
             Marks.Reserve(FrontierReaction::MarkBudget(3));
         }
         bool Ready() const { return Batch[Hot].Mesh.IsValid() && Batch[Ion].Mesh.IsValid(); }
 
+        void Select(int32 Role,int32 Shots)
+        {
+            if(Weapon.Role==Role || !Batch[Plate].Mesh.IsValid())return;
+            auto* Owner=Batch[Plate].Mesh->GetOwner();
+            if(!Owner)return;
+            Weapon.Reset(Shots);
+            auto* NewCase=Weapon.Init(*Owner,Role,Shots,Batch[Plate].Mesh->GetMaterial(0));
+            if(auto* Part=Batch[Shell].Mesh.Get())
+            {
+                Part->ClearInstances();
+                if(NewCase)Part->SetStaticMesh(NewCase);
+            }
+            else if(NewCase)Batch[Shell].Init(*Owner,NewCase,nullptr,FLinearColor::White);
+        }
+
         void Advance(float Dt,int32 Quality)
         {
             Detail=FrontierReaction::Quality(Quality);
             if(FrontierMobile::Enabled()) Detail=FMath::Min(Detail,2);
             Waves.Advance(Dt,Detail,FrontierMobile::Enabled());
+            Weapon.Advance(Dt,Detail);
             for(int32 I=Sparks.Num()-1;I>=0;--I)
             {
                 auto& S=Sparks[I];
@@ -245,10 +264,15 @@ namespace FrontierImpact
                 Rim.Emplace(Wheel.Jet[I],Centre,FVector(.01*Reach*Pulse,.024*Width*Pulse,.024*Width*Pulse));
             }
         }
-        void Render(const FFrontierFrustum& Camera,const FVector& Muzzle)
+        void Render(const FFrontierFrustum& Camera,const FVector& Muzzle,const FVector& Feet,const FVector& Forward,bool FirstPerson)
         {
             if(!Ready())return;
             for(auto& Layer:Batch)Layer.Transforms.Reset();
+            const FrontierDischarge::FJets Jets{Batch[Hot].Transforms,Batch[Ion].Transforms};
+            Weapon.Flash(Jets,FirstPerson);
+            Weapon.Activate(Jets,Feet,Forward,FirstPerson);
+            Weapon.Ejected(Batch[Shell].Transforms,Camera);
+            Weapon.Clouds.Draw(Camera);
             for(const auto& Wave:Waves.Active)
                 if(!Camera.Outside(Wave.Base))DrawWave(Wave);
             for(const auto& T:Traces)

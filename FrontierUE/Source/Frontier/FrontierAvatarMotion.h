@@ -139,31 +139,60 @@ namespace FrontierAvatarMotion
         double X,Y,Z,Pitch,Yaw,Roll;
         double HandX,HandY,HandZ;
         double Drop,Scale,Spare;
+        double Cant, Rise, Sweep, Pump, Thumb;
     };
     constexpr double Phase(double Remaining,double Duration)
     {
         return Remaining>0 && Duration>0 ? Clamp(1.-Remaining/Duration) : -1.;
     }
-    constexpr FExchange Reload(int Role,bool Laser,double T,double Balance)
+    struct FReloadStyle
     {
-        // ScoutFeed and AlignGrip. Both hands and the magazine share a pivot.
+        double Exit,Return,Down,Back,Out,Tip,Roll,Raise,Cant,Sweep;
+    };
+    // The magazine, the supporting hand and its fingers use one timing
+    // source. Local offsets are relative to the socket in FrontierArms.
+    constexpr FExchange Reload(int Role,bool Laser,double T,double Balance,int Clip=0)
+    {
+        constexpr FReloadStyle Styles[]={
+            // Withdraw the sniper box vertically, then cant the receiver in.
+            {.36,.555,13.3,1.8,5.1,-8.,-6.,14.,28.,14.},
+            // Rock an angled service magazine forward past the well.
+            {.34,.53,15.2,-2.8,7.3,22.,-18.,9.,40.,18.},
+            // A short, close-to-vest exchange on the compact weapon.
+            {.31,.505,10.4,4.2,3.8,-13.,-24.,5.,23.,-6.},
+            // Quarter-turn the laser cell after it clears the locking tabs.
+            {.375,.55,13.9,1.4,6.1,7.,-4.,-4.,48.,11.},
+            // Uncouple the belt feed sideways before lowering the box.
+            {.39,.56,6.4,3.1,16.3,-4.,11.,6.,20.,10.},
+            // Clear the long shotgun magazine, seat it, then cycle the slide.
+            {.37,.545,17.4,4.4,6.9,-17.,-11.,11.,32.,15.}};
+        const auto& S=Styles[Role];
         const bool Heavy=Role==4;
-        const double Hold=Pulse(T,0,.19,.77,1);
-        const double Grasp=Pulse(T,0,.20,.76,1);
-        const double Pull=Pulse(T,.20,.45,.50,.68);
+        const bool Drum=!Heavy && Clip==2;
+        const double Hold=Pulse(T,0,.19,.77,.992);
+        const double Grasp=Pulse(T,.015,.2,.76,Role==5?.865:.982);
+        const double Pull=Pulse(T,.2,S.Exit,.585,.68);
         const double Latch=Pulse(T,.68,.72,.72,.76);
-        const double Tilt=Pulse(T,.29,.45,.50,.62);
-        const double Swing=Pull*Pull;
-        const double Travel=Laser?12.3:Role==2?9.9:Role==0?11.5:Role==3?13.9:Role==5?15.7:13.2;
-        const double X=Heavy?1.9-4.*Swing:8.4-3.5*Swing;
-        const double Y=Heavy?-29.6-(Laser?10.7:13.2)*Pull+.9*Latch:-3.5-8.2*Swing;
-        const double Z=Heavy?-21.1-3.5*Swing:(Role==2?-3.2:-4.7)-Travel*Pull+.7*Latch;
+        const double Tilt=Pulse(T,S.Exit-.045,.445,S.Return,.614);
+        const double Swing=Pulse(T,S.Exit-.077,.44,S.Return,.64);
+        const double Belt=Pulse(T,.45,.51,.51,.623);
+        const double Twist=Laser && !Drum ? Pulse(T,.11,.203,.65,.736) : 0.;
+        const double X=(Heavy?1.9:8.4)-(S.Back+(Clip==1?1.7:Clip==3?-1.4:0.))*Swing-(Heavy?3.:6.)*Belt;
+        const double Y=(Heavy?-29.6:-3.5)-(S.Out+(Drum?4.:0.))*(Heavy?Pull:Swing)
+            +(Heavy?.9*Latch:0.)-2.*Belt;
+        const double Z=(Heavy?-21.1:Role==2?-3.2:-4.7)
+            -(S.Down+(Drum?3.5:0.))*(Heavy?Swing:Pull)+.7*Latch-5.7*Belt;
+        const double Pump=Role==5?-7.8*Pulse(T,.87,.918,.923,.986):
+                          Role==0?-3.8*Pulse(T,.794,.852,.858,.943):
+                          Role==4?-2.6*Pulse(T,.748,.815,.817,.883):0.;
         const double SupportX=(Heavy?19.4:Role==0?21.2:Role==2?15.1:Role==3?17.4:Role==5?24.3:18.7)+(Heavy?0.:Balance);
         const double Arc=4.*Grasp*(1.-Grasp);
         const double Drop=Clamp((T-.45)/.24);
-        return {Hold,Grasp,Pull,Latch,X,Y,Z,Tilt*(Laser?16:-12),Tilt*15,Tilt*(Heavy?11:-18),
-            SupportX*(1.-Grasp)+X*Grasp,(Heavy?-36.:-2.2)*(1.-Grasp)+Y*Grasp-4.4*Arc,
+        return {Hold,Grasp,Pull,Latch,X,Y,Z,Tilt*S.Tip,(Drum?11.:15.)*Tilt+52.*Twist,Tilt*(S.Roll+(Drum?8.:0.)),
+            (SupportX+Pump)*(1.-Grasp)+X*Grasp,(Heavy?-36.:-2.2)*(1.-Grasp)+Y*Grasp-4.4*Arc,
             (Heavy?9.:Role==5?2.75:-.1)*(1.-Grasp)+Z*Grasp-4.3*Arc,
-            Drop,T>=.45 && T<.69 ? 1.-Ramp(Drop,.74,1):0.,T>=.45 ? 1.-Ramp(T,.45,.50):0.};
+            Drop,T>=.45 && T<.69 ? 1.-Ramp(Drop,.74,1):0.,T>=.45 ? 1.-Ramp(T,.484,.531):0.,
+            S.Cant+(Drum?4.:0.),S.Raise,S.Sweep,Pump,
+            Pulse(T,.065,.132,.136,.207)+.7*Pulse(T,.423,.46,.484,.556)+.96*Pulse(T,.743,.797,.813,.89)};
     }
 }

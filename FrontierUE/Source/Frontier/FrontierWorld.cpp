@@ -62,6 +62,7 @@ namespace FrontierWeather
     {
         FArt Art;
         const EProp Kind=EProp(Index);
+        const bool Fine=!FrontierMobile::Enabled();
         if(Kind==EProp::Fuel || Kind==EProp::Plasma)
         {
             const uint32 Body=Index?0x225498:0xA72A20;
@@ -69,6 +70,14 @@ namespace FrontierWeather
             Art.Tube({0,0,1},{0,0,204},54,54,Body,16);
             Art.Tube({0,0,204},{0,0,219},54,29,Rim,16);
             Art.Tube({0,0,219},{0,0,225},21,21,Frame);
+            Art.Tube({0,0,225},{0,0,229},17,16,Band,12);
+            Art.Tube({0,0,229},{0,0,232},11,11,Frame);
+            Art.Box({0,0,233},{5,17,3},Trim);
+            for(double S:{-1.,1.})
+            {
+                for(double Y:{-21.,21.})Art.Box({S*32,Y,219},{7,7,24},Frame);
+                Art.Box({S*32,0,232},{7,49,6},Rim);
+            }
             for(double H:{3.,45.,152.,196.})
             {
                 Art.Tube({0,0,H},{0,0,H+9},59,59,Frame,16);
@@ -80,6 +89,14 @@ namespace FrontierWeather
                 Art.Box(Rot.RotateVector({55,0,105}),{4,41,57},Trim,Rot);
                 Art.Box(Rot.RotateVector({58,0,113}),{3,9,24},Frame,Rot);
                 Art.Box(Rot.RotateVector({58,0,90}),{3,9,8},Frame,Rot);
+                Art.Box(Rot.RotateVector({54,0,69}),{4,41,7},Band,Rot);
+                if(Fine)
+                {
+                    Art.Box(Rot.RotateVector({39,39,103}),{6,13,99},Frame,{0,45.+90.*I,0});
+                    Art.Box(Rot.RotateVector({42,42,113}),{3,6,46},Band,{0,45.+90.*I,0});
+                    for(double Y:{-16.,16.}) for(double Z:{81.,129.})
+                        Art.Box(Rot.RotateVector({58,Y,Z}),{3,4,4},Rim,Rot);
+                }
             }
         }
         else if(Kind==EProp::Barricade)
@@ -88,6 +105,13 @@ namespace FrontierWeather
             for(double Side:{-132.,132.}) Art.Box({0,Side,67},{75,28,134},Rim);
             for(double H:{35.,114.}) Art.Box({0,0,H},{56,319,11},Trim);
             for(int32 J=-3;J<=3;++J) Art.Box({0,35.*J,75},{51,15,67},Amber,{0,0,22});
+            for(double Y:{-132.,132.})
+            {
+                Art.Box({0,Y,7},{90,51,14},Frame);
+                Art.Box({0,Y,133},{76,30,7},Frame);
+                Art.Box({0,Y,137},{44,15,3},Amber);
+                if(Fine)for(double H:{37.,109.})Art.Tube({-40,Y,H},{40,Y,H},7,7,Frame,6);
+            }
         }
         else
         {
@@ -96,9 +120,26 @@ namespace FrontierWeather
             for(double S:{-1.,1.}) for(double T:{-1.,1.})
                 Art.Box({S*73,T*73,Height*.5},{18,18,Height},Frame);
             for(double H:{10.,Height-10.}) Art.Box({0,0,H},{164,164,17},Rim);
+            Art.Box({0,0,Height-1.},{132,132,5},Frame);
+            Art.Box({0,0,Height+2.},{121,111,3},Kind==EProp::Module?0x364757:0x795644);
+            for(double Y:{-42.,42.})Art.Box({0,Y,Height+4.},{146,11,3},Rim);
+            if(Kind==EProp::Module)
+            {
+                Art.Tube({0,0,Height+2.},{0,0,Height+5.},34,32,Frame,12);
+                for(int32 J=-2;J<=2;++J)
+                    Art.Box({0,J*10.,Height+6.},{56.-3.*J*J,4,3},Rim);
+                Art.Box({-49,0,Height+5.},{8,47,3},Ice);
+            }
+            else for(double Y:{-11.,11.}) Art.Box({0,Y,Height+4.},{67,11,3},Amber);
             for(int32 I=0;I<4;++I)
             {
                 const FRotator Rot(0,90*I,0);
+                if(Fine)for(double Y:{-42.,42.})
+                {
+                    Art.Box(Rot.RotateVector({81,Y,Height-10.}),{10,19,24},Frame,Rot);
+                    Art.Box(Rot.RotateVector({87,Y,Height-11.}),{5,12,7},Trim,Rot);
+                    Art.Box(Rot.RotateVector({66,Y,Height+5.}),{24,18,6},Frame,Rot);
+                }
                 for(double Y:{-48.,48.}) Art.Box(Rot.RotateVector({77,Y,Height*.5}),{8,12,Height-20},Frame,Rot);
                 for(int32 J=0;J<6;++J) Art.Box(Rot.RotateVector({77,0,34.+J*(Height-84.)/6}),{7,69,6},Frame,Rot);
                 Art.Box(Rot.RotateVector({78,0,Height-42.}),{6,51,10},Kind==EProp::Module?Ice:Amber,Rot);
@@ -207,6 +248,13 @@ void FFrontierEnvironment::Chamber(FrontierWeather::FWorkshop& W)
             Body.Box({K,S*212,214},{8,6,63},Ice);
         }
         Body.Box({-234,S*165,150},{8,11,245},Amber);
+        Body.Box({-237,S*190,160},{13,33,61},Frame);
+        for(double Z:{144.,159.,174.})Body.Box({-245,S*190,Z},{4,20,7},Ice);
+        for(double H:{47.,218.})
+        {
+            Panel.Box({-15,S*125,H-143.},{9,47,21},Frame);
+            Panel.Box({-20,S*120,H-143.},{5,26,9},Amber);
+        }
         Body.Box({-332,S*136,4},{151,7,5},Ice);
         Body.Box({-344,S*38,4},{8,82,5},Trim,{0,S*41,0});
         Body.Box({116,S*71,41},{79,9,77},Rim);
@@ -236,6 +284,12 @@ void FFrontierEnvironment::Chamber(FrontierWeather::FWorkshop& W)
         for(double Side:{-1.,1.}) Canopy.Box({I*91.,Side*198,15},{53,12,8},Rim);
     }
     Canopy.Box({-201,0,17},{8,150,9},Ice);
+    for(double S:{-1.,1.})
+    {
+        Canopy.Box({0,S*232,8},{453,15,7},Rim);
+        for(int32 I=-4;I<=4;++I)
+            Canopy.Box({I*46.,S*232,13},{19,14,4},Amber,{0,S*24,0});
+    }
     const auto Yaw=Room.Rotator();
     auto At=[&](FVector V){return Room.TransformPosition(V);};
     Roof=W.Model(Canopy.Bake(W.Metal),At({0,0,301}),Yaw);
@@ -324,7 +378,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     S.Alarm=W.Flash(P.Feet(),{1.f,.047f,.012f},920);
     S.Blast=W.Flash(P.Feet(),FLinearColor::White,770);
     auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
-    S.Impacts.Init(*Site,W.Metal,Glow);
+    S.Impacts.Init(*Site,W.Metal,Glow,P.RoleIndex,P.Debrief.Shots);
     if(P.Cube && Glow)
     {
         auto* Snow=NewObject<UInstancedStaticMeshComponent>(Site);
@@ -447,6 +501,7 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
         else Say(En?TEXT("Bounty expired"):TEXT("Upłynął czas zlecenia"));
     }
     S.Atmosphere(Here,P.Preferences->Quality);
+    S.Impacts.Select(P.RoleIndex,P.Debrief.Shots);
     S.Impacts.Advance(Seconds,P.Preferences->Quality);
     S.Incoming.Advance(Seconds);
     if(S.Marker.Age<1.f)S.Marker.Age+=Seconds;
@@ -522,7 +577,51 @@ bool FFrontierWorld::Traces3D() const
 
 void FFrontierWorld::Present(AFrontierPilot& P)
 {
-    if(State && P.View)State->Impacts.Render(FFrontierFrustum(*P.View),P.VisualMuzzle());
+    if(!State || !P.View || !State->Impacts.Ready())return;
+    auto& Stage=State->Impacts.Weapon;
+    const FVector Feet=P.Feet(), Muzzle=P.VisualMuzzle();
+    // Shot traces are resolved before the current animation. Re-read the gun
+    // after IK so flash and ejection track the weapon even in first person.
+    const int32 Count=Stage.Triggers.Fire(P.Debrief.Shots);
+    if(Count>0)
+    {
+        FVector Bore=P.FiringDirection();
+        FVector Port=Muzzle-Bore*46.+P.GetActorRightVector()*5.;
+        for(const auto& Layer:P.SuitRig.Layers)
+        {
+            if(Layer.Joint!=FrontierRig::Gun || !Layer.Piece.IsValid())continue;
+            const auto& T=Layer.Piece->GetComponentTransform();
+            Bore=T.GetRotation().GetAxisX();
+            Port=T.TransformPosition(FVector(P.RoleIndex==4?16.:9.,6.,P.SuitRig.BarrelTip.Z-1.6));
+            break;
+        }
+        double Ground=Feet.Z;
+        if(FrontierDischarge::Gear(P.RoleIndex).Eject)
+        {
+            // A single downward sample per trigger accounts for jumps, ramps
+            // and upper levels. No per-particle traces or rigid body tick.
+            FHitResult Landing;
+            if(P.GetWorld()->LineTraceSingleByChannel(Landing,Feet+FVector(0,0,9),Feet-FVector(0,0,680),
+               ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FrontierSpentFloor),false,&P)))
+                Ground=Landing.ImpactPoint.Z;
+        }
+        Stage.Discharge(Count,Muzzle,Bore,Port,P.GetVelocity(),Ground);
+    }
+    if(Stage.Triggers.Activate(P.PowerLeft>0.f && P.Life>0.f))
+    {
+        Stage.Base=P.FieldAnchor;
+        Stage.Cast=0.f;
+    }
+    State->Impacts.Render(FFrontierFrustum(*P.View),Muzzle,Feet,P.GetActorForwardVector(),P.bEyes);
+#if WITH_DEV_AUTOMATION_TESTS
+    if(P.bCheckRun && (P.FrameIndex==19 || P.FrameIndex==39 || P.FrameIndex==59)
+       && FParse::Param(FCommandLine::Get(),TEXT("FrontierFXProbe")))
+    {
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_DISCHARGE role=%d frame=%d shots=%d active=%d cases=%d vapor=%d flash=%d"),
+            Stage.Role,P.FrameIndex+1,Stage.Triggers.Rounds,int32(Stage.Cast<.6f),Stage.Brass.Num(),
+            int32(Stage.Clouds.Sheet.IsValid() && Stage.Clouds.Sheet->IsVisible()),int32(Stage.Age<.05f));
+    }
+#endif
 }
 
 void FFrontierWorld::Contact(AFrontierPilot& P,const FVector& Point,const FVector& Direction,
@@ -613,6 +712,7 @@ void FFrontierWorld::ResetFeedback(AFrontierPilot& P)
     if(State->Blast.IsValid())State->Blast->SetIntensity(0);
     auto& Fx=State->Impacts;
     Fx.Waves.Active.Reset();
+    Fx.Weapon.Reset(P.Debrief.Shots);
     Fx.Sparks.Reset();
     Fx.Traces.Reset();
     Fx.Contact=false;
@@ -981,6 +1081,28 @@ bool FFrontierCombatFXTest::RunTest(const FString&)
         TestEqual(TEXT("One rim and six jets"),Instances.Num(),18);
         for(const auto& Pose:Instances)
             TestTrue(TEXT("Finite effect transforms"),Pose.IsValid() && Pose.GetScale3D().GetMin()>0.);
+    }
+    FrontierDischarge::FStage Stage;
+    TArray<FTransform> Warm,Cool;
+    const FrontierDischarge::FJets Beams{Warm,Cool};
+    for(const bool Budget:{false,true})for(int32 Pilot=0;Pilot<6;++Pilot)
+    {
+        Stage.Mobile=Budget;
+        Stage.Role=Pilot;
+        Stage.Cast=FrontierDischarge::Gear(Pilot).Peak;
+        Stage.Activate(Beams,FVector::ZeroVector,FVector::ForwardVector,false);
+        TestTrue(TEXT("Class gesture creates geometry"),Warm.Num()+Cool.Num()>0);
+        Warm.Reset();
+        Cool.Reset();
+        Stage.Discharge(1,FVector(100,0,150),FVector::ForwardVector,FVector(40,0,145),FVector::ZeroVector,0.);
+        TestEqual(TEXT("One casing except sealed cells"),Stage.Brass.Num(),Pilot==3?0:1);
+        Stage.Flash(Beams,false);
+        TestTrue(TEXT("Muzzle responds to trigger"),Warm.Num()+Cool.Num()>0);
+        Warm.Reset();
+        Cool.Reset();
+        Stage.Advance(3.f,0);
+        TestTrue(TEXT("Spare slots recovered"),Stage.Brass.IsEmpty() && Stage.Clouds.Fumes.IsEmpty());
+        Stage.Reset(0);
     }
     return true;
 }

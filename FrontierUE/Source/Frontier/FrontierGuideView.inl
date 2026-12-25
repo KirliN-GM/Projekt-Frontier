@@ -76,11 +76,26 @@
         for (int32 N=0;N<(Final?6:Family?0:2);++N)
         {
             const auto& M=Card.Moves[N];
-            const auto& Move=Final?FrontierEncounters::Finals[Area].Actions[N]:FrontierEncounters::Species[Id].Attacks[N];
+            auto Move=Final?FrontierEncounters::Finals[Area].Actions[N]:FrontierEncounters::Species[Id].Attacks[N];
+            if (Final)
+            {
+                // Show phase-one figures, before player mitigation. The
+                // Commandant's shield is a single strike in FrontierDuel.
+                if (Area==15)
+                {
+                    constexpr int Order[]={FFrontierDuel::Suppression,FFrontierDuel::Battery,FFrontierDuel::Breach,
+                        FFrontierDuel::Shield,FFrontierDuel::Lockdown,FFrontierDuel::Barrage};
+                    const auto Detail=FFrontierDuel::Technique(Order[N]);
+                    Move.Power=Detail.Power; Move.Delay=Detail.Delay; Move.Reach=Detail.Range;
+                    if (Order[N]==FFrontierDuel::Shield) Move.Count=1;
+                }
+                Move.Delay=FrontierBalance::BossWindup(Area+1,Move.Delay,Move.Reach);
+                Move.Power=FrontierBalance::BossDamage(Area+1,Move.Power);
+            }
             const float Y0=282+N*63.f;
             Box(832,Y0,550,56,N>=4?Active:Glass);
             Text(L(M.PL,M.English),845,Y0+28,241,15,N>=4?Gold:White);
-            Text(FString::Printf(TEXT("%.1f m    /    %.2f s    /    %d × %.0f"),Move.Reach,Move.Delay,Move.Count,Move.Power),1096,Y0+28,271,14,Ice,1);
+            Text(FString::Printf(TEXT("%.1f m   /   %.2f s   /   %d × %.1f"),Move.Reach,Move.Delay,Move.Count,Move.Power),1096,Y0+28,271,14,Ice,1);
         }
         if (!Final)
         {

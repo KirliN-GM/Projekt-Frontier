@@ -245,7 +245,12 @@ void AFrontierPilot::InspectDeck()
     case 67:
         if (Check(Deck.Role == 3 && !Deck.bSuitZoom, TEXT("pilot selection"))) Shot(P::Classes, TEXT("classes"));
         break;
-    case 68: Click(A::Role,5); break;
+    case 68:
+        Click(A::Role,5);
+        // Let asynchronous character mips settle before taking the portrait.
+        // Only the test driver waits. The HUD and streaming manager keep ticking.
+        MenuHold=45;
+        break;
     case 69:
         if(Check(Deck.Role==5 && Campaign.Classes.IsValidIndex(Deck.Role) && !Deck.bDossier,TEXT("Breacher model")))
             Shot(P::Classes,TEXT("breacher"));

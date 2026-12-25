@@ -1,6 +1,7 @@
 #include "FrontierRig.h"
 #include "FrontierRigMesh.h"
 #include "FrontierPilotSurface.h"
+#include "FrontierPilotKit.h"
 #include "FrontierMobile.h"
 #include "FrontierAvatarTitan.h"
 #include "FrontierAvatarBreacher.h"
@@ -9,6 +10,7 @@
 #include "FrontierArmory.h"
 #include "FrontierArms.h"
 #include "FrontierAvatarMotion.h"
+#include "FrontierOperatorAction.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -170,10 +172,44 @@ void Glove(FBuilder& B,const FEquipment& Kit,bool Heavy)
     B.Tube(FVector(0,0,-1),FVector(0,0,-13),R,R*.91,Joint,10);
     B.Box(FVector(0,-R*.78,-7),FVector(9,4,10),Pad);
     B.Box(FVector(0,-R*.78-2,-7),FVector(4,.9,2),Neon);
-    for (int32 I=0;I<4;++I) B.Box(FVector(4.5,0,-4.-2.6*I),FVector(3.8,10,2.3),Iron);
     B.Tube(FVector(0,0,-1),FVector(0,0,3),R*1.15,R*1.2,Pad,10);
     B.Tube(FVector(0,0,3),FVector(0,0,44),R*1.15,R*1.66,Joint,12);
     B.Tube(FVector(0,0,5),FVector(0,0,14),R*1.29,R*1.43,Pad,12);
+}
+
+// Bind only one set of movable digits. The Breacher uses the same set on
+// the camera glove and on the full body. The four skinned suits keep their
+// authored body hands. In the mobile path tip pads share the proximal pivot.
+void FingerPart(FBuilder& B,int32 Key,bool Folding,uint32 Pad)
+{
+    using namespace FrontierOperatorAction;
+    const bool ThumbPad=Key==FingerThumb;
+    const bool TriggerPad=Key==FingerTrigger;
+    const bool Tip=Key>=TipIndex && Key<=TipLittle;
+    const int32 Digit=ThumbPad || TriggerPad?0:Tip?Key-TipIndex:Key-FingerIndex;
+    const double Sign=TriggerPad?-1.:1.;
+    const double L=ThumbPad?4.7:RootLength(Digit);
+    const double Radius=ThumbPad?1.67:Digit==3?1.16:1.28;
+    const int32 Sides=Folding?10:7;
+    if(!Tip)
+    {
+        B.Tube(FVector(-.61,0,0),FVector(L+.34,0,0),Radius,Radius*.91,Rubber,Sides);
+        B.Tube(FVector(.12,0,0),FVector(.85,0,0),Radius*1.04,Radius*1.03,Iron,Sides);
+        B.Box(FVector(.52*L,-Sign*Radius*.81,0.),FVector(L*.63,.85,Radius*1.56),Pad);
+        B.Box(FVector(.51*L,-Sign*(Radius*.81+.449),0.),FVector(.46,.13,Radius*1.26),Rubber);
+        if(Folding && !TriggerPad && !ThumbPad) return;
+    }
+    // At rest every variant folds to the same finger silhouette.
+    const FVector P=Tip?FVector::ZeroVector:FVector(L,0,0);
+    const double Angle=Tip?0.:ThumbPad?-47.:Sign*Flex(Digit,0,0).Distal;
+    const FRotator Turn(0,Angle,0);
+    const FVector N=Turn.Vector();
+    const FVector Outer=Turn.RotateVector(FVector(0,-Sign,0));
+    const double End=TipLength(Digit);
+    B.Tube(P-N*.48,P+N*End,Radius*.95,Radius*.82,Joint,Sides);
+    B.Tube(P+N*.53,P+N*1.19,Radius*.99,Radius*.97,Rubber,Sides);
+    B.Tube(P+N*(End-.08),P+N*(End+.41),Radius*.82,Radius*.48,Rubber,Sides);
+    B.Box(P+N*(End*.62)+Outer*(Radius*.77),FVector(End*.53,.63,Radius*1.35),Pad,Turn);
 }
 
 // One guard, including status strip and tier marks, belongs to its joint's mesh.
@@ -357,14 +393,18 @@ void Configure(UPrimitiveComponent& Piece,AActor& Owner)
 
 UPoseableMeshComponent* Bind(AActor& Owner,int32 Index,int32* Map)
 {
-    static const TCHAR* Names[]={TEXT("Recon"),TEXT("Assault"),TEXT("Medic"),TEXT("Technician"),TEXT("Recon"),TEXT("Recon")};
+    static const TCHAR* Names[]={TEXT("Recon"),TEXT("Assault"),TEXT("Medic"),TEXT("Technician"),TEXT("Recon"),TEXT("Breacher")};
     if (Index<0 || Index>=int32(UE_ARRAY_COUNT(Names))) return nullptr;
     const FString Path=FString::Printf(TEXT("/Game/Frontier/Skinned/%s/SkeletalMeshes/%s.%s"),Names[Index],Names[Index],Names[Index]);
     auto* Asset=LoadObject<USkeletalMesh>(nullptr,*Path);
+    if (!Asset && Index==5) return Bind(Owner,0,Map);
     if (!Asset) return nullptr;
     auto* Body=NewObject<UPoseableMeshComponent>(&Owner,NAME_None,RF_Transient);
     Configure(*Body,Owner);
     Body->SetSkinnedAssetAndUpdate(Asset);
+    // Keep fine silhouette and individual panels in the studio on PC. On
+    // mobile budget at most LOD1 and let projected size select LOD2/3.
+    if(Index==5 && FrontierMobile::Enabled()) Body->OverrideMinLOD(1);
     if(Index<4 && !FrontierPilotSurface::Dress(*Body,Index))
         UE_LOG(LogTemp,Warning,TEXT("FRONTIER_SURFACE missing suit material, class %d"),Index);
     Body->SetBoundsScale(2.3f);
@@ -393,8 +433,7 @@ UPoseableMeshComponent* Bind(AActor& Owner,int32 Index,int32* Map)
 
 UClass* FFrontierRig::ModelClass(int32 Role)
 {
-    // The operator blueprint supplies the named child sockets only. Breacher's
-    // complete silhouette, including head, hands and boots, is generated here.
+    // The host blueprint supplies named child sockets. The suit is independent.
     const int32 Host=Role==5?0:Role;
     const FString ModelPath=FString::Printf(TEXT("/Game/Frontier/Pilots/BP_Operator%d.BP_Operator%d_C"),Host,Host);
     return LoadClass<AActor>(nullptr,*ModelPath);
@@ -507,6 +546,10 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
     if (!Plate) Plate=Material;
     const auto& Finish=Kit.Weapon;
     const int32 Kind=FrontierStash::WeaponKinds[Role];
+    const auto* Design=FrontierArsenal::Find(TCHAR_TO_UTF8(*Loadout.Weapon));
+    FeedShape=Design && Design->Kind==Kind ? FrontierArms::PatternFor(Kind,Design->Style).clip : 0;
+    bFoldingTips=!PLATFORM_ANDROID && !PLATFORM_IOS && !FrontierMobile::Enabled();
+    bDropActive=false;
     const auto Parts=FrontierArms::Build(TCHAR_TO_UTF8(*Loadout.Weapon),Kind,FMath::Max(0,Finish.Grade),
         !PLATFORM_ANDROID && !PLATFORM_IOS,Finish.Livery,Finish.Stars);
     const bool Minigun=Role==4;
@@ -534,7 +577,13 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         auto* Alloy=FrontierPilotSurface::Alloy();
         if(!Alloy) UE_LOG(LogTemp,Warning,TEXT("FRONTIER_SURFACE missing plate material"));
         auto* Clothing=Alloy ? Alloy : Plate;
-        bSegmented=Role==4 || Role==5 || !Skin.IsValid();
+        const bool Scanned=Role==5 && Skin.IsValid() && Skin->GetSkinnedAsset()
+            && Skin->GetSkinnedAsset()->GetFName()==TEXT("Breacher");
+        bSegmented=Role==4 || (Role==5 && !Scanned) || !Skin.IsValid();
+        if (Scanned)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SCAN bound class=5 bones=%d minLOD=%d"),Bones,FrontierMobile::Enabled()?1:0);
+        }
         const auto BreacherPaint=PlateColors(Kit);
         static TWeakObjectPtr<UStaticMesh> BareBreacher[Count];
         // Keep authored local coordinates and pivots, not a rescaled scout body.
@@ -542,10 +591,38 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         // A portrait and the field player can share bare surfaces. These weak
         // handles never pin geometry after the final operator has been removed.
         static TWeakObjectPtr<UStaticMesh> BareTitan[Bones];
-        for (int32 I=Pelvis;I<Count;++I)
+        // The extra high-detail articulations have a single material and
+        // share geometry between previews and play when no gloves are worn.
+        static TWeakObjectPtr<UStaticMesh> Digits[2][Count-FingerIndex];
+        for(int32 I=FingerIndex;I<Count;++I)
+        {
+            if((I==FingerTrigger && Role!=5) || (I>=TipIndex && I<=TipLittle && !bFoldingTips)) continue;
+            auto& Cached=Digits[bFoldingTips?1:0][I-FingerIndex];
+            const auto& Leather=Kit.Slots[3];
+            if(!Leather.On() && Cached.IsValid()) { Store(Cached.Get(),I); continue; }
+            FBuilder B;
+            FingerPart(B,I,bFoldingTips,Leather.On()?Leather.Color():Iron);
+            if(Alloy) FrontierPilotSurface::FinishMesh(B); else B.FitEquipmentUVs();
+            UStaticMesh* Surface=B.Bake(Clothing);
+            if(!Leather.On()) Cached=Surface;
+            Store(Surface,I);
+        }
+        for (int32 I=Pelvis;I<FingerIndex;++I)
         {
             if (I==Spent) continue;
             if (I==Gun || I==Rotor) continue;
+            if (Scanned && I<Bones && I!=WristL && I!=WristR)
+            {
+                FBuilder Mount;
+                Armor(Mount,I,Kit,true);
+                if (Mount.Mesh.Triangles().Num())
+                {
+                    if (Alloy) FrontierPilotSurface::FinishMesh(Mount);
+                    else Mount.FitEquipmentUVs();
+                    Store(Mount.Bake(Clothing),I);
+                }
+                continue;
+            }
             if (Role==5 && (I<Bones || I==Sleeve))
             {
                 // Cache by body joint only when no item changes its finish.
@@ -575,7 +652,8 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                     }
                 }
                 FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,!PLATFORM_ANDROID && !PLATFORM_IOS && !FrontierMobile::Enabled()};
-                if(I==Sleeve) Suit.hand(-1.,true); else Suit.joint(I);
+                if(I==Sleeve || I==WristL || I==WristR) Suit.hand(I==WristR?1.:-1.,I==Sleeve,true);
+                else Suit.joint(I);
                 if(Alloy) FrontierPilotSurface::FinishMesh(Shell);
                 else Shell.FitEquipmentUVs();
                 Writer.Occlude(Suit.shade);
@@ -609,6 +687,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                         continue;
                     }
                     if (!Bare) B.FitEquipmentUVs();
+                    else FrontierPilotKit::Add(B,Role,I,!FrontierMobile::Enabled());
                     if (!Heavy) Heavy=MakeUnique<FrontierAvatarTitan::FSculpt>();
                     HeavySurface(B,Heavy->Parts[I]);
                     if (Bare)
@@ -618,8 +697,13 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                         if (Store(BareTitan[I].Get(),I)) continue;
                     }
                 }
-                else if (bSegmented && I>=ThighL)
-                    Limb(B,I>=ThighR ? I-SideStride:I,I>=ThighR?1:-1,false);
+                else
+                {
+                    if (I<Bones && B.Mesh.Triangles().Num()==0)
+                        FrontierPilotKit::Add(B,Role,I,!FrontierMobile::Enabled());
+                    if (bSegmented && I>=ThighL)
+                        Limb(B,I>=ThighR ? I-SideStride:I,I>=ThighR?1:-1,false);
+                }
             }
             if (Alloy) FrontierPilotSurface::FinishMesh(B);
             else if (Role!=4 || I>=Bones) B.FitEquipmentUVs();
@@ -643,7 +727,7 @@ void FFrontierRig::ShowModel(bool BodyVisible,bool GunVisible) const
 {
     using namespace FrontierRig;
     const bool Heavy=(ClassId==4 || ClassId==5) && bSegmented;
-    const bool Fallback=!Heavy && (!Skin.IsValid() || ClassId==4 || ClassId==5);
+    const bool Fallback=!Heavy && (!Skin.IsValid() || ClassId==4);
     auto Show=[](UPrimitiveComponent* Item,bool Visible)
     {
         if (Item && Item->IsVisible()!=Visible) Item->SetVisibility(Visible);
@@ -661,14 +745,16 @@ void FFrontierRig::ShowModel(bool BodyVisible,bool GunVisible) const
         auto* Part=Layer.Piece.Get();
         if (!Part) continue;
         const int32 Key=Layer.Joint;
-        const bool Visible=Key==Sleeve?!BodyVisible && GunVisible:
+        const bool Visible=Key==FingerTrigger?BodyVisible && ClassId==5:
+            Key>=FingerIndex?GunVisible && (!BodyVisible || ClassId==5):
+            Key==Sleeve?!BodyVisible && GunVisible:
             Key==Spent?GunVisible && Part->GetRelativeScale3D().X>.001:
             Key>=Gun?GunVisible:BodyVisible;
         Show(Part,Visible);
     }
 }
 
-void FFrontierRig::Apply(const FTransform* Pose,bool Portrait) const
+void FFrontierRig::Apply(const FTransform* Pose,bool Portrait,bool FirstPerson) const
 {
     using namespace FrontierRig;
     if (auto* Body=Skin.Get())
@@ -705,7 +791,14 @@ void FFrontierRig::Apply(const FTransform* Pose,bool Portrait) const
     for (const auto& Layer:Layers)
     {
         if (Layer.Joint<Bones && Skin.IsValid()) continue;
-        if (auto* C=Layer.Piece.Get()) C->SetRelativeTransform(Pose[Layer.Joint]);
+        if (auto* C=Layer.Piece.Get())
+        {
+            // Hidden FPS fingers are already bound and can switch immediately,
+            // but need no scene proxy updates while the skinned hand is active.
+            if(Layer.Joint>=FingerIndex && ClassId!=5 && !FirstPerson) continue;
+            if(Layer.Joint==FingerTrigger && FirstPerson) continue;
+            C->SetRelativeTransform(Pose[Layer.Joint]);
+        }
     }
     if (Portrait) ShowModel(true,true);
 }
@@ -719,6 +812,9 @@ bool FFrontierRigGeometryTest::RunTest(const FString&)
 {
     using namespace FrontierRig;
     TestNotNull(TEXT("Armor PBR shipped"),FrontierPilotSurface::Alloy());
+    auto* Breach=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Frontier/Skinned/Breacher/SkeletalMeshes/Breacher.Breacher"));
+    TestTrue(TEXT("Breacher authored skeletal mesh and PBR"), Breach && Breach->GetRefSkeleton().GetNum()==Bones &&
+        Breach->GetMaterials().Num()==1 && Breach->GetMaterials()[0].MaterialInterface!=nullptr);
     auto* Packed=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Frontier/Surfaces/T_OperatorWear.T_OperatorWear"));
     TestTrue(TEXT("Packed material data survives cook without gamma transfer"),Packed && !Packed->SRGB);
     for (int32 Id=0;Id<4;++Id)

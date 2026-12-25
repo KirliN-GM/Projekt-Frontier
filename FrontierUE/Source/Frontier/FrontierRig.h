@@ -20,7 +20,9 @@ namespace FrontierRig
         Pelvis, Spine, Head,
         ThighL, KneeL, AnkleL, ShoulderL, ElbowL, WristL, CoatL, HemL,
         ThighR, KneeR, AnkleR, ShoulderR, ElbowR, WristR, CoatR, HemR,
-        Gun, Rotor, Magazine, Spent, Sleeve, Count
+        Gun, Rotor, Magazine, Spent, Sleeve,
+        FingerIndex, FingerMiddle, FingerRing, FingerLittle, FingerThumb,
+        TipIndex, TipMiddle, TipRing, TipLittle, FingerTrigger, Count
     };
     constexpr int32 SideStride = ThighR-ThighL;
     constexpr int32 Bones = Gun;
@@ -55,6 +57,12 @@ struct FFrontierRig
     bool bOptical = false;
     bool bSegmented = false;
     int32 ClassId = INDEX_NONE;
+    int32 FeedShape = 0;
+    bool bFoldingTips = false;
+    bool bDropActive = false;
+    bool bDropEyes = false;
+    FTransform DroppedAt = FTransform::Identity;
+    FVector DropVelocity = FVector::ZeroVector;
     double Balance = 0., IdleTime = 0., IdleBlend = 0.;
     FVector BarrelTip = FVector::ZeroVector;
     float FootOffset[2]{};
@@ -65,6 +73,6 @@ struct FFrontierRig
 private:
     TSharedPtr<FFrontierAvatarPreview> Studio;
     void BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,const FVector& Socket);
-    void Apply(const FTransform* Pose,bool Portrait) const;
+    void Apply(const FTransform* Pose,bool Portrait,bool FirstPerson) const;
     void ShowModel(bool BodyVisible,bool GunVisible) const;
 };

@@ -42,6 +42,12 @@ void AFrontierPilot::InspectFrame()
     const bool Visual=FParse::Param(FCommandLine::Get(),TEXT("FrontierVisual"));
     if (Visual)
     {
+        if(FrameIndex>=22 && FrameIndex<60 && FParse::Param(FCommandLine::Get(),TEXT("FrontierPoseAudit")))
+        {
+            const int32 Key=FrameIndex%20;
+            const TCHAR* Action=Key==5?TEXT("Power"):Key==9?TEXT("Extract"):Key==13?TEXT("Insert"):Key==17?TEXT("Ready"):nullptr;
+            if(Action) CaptureScene(MapId,*FString::Printf(TEXT("%s-%s"),bEyes?TEXT("Eyes"):TEXT("Shoulder"),Action));
+        }
         if (FrameIndex==20 || FrameIndex==40 || FrameIndex==60)
         {
             const int32 Expected=FrameIndex/20-1;

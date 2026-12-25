@@ -276,5 +276,5 @@ function main(args) {
     }
     console.log(check?'Verified':'Exported',vertices,'vertices,',triangles,'triangles,',repaired,'zero normals repaired.');
 }
-module.exports={assets,output,models,readMesh,build};
+module.exports={assets,output,models,readMesh,build,writer};
 if(require.main===module) main(process.argv.slice(2));

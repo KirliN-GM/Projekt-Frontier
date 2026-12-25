@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <iomanip>
+#include <string>
 #include <vector>
 
 using namespace FrontierEncounters;
@@ -64,6 +65,9 @@ std::vector<Weapon> catalog;
 int legacyChestRate, importedCount;
 // Optional sensitivity analysis. These values never affect a standard replay.
 struct Trial { float healing=0,techHP=0,techArmor=0; } trial;
+// In this experiment both sides use the same live class, gear and loot rules.
+// The only intervention is the boss response window and resulting attack power.
+bool compareBoss=false;
 void read()
 {
     int count=0;
@@ -515,7 +519,7 @@ void patrol(const Map& m,Pilot& p,const std::vector<int>& ids,std::vector<int>& 
     }
 }
 
-bool arena(const Map& m,Pilot& p,bool tuned)
+bool arena(const Map& m,Pilot& p,bool tuned,bool newBalance)
 {
     float life=m.life,armor=m.armor;
     if(tuned) FrontierBalance::SoloBoss(m.id,life,armor);
@@ -569,7 +573,7 @@ bool arena(const Map& m,Pilot& p,bool tuned)
             if(d.Move!=FFrontierDuel::Idle && d.Remaining>0 && d.Remaining<=Dt*1.1f) p.dodge();
             d.bCloaked=p.hidden();
             d.Step(Dt,px,pz);
-            p.hurt(tuned?FrontierBalance::BossDamage(m.id,d.DamageDue):d.DamageDue);
+            p.hurt(!tuned?d.DamageDue:newBalance?FrontierBalance::BossDamage(m.id,d.DamageDue):d.DamageDue*.6f);
         }
         else
         {
@@ -592,10 +596,14 @@ bool arena(const Map& m,Pilot& p,bool tuned)
                 if(!p.hidden())
                 {
                     attack=Finals[m.id-1].Actions[Technique(phase,index)];
-                    if(tuned)
+                    if(newBalance)
                     {
                         attack.Power=FrontierBalance::BossDamage(m.id,attack.Power);
-                        attack.Delay=FrontierBalance::BossWindup(m.id,attack.Delay);
+                        attack.Delay=FrontierBalance::BossWindup(m.id,attack.Delay,attack.Reach);
+                    }
+                    else if(tuned && m.id>=13 && m.id<=15)
+                    {
+                        attack.Delay+=.1f;attack.Power*=.95f;
                     }
                     if(range>attack.Reach) range-=Dt*(m.id==1?3.44f:3.3f);
                     else if(wait<=0)
@@ -618,8 +626,9 @@ bool arena(const Map& m,Pilot& p,bool tuned)
     }
     CHECK(d.HP==0 && d.Armor==0);return true;
 }
-void run(int sample,int role,bool tuned,float skill,uint32_t seed)
+void run(int sample,int role,bool newBalance,float skill,uint32_t seed)
 {
+    const bool tuned=compareBoss||newBalance;
     Career career;career.start(role,tuned);
     for(const auto& m:maps)
     {
@@ -638,9 +647,9 @@ void run(int sample,int role,bool tuned,float skill,uint32_t seed)
         // The game awards rolls after evacuation. Use the same species order
         // for both variants so a self-detonation cannot perturb subsequent rolls.
         std::sort(defeated.begin(),defeated.end());
-        const bool won=arena(m,p,tuned);
+        const bool won=arena(m,p,tuned,newBalance);
         if(won) career.payout(m,side,defeated,loot,row);
-        std::cout<<int(tuned)<<','<<sample<<','<<role<<','<<skill<<','<<m.id<<','<<int(won)<<','<<career.level<<','
+        std::cout<<int(newBalance)<<','<<sample<<','<<role<<','<<skill<<','<<m.id<<','<<int(won)<<','<<career.level<<','
             <<kit.dps()<<','<<row.field<<','<<row.boss<<','<<row.bossTime<<','<<row.kills<<','<<row.fired<<','<<row.hits<<','
             <<row.chest<<','<<row.armor<<','<<row.guns<<','<<row.mods<<','<<row.fit<<','<<row.grade;
         for(int mat:row.mats) std::cout<<','<<mat;
@@ -651,7 +660,8 @@ void run(int sample,int role,bool tuned,float skill,uint32_t seed)
 }
 int main(int argc,char** argv)
 {
-    if(argc>1)
+    if(argc==2 && std::string(argv[1])=="--boss-pairs") compareBoss=true;
+    else if(argc>1)
     {
         CHECK(argc==4);
         trial.healing=float(std::atof(argv[1]));trial.techHP=float(std::atof(argv[2]));

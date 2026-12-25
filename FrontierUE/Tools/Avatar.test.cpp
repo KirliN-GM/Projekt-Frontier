@@ -119,10 +119,44 @@ static void checkBreacher(bool detailed)
     if(!detailed) assert(body<20000);
     std::printf("Breacher %s: %d body triangles, %d first person glove triangles, 19 joints\n",
         detailed?"high":"mobile",body,mesh.faces-body);
+    // The game uses a cutaway glove when separate moving fingers are bound.
+    // A palm must remain behind the fingers in both views without duplicating
+    // the static trigger or baking the left fingers back into the wrist.
+    for(int view=0;view<3;++view)
+    {
+        const double side=view==2 ? 1.:-1.;
+        const int before=mesh.faces;
+        rig.shade.count=0;
+        rig.hand(side,view==0,true);
+        const int palm=mesh.faces-before;
+        rig.shade.count=0;
+        rig.hand(side,view==0,false);
+        const int whole=mesh.faces-before-palm;
+        assert(palm>100 && palm<whole);
+    }
 }
 
 int main()
 {
+    for (int role:{3,5})
+    {
+        int aiming=0;
+        double previous=0.;
+        for(int frame=0;frame<=18*120;++frame)
+        {
+            const auto pose=FrontierShowcase::Sample(role,double(frame)/120.);
+            assert(pose.Raise>=0. && pose.Raise<=1.);
+            assert(std::abs(pose.Raise-previous)<.026);
+            if(pose.Raise>.80) ++aiming;
+            previous=pose.Raise;
+        }
+        assert(aiming>=30 && aiming<120);
+        for(double time:{0.,1.34,role==3?5.95:9.25})
+        {
+            const auto pose=FrontierShowcase::Sample(role,time);
+            assert((role==5?-22.:-23.)+29.*pose.Raise<=-14.);
+        }
+    }
     using namespace FrontierAvatarMotion;
     using namespace FrontierRigIK;
     for (int I=0;I<360;++I)

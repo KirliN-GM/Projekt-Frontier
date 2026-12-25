@@ -506,7 +506,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
     if (A.Boss)
     {
         M.Power=FrontierBalance::BossDamage(P.MapId,M.Power);
-        M.Delay=FrontierBalance::BossWindup(P.MapId,M.Delay);
+        M.Delay=FrontierBalance::BossWindup(P.MapId,M.Delay,M.Reach);
     }
     if (!A.Boss && (A.Home.Z>220 || FMath::Abs(Delta.Z)>140 || Range>M.Reach*100.) &&
         (R.Attacks[(A.Step+1)%2].Kind==Shot || R.Attacks[(A.Step+1)%2].Kind==Blast)) M=R.Attacks[(A.Step+1)%2];

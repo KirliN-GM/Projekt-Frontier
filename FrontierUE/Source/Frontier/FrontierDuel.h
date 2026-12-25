@@ -90,6 +90,8 @@ private:
             return R;
         }
     };
+public:
+    // The bestiary reads the same unscaled phase-one numbers as Pursue.
     struct FTechnique { float Range, Delay, Power, Width; };
     static constexpr FTechnique Technique(int Attack)
     {
@@ -105,6 +107,7 @@ private:
         }
     }
 
+private:
     int Cursor = 0, Beat = 0;
     float ReadyIn = .7f, Recoil = 0, Force = 0, RushLeft = 0;
     FPoint Axis{}, Aim{}, Evasion{};
