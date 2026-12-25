@@ -98,15 +98,15 @@ void AFrontierPilot::BeginPlay()
         UE_LOG(LogTemp, Error, TEXT("Frontier: %s"), *LoadError);
         return;
     }
-    // Static geometry is already in RedArsenal.umap. Do not duplicate its colliders.
+    // RedArsenal.umap hosts the runtime colonies. Its baked layout is only
+    // available to an explicit verification run with ?Mission=16.
     Campaign.Boxes.Empty();
     bShip = UGameplayStatics::GetCurrentLevelName(this,true) == TEXT("MapOne");
-    const FString RequestedMap=GetWorld()->URL.GetOption(TEXT("Mission="),TEXT("16"));
-    MapId=bShip?1:FCString::Atoi(*RequestedMap);
-    if (!bShip && (MapId<2 || MapId>16)) MapId=16;
+    const FString RequestedMap=GetWorld()->URL.GetOption(TEXT("Mission="),TEXT(""));
 #if WITH_DEV_AUTOMATION_TESTS
     bCheckRun = FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify"));
 #endif
+    MapId=FrontierMissions::Resolve(bShip,FCString::Atoi(*RequestedMap),bCheckRun);
     bool FreshSettings = bCheckRun;
 #if WITH_DEV_AUTOMATION_TESTS
     bMenuProbe = !bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest"))
@@ -115,7 +115,7 @@ void AFrontierPilot::BeginPlay()
     FreshSettings |= bMenuProbe || bStickProbe;
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
-    if (MapId>1 && MapId<16 && !FFrontierColony::Build(*GetWorld(),MapId,Campaign,LoadError,Preferences->bEnglish))
+    if (MapId>1 && MapId<=FrontierMissions::Last && !FFrontierColony::Build(*GetWorld(),MapId,Campaign,LoadError,Preferences->bEnglish))
     {
         if (LoadError.IsEmpty()) LoadError=TEXT("Nie udało się odtworzyć sektora");
         UE_LOG(LogTemp,Error,TEXT("Frontier: %s"),*LoadError);
@@ -138,6 +138,7 @@ void AFrontierPilot::BeginPlay()
     }
     if (bShip)
     {
+        FFrontierColony::ProtectShip(*GetWorld());
         Campaign.Spawn = Feet();
         Campaign.Jobs.Empty();
         bReady = true;
@@ -155,6 +156,7 @@ void AFrontierPilot::BeginPlay()
             Dummy.HP={100000.f,0.f};
             const FRotator Original=GetActorRotation();
             TGuardValue<bool> Verification(bCheckRun,false);
+            TGuardValue<bool> Enabled(Preferences->bAutoAim,true);
             TGuardValue<int32> Rounds(Ammo,3);
             TGuardValue<float> Delay(GunDelay,0.f);
             TGuardValue<float> Pitch(AimPitch,0.f);
@@ -163,15 +165,20 @@ void AFrontierPilot::BeginPlay()
             for (int32 I=0;I<16 && !Found;++I)
             {
                 Dummy.Location=Feet()+FRotator(0.,22.5*I,0.).Vector()*380.;
+                SetActorRotation(FRotator(0.,22.5*I-4.,0.));
                 AutoAim(.016f,false);
                 Found=AutoTarget==0;
             }
             bool OK=Found;
+            const FRotator Facing=GetActorRotation();
+            SetActorRotation(Facing+FRotator(0.,180.,0.));
+            OK &= !AutoAim(.016f,false) && AutoTarget==INDEX_NONE;
+            SetActorRotation(Facing);
             for (int32 Mode=0;Mode<3 && OK;++Mode)
             {
                 Preferences->ViewMode=Mode;
-                bool Aligned=false;
-                for (int32 Step=0;Step<60 && !Aligned;++Step) Aligned=AutoAim(1.f/60.f,false);
+                const bool Aligned=AutoAim(1.f/60.f,false);
+                OK &= GetActorRotation().Equals(Facing) && AimPitch==0.f;
                 const float Before=Dummy.HP.Life;
                 Ammo=3;
                 GunDelay=0;
@@ -309,7 +316,7 @@ void AFrontierPilot::Choose(int32 Index)
 
 bool AFrontierPilot::CanRecordCareer() const
 {
-    return Career && !bPractice && !bCheckRun;
+    return Career && !bPractice && !bCheckRun && FrontierMissions::Playable(MapId);
 }
 
 void AFrontierPilot::Retry()
@@ -339,7 +346,8 @@ void AFrontierPilot::Retry()
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
     const FVector Origin = bCheckpoint ? Campaign.Gate + FVector(500,0,0) : Campaign.Spawn;
-    SetActorLocationAndRotation(Origin + FVector(0,0,100),FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
+    const FRotator Entry(0,FrontierMissions::LandingYaw(MapId,bCheckpoint),0);
+    SetActorLocationAndRotation(Origin + FVector(0,0,100),Entry,false,nullptr,ETeleportType::TeleportPhysics);
     Advance(0);
 }
 
@@ -348,7 +356,7 @@ void AFrontierPilot::Advance(float Seconds)
     if (Campaign.Jobs.IsValidIndex(JobIndex))
     {
         const auto& Job = Campaign.Jobs[JobIndex];
-        Objective->SetWorldLocation(Job.Point + FVector(0,0,100));
+        Field.PresentObjective(*this,Job.Point,false);
         const FVector Delta = Job.Point - Feet();
         const bool Device=MapId<=3 && JobIndex==0;
         if (Device && Field.Breakable>0) return;
@@ -361,7 +369,6 @@ void AFrontierPilot::Advance(float Seconds)
         if (Code && !Patrol.Solved(JobIndex)) return;
         Hold += Seconds;
         if (!Code && !Device && Hold < Job.Hold) return;
-        if (Device) { Tint(Objective,FColor(43,255,194)); Objective->SetWorldScale3D(FVector(.44,.44,1.3)); }
         Hold = 0;
         ++JobIndex;
         if (CanRecordCareer()) bCareerWriteError |= !Career->RecordObjective(RoleIndex);
@@ -383,6 +390,7 @@ void AFrontierPilot::Advance(float Seconds)
 
 FVector AFrontierPilot::FiringDirection() const
 {
+    if (AutoTarget!=INDEX_NONE && Preferences && Preferences->bAutoAim) return AssistRay;
     return FRotator(AimPitch,GetActorRotation().Yaw,0).Vector();
 }
 
@@ -407,7 +415,7 @@ bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
 {
     FrontierAim::FSelection Pick(AutoTarget,Preferences ? Preferences->AimPriority : FrontierAim::Balanced);
     AutoTarget=INDEX_NONE;
-    if (!Preferences || !Preferences->bAutoAim || bManualLook || !bReady || bCheckRun ||
+    if (!Preferences || !Preferences->bAutoAim || !bReady || bCheckRun ||
         Deck.bOpen || Deck.bPaused || Deck.bSuppressFire || Shuttle || Range.Active() ||
         Patrol.Panel!=INDEX_NONE || Life<=0 || bCleared || IsRushing() || PilotMotion.Dodging() ||
         Seconds<=0 || !Campaign.Classes.IsValidIndex(RoleIndex)) return false;
@@ -422,20 +430,27 @@ bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
     const int32 Count=bShip ? Patrol.Guards.Num() : Field.Agents.Num();
     auto Body=[&](int32 Id){ return bShip ? Patrol.AimTarget(Id,Sector) : Field.AimTarget(*this,Id); };
     const FCollisionQueryParams Sight(SCENE_QUERY_STAT(FrontierAutoAim),false,this);
-    FRotator Desired=FRotator::ZeroRotator;
+    const FVector Muzzle=MuzzleLocation();
+    const double Elevation=FrontierAim::AssistAngle(bManualLook);
     auto Evaluate=[&](int32 Id)
     {
         const auto Target=Body(Id);
         if (Target.Height<=0. || FVector::DistSquared2D(Target.Base,Origin)>FMath::Square(Reach+Target.Radius)) return;
         // Aim at the torso from the weapon's physical centre line, including
         // in top-down view. Use the same height and radius as the damage ray.
-        FVector Delta=Target.Base+FVector(0,0,.57*Target.Height)-Origin;
-        if (Delta.SizeSquared2D()<.01) Delta+=Forward;
+        const FVector Delta=Target.Base+FVector(0,0,.57*Target.Height)-Origin;
+        if (Delta.SizeSquared2D()<.01) return;
+        const double Facing=FVector::DotProduct(Delta.GetSafeNormal2D(),Forward);
+        if (!FrontierAim::InCone(Facing,bManualLook)) return;
         FRotator Look=Delta.Rotation();
+        // Top-down has no pitch input. Other views assist only as far as
+        // the pitch window allows, with the hit volume deciding contact.
+        if (Preferences->ViewMode!=0)
+            Look.Pitch=FMath::Clamp(Look.Pitch,AimPitch-Elevation,AimPitch+Elevation);
         Look.Pitch=FMath::Clamp(Look.Pitch,-50.,55.);
         const FVector Ray=Look.Vector();
         const double Contact=Target.Contact(Origin,Ray,Reach);
-        const bool Chosen=Pick.Consider(Id,true,Contact,Reach,FVector::DotProduct(Ray,Forward),[&]()
+        const bool Chosen=Pick.Consider(Id,true,Contact,Reach,Facing,[&]()
         {
             // These analytical hit volumes aren't world colliders. Don't lock
             // a vulnerable enemy behind one that will absorb the shot.
@@ -446,17 +461,15 @@ bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
                 if (!bShip && Id>=0 && Field.Breakable>0 && Body(FrontierAim::Device).InFrontOf(Origin,Ray,Contact))
                     return false;
             }
-            const FVector Point=Origin+Ray*FMath::Min(Reach,Delta.Size());
-            // Test the predicted muzzle before turning. A barrel sticking
-            // through a corner must not make an otherwise blocked shot legal.
-            const FVector Muzzle=Origin+Look.RotateVector(Kit.Muzzle-FVector(0,0,123));
+            const FVector Point=Origin+Ray*Contact;
+            // The real muzzle follows the player; never predict a rotated barrel.
             auto Blocked=[&](const FVector& From,const FVector& To)
             {
                 return GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility,Sight);
             };
             return !Blocked(Origin,Point) && !Blocked(Origin,Muzzle) && !Blocked(Muzzle,Point);
         },Target.LifeFraction,Target.Threat);
-        if (Chosen) Desired=Look;
+        if (Chosen) AssistRay=Ray;
     };
     if (!bShip && bCheckpoint) Evaluate(FrontierAim::Boss);
     else
@@ -467,13 +480,7 @@ bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
         if (!bShip && Pick.Target==INDEX_NONE) Evaluate(FrontierAim::Device);
     }
     AutoTarget=Pick.Target;
-    if (AutoTarget==INDEX_NONE) return false;
-    const double Yaw=GetActorRotation().Yaw;
-    const double Delta=FMath::FindDeltaAngleDegrees(Yaw,Desired.Yaw);
-    const double Turn=FrontierAim::Turn(Delta,Seconds);
-    SetActorRotation(FRotator(0.,Yaw+Turn,0.));
-    AimPitch=float(Desired.Pitch);
-    return FMath::Abs(Delta-Turn)<.001;
+    return AutoTarget!=INDEX_NONE;
 }
 
 FrontierAim::TTarget<FVector> AFrontierPilot::CurrentAutoTarget() const
@@ -595,7 +602,7 @@ void AFrontierPilot::UpdateDuel(float Seconds)
     {
         if (MapId==16) Commander.Hide(Seconds);
         Objective->SetVisibility(true);
-        Objective->SetWorldLocation(Campaign.Exit+FVector(0,0,100));
+        Field.PresentObjective(*this,Campaign.Exit,true);
         if (FVector::Dist2D(Feet(),Campaign.Exit) <= FrontierInteractionRange)
         {
             SettleMission(Defeated.Num(),Field.SideDone());

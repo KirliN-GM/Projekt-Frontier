@@ -12,7 +12,7 @@
         static_assert(UE_ARRAY_COUNT(Records)==42);
         const int32 Id=D.Entry;
         const bool Final=Id>=26;
-        const int32 First=Final?26:0, Last=Final?42:26, PageStart=First+(Id-First)/6*6;
+        const int32 First=Final?26:0, Last=Final?26+FrontierMissions::Last:26, PageStart=First+(Id-First)/6*6;
         const int32 Area=Final?Id-26:D.GuideMap-1;
         const auto& Card=Records[Id];
         const int32 Seen=Career.Sighting(Id);
@@ -54,7 +54,7 @@
         else Icon(I::Beast,663,388,96,Aqua);
         EdgeBox(516,245,295,295,Edge);
         if (!Final && Area>0) Button(A::GuideMap,TEXT("‹"),516,553,58,49,false,false,Area);
-        if (!Final && Area<15) Button(A::GuideMap,TEXT("›"),753,553,58,49,false,false,Area+2);
+        if (!Final && Area+1<FrontierMissions::Last) Button(A::GuideMap,TEXT("›"),753,553,58,49,false,false,Area+2);
         Text((EN?FString::Printf(TEXT("Map  %02d"),Area+1):FString::Printf(TEXT("Mapa  %02d"),Area+1)),578,578,171,17,Aqua,.5f);
         const bool BossCard=Final || FrontierEncounters::Species[Id].Rank==3;
         const int32 CardLife=BossCard?FMath::RoundToInt(Data.Maps[Area].HP):Card.HP[Area];

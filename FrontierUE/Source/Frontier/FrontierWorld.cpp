@@ -1,5 +1,7 @@
 #include "FrontierWorld.h"
 #include "FrontierWorldRules.h"
+#include "FrontierHabitatView.h"
+#include "FrontierTraversal.h"
 #include "FrontierGame.h"
 #include "FrontierGlyphs.h"
 #include "FrontierColony.h"
@@ -37,6 +39,13 @@ namespace FrontierWeather
         TWeakObjectPtr<UBoxComponent> Hull;
         int32 Kind=0;
         float HP=0;
+        TWeakObjectPtr<UBoxComponent> Guard;
+        void Clear()
+        {
+            if(Hull.IsValid()) Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(Guard.IsValid()) Guard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(Skin.IsValid()) Skin->SetVisibility(false);
+        }
     };
     struct FSurge
     {
@@ -168,7 +177,7 @@ namespace FrontierWeather
             Skin->RegisterComponent();
             return Skin;
         }
-        UBoxComponent* Solid(FVector At,FVector Size,FRotator Yaw)
+        UBoxComponent* Solid(FVector At,FVector Size,FRotator Yaw,TWeakObjectPtr<UBoxComponent>* MovingGuard=nullptr)
         {
             auto* Box=NewObject<UBoxComponent>(Site);
             Box->SetCanEverAffectNavigation(false);
@@ -177,6 +186,21 @@ namespace FrontierWeather
             Box->SetWorldLocationAndRotation(At,Yaw);
             Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
             Box->RegisterComponent();
+            if(FrontierTraversal::NeedsGuard(Size.Z,0.))
+            {
+                constexpr double Height=FrontierTraversal::GuardHeight;
+                auto* Guard=NewObject<UBoxComponent>(Site);
+                Guard->SetCanEverAffectNavigation(false);
+                Guard->SetGenerateOverlapEvents(false);
+                Guard->SetBoxExtent(FVector(Size.X,Size.Y,Height)*.5);
+                Guard->SetWorldLocationAndRotation(At+FVector(0,0,(Size.Z+Height)*.5-FrontierTraversal::Overlap),Yaw);
+                Guard->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+                Guard->SetCollisionResponseToAllChannels(ECR_Ignore);
+                Guard->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+                Guard->CanCharacterStepUpOn=ECB_No;
+                Guard->RegisterComponent();
+                if(MovingGuard) *MovingGuard=Guard;
+            }
             return Box;
         }
         UPointLightComponent* Flash(FVector At,FLinearColor Color,float Radius)
@@ -207,7 +231,7 @@ struct FFrontierEnvironment
     TArray<FrontierWeather::FFragment> Bursts;
     TWeakObjectPtr<UPointLightComponent> Alarm, Blast;
     TWeakObjectPtr<UStaticMeshComponent> Door,Lid,Cores,Roof;
-    TWeakObjectPtr<UBoxComponent> Lock,Ceiling;
+    TWeakObjectPtr<UBoxComponent> Lock,LockGuard,Ceiling;
     TWeakObjectPtr<UExponentialHeightFogComponent> Haze;
     TWeakObjectPtr<UInstancedStaticMeshComponent> Particles;
     TArray<FTransform> Grains;
@@ -305,7 +329,7 @@ void FFrontierEnvironment::Chamber(FrontierWeather::FWorkshop& W)
         W.Solid(At({-222,S*193,148}),{20,86,296},Yaw);
     }
     W.Solid(At({116,0,45}),{88,150,90},Yaw);
-    Lock=W.Solid(At({-222,0,143}),{17,300,286},Yaw);
+    Lock=W.Solid(At({-222,0,143}),{17,300,286},Yaw,&LockGuard);
     if(Roof.IsValid())Ceiling=W.Solid(At({0,0,301}),{480,489,12},Yaw);
     HasVault=true;
 }
@@ -324,6 +348,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     Site->SetRootComponent(Root);
     Root->RegisterComponent();
     FWorkshop W{Site,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"))};
+    if(S.Map==1)FrontierHabitat::Build(*Site,1,5,{});
     if(!W.Metal)return;
     UStaticMesh* Library[5]={};
     for(const FSite& Entry:Sites)
@@ -342,8 +367,9 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         auto* Skin=W.Model(Library[Kind],Base,Yaw);
         if(!Skin)continue;
         const auto& Spec=Specs[Kind];
-        auto* Hull=W.Solid(Base+FVector(0,0,Spec.Height*.5),FVector(Spec.Length,Spec.Width,Spec.Height),Yaw);
-        S.Props.Add(FContainer{Skin,Hull,Kind,float(Spec.Health)});
+        TWeakObjectPtr<UBoxComponent> Guard;
+        auto* Hull=W.Solid(Base+FVector(0,0,Spec.Height*.5),FVector(Spec.Length,Spec.Width,Spec.Height),Yaw,&Guard);
+        S.Props.Add(FContainer{Skin,Hull,Kind,float(Spec.Health),Guard});
     }
     if(S.Map>=6 && S.Map<=10)
     {
@@ -537,6 +563,7 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
             if(V.Door>=1)
             {
                 if(S.Lock.IsValid())S.Lock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                if(S.LockGuard.IsValid())S.LockGuard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 if(S.Ceiling.IsValid())S.Ceiling->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             }
         }
@@ -772,8 +799,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
         }
         const FVector Centre=Obj.Hull->GetComponentLocation();
         const int32 Radius=Specs[Obj.Kind].Radius;
-        Obj.Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        if(Obj.Skin.IsValid())Obj.Skin->SetVisibility(false);
+        Obj.Clear();
         if(!Radius)
         {
             if(P.View && !FFrontierFrustum(*P.View).Outside(Centre))
@@ -791,8 +817,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
             Other.HP-=250;
             if(Other.HP<=0)
             {
-                Other.Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-                if(Other.Skin.IsValid()) Other.Skin->SetVisibility(false);
+                Other.Clear();
                 if(P.View && !FFrontierFrustum(*P.View).Outside(At))
                     Fx.Spray(At,At-Centre,At.Z-Specs[Other.Kind].Height*.5,Obj.Kind==1,true,false,1.3f);
             }

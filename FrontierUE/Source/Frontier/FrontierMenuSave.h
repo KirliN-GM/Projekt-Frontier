@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "FrontierMissions.h"
 #include "FrontierMenuSave.generated.h"
 
 // The active HUD still uses the original fields on UFrontierMenuSave. Only the
@@ -35,7 +36,7 @@ class FRONTIER_API UFrontierMenuSave : public USaveGame
 public:
     UPROPERTY(SaveGame) int32 Portrait = 4;
     UPROPERTY(SaveGame) int32 Role = 4;
-    UPROPERTY(SaveGame) int32 Map = 16;
+    UPROPERTY(SaveGame) int32 Map = 1;
     UPROPERTY(SaveGame) bool bSwap = false;
     UPROPERTY(SaveGame) bool bEnglish = false;
     UPROPERTY(SaveGame) bool bMuted = false;

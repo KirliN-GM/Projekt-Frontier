@@ -246,7 +246,7 @@ void FFrontierRange::Start(AFrontierPilot& Pilot)
 {
     if (bOpen || !Pilot.Deck.bOpen || !Pilot.Career || !Pilot.View) return;
     Role=Pilot.Deck.Role;
-    Map=FMath::Clamp(Pilot.Deck.Destination,1,Pilot.Campaign.Maps.Num());
+    Map=FMath::Clamp(Pilot.Deck.Destination,1,FrontierMissions::Last);
     if (!Pilot.Campaign.Classes.IsValidIndex(Role)) return;
     auto Add=[&](const FFrontierClass& Kit,int32 Stars)
     {
@@ -390,13 +390,15 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
             Locked=I;
             if (Time>=Feedback) Nearest=I;
         }
-        if (!bAssist || ManualLook || AutoSeconds<=0 || Delta.Size()-Radius>Reach) continue;
+        if (!bAssist || AutoSeconds<=0 || Delta.Size()-Radius>Reach || !FrontierAim::InCone(Dot,ManualLook)) continue;
         // This isolated bay has no blockers between the bench and lanes.
         // Predict the same finite flight time used by Step, not a hitscan.
         const auto Point=FrontierAim::Lead(Eye,Laser || !bMoving ? 0. : Role==0 ? 4000. : 2000.,
             [&](double Ahead){ return Origin+Position(I,bMoving ? Time+float(Ahead) : 0.f,Role==5); });
         const auto Offset=Point-Eye;
-        if (Pick.Consider(I,Full.Life<=0 || D.Shield.Life>0,Offset.Size()-Radius,Reach,Dot,
+        const double LeadDot=FVector::DotProduct(Dir,Offset.GetSafeNormal());
+        if (!FrontierAim::InCone(LeadDot,ManualLook)) continue;
+        if (Pick.Consider(I,Full.Life<=0 || D.Shield.Life>0,Offset.Size()-Radius,Reach,LeadDot,
             [&](){ return Hit(Eye,Offset.GetSafeNormal(),Reach,Point,Radius)>=0.; },
             Full.Life>0 ? D.Shield.Life/Full.Life : 1.))
             AimPoint=Point;
@@ -405,10 +407,7 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
     {
         Locked=Pick.Target;
         if (Time>=Feedback) Nearest=Locked;
-        const auto Desired=(AimPoint-Eye).Rotation();
-        Yaw=FMath::Clamp(Yaw+float(FrontierAim::Turn(Desired.Yaw-Yaw,AutoSeconds)),-79.f,79.f);
-        Pitch=FMath::Clamp(Pitch+float(FrontierAim::Turn(Desired.Pitch-Pitch,AutoSeconds)),-32.f,40.f);
-        bOnTarget=FMath::Abs(Desired.Yaw-Yaw)<.001 && FMath::Abs(Desired.Pitch-Pitch)<.001;
+        bOnTarget=true;
     }
     Pilot.View->SetWorldLocationAndRotation(Eye,FRotator(Pitch,Yaw,0));
 }
@@ -699,7 +698,7 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
     if (!bAssist) Button(Fire,EN?TEXT("FIRE"):TEXT("OGIEŃ"));
     Box(Mid-333,H-251,666,38,Ink);
     Text(!bRunning ? (EN?TEXT("FIRING RANGE   /   No rewards or equipment changes"):TEXT("STRZELNICA   /   Bez nagród i zmiany wyposażenia")) :
-        bAssist ? (EN?TEXT("Auto aim and fire in range. Release the aiming stick to resume."):TEXT("Automatyczny cel i ogień w zasięgu. Puść drążek celowania, aby wznowić.")) :
+        bAssist ? (EN?TEXT("Aim near a plate to assist and fire. You control the view."):TEXT("Skieruj celownik w pobliże tarczy. Asysta skoryguje strzał i otworzy ogień.")) :
 #if PLATFORM_ANDROID || PLATFORM_IOS
         (EN?TEXT("Use the aiming stick and hold FIRE"):TEXT("Celuj drążkiem i przytrzymaj OGIEŃ")),
 #else
@@ -770,17 +769,26 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
         Step(Pilot,1.f/60.f,true);
         OK &= Locked==INDEX_NONE && Score.Shots==0 && Rounds==Size;
     }
-    if(Role!=5) Eye=FrontierBay::Origin+FVector(290,-540,450);
+    Yaw=-75.f;
     Place(Pilot,16.f/9.f,1.f/60.f,true);
     Step(Pilot,1.f/60.f,true);
-    OK &= Locked==INDEX_NONE && Score.Shots==0;
+    OK &= Locked==INDEX_NONE && Score.Shots==0 && Yaw==-75.f && Pitch==0.f;
+    // Short-range weapons must be pointed at the near lane by the test
+    // operator. The assist must leave that manual orientation untouched.
+    if (Role!=5 && Choices[Weapon].Reach<1750.f)
+    {
+        Eye=FrontierBay::Origin+FVector(290,-540,450);
+        Pitch=(FrontierBay::Origin+FrontierBay::Position(0,0)-Eye).Rotation().Pitch;
+    }
+    const float ManualPitch=Pitch;
+    Yaw=3.f;
     for (int32 I=0;I<240 && !Score.Hits;++I)
     {
         Time+=1.f/60.f;
         Place(Pilot,16.f/9.f,1.f/60.f);
         Step(Pilot,1.f/60.f,false);
     }
-    OK &= Score.Shots>0 && Score.Hits>0;
+    OK &= Score.Shots>0 && Score.Hits>0 && Yaw==3.f && Pitch==ManualPitch;
     bAssist=bMoving=false;
     // Build previews and in-mission secondary weapons start at BaseClasses.
     // A replacement may change cadence, but must carry the class multiplier

@@ -85,6 +85,36 @@ static void checkExchange(int role,int clip,int hz,double seconds,double balance
     if(role==5)assert(stroke>4.);
 }
 
+static void checkAttachments(const char* id,int kind,int grade,bool detail,const FrontierArms::Mesh& base)
+{
+    using namespace FrontierArms;
+    Rack full{};
+    const Mesh empty=Build(id,kind,grade,detail,0,0,&full);
+    assert(empty.indices==base.indices && empty.vertices.size()==base.vertices.size());
+    size_t added=0;
+    for(int slot=1;slot<Rack::Count;++slot)
+    {
+        Rack single{};
+        single.mounts[slot]=full.mounts[slot]={slot%6,slot%5,slot*11,5};
+        const Mesh part=Build(id,kind,grade,detail,0,0,&single);
+        const bool rotary=kind==5 && (slot==2 || slot==5);
+        assert(part.tip==base.tip && part.indices.size()>base.indices.size());
+        assert((part.rotorStart>base.rotorStart)==(!rotary && slot!=3));
+        assert((part.feedStart-part.rotorStart>base.feedStart-base.rotorStart)==rotary);
+        assert((part.indices.size()-part.feedStart>base.indices.size()-base.feedStart)==(slot==3));
+        added+=part.indices.size()-base.indices.size();
+    }
+    const Mesh all=Build(id,kind,grade,detail,0,0,&full);
+    assert(all.tip==base.tip && all.indices.size()==base.indices.size()+added);
+    assert(added/3<(detail?3200u:1900u));
+    for(const auto& v:all.vertices)
+    {
+        assert(std::isfinite(v.x+v.y+v.z));
+        assert(std::abs(v.nx*v.nx+v.ny*v.ny+v.nz*v.nz-1.f)<.001f);
+    }
+    for(auto i:all.indices) assert(i<all.vertices.size());
+}
+
 int main()
 {
     static_assert(sizeof(Action::Signals)/sizeof(Action::Signals[0])==FrontierStash::RoleCount);
@@ -108,6 +138,7 @@ int main()
                 const auto mesh=FrontierArms::Build(item.Id,item.Kind,item.Grade,detailed);
                 assert(mesh.rotorStart<=mesh.feedStart && mesh.feedStart<mesh.indices.size());
                 assert((mesh.rotorStart<mesh.feedStart)==(role==4));
+                checkAttachments(item.Id,item.Kind,item.Grade,detailed,mesh);
                 const double seconds=item.IsNew ? item.Stats.Reload : 1.8;
                 assert(seconds>0.);
                 checkExchange(role,part.clip,detailed?120:30,seconds,0.);
@@ -135,5 +166,5 @@ int main()
         }
     }
     std::printf("PASS: %d magazine cycles, 6 distinct activations, 4 magazine profiles and independent digit tracks at 30/60/120 Hz.\n",checks);
-    std::printf("PASS: %d playable weapon designs with both desktop and mobile feeds.\n",designs);
+    std::printf("PASS: %d playable weapon designs with desktop and mobile feeds, all ten module slots individually and combined.\n",designs);
 }

@@ -1,6 +1,7 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
-param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1,
+param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..15),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1,
+    [switch]$Roster,[switch]$SuitQA,[switch]$Tour,
     [ValidateRange(0,18)][float]$PoseTime,[switch]$WeaponFX,[switch]$ActionPoses)
 if ($ActionPoses -and $WeaponFX){throw 'Use separate runs for action keyframes and live weapon effects.'}
 if ($ActionPoses){$FieldArms=$true}
@@ -28,7 +29,39 @@ if ($MobilePreview){
     $common[$ini]+=',[/Script/Engine.Engine]:MediumFontName=/Engine/EngineFonts/Roboto.Roboto,[/Script/Engine.Engine]:SmallFontName=/Engine/EngineFonts/Roboto.Roboto'
     $common+='-FrontierMobileQA'
 }
-if ((@($Route,$Armory,$FieldArms,$PilotControls,$PilotAudio) | Where-Object {$_}).Count -gt 1){ throw 'Select one test mode' }
+if ((@($Route,$Armory,$FieldArms,$PilotControls,$PilotAudio,$Roster,$Tour) | Where-Object {$_}).Count -gt 1){ throw 'Select one test mode' }
+if ($SuitQA) { $common+='-FrontierKitCheck' }
+if ($Roster) {
+    $flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-FrontierShowSuits','-seconds=15',
+        '-ResX=1920','-ResY=1080','-NoVSync',('-abslog="'+$log+'"'))+$common
+    if ($DX11){$flags+='-dx11'}
+    $begin=Get-Date
+    $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
+    if (!$run.WaitForExit(150000)){ $run.Kill(); throw 'Suit camera timeout' }
+    $report=[IO.File]::ReadAllText($log)
+    if ($run.ExitCode -ne 0 -or (Get-Item $log).LastWriteTime -lt $begin -or
+        $report -notmatch 'FRONTIER_SUIT_QA PASS' -or
+        $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_RIG missing|Failed to compile Material|Failed to find shader') {
+        throw "Failed suit capture. Check $log"
+    }
+    $views=[regex]::Matches($report,'FRONTIER_MENU_SHOT frame=\d+ (\w+)')
+    $shots=@(Get-ChildItem (Join-Path $Output 'Saved\Screenshots\Windows') -Filter 'ScreenShot*.png' |
+        Where-Object {$_.LastWriteTime -ge $begin} | Sort-Object Name)
+    if($shots.Count -ne 18 -or $views.Count -ne 18){throw "Missing views. Check $log"}
+    foreach($name in 'Pathfinder','Vanguard','Lifeline','Relay','Bulwark','Breacher'){
+        if(!$report.Contains("FRONTIER_ART $name portrait=1024x1536")){throw "Missing art for $name"}
+    }
+    foreach($idx in 0..5){
+        if(!$report.Contains("FRONTIER_SCAN bound class=$idx bones=19 minLOD=$([int]$MobilePreview.IsPresent)")){throw "Missing skeletal rig for operator $idx"}
+        if($SuitQA -and !$report.Contains("FRONTIER_KIT class=$idx slots=6 modules=10")){throw "Missing fitted gear for operator $idx"}
+    }
+    for($i=0;$i -lt 18;++$i) {
+        if($shots[$i].Length -lt 4096){throw 'Empty suit image'}
+        Copy-Item -LiteralPath $shots[$i].FullName -Destination (Join-Path $Output ($views[$i].Groups[1].Value+'.png')) -Force
+    }
+    Write-Output 'PASS all six suits, full-body, detail and illustrated portraits'
+    return
+}
 if ($PilotAudio){
     # Benchmark disables FApp::CanEverRenderAudio. Only mute the final output.
     $common=@($common | Where-Object {$_ -notin '-NoSound','-benchmark'})+@('-UseFixedTimeStep','-MuteAudio','-AudioMixer','-FrontierVoiceTest')
@@ -68,24 +101,32 @@ if ($PilotControls) {
     }
     foreach ($id in $Maps) {
         if ($id -lt 1 -or $id -gt 16){throw "Invalid map $id"}
-        if ($id -in 1,16) {
+        if ($id -in 1,15) {
             $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
             Invoke-FrontierControlCheck "Sticks-$id" @("/Game/Maps/$($level)?Launch",'-FrontierStickTest','-seconds=12') @("FRONTIER_STICKS PASS map=$id")
         }
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
         $pilot=if($ForcePilot -ge 0){$ForcePilot}else{($id+3)%6}
+        $aimChecks=@("FRONTIER_AUTO_AIM PASS map=$id role=$pilot")
+        if ($id -eq 4) { $aimChecks+='FRONTIER_TRAVERSAL PASS map=4' }
         Invoke-FrontierControlCheck "Aim-$id" @("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
-            '-FrontierVerify','-FrontierAutoAimTest','-seconds=2','-ExecCmds="showflag.Rendering 0"') @("FRONTIER_AUTO_AIM PASS map=$id role=$pilot")
+            '-FrontierVerify','-FrontierAutoAimTest','-seconds=2','-ExecCmds="showflag.Rendering 0"') $aimChecks
     }
     return
 }
-if ($FieldArms) {
+if ($FieldArms -or $Tour) {
     $expected='Horizon','Vektor','Mica','Spectra','Cyclone','Breach'
-    for ($pilot=0;$pilot -lt 6;$pilot++) {
-        if($ForcePilot -ge 0 -and $ForcePilot -ne $pilot){continue}
-        $id=$pilot+1
+    $scenes=if($Tour){$Maps}else{1..6}
+    foreach($id in $scenes) {
+        if($id -lt 1 -or $id -gt 15){throw "Invalid scene $id"}
+        $pilot=($id-1)%6
+        if($ForcePilot -ge 0 -and $ForcePilot -ne $pilot){
+            if(!$Tour){continue}
+            $pilot=$ForcePilot
+        }
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
         $log=Join-Path $Output "ArmField-$pilot.log"
+        if($Tour){$log=Join-Path $Output "Tour-$id.log"}
         $flags=@("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
             '-FrontierVerify','-FrontierVisual','-seconds=12','-ResX=1280','-ResY=720','-NoVSync',('-abslog="'+$log+'"'))+$common
         if($DX11){$flags+='-dx11'}
@@ -205,7 +246,7 @@ if($run.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Item $log).La
 $txt=[IO.File]::ReadAllText($log)
 if ($txt -match 'FRONTIER_MENU_TEST FAIL[^\r\n]*'){throw "$($Matches[0]). Check $log"}
 if ($PilotAudio -and !$txt.Contains('FRONTIER_PILOT_AUDIO PASS')){throw "Pilot voice playback failed. Check $log"}
-if ($PilotAudio -and !$txt.Contains('FRONTIER_EVENT_AUDIO PASS map=16 cue=8')){throw "Story response missing. Check $log"}
+if ($PilotAudio -and !$txt.Contains('FRONTIER_EVENT_AUDIO PASS map=15 cue=8')){throw "Story response missing. Check $log"}
 if ($PilotAudio) {
     foreach ($caller in 0..5) {
         if (!$txt.Contains("FRONTIER_CREW_AUDIO PASS caller=$caller partner=")){throw "No crew reply for class $caller in $log"}
@@ -266,17 +307,21 @@ foreach ($key in 'home','recon','assault','medic','classes','breacher'){
     $bmp=[System.Drawing.Bitmap]::new($shots[$i].FullName)
     try {
         if ($bmp.Width -ne 1280 -or $bmp.Height -ne 720){throw 'Expected 1280 x 720 for the roster probe'}
-        $dark=0; $warm=0; $legs=0
+        # A cool-coloured suit need not contain any red highlights. Require
+        # spatial detail at both body and helmet height, plus a solid lower body.
+        $dark=0; $contrast=0; $legs=0; $head=0
         for($y=165;$y -lt 525;$y+=4){
             for($x=525;$x -lt 617;$x+=4){
                 $c=$bmp.GetPixel($x,$y)
                 if ($c.R+$c.G+$c.B -lt 220){$dark++; if($y -gt 350){$legs++}}
-                if ($c.R -gt $c.B+8){$warm++}
+                $next=$bmp.GetPixel($x+4,$y)
+                $delta=[Math]::Abs([int]$c.R-$next.R)+[Math]::Abs([int]$c.G-$next.G)+[Math]::Abs([int]$c.B-$next.B)
+                if ($delta -gt 52){$contrast++; if($y -lt 235){$head++}}
             }
         }
         $minLegs=if($key -eq 'home'){300}else{540}
-        if ($dark -lt 540 -or $legs -lt $minLegs -or $warm -lt 400){
-            throw "Check roster image $($shots[$i].FullName) ($key, dark=$dark, warm=$warm, legs=$legs)"
+        if ($dark -lt 900 -or $legs -lt $minLegs -or $contrast -lt 350 -or $head -lt 47){
+            throw "Check roster image $($shots[$i].FullName) ($key, dark=$dark, detail=$contrast, head=$head, legs=$legs)"
         }
     } finally { $bmp.Dispose() }
 }

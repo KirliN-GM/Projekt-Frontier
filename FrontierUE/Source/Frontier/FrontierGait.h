@@ -6,8 +6,11 @@ struct FFrontierGait
     struct FFoot { float Depth, Lift; }; // centimetres, positive depth is forward
     float Phase = 0, Forward = 0, Side = 0, Turn = 0, Speed = 0;
     float Air = 0, Lead = 1, Landing = 0, Load = 0, Recoil = 0, Spin = 0, Brace = 0;
+    float Vertical = 0, Impact = 0, Start = 0, Cut = 0;
+    float RollX = 1, RollY = 0;
     bool Fired = false;
     constexpr float TimeSinceShot() const { return ShotAge; }
+    constexpr float TimeOnFloor() const { return LandingAge; }
     constexpr float ContactEnd() const { return .57f-.27f*Jog-.055f*Sprint; }
 
     static constexpr float Smooth(float X)
@@ -27,16 +30,23 @@ struct FFrontierGait
     }
 
     constexpr void Advance(float Dt, float ForwardCm, float SideCm, float SpeedCm, float MaxCm,
-        float TurnFraction, bool OnFloor, bool Rolling, bool Heavy, float RemainingReload)
+        float TurnFraction, bool OnFloor, bool Rolling, bool Heavy, float RemainingReload,
+        float VerticalRatio=0.f)
     {
         if (!(Dt > 0) || !(MaxCm > 0)) return;
         const bool Moving = OnFloor && !Rolling && SpeedCm > .1f;
         const float Target = Moving ? Min(SpeedCm/MaxCm,1.f) : 0.f;
         const float AxisGain = Gain(Dt*16.f);
+        // Difference of fast and slow filters gives a bounded start, stop or
+        // change-of-direction impulse. It fades at constant velocity.
+        const float PrevX=Speed*Forward, PrevY=Speed*Side;
         Forward += ((Moving ? ForwardCm/SpeedCm : 0.f)-Forward)*AxisGain;
         Side += ((Moving ? SideCm/SpeedCm : 0.f)-Side)*AxisGain;
         Turn += (TurnFraction-Turn)*Gain(Dt*12.f);
         Speed += (Target-Speed)*Gain(Dt*(Target > Speed ? 14.f : 11.f));
+        const float Decay=1.f-Gain(Dt*(Heavy ? 6.4f : 8.f));
+        Start = Rolling || !OnFloor ? 0.f : (Start+Speed*Forward-PrevX)*Decay;
+        Cut = Rolling || !OnFloor ? 0.f : (Cut+Speed*Side-PrevY)*Decay;
         Jog = Smooth((Speed-.33f)/.32f);
         Sprint = Smooth((Speed-.65f)/.34f);
         // Same cycle distances as ScoutStride. Use resolved velocity, never raw input.
@@ -46,10 +56,27 @@ struct FFrontierGait
         const float Pivot = Abs(Turn)*(1.f-Speed)*120.f/116.f;
         if (OnFloor && !Rolling) Phase = Wrap(Phase + Dt*(Walking+Pivot));
 
-        if (OnFloor && !Grounded && Air > .3f) LandingAge = 0;
-        if (!OnFloor && Grounded) Lead = Foot(false).Depth >= Foot(true).Depth ? 1.f : -1.f;
+        if (OnFloor && !Grounded && Air > .3f)
+        {
+            LandingAge = 0;
+            Impact = PeakFall;
+        }
+        if (!OnFloor && !Rolling)
+        {
+            if (Grounded)
+            {
+                // Negative is the left leg. Keep whichever foot was reaching
+                // forwards at liftoff in front through the crest.
+                Lead = Foot(false).Depth >= Foot(true).Depth ? -1.f : 1.f;
+                PeakFall = 0.f;
+                LandingAge = 1.f;
+            }
+            const float V=Min(1.f,Max(-1.f,VerticalRatio));
+            Vertical = Grounded ? V : Vertical+(V-Vertical)*Gain(Dt*30.f);
+            PeakFall = Max(PeakFall,-V);
+        }
         Grounded = OnFloor;
-        Air += ((OnFloor || Rolling ? 0.f : 1.f)-Air)*Gain(Dt*15.f);
+        Air += ((OnFloor || Rolling ? 0.f : 1.f)-Air)*Gain(Dt*(OnFloor?32.f:15.f));
         LandingAge = Min(1.f,LandingAge+Dt);
         Landing = Smooth(LandingAge/.075f)*(1.f-Smooth((LandingAge-.075f)/.17f));
 
@@ -67,8 +94,9 @@ struct FFrontierGait
 
 private:
     bool Grounded = true;
-    float Jog = 0, Sprint = 0, LandingAge = 1, ShotAge = 1;
+    float Jog = 0, Sprint = 0, LandingAge = 1, ShotAge = 1, PeakFall = 0;
     static constexpr float Min(float A,float B) { return A < B ? A : B; }
+    static constexpr float Max(float A,float B) { return A > B ? A : B; }
     static constexpr float Abs(float A) { return A < 0.f ? -A : A; }
     static constexpr float Wrap(float A) { return A - int(A); }
     // Stable approximation of 1-exp(-x) across frame rates, with no overshoot.

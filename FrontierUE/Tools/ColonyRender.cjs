@@ -1,4 +1,11 @@
 // Run from FrontierUE with node Tools/ColonyRender.cjs (Node 22.2 or newer).
+// To include the new surface pass, set FRONTIER_HABITAT_MESH to a scratch
+// .bin file when running Habitat.test.cjs with its native executable, then
+// leave it set for this script. --landmarks pairs the apron with an elevated
+// inspection camera isolating the new mesh outside the boundary. This
+// separate geometry check deliberately omits the pre-existing scenery.
+// --cover targets the first and last new cases in each colony. It checks
+// their actual top surface against the z-buffer in the complete terrain.
 // Software preview of the staged triangle packets. No editor, renderer, GPU,
 // player state or image inputs. The colour model is a Lambert approximation,
 // not Unreal's material system, shadowing, exposure or post-processing.
@@ -89,9 +96,64 @@ function clip(target,depth,a,b,c){
     for(let i=2;i<out.length;i++)raster(target,depth,out[0],out[i-1],out[i]);
 }
 
-function shot(b,id,route,position){
+// Optional output of Habitat.test.cpp. The same geometry as the desktop
+// build, only lit with the software preview's existing approximation.
+const art=process.env.FRONTIER_HABITAT_MESH;
+const landmarks=process.argv.includes('--landmarks');
+if(landmarks)assert(art,'--landmarks needs FRONTIER_HABITAT_MESH');
+const cover=process.argv.includes('--cover');
+if(cover)assert(art&&!landmarks,'--cover needs FRONTIER_HABITAT_MESH and a standard camera');
+const sites=cover?[...fs.readFileSync(path.join(root,'Source','Frontier','FrontierHabitatSites.inl'),'utf8')
+    .matchAll(/{([-\d,]+)}/g)].map(row=>row[1].split(',').map(Number)):[];
+const layer=art?fs.readFileSync(art):null;
+const range=new Map();
+if(layer){
+    assert.equal(layer.length%44,0);
+    for(let i=0;i<layer.length;i+=44){
+        const id=layer.readUInt32LE(i);
+        assert(id>=1&&id<=15);
+        if(!range.has(id))range.set(id,[i,i+44]);
+        range.get(id)[1]=i+44;
+    }
+    assert.equal(range.size,15);
+}
+function details(pixels,depth,id,position,project){
+    const [,sun,bounce,,intensity]=colors[id-2];
+    const [start,end]=range.get(id);
+    const point=i=>[layer.readFloatLE(i),layer.readFloatLE(i+4),layer.readFloatLE(i+8)];
+    for(let i=start;i<end;i+=44){
+        const a=point(i+8),b=point(i+20),c=point(i+32);
+        if(min(a[0],b[0],c[0])>position+41||max(a[0],b[0],c[0])<position-18)continue;
+        const u=b.map((value,j)=>value-a[j]),v=c.map((value,j)=>value-a[j]);
+        const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+        const norm=Math.hypot(...n),paint=layer.readUInt32LE(i+4);
+        const dot=d=>max(0,(n[0]*d[0]+n[1]*d[1]+n[2]*d[2])/norm);
+        const shade=j=>{
+            const power=.12+.34*intensity*dot(key)*pow(channel(sun,j)/255,2.2)+.28*dot(fill)*pow(channel(bounce,j)/255,2.2);
+            return channel(paint,j)*(paint&0x1000000?1:pow(power,1/2.2));
+        };
+        const red=shade(0),green=shade(1),blue=shade(2);
+        const vertex=p=>Object.assign(project(...p),{r:red,g:green,b:blue});
+        clip(pixels,depth,vertex(a),vertex(c),vertex(b));
+    }
+}
+
+function shot(b,id,route,position,raised=false,site=null){
     const [,sun,bounce,fog,intensity]=colors[id-2];
-    const [lateral,floorZ]=route[round(position*2)];
+    let [lateral,floorZ]=route[round(position*2)];
+    if(site){
+        lateral=.25*lateral+.75*site[3]/100;
+        floorZ=site[4]/100;
+    }
+    const side=id%2?1:-1;
+    const project=raised?(east,north,z)=>{
+        const f=east-8,offset=north-side*48;
+        const along=(4*f-side*offset)/Math.sqrt(17),up=z-15;
+        return {x:(4*offset+side*f)/Math.sqrt(17),y:-up,d:along};
+    }:(east,north,z)=>{
+        const forward=east-position+8,up=z-floorZ-14;
+        return {x:north-lateral,y:-forward*sp-up*cp,d:forward*cp-up*sp};
+    };
     const pixels=new Uint8ClampedArray(width*height*3),depth=new Float32Array(width*height);
     let at=0;
     const int=()=>b.readUInt32LE((at+=4)-4);
@@ -102,14 +164,11 @@ function shot(b,id,route,position){
         const under=floorZ<2.35&&abs(lateral)<7.3&&abs(position-50*sector-25)<13.3;
         const start=at;at+=18*v;
         const index=at;at+=2*k;
-        if(cut===1||cut===2&&under)continue;
+        if(raised||cut===1||cut===2&&under)continue;
         const vertices=Array(v);
         for(let i=0;i<v;i++){
             const p=start+18*i;
-            const forward=b.readInt32LE(p)*.001-position+8;
-            const x=b.readInt32LE(p+4)*.001-lateral;
-            const z=b.readInt32LE(p+8)*.001-floorZ-14;
-            const y=-forward*sp-z*cp,d=forward*cp-z*sp;
+            const {x,y,d}=project(b.readInt32LE(p)*.001,b.readInt32LE(p+4)*.001,b.readInt32LE(p+8)*.001);
             const dot=dir=>max(0,(b.readInt8(p+12)*dir[0]+b.readInt8(p+13)*dir[1]+b.readInt8(p+14)*dir[2])/127);
             const keyTerm=.34*intensity*dot(key),fillTerm=.28*dot(fill);
             function shade(i){
@@ -123,6 +182,16 @@ function shot(b,id,route,position){
         for(let i=0;i<k;i+=3)clip(pixels,depth,vertex(i),vertex(i+1),vertex(i+2));
     }
     assert.equal(at,b.length);
+    if(layer)details(pixels,depth,id,position,project);
+    if(site){
+        let visible=0;
+        for(let i=-2;i<=2;i++){
+            const p=project(site[2]/100,(site[3]+site[6]*.18*i)/100,(site[4]+site[7])/100);
+            const x=round(width/2+lens*p.x/p.d),y=round(height/2+lens*p.y/p.d);
+            if(abs(1/depth[x+y*width]-p.d)<.082)visible++;
+        }
+        assert(visible>=4,'Missing or covered tactical case in map '+id+' sector '+site[1]);
+    }
     let missed=0,solid=0,center=0;
     const average=[0,0,0];
     for(let i=0;i<width*height;i++){
@@ -140,7 +209,9 @@ function shot(b,id,route,position){
     }
     const pct=n=>(100*n/depth.length).toFixed(2);
     console.log(id,colors[id-2][5].trim(),position+'m','background '+pct(missed)+'%', 'near occlusion '+(100*solid/center).toFixed(1)+'%','RGB',average.map(c=>round(c/depth.length)).join(' '));
-    if(!(center>1000&&solid/center<.4&&missed<depth.length*.35)){
+    if(raised){
+        if(center<100||solid/center>.4)throw Error('Landmark camera obstructed or empty on map '+id);
+    }else if(!(center>1000&&solid/center<.4&&missed<depth.length*.35)){
         console.error('Missing floor or obscured camera on map '+id+' at '+position+'m');
         process.exitCode=1;
     }
@@ -183,9 +254,19 @@ for(let id=2;id<=15;id++){
     assert.equal(packet.readUInt32LE(4),id);
     const geometry=zlib.inflateSync(packet.subarray(12),{maxOutputLength:48*1024*1024});
     assert.equal(geometry.length,packet.readUInt32LE(8));
-    cameraSamples[id-2].forEach((metres,side)=>compose(shot(geometry,id,track[id],metres),id,side));
+    if(cover){
+        const row=sites.filter(entry=>entry[0]===id);
+        assert(row.length>0);
+        [row[0],row.at(-1)].forEach((site,side)=>{
+            const eye=site[2]/100-2.5;
+            compose(shot(geometry,id,track[id],eye,false,site),id,side);
+        });
+        continue;
+    }
+    const views=layer?[6,landmarks?8:cameraSamples[id-2][1]]:cameraSamples[id-2];
+    views.forEach((metres,side)=>compose(shot(geometry,id,track[id],metres,landmarks&&side===1),id,side));
 }
-const output=path.resolve(root,'Saved','ColonySurvey.png');
+const output=path.resolve(root,'Saved',cover?'HabitatCover.png':landmarks?'HabitatDistricts.png':layer?'HabitatSurvey.png':'ColonySurvey.png');
 fs.mkdirSync(path.dirname(output),{recursive:true});
 fs.writeFileSync(output,png());
 console.log(output);

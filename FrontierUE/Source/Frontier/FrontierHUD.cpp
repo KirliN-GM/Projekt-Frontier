@@ -311,15 +311,15 @@ void AFrontierHUD::DrawHUD()
     DrawRect(HudPanelTint,0,H-46*Scale,W,46*Scale);
     const bool bStart = P->CanChoose();
     const TCHAR* Hint=P->Preferences->bAutoAim
-        ? (EN?TEXT("WASD   move       Q / E   turn       Auto aim + fire       F   jump       Shift   dodge"):
-              TEXT("WASD   ruch       Q / E   obrót       Cel i ogień AUTO       F   skok       Shift   unik"))
+        ? (EN?TEXT("WASD   move       Q / E   turn       Aim assist + auto fire       F   jump       Shift   dodge"):
+              TEXT("WASD   ruch       Q / E   obrót       Asysta + ogień AUTO       F   skok       Shift   unik"))
         : (EN?TEXT("WASD   move       Q / E   turn       Space   fire       F   jump       Shift   dodge"):
               TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"));
         if(bStart) Hint=EN?TEXT("Class    1  Scout     2  Assault     3  Medic     4  Technician     5  Titan     6  Breacher"):
                           TEXT("Klasa    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan     6  Taran");
     Label(Hint,20*Scale,H-34*Scale,HudPaperTint,1.1f);
     Label(EN?TEXT("V   View     P   Pause"):TEXT("V   Widok     P   Pauza"),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
-    if (P->bShip || P->MapId==16) Label(P->bShip ? (EN?TEXT("M    Red Arsenal"):TEXT("M    Czerwony Arsenał")) :
+    if (P->bShip || P->MapId==FrontierMissions::Last) Label(P->bShip ? (EN?TEXT("M    Map 15"):TEXT("M    Mapa 15")) :
         (EN?TEXT("M    Frontier ship"):TEXT("M    Statek Frontier")),W-186*Scale,H-34*Scale,HudSignalTint,1.1f);
 #endif
 }

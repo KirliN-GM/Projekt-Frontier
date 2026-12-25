@@ -4,7 +4,7 @@
 # collision and real weapons. The bot auto-aims, uses the single-step terminal
 # hint repeatedly and retries from the game's normal spawn only after dying.
 [CmdletBinding()]
-param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9", [int[]] $Maps = (1..16), [switch] $Traversal, [switch] $Combat,
+param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9", [int[]] $Maps = (1..15), [switch] $Traversal, [switch] $Combat,
     [switch] $Route, [ValidateRange(0,4)][int] $Class)
 # -Combat only assists reaching the arena. From the checkpoint onward aim and
 # steering are automated, firing and damage use the real weapon and attack code.

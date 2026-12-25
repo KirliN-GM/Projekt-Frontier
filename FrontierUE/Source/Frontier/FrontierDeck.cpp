@@ -281,11 +281,11 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.Go(P::Guide);
         break;
     case A::Entry:
-        Deck.Entry=FMath::Clamp(Choice,0,41);
+        Deck.Entry=FMath::Clamp(Choice,0,25+FrontierMissions::Last);
         Deck.Go(P::Guide);
         break;
     case A::GuideMap:
-        Deck.GuideMap=FMath::Clamp(Choice,1,16);
+        Deck.GuideMap=FMath::Clamp(Choice,1,FrontierMissions::Last);
         Deck.Go(P::Guide);
         break;
     case A::Home:
@@ -348,7 +348,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         }
         break;
     case A::Dossier:
-        if(Deck.Role==5 && (Deck.Page==P::Classes || Deck.Page==P::Profile))
+        if(Campaign.Classes.IsValidIndex(Deck.Role) && (Deck.Page==P::Classes || Deck.Page==P::Profile))
         {
             Deck.bSuitZoom=false;
             Deck.bDossier=!Deck.bDossier;
@@ -559,7 +559,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (Choice >= 0 && Choice < 24) { Pref.Portrait = Choice; SaveChoices(); Deck.bPortraits=false; Deck.Go(P::Profile); }
         break;
     case A::Map: case A::Browse:
-        if (!Deck.bPaused && Campaign.Maps.IsValidIndex(Choice-1)) Deck.Destination = Choice;
+        if (!Deck.bPaused && Deck.Playable(Choice) && Campaign.Maps.IsValidIndex(Choice-1)) Deck.Destination = Choice;
         break;
     case A::Apply:
         if (Deck.bPaused) break;

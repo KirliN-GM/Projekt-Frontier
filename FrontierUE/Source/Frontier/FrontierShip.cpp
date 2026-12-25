@@ -1,4 +1,5 @@
 #include "FrontierPatrol.h"
+#include "FrontierMissionPropsView.h"
 
 #include "FrontierCareer.h"
 #include "FrontierGame.h"
@@ -178,7 +179,8 @@ void FFrontierPatrol::BuildShip(AFrontierPilot& P)
         Sites[I]=Part(Art::Station(Armor,I==1?Mission.Variant:I==0?2:3),Job(I));
         const FLinearColor Hue=I==1?FLinearColor(1.9f,.74f,.03f):FLinearColor(.07f,1.5f,.96f);
         Markers[I]=Glow(Job(I)+FVector(0,0,225),{.28,.28,.28},Hue);
-        Markers[I]->SetWorldRotation(FRotator(45,35,0));
+        FrontierMissionProps::Install(*Markers[I].Get(),1,FrontierMissionProps::K::Pin,I==1);
+        Markers[I]->SetWorldRotation(FRotator(0,90,0));
         Sites[I]->SetVisibility(I!=2);
         Markers[I]->SetVisibility(false);
     }
@@ -233,7 +235,7 @@ void FFrontierPatrol::AdvanceShip(AFrontierPilot& P,float Dt)
         if (Visible && Near)
         {
             Markers[I]->SetWorldLocationAndRotation(Job(I)+FVector(0,0,(I==2?110:253)+12*FMath::Sin(3.f*Time)),
-                FRotator(45,Time*70,0));
+                FRotator(0,90+15*FMath::Sin(Time*2.f),0));
         }
     }
     if (P.Life<=0 || P.bCleared || !Mission.Cleared(4)) return;

@@ -1,5 +1,5 @@
-// Export the actual playable GearLibrary profiles. The game keeps the original
-// rotating Cyclone and four animated starters on their default classes.
+// Reproduce the original five-role Unity FGP1 archive. The current playable
+// catalog, including shotguns, is built separately by FrontierArms.h.
 // node Tools/FrontierRig.cjs [--check] [--assets path/to/Unity/Assets]
 'use strict';
 const fs = require('node:fs');
@@ -8,16 +8,18 @@ const assert = require('node:assert/strict');
 const {assets, readMesh} = require('./Meshes.cjs');
 const data = path.resolve(__dirname, '../Content/FrontierData');
 const output = path.join(data, 'RigWeapons.bin');
-const weapons = require(path.join(data, 'Campaign.json')).weapons.filter(w => w.playable);
+const campaign = require(path.join(data, 'Campaign.json'));
+const archiveKinds = [0,1,2,5,7];
+const weapons = campaign.weapons.filter(w => w.playable && archiveKinds.includes(w.category));
 const unit = x => Math.round(x*65535);
 const signed = x => Math.round(x*32767);
 
-// Explicit binary contract with FrontierRigGear.cpp. Quantize each original vertex,
+// Original binary contract. Quantize each original vertex,
 // never an outline. No generated file contains machine paths or user inventory.
 function model(def, source) {
     const {id,category} = def;
     assert(/^[a-zA-Z0-9]{1,19}$/.test(id));
-    assert([0,1,2,5,7].includes(category));
+    assert(archiveKinds.includes(category));
     const mesh = readMesh({id,source:path.relative(assets,path.join(source,'FrontierGear','Models',id+'.asset'))});
     const {n,total,extent,center,indices,width,values} = mesh;
     assert(n<8192 && total<49152 && total%3===0);
@@ -73,6 +75,6 @@ if(require.main===module) {
     const bytes=build(args[1] ? path.resolve(args[1]) : assets);
     if(check) assert(bytes.equals(fs.readFileSync(output)), 'Regenerate RigWeapons.bin from the Unity profiles');
     else fs.writeFileSync(output,bytes);
-    console.log('FrontierRig:',weapons.length,'playable profiles,',bytes.length,'bytes');
+    console.log('FrontierRig:',weapons.length,'archived profiles,',bytes.length,'bytes');
 }
 module.exports={build,output,weapons};

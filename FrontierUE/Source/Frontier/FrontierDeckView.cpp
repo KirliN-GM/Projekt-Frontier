@@ -141,7 +141,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     auto DestinationArt=[&](float x,float y,float w,float h)
     {
         if (D.Destination<=10) Image(TEXT("planetAtlas"),x,y,w,h,2,5,D.Destination-1);
-        else if (D.Destination>=14) Image(D.Destination==16?TEXT("RedArsenal"):D.Destination==15?TEXT("PolarStation"):TEXT("NeonArcade"),x,y,w,h);
+        else if (D.Destination>=14) Image(D.Destination==15?TEXT("PolarStation"):TEXT("NeonArcade"),x,y,w,h);
         else
         {
             Box(x,y,w,h,Panel);
@@ -155,9 +155,9 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     constexpr int32 BreacherRole=5;
     const bool Breacher=D.Role==BreacherRole;
     const TCHAR* Art[]={TEXT("menuArt"),TEXT("assault"),TEXT("medic"),TEXT("tech"),TEXT("heavyArt")};
-    auto PaintBreacher=[&](float x,float y,float w,float h)
+    auto PaintPortrait=[&](float x,float y,float w,float h)
     {
-        UTexture2D* ArtTexture=BreacherArt();
+        UTexture2D* ArtTexture=ClassArt(D.Role);
         if(!ArtTexture || !ArtTexture->GetSizeY()) return false;
         const float Natural=float(ArtTexture->GetSizeX())/ArtTexture->GetSizeY();
         const float Aspect=w/h;
@@ -174,7 +174,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         return Tints[FMath::Clamp(Grade,0,5)];
     };
 #include "FrontierInspectionView.inl"
-    const bool Dossier=Breacher && D.bDossier && (D.Page==P::Classes || D.Page==P::Profile);
+    const bool Dossier=D.bDossier && (D.Page==P::Classes || D.Page==P::Profile);
     const bool Roster=bHome || D.Page==P::Classes || D.Page==P::Weapons;
     // Both heavy operators deploy from the armored bay.
     Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,Breacher?4:D.Role,.54f);
@@ -230,14 +230,16 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         }
         if(!PaintOperator(Left,Top,Width,Height,Height/FrameHeight))
         {
-            if(Breacher) PaintBreacher(Left,Top,Width,Height);
+            if(Breacher) PaintPortrait(Left,Top,Width,Height);
             else Image(Art[D.Role],Left,Top,Width,Height,D.Role==2||D.Role==3?4:1,1,D.Role==3?1:0);
         }
         if(!bHome) Hit(A::Rotate,0,Left,Top+26,Width,Height-(D.Page==P::Classes?96:62));
         if(D.Page==P::Classes)
         {
             Button(A::SuitZoom,D.bSuitZoom ? L(TEXT("CAŁA POSTAĆ"),TEXT("FULL BODY")) :
-                L(TEXT("ZBLIŻENIE 3D"),TEXT("3D CLOSE-UP")),Mid-101,644,202,48,false,D.bSuitZoom);
+                L(TEXT("ZBLIŻENIE 3D"),TEXT("3D CLOSE-UP")),Mid-(Breacher?101:207),644,202,48,false,D.bSuitZoom);
+            if(!Breacher)
+                Button(A::Dossier,L(TEXT("PORTRET KLASY"),TEXT("CLASS PORTRAIT")),Mid+5,644,202,48,false,false,0);
         }
     }
     else if (!Roster && RosterMaterial)
@@ -247,9 +249,11 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     }
     if (Dossier && D.Page==P::Classes)
     {
-        PaintBreacher(453,96,400,600);
+        PaintPortrait(453,96,400,600);
         EdgeBox(453,96,400,600,Gold);
         Hit(A::Dossier,1,453,96,400,600);
+        if(!Breacher)
+            Button(A::Dossier,L(TEXT("MODEL 3D"),TEXT("3D MODEL")),552,644,202,48,false,true,0);
     }
     if (!bHome && D.Page!=P::Classes && D.Page!=P::Weapons) Box(-X/S,-Y/S,W/S,H/S,FLinearColor(.001f,.005f,.012f,.76f));
     // Gradients darken only the navigation and the two edges of the photograph.
@@ -403,7 +407,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Box(x,y,Width,Height,Night);
         if (UTexture* Preview=Pilot.SuitRig.Preview(Pilot,D.Role,D.PreviewYaw))
             DrawTexture(Preview,X+x*S,Y+y*S,Width*S,Height*S,0,0,1,1,FLinearColor::White,BLEND_Opaque);
-        else if(Breacher) PaintBreacher(x,y,Width,Height);
+        else if(Breacher) PaintPortrait(x,y,Width,Height);
         else Image(Art[D.Role],x,y,Width,Height);
         const bool Turning=Hit(A::Rotate,0,x,y,Width,Height);
         EdgeBox(x,y,Width,Height,Turning || D.Drag==A::Rotate?Aqua:Edge);
@@ -506,13 +510,12 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else Button(A::Account,L(TEXT("KONTO I POMOC"),TEXT("ACCOUNT & HELP")),56,631,302,43);
         if (Dossier)
         {
-            PaintBreacher(395,108,438,584);
+            PaintPortrait(395,108,438,584);
             EdgeBox(395,108,438,584,Gold);
         }
         else Studio(395,108,438);
-        if (Breacher)
-            Button(A::Dossier,Dossier?L(TEXT("MODEL 3D"),TEXT("3D MODEL")):L(TEXT("PORTRET KLASY"),TEXT("CLASS PORTRAIT")),
-                   493,638,242,44,false,Dossier);
+        Button(A::Dossier,Dossier?L(TEXT("MODEL 3D"),TEXT("3D MODEL")):L(TEXT("PORTRET KLASY"),TEXT("CLASS PORTRAIT")),
+               493,638,242,44,false,Dossier);
         Box(850,108,555,584,Panel); EdgeBox(850,108,555,584,Edge);
         Roles(865,125,525);
         Button(A::Details,L(TEXT("SPRZĘT"),TEXT("LOADOUT")),865,188,171,47,false,D.ProfileTab==0);
@@ -749,7 +752,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 if(!PaintOperator(PortraitX,207,PortraitW,PortraitW*4.f/3.f))
                     Icon(I::Classes,PortraitX+73,302,52,Aqua);
             }
-            else PaintBreacher(PortraitX,210,PortraitW,PortraitW*1.5f);
+            else PaintPortrait(PortraitX,210,PortraitW,PortraitW*1.5f);
             const bool ArtHot=Hit(A::Dossier,0,PortraitX,210,PortraitW,PortraitW*1.5f);
             EdgeBox(PortraitX,210,PortraitW,PortraitW*1.5f,ArtHot?Aqua:Gold);
             Box(PortraitX+1,395,PortraitW-2,33,Panel);
@@ -797,13 +800,13 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         for (int32 N=0;N<3;N++)
         {
             const int32 First=1+6*N;
-            Button(A::Browse,FString::Printf(TEXT("%02d – %02d"),First,FMath::Min(First+5,Data.Maps.Num())),
+            Button(A::Browse,FString::Printf(TEXT("%02d – %02d"),First,FMath::Min(First+5,FrontierMissions::Last)),
                 55+N*137,188,128,48,false,Group==N,First);
         }
         for (int32 N=0;N<6;N++)
         {
             const int32 Id=6*Group+N+1;
-            if (!Data.Maps.IsValidIndex(Id-1)) break;
+            if (!D.Playable(Id) || !Data.Maps.IsValidIndex(Id-1)) break;
             const auto& Entry=Data.Maps[Id-1];
             const float Pos=253+N*71;
             const bool Sel=Id==D.Destination;
@@ -1014,7 +1017,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Icon(I::Arrow,430,Pos+21,16,Hot?White:Ice);
         }
         Text(L(TEXT("CELOWANIE I OGIEŃ"),TEXT("AIM AND FIRE")),56,466,403,14,Ice);
-        Button(A::AimMode,L(TEXT("Automatyczne"),TEXT("Automatic")),56,484,197,49,false,Pref.bAutoAim,0);
+        Button(A::AimMode,L(TEXT("Asysta + auto"),TEXT("Assist + auto")),56,484,197,49,false,Pref.bAutoAim,0);
         Button(A::AimMode,L(TEXT("Ręczne Pro"),TEXT("Manual Pro")),262,484,197,49,false,!Pref.bAutoAim,1);
         if (Pref.bAutoAim)
         {
@@ -1155,8 +1158,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         TEXT("Shift"),TEXT("C"),TEXT("P / Esc"),TEXT("Tab"),TEXT("X"),TEXT("R"),TEXT("V"),TEXT("O")};
     for (int32 N=0;N<12;++N) Row(Moves[N],Keys[N],241+(N/6)*494,224+N%6*53,456);
     Text(Pref.bAutoAim?
-        L(TEXT("Auto namierza widoczny cel w zasięgu i strzela. Puść drążek obrotu, aby wznowić namierzanie."),
-          TEXT("Auto targets and fires at visible enemies in range. Release the look stick to resume tracking.")):
+        L(TEXT("Ty obracasz postać. Asysta koryguje strzał i otwiera ogień, gdy cel jest blisko celownika."),
+          TEXT("You control the turn. Aim assist adjusts the shot and fires when a target is close to the crosshair.")):
             L(TEXT("W trybie Pro celuj drążkiem lub myszą z wciśniętym PPM. Strzelaj przyciskiem OGIEŃ, spacją lub LPM."),
               TEXT("In Pro, aim with the stick or hold RMB and move the mouse. Shoot with FIRE, Space or LMB.")),241,552,958,15,Ice,0,false);
     Button(A::Sticks,L(TEXT("UKŁAD I CZUŁOŚĆ HUD"),TEXT("HUD & SENSITIVITY")),241,588,462,68);

@@ -1,5 +1,7 @@
 # Project Frontier w Unreal Engine 5.9
 
+**25 grudnia 2026** · [Sześć postaci, asysta kierunkowa, przebudowa map 1–15 i wyniki testów](Docs/Roster-25.md)
+
 **Model Tarana i walka** · [Pancerz 3D, sześć klas i testy w UE](Docs/Taran.md#model-3d) · [Bilans 6000 kampanii i nagrody](Docs/Survival-25.md)
 
 **Klasy w Windows i UE** · [Taran, zbliżenie 3D, ruch, Wyłom i rozwój postaci](Docs/Taran.md)
@@ -8,7 +10,7 @@
 
 **Android 0.1.4** · `Builds\Android\Frontier.apk` · [Nowe ustawienia, reakcje fabularne i testy](Docs/UE-0.1.4.md)
 
-**Otwórz `C:\UNITY GRY\Project Frontier\FrontierUE` i kliknij dwukrotnie `Frontier.cmd`.** Gra uruchamia się w oknie 1280 × 720. Najpierw zobaczysz menu główne. Domyślnie zagrasz Tytanem na mapie 16. Kliknij **Graj** lub naciśnij **Enter**, aby od razu zagrać. Możesz też najpierw wybrać klasę i cel wyprawy.
+**Otwórz `C:\UNITY GRY\Project Frontier\FrontierUE` i kliknij dwukrotnie `Frontier.cmd`.** Gra uruchamia się w oknie 1280 × 720. Najpierw zobaczysz menu główne. Nowa kariera zaczyna się Tytanem na mapie 1. Kliknij **Graj** lub naciśnij **Enter**, aby od razu zagrać. Możesz też najpierw wybrać klasę i cel wyprawy.
 
 **Do pracy w edytorze** użyj `Edytor.cmd` lub `Frontier.uproject` w tym samym katalogu. Widok edytora pokazuje poziom `RedArsenal`. Dopiero **Play** wyświetla menu. Poziom `Lvl_TopDown` należy do osobnego projektu szablonowego.
 
@@ -18,7 +20,7 @@
 
 **Etap 6** • [Baza, warsztat, bestiariusz i wydarzenia](Docs/Etap-06.md) · [Karty 16 bossów](Docs/Bossowie.png)
 
-**Etap 5** • [Profil, ekwipunek, talenty i kampania 1–16](Docs/Etap-05.md) · [28 ujęć geometrii map 2–15 na CPU](Docs/ColonySurvey.png)
+**Etap 5** • [Profil, ekwipunek, talenty i historia kampanii](Docs/Etap-05.md) · [28 ujęć geometrii map 2–15 na CPU](Docs/ColonySurvey.png)
 
 **Etap 4** • [Ustawienia, konto, animacje, wyposażenie, strzelnica i patrole](Docs/Etap-04.md)
 
@@ -29,7 +31,7 @@ Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą
 | Ekran | Co możesz zrobić |
 |---|---|
 | Klasy (**C** na ekranie głównym) | Wskaż jedną z sześciu klas myszą, dotykiem lub klawiszami **1–6**. Kliknij **Wybierz klasę**. |
-| Mapy (**M** na ekranie głównym) | Wybierz misję 1–16 i zajrzyj do **Odprawy**. Kliknij **Wybierz mapę**, a potem **Graj**. Podczas desantu i ewakuacji wybierz **Pomiń** lub wciśnij **Enter**, aby pominąć animację. Sceneria map 2–15 powstaje po wejściu do misji. |
+| Mapy (**M** na ekranie głównym) | Wybierz misję 1–15 i zajrzyj do **Odprawy**. Kliknij **Wybierz mapę**, a potem **Graj**. Podczas desantu i ewakuacji wybierz **Pomiń** lub wciśnij **Enter**, aby pominąć animację. |
 | Profil lub Ekwipunek → Buildy | Porównuj, zapisuj i wczytuj zestawy A, B i C dla każdej klasy. Jeżeli dopiero przenosisz karierę z Unity, wykonaj import przed zapisaniem pierwszego zestawu. |
 | Profil lub portret w prawym górnym rogu | Wybierz klasę i portret, obróć postać, obejrzyj sprzęt i parametry, wydaj punkty talentów. |
 | Uzbrojenie lub Ekwipunek | Porównuj modele, filtruj po klasie i rzadkości, zakładaj zdobyty sprzęt. Czerwone pozycje są niedostępne dla tej klasy. |
@@ -55,7 +57,7 @@ Kłódki oznaczają niedostępne jeszcze zakładki **Gildia** i **Sklep**. **Baz
 
 W **Ustawieniach → Celowanie i ogień** wybierz jeden z dwóch trybów.
 
-- **Automatyczne (Auto)** działa domyślnie. Postać namierza widoczny cel w zasięgu broni i strzela samodzielnie. Przycisk **OGIEŃ** znika. Bursztynowa ramka oznacza, że postać obraca się w stronę celu. Turkusowa oznacza, że cel jest już na linii strzału. Przytrzymaj drążek celowania, aby samodzielnie się rozejrzeć. Puść go, aby wznowić namierzanie.
+- **Asysta + auto** działa domyślnie. Sam obracasz postać i kamerę. Gdy skierujesz broń na widocznego przeciwnika w zasięgu, asysta koryguje kierunek strzału i otwiera ogień. W poziomie działa do 12° od osi broni. Gdy sterujesz obrotem lub pochyleniem, zakres maleje do 6°. W widoku z góry asysta dobiera wysokość strzału. Przycisk **OGIEŃ** znika.
 - **Ręczne Pro** pozwala samodzielnie wybrać cel i moment strzału. Celuj drążkiem, a w widoku zza ramienia lub z oczu postaci także myszą z wciśniętym PPM. Przytrzymaj **OGIEŃ**, spację albo LPM poza przyciskami i drążkami.
 
 W trybie Auto naciskaj **Priorytet**, aby zmienić sposób wyboru celu.
@@ -71,7 +73,7 @@ W trybie Auto naciskaj **Priorytet**, aby zmienić sposób wyboru celu.
 
 **WIDOK** lub **V** przełącza kolejno widok z góry, zza ramienia i z oczu postaci. Kierunek widoku podąża za obrotem gracza. Gra zapamiętuje kamerę w ustawieniach. W bliskich ujęciach celuj w pionie drążkiem, strzałkami góra i dół lub przytrzymując PPM i poruszając myszą. Home zeruje pochylenie. Przy ścianach kamera zza ramienia zbliża się automatycznie. Czerwony krzyżyk oznacza przeszkodę tuż przed postacią lub punkt celowania poza kadrem.
 
-Po lewej widać poziom, HP i EXP aktywnej klasy, amunicję, moc i liczbę zgonów. EXP pokazuje postęp w bieżącym poziomie. Gra rozlicza doświadczenie i nagrody po ewakuacji na mapach 1–16.
+Po lewej widać poziom, HP i EXP aktywnej klasy, amunicję, moc i liczbę zgonów. EXP pokazuje postęp w bieżącym poziomie. Gra rozlicza doświadczenie i nagrody po ewakuacji na mapach 1–15.
 
 ## Drążki i przyciski w misji
 
@@ -133,20 +135,19 @@ Po ewakuacji gra sumuje XP za zadania, pokonanych przeciwników i bossa. Każda 
 | Zamiana stron sterowania dotykowego | Tab |
 | Aktywacja celu | Podejdź do znacznika na właściwym piętrze. Przy celu czasowym pozostań w zasięgu. |
 | Ponowienie po śmierci lub powrót do menu po ewakuacji | R, Enter albo przycisk na ekranie |
-| Przejście między mapami 16 i 1 | M zachowuje klasę, zeruje postęp bieżącej misji. Puść klawisz przed kolejnym przejściem. |
-| Skrót do Komendanta na mapie 16 | B w wersji deweloperskiej pomija wcześniejsze zadania |
+| Przejście między mapami 15 i 1 | M zachowuje klasę, zeruje postęp bieżącej misji. Puść klawisz przed kolejnym przejściem. |
+| Trening walki z bossem | B w wersji deweloperskiej przenosi do areny aktualnej kolonii. W tym trybie gra pomija nagrody. |
 | Zamknięcie okna gry | Alt+F4 |
 
 ## Co można sprawdzić
 
-- **Czerwony Arsenał** ma dwa poziomy i pięć kładek na wysokości 4,5 m. Oświetlenie uwzględnia 380 źródeł i 1181 cieni zapisanych w teksturze. Działa 14 punktów misji, brama i punkt kontrolny. Komendant korzysta z dziewięciu ruchomych części i trzech faz walki. Po zwycięskiej ewakuacji gra automatycznie otwiera skrzynię. Zawiera ona kredyty i może dać pancerz, broń, moduł lub walutę premium. Sprzęt trafia do wspólnego magazynu.
+- **Stratos** ma przy pierwszej ścianie przejście z boku. Skok pozwala pokonywać osłony o wysokości do 1,5 m. Wyższe kontenery i ściany trzeba obejść. Nad nimi nadal można strzelać.
+- **Dawne zapisy** z wybraną misją 16 kierują na mapę 15. Gra zachowuje pozostałe ustawienia i postęp. Plik `RedArsenal.umap` jest potrzebny do uruchamiania kolonii. Dawny układ mapy 16 służy wyłącznie do testów deweloperskich z `?Mission=16` i `-FrontierVerify`.
 - **Statek Frontier** ma pięć sekcji, cztery śluzy, 24 strażników i Regenta. Rozwiąż zadania terminali, przejdź na mostek, pokonaj bossa i wejdź na pole ewakuacji na 1,5 s.
 - **Mapy 2–15** mają 137 sektorów oraz 22 dwupoziomowe kładki. [Opis generatora](Tools/ColonyBake.md) zawiera sposób weryfikacji geometrii.
 - **Klasy** korzystają z animacji opartej na 19 kościach, wyposażonych modeli broni i widocznych pancerzy. Zwiadowca uruchamia kamuflaż, Szturmowiec przyspiesza i otrzymuje mniej obrażeń, Medyk stawia pole leczenia, a Technik przywołuje drona obronnego. Tytan szarżuje i zwiększa szybkostrzelność i odporność na sześć sekund. Taran używa strzelb i ciężkiego pancerza. Wyłom od razu napełnia magazynek, na sześć sekund wzmacnia obronę i zwiększa obrażenia do pięciu metrów. Aktywacja rozpoczyna odnowienie, którego zmiana klasy nie skraca. Brak pasków życia nad postaciami.
 
-![Sterowanie na mapie 16 w etapie 3](Docs/Etap3-HUD.png)
 ![Hangar statku Frontier](Docs/Frontier-Hangar.png)
-![Pojedynek z Komendantem](Docs/Komendant.png)
 
 Do dalszych prac należą m.in. porównanie zachowania AI i animacji w silniku, pozostałe zakładki menu oraz sieć. Walka korzysta ze statystyk po uwzględnieniu talentów, badań i sprzętu. Balans i trafienia wymagają porównania z Unity. Sterowanie mobilne i kompilacja na Androida czekają na próby na urządzeniu.
 
@@ -168,7 +169,7 @@ Po kompilacji uruchom `./Tools/CheckMenu.ps1`. Test korzysta z osobnego zapisu `
 1. Po pobraniu źródeł z Git lub zmianie kodu C++ zamknij grę i edytor projektu. W katalogu FrontierUE uruchom w PowerShell `./Tools/Build.ps1`. Konfiguracja robocza Win64 Development Editor korzysta z UE 5.9, Visual Studio Community, MSVC 14.52 i Windows SDK 10.0.28000.0. Katalog domyślny silnika to `%USERPROFILE%\Epic Games\UE_5.9`. W razie innej lokalizacji dodaj do skryptu parametr `-UnrealRoot` ze ścieżką instalacji. Dziennik znajduje się w `Saved/FrontierBuild.log`.
 2. Uruchom `./Tools/CheckNative.ps1` po kompilacji. Skrypt testuje moduł gry bez grafiki w procesach UnrealEditor-Cmd. Obejmuje zapis ustawień w osobnym slocie, wczytanie danych, model Komendanta, strzelanie, obrażenia, przeładowanie, aktywację umiejętności i przejście na statek przy trzymaniu M. Opcja `-DataOnly` ogranicza test do grupy `Frontier.Data` obejmującej też import i magazyn. Przełącznik `-FrontierVerify` omija menu na potrzeby tych prób. Dzienniki trafiają do `Saved/QA-*.log`.
 3. Uruchom `./Tools/MapOneStage.ps1`, aby odczytać geometrię statku w oddzielnym procesie UE. Parametr `-Rebuild` odtwarza dane źródłowe i przebudowuje poziom w Saved/StageOne. Po sprawdzeniu należy przenieść razem MapOne.umap oraz katalog Frontier/MapOne.
-4. Sprawdź menu w oknie gry. Wybierz portret, zmień klasę, uruchom mapę 1 i włącz pauzę. Wznów grę, wróć do menu i uruchom mapę 16. Po ponownym otwarciu gry porównaj zapamiętane wybory i ustawienia.
+4. Sprawdź menu w oknie gry. Wybierz portret, zmień klasę, uruchom mapę 1 i włącz pauzę. Wznów grę, wróć do menu i uruchom mapę 15. Po ponownym otwarciu gry porównaj zapamiętane wybory i ustawienia.
 
 ### Podgląd bez SDK
 

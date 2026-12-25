@@ -5,6 +5,7 @@
 #include "FrontierBaseRules.h"
 #include "FrontierForge.h"
 #include "FrontierLoadoutRules.h"
+#include "FrontierMissions.h"
 #include "FrontierCareer.generated.h"
 
 struct FFrontierClass;
@@ -137,7 +138,7 @@ public:
     bool RecordDeath(int32 RoleIndex);
     bool RecordObjective(int32 RoleIndex);
     bool RecordBoss(int32 RoleIndex,int32 Mission=0);
-    bool RecordEvacuation(int32 RoleIndex, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16,
+    bool RecordEvacuation(int32 RoleIndex, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last,
         const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
 
 private:
@@ -173,7 +174,7 @@ private:
 
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
-    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = 16, const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
+    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last, const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;

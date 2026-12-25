@@ -12,6 +12,7 @@ class UStaticMeshComponent;
 struct FFrontierField
 {
     void Start(AFrontierPilot& Pilot);
+    void PresentObjective(AFrontierPilot& P,const FVector& Site,bool bExtraction);
 #if WITH_DEV_AUTOMATION_TESTS
     void VerifyAutoAim(AFrontierPilot& Pilot);
 #endif
@@ -49,6 +50,8 @@ private:
     TArray<FProjectile> Shots;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches;
     TWeakObjectPtr<UStaticMeshComponent> Cache;
+    int32 MainEquipment=INDEX_NONE,SideEquipment=INDEX_NONE;
+    void PresentSide(AFrontierPilot& P);
     float Timer=0,Refresh=0;
     int32 Leader=INDEX_NONE, Ambush=INDEX_NONE;
     float Depth=47,ConvoySpeed=0;

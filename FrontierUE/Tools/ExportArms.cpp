@@ -1,5 +1,6 @@
 // Build and check the same surfaces used by the game. No Unreal runtime or SDK required.
 // C++17: ExportArms [--all-grades] from an empty output directory. See ExportArms.ps1.
+// --verify-rig runs the live geometry checks in memory without exporting GLBs.
 #include "../Source/Frontier/FrontierArms.h"
 #include "../Source/Frontier/FrontierLoadoutRules.h"
 #include <array>
@@ -57,6 +58,99 @@ void check(const Mesh& m)
         if(x*x+y*y+z*z<1e-14) throw runtime_error("zero area at triangle "+to_string(i/3));
         if(x*(a.nx+b.nx+c.nx)+y*(a.ny+b.ny+c.ny)+z*(a.nz+b.nz+c.nz)<=0)
             throw runtime_error("inverted normals at triangle "+to_string(i/3));
+    }
+}
+
+int roleFor(int kind)
+{
+    int role=-1;
+    for(int r=0;r<FrontierStash::RoleCount;++r)
+    {
+        if(!FrontierStash::Fits(r,kind))continue;
+        if(role!=-1)throw runtime_error("ambiguous weapon role");
+        role=r;
+    }
+    return role;
+}
+
+// Active geometry uses cm in grip space, unlike the quantized FGP1 backup.
+// The rotary emitter has multiple rims. Their centroid is the effects socket.
+void checkLivePose(const Mesh& m,bool heavy)
+{
+    double front=-1.e6,y=0,z=0;
+    size_t ends=0;
+    for(const auto& v:m.vertices)
+    {
+        front=max(front,double(v.x));
+        if(abs(v.x-m.tip)>.0001)continue;
+        ++ends;
+        y+=v.y;
+        z+=v.z;
+    }
+    if(!isfinite(m.tip) || abs(front-m.tip)>.0001 || !ends ||
+       abs(y/ends)>.001 || abs(z/ends-(heavy?-18.:10.7))>.001)
+        throw runtime_error("misaligned visual muzzle");
+
+    // Same first-person carry position as FFrontierRig::Solve. A rotary
+    // support handle can cross the centre column below the crosshair. Check
+    // both axes of a conservative reticle box over each complete triangle.
+    vector<array<double,3>> camera(m.vertices.size());
+    for(double deg:{-26.,0.,6.})
+    {
+        const double a=deg*FrontierArms::Circle/360.,s=sin(a),c=cos(a);
+        for(size_t i=0;i<m.vertices.size();++i)
+        {
+            const auto& v=m.vertices[i];
+            const double ahead=(heavy?50.:41.)+v.x*c-v.z*s-3.;
+            if(ahead<=10.)throw runtime_error("weapon enters near clip plane");
+            camera[i]={ahead+6.,(heavy?45.:21.)+v.y,(heavy?-31.:-29.)+v.x*s+v.z*c};
+        }
+        for(size_t i=0;i<m.indices.size();i+=3)
+        {
+            const auto& p=camera[m.indices[i]];
+            const auto& q=camera[m.indices[i+1]];
+            const auto& r=camera[m.indices[i+2]];
+            const double pad=.05*max({p[0],q[0],r[0]});
+            auto clear=[&](size_t k,double margin)
+            {
+                return min({p[k],q[k],r[k]})>margin+pad || max({p[k],q[k],r[k]})<-(margin+pad);
+            };
+            if(!clear(1,4.) && !clear(2,2.))throw runtime_error("reticle obstructed");
+        }
+    }
+}
+
+void verifyRig(string& context)
+{
+    for(int grade=0;grade<6;++grade)for(bool detailed:{false,true})
+    {
+        // Compare positions only so a recolor cannot masquerade as a design.
+        set<vector<array<float,3>>> shapes;
+        for(const auto& d:FrontierArsenal::Designs)
+        {
+            context=string(d.Id)+" "+Grades[grade]+(detailed?" desktop":" mobile");
+            const int role=roleFor(d.Kind);
+            const auto mesh=FrontierArms::Build(d.Id,d.Kind,grade,detailed);
+            check(mesh);
+            if(role>=0)
+            {
+                checkLivePose(mesh,d.Kind==5);
+                vector<array<float,3>> positions;
+                positions.reserve(mesh.vertices.size());
+                for(const auto& v:mesh.vertices) positions.push_back({v.x,v.y,v.z});
+                if(!shapes.insert(std::move(positions)).second)
+                    throw runtime_error("duplicate playable geometry");
+                FrontierArms::Rack rack{};
+                for(int s=1;s<FrontierArms::Rack::Count;++s)
+                    rack.mounts[s]={grade,0,s+role,5};
+                const auto fitted=FrontierArms::Build(d.Id,d.Kind,grade,detailed,0,5,&rack);
+                check(fitted);
+                checkLivePose(fitted,d.Kind==5);
+                if(fitted.tip!=mesh.tip || fitted.indices.size()<=mesh.indices.size())
+                    throw runtime_error("missing attachments or displaced muzzle");
+            }
+            cout<<d.Id<<' '<<d.Kind<<' '<<int(d.IsNew)<<' '<<role<<' '<<grade<<' '<<int(detailed)<<'\n';
+        }
     }
 }
 
@@ -143,12 +237,14 @@ void writeGlb(const FDesign& d,int g,const Mesh& m,const filesystem::path& out)
 int main(int argc,char** argv)
 {
     const bool all=argc==2 && string(argv[1])=="--all-grades";
-    if(argc>1 && !all){cerr<<"Usage: ExportArms [--all-grades]\n";return 1;}
+    const bool verify=argc==2 && string(argv[1])=="--verify-rig";
+    if(argc>1 && !all && !verify){cerr<<"Usage: ExportArms [--all-grades|--verify-rig]\n";return 1;}
     set<string> ids;
     size_t meshes=0,files=0;
     string context;
     try
     {
+        if(verify){verifyRig(context);return 0;}
         ostringstream index;
         index<<"[\n";
         for(const auto& d:FrontierArsenal::Designs)
@@ -158,8 +254,7 @@ int main(int argc,char** argv)
             if(id.empty() || id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=string::npos ||
                !ids.emplace(id).second || d.Kind<0 || d.Kind>8 || d.Grade<0 || d.Grade>5)
                 throw runtime_error("invalid catalogue record");
-            int role=-1;
-            for(int r=0;r<5;r++) if(FrontierStash::Fits(r,d.Kind))role=r;
+            const int role=roleFor(d.Kind);
             for(int g=0;g<6;g++)
             {
                 context=id+" "+Grades[g];

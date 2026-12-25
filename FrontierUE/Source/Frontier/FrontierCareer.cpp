@@ -225,7 +225,7 @@ bool UFrontierCareer::RecordObjective(int32 RoleIndex)
 bool UFrontierCareer::RecordBoss(int32 RoleIndex,int32 Mission)
 {
     if (!Mission) return Record(RoleIndex,EEvent::Boss);
-    if (Mission<1 || Mission>16) return false;
+    if (!FrontierMissions::Playable(Mission)) return false;
     const auto Old=Encounters;
     const bool Dirty=bLogDirty;
     Observe(25+Mission,true);
@@ -237,7 +237,7 @@ bool UFrontierCareer::RecordBoss(int32 RoleIndex,int32 Mission)
 
 bool UFrontierCareer::RecordEvacuation(int32 RoleIndex, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
 {
-    if (MapId < 1 || MapId > 16) return false;
+    if (!FrontierMissions::Playable(MapId)) return false;
     return Record(RoleIndex, EEvent::Evacuation, XP, CreditsEarned, MapId, Defeated,Supplies);
 }
 

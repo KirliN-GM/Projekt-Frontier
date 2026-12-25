@@ -19,6 +19,15 @@ namespace
 #endif
         return TEXT("FrontierMenu");
     }
+
+    // Both reading and stale-writer checks must accept a real pre-retirement
+    // slot. Do not write during migration or relax validation of other fields.
+    UFrontierMenuSave* LoadMenuPreferences(const FString& Slot)
+    {
+        auto* Saved=Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromSlot(Slot,0));
+        if (Saved) Saved->Map=FrontierMissions::FromSave(Saved->Map);
+        return Saved;
+    }
 }
 
 bool UFrontierMenuSave::SetFirstNick(const FString& Value)
@@ -61,7 +70,7 @@ bool UFrontierMenuSave::HasValidSettings() const
         && InboxRead>=0 && InboxRead<=3 && InboxDeleted>=0 && InboxDeleted<=3 && NoticesRead>=0 && NoticesRead<=7
         && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
         && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 6
-        && (Map >= 1 && Map <= 16) && (FrameRate == 30 || FrameRate == 60);
+        && FrontierMissions::Playable(Map) && (FrameRate == 30 || FrameRate == 60);
 }
 
 UFrontierMenuSave* UFrontierMenuSave::Read()
@@ -74,7 +83,7 @@ UFrontierMenuSave* UFrontierMenuSave::ReadSlot(const FString& Slot)
 {
     if (UGameplayStatics::DoesSaveGameExist(Slot, 0))
     {
-        auto* Saved = Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
+        auto* Saved = LoadMenuPreferences(Slot);
         if (Saved && Saved->HasValidSettings()) return Saved;
     }
     return NewObject<UFrontierMenuSave>();
@@ -96,7 +105,7 @@ bool UFrontierMenuSave::WriteSlot(const FString& Slot)
     // Recheck the stored version even when this object was created before another build wrote it.
     if (UGameplayStatics::DoesSaveGameExist(Slot, 0))
     {
-        const auto* Saved = Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
+        const auto* Saved = LoadMenuPreferences(Slot);
         if (!Saved || !Saved->HasValidSettings() || (!Saved->Nick.IsEmpty() && Saved->Nick!=Nick)) return false;
     }
     return UGameplayStatics::SaveGameToSlot(this, Slot, 0);
@@ -116,7 +125,7 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
         return false;
     }
     auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
-    TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 16 && Defaults->FrameRate == 60
+    TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 1 && Defaults->FrameRate == 60
         && Defaults->HudSizes.IsEmpty() && Defaults->BatteryMode==1 && Defaults->bAdaptiveResolution
         && Defaults->ActiveHudProfile==0
         && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted
@@ -224,6 +233,13 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Saved->Map = 17;
     TestFalse(TEXT("Reject unplayable map"), Saved->WriteSlot(Slot));
     Saved->Map = 16;
+    TestFalse(TEXT("Reject a new retired landing"), Saved->WriteSlot(Slot));
+    TestTrue(TEXT("Simulate an old landing"),UGameplayStatics::SaveGameToSlot(Saved,Slot,0));
+    auto* Migrated=UFrontierMenuSave::ReadSlot(Slot);
+    TestTrue(TEXT("Keep the old pilot, settings and nick"),Migrated->Map==15 &&
+        Migrated->Role==Saved->Role && Migrated->Nick==Saved->Nick && Migrated->StickRY==Saved->StickRY);
+    TestTrue(TEXT("Allow a normal write after migration"),Migrated->WriteSlot(Slot));
+    Saved->Map = 15;
     Saved->FrameRate = 33;
     TestFalse(TEXT("Reject invalid frame rate"), Saved->WriteSlot(Slot));
     TestEqual(TEXT("Keep the last valid choice"), UFrontierMenuSave::ReadSlot(Slot)->Role, 3);

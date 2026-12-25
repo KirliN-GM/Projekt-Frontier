@@ -36,6 +36,21 @@ constexpr Color Iron=0x394550, Gunmetal=0x222C38, Seal=0x121A24, Black=0x090F18,
 constexpr Color Tier[]={0xDCE3E8,0x78E68E,0x6CBAFF,0xD49AFF,0xFFC352,0xFF717F};
 constexpr Color Paint[]={0xAEB8C7,0x2AC7D2,0xFA6E26,0xA8C354,0xA16EE0,0xEECF6E};
 constexpr double Circle=6.283185307179586;
+// Campaign.json mount numbers. Keep modules on the same buffers as the
+// corresponding moving part so a full loadout adds no rendering sections.
+struct Accessory
+{
+    int grade=-1, paint=0, model=0, stars=0;
+    explicit operator bool() const { return grade>=0 && grade<6; }
+    Color accent() const { return paint>0 && paint<6 ? Paint[paint] : Tier[std::clamp(grade,0,5)]; }
+    double size() const { return .16*(model%6)+.05*std::clamp(stars,0,5); }
+};
+struct Rack
+{
+    static constexpr int Count=11;
+    Accessory mounts[Count];
+    const Accessory& operator[](int slot) const { return mounts[slot]; }
+};
 struct Finish {Color shell,rail,mark,glow;};
 // Ceramic, black oxide, anodised skeleton, field brass, lunar and rescue liveries.
 constexpr Finish Coats[]={
@@ -863,7 +878,142 @@ struct Sculpt:Surface
             stripe(7.34+offset,12.04+offset,low+.25,.38,w+.41,f.mark);
         }
     }
-    void assemble()
+    void modulePanel(double a,double b,double low,double top,double half,Color col,double cut,double y=0)
+    {
+        if(high) slab(a,b,low,top,half,col,cut,y);
+        else plate({{a,low},{b,low},{b,top},{a,top}},half,col,0.,y);
+    }
+    // Decorative game attachments. All positions are in the same authored
+    // coordinates as the parent mesh. Retain the original effects socket.
+    void furniture(const Rack& kit)
+    {
+        const bool rotary=kind==5;
+        const double z=rotary?-18.:10.7;
+        const double hub=rotary?10.:4.63;
+        const int facets=high?14:8;
+        if(const auto& sight=kit[1])
+        {
+            const double level=rotary?-2.8:15.74;
+            const double y=rotary?0.:3.52;
+            modulePanel(hub-2.6,hub+2.55,level-.85,level+1.15,rotary?2.16:1.75,Iron,.45,y*.77);
+            const double span=3.12+sight.size();
+            ring(hub-span,hub+span,level+1.66,1.45,Seal,0,y,facets);
+            ring(hub-1.6,hub-.64,level+1.66,1.64,sight.accent(),0,y,facets);
+            ring(hub+span-.11,hub+span+.15,level+1.66,1.1,f.glow,0,y,facets);
+        }
+        if(const auto& gripMod=kit[4])
+        {
+            if(rotary)
+            {
+                for(int sign:{-1,1})
+                    tube({0,6.7*sign,0},{0,(8.4+gripMod.size())*sign,0},2.79,2.88,gripMod.accent(),facets);
+            }
+            else
+            {
+                modulePanel(-5.84,1.98,-8.6-gripMod.size(),-7.5,2.9,Iron,.41);
+                modulePanel(-5.17,1.14,-8.47,-7.96,2.98,gripMod.accent(),.16);
+            }
+        }
+        const double fore=rotary?23.:shortArm?19.:tip*.57;
+        if(const auto& support=kit[6])
+        {
+            // Stowed stabilisers stay close to the housing in first person.
+            const double rest=rotary?-33.:kind==3?4.:6.;
+            const double width=rotary?4.8:2.74;
+            modulePanel(fore-1.4,fore+1.28,rest-1.73,rest+3.4,width+.92,Iron,.39);
+            for(int s:{-1,1})
+            {
+                const double x=fore-(rotary?11.:6.)-support.size();
+                ring(x,fore,rest-1.1,.82,Alloy,0,s*width,facets);
+                ring(x-.25,x+1.18,rest-1.1,1.06,support.accent(),0,s*width,facets);
+            }
+        }
+        for(int slot:{7,9})
+        {
+            const auto& opticMod=kit[slot];
+            if(!opticMod) continue;
+            const double sign=slot==7?1.:-1.;
+            const double y=(rotary?16.44:5.48)*sign;
+            const double level=z+(rotary?2.36:0.);
+            const double start=rotary?11.:fore-2.8;
+            const double end=start+5.73+opticMod.size();
+            const double radius=slot==7?1.12:1.63;
+            modulePanel(start,end-.96,level-1.15,level+1.15,1.6,Iron,.44,y-sign*1.63);
+            ring(start,end,level,radius,Gunmetal,0,y,facets);
+            ring(end-1.4,end-.6,level,radius+.18,opticMod.accent(),0,y,facets);
+            ring(end-.04,end+.22,level,radius*.73,slot==7?Stop:0xCEF5FA,0,y,facets);
+        }
+        if(const auto& stockMod=kit[8])
+        {
+            if(rotary)
+            {
+                ring(-22.8-stockMod.size(),-20.5,z,8.4,Iron,0,0,facets);
+                ring(-22.3,-21.58,z,8.72,stockMod.accent(),0,0,facets);
+            }
+            else
+            {
+                const double butt=shortArm?-12.5:-19.1;
+                modulePanel(butt-1.65-stockMod.size(),butt+.1,1.6,12.34,3.8,Seal,.56);
+                modulePanel(butt-1.24,butt-.38,3.29,11.3,3.97,stockMod.accent(),.28);
+            }
+        }
+        if(const auto& mount=kit[10])
+        {
+            const double level=rotary?-8.1:12.96;
+            const double y=rotary?11.8:4.02;
+            const double centre=rotary?6.2:11.2;
+            const int count=3+mount.model%4;
+            for(int s:{-1,1})
+            {
+                modulePanel(centre-3.1,centre+4.,level-1.,level+.9,1.23,Iron,.33,s*y);
+                for(int i=0;i<count;++i)
+                {
+                    const double x=centre-2.66+6.*i/count;
+                    modulePanel(x,x+.76,level-.76,level+.7,.35,i==0?mount.accent():Alloy,.21,s*(y+1.39));
+                }
+            }
+        }
+    }
+    void collars(const Rack& kit)
+    {
+        const bool rotary=kind==5;
+        const double level=rotary?-18.:10.7;
+        const int n=high?18:10;
+        for(int slot:{2,5})
+        {
+            const auto& m=kit[slot];
+            if(!m) continue;
+            const double x=slot==5?tip-.24:tip-5.8;
+            const double radius=rotary?14.12:slot==5?4.28:3.88;
+            const double length=(slot==5?3.9:2.25)+m.size();
+            const double bore=rotary?12.2:1.66;
+            ring(x-length,x,level,radius,slot==5?Seal:Alloy,bore,0,n);
+            ring(x-length+.18,x-length+.94,level,radius+.26,m.accent(),radius-.5,0,n);
+        }
+    }
+    void baseplate(const Accessory& mag)
+    {
+        if(kind==5)
+        {
+            modulePanel(-7.12,11.41,-31.12-mag.size(),-29.44,6.55,Iron,.47,-23.41);
+            modulePanel(-6.51,10.8,-30.68,-30.09,6.6,mag.accent(),.19,-23.41);
+        }
+        else if(p.clip==2)
+        {
+            for(int s:{-1,1})
+                tube({10,s*7.37,-1.69},{10,s*(8.18+mag.size()),-1.69},6.06,5.86,
+                    mag.accent(),high?18:10,5.15);
+        }
+        else
+        {
+            const double low=energy?-8.98:shortArm?-6.34:kind==2?-7.2:-10.44;
+            const double offset=energy?-.44:p.clip==1?3.9:p.clip==3?-1.48:0;
+            const double half=energy?3.55:shortArm?2.71:3.22;
+            modulePanel(6.32+offset,13.3+offset,low-1.65-mag.size(),low+.12,half,Iron,.42);
+            modulePanel(6.65+offset,13.+offset,low-1.41,low-.71,half+.15,mag.accent(),.21);
+        }
+    }
+    void assemble(const Rack* kit=nullptr)
     {
         switch(kind)
         {
@@ -872,18 +1022,26 @@ struct Sculpt:Surface
         case 6:launcher();break;
         default:longGun();break;
         }
+        if(kit)
+        {
+            furniture(*kit);
+            if(kind!=5) collars(*kit);
+        }
         out.rotorStart=unsigned(out.indices.size());
         if(kind==5)rotor();
+        if(kit && kind==5) collars(*kit);
         out.feedStart=unsigned(out.indices.size());
         feed();
+        if(kit && (*kit)[3]) baseplate((*kit)[3]);
     }
 };
-inline Mesh Build(const std::string& id,int kind,int rarity,bool detail=true,int livery=0,int stars=0)
+inline Mesh Build(const std::string& id,int kind,int rarity,bool detail=true,int livery=0,int stars=0,
+    const Rack* kit=nullptr)
 {
     const auto* design=FrontierArsenal::Find(id.c_str());
     if(!design || design->Kind!=kind || rarity<0 || rarity>5)return {};
     Sculpt model(kind,design->Style,rarity,detail,livery,std::clamp(stars,0,5));
-    model.assemble();
+    model.assemble(kit);
     return std::move(model.out);
 }
 }

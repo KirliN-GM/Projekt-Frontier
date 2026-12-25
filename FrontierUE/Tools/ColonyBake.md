@@ -1,6 +1,6 @@
 # Mapy 2–15 w FrontierUE
 
-Gra ładuje mapę z menu misji. Wspólny poziom `RedArsenal.umap` udostępnia oświetlenie i świat gry. Po wybraniu mapy 2–15 `FFrontierColony::Build` ukrywa wyłącznie statyczne grupy arsenału, wyłącza ich kolizje i buduje wybraną trasę w pamięci. Mapa 16 nadal używa własnej geometrii arsenału. Samo otwarcie poziomu w edytorze pokazuje arsenał.
+Gra ładuje mapę z menu misji. Wspólny poziom `RedArsenal.umap` udostępnia oświetlenie i świat gry. Po wybraniu mapy 2–15 `FFrontierColony::Build` ukrywa statyczne grupy arsenału, wyłącza ich kolizje i buduje wybraną trasę w pamięci. Na trasę nakłada osłony, oznaczenia i obiekty charakterystyczne dla danego miejsca. Misję 16 wycofano z kampanii. Dawna geometria jest widoczna po otwarciu sceny w edytorze i służy do testów regresji. Aby zobaczyć przebudowane mapy, naciśnij **Play** i wybierz misję.
 
 Do działania gry wystarczą moduł C++ z wtyczką `ProceduralMeshComponent`, materiały projektu oraz pliki z `Content/FrontierData`. Podczas gry Unity, źródła C# i .NET są zbędne. Pakiety `Colony02.bin`–`Colony15.bin` przechowują po jednej mapie, a `ColonyRoutes.bin` zawiera osie tras, wysokości, punkty zadań i stanowiska przeciwników dla map 2–16. Folder `FrontierData` jest dołączany do pakietu UE jako UFS.
 

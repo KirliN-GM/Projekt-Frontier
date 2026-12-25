@@ -78,6 +78,32 @@ void AFrontierPilot::InspectDeck()
         return;
     }
     if (!Check(Preferences && bReady && !bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierShowSuits")))
+    {
+        static const TCHAR* Names[]={TEXT("Pathfinder"),TEXT("Vanguard"),TEXT("Lifeline"),TEXT("Relay"),TEXT("Bulwark"),TEXT("Breacher")};
+        if(MenuFrame==3) Click(A::Classes);
+        if(MenuFrame>=5 && MenuFrame<59)
+        {
+            const int32 SuitIndex=(MenuFrame-5)/9;
+            switch((MenuFrame-5)%9)
+            {
+            case 0: Click(A::Role,SuitIndex); MenuHold=26; break;
+            case 1: if(Check(Deck.Role==SuitIndex && !Deck.bSuitZoom,TEXT("suit selection"))) Shot(P::Classes,Names[SuitIndex]); break;
+            case 2: Click(A::SuitZoom); MenuHold=20; break;
+            case 3: if(Check(Deck.Role==SuitIndex && Deck.bSuitZoom,TEXT("suit detail"))) Shot(P::Classes,*(FString(Names[SuitIndex])+TEXT("Detail"))); break;
+            case 4: Click(A::SuitZoom); break;
+            case 5: Click(A::Dossier,0); MenuHold=4; break;
+            case 6: if(Check(Deck.bDossier,TEXT("class illustration"))) Shot(P::Classes,*(FString(Names[SuitIndex])+TEXT("Art"))); break;
+            case 7: Click(A::Dossier,0); break;
+            }
+        }
+        if(MenuFrame==60)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SUIT_QA PASS"));
+            MenuFrame=-1;
+        }
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierPowerQA")))
     {
         // This scenario runs in real time. Read the engine limits back after
@@ -292,13 +318,16 @@ void AFrontierPilot::InspectDeck()
     case 96: Click(A::Home); break;
     case 97: Click(A::Maps); break;
     case 103: Click(A::Browse, 13); break;
-    case 109: Click(A::Map, 16); break;
+    case 109:
+        Check(!Deck.Playable(16),TEXT("retired mission is not selectable"));
+        Click(A::Map,15);
+        break;
     case 115:
-        if (Check(Deck.Destination == 16, TEXT("arsenal selection"))) Shot(P::Maps, TEXT("map16"));
+        if (Check(Deck.Destination == 15, TEXT("final mission selection"))) Shot(P::Maps, TEXT("map15"));
         break;
     case 116: Click(A::Briefing); break;
     case 118:
-        if (Check(Deck.Destination==16 && Deck.bBriefing,TEXT("briefing"))) Shot(P::Maps,TEXT("briefing"));
+        if (Check(Deck.Destination==15 && Deck.bBriefing,TEXT("briefing"))) Shot(P::Maps,TEXT("briefing"));
         break;
     case 119: Click(A::Briefing); break;
     case 121: Click(A::Browse, 7); break;
@@ -317,10 +346,10 @@ void AFrontierPilot::InspectDeck()
         }
         break;
     case 145: Click(A::Browse,13); break;
-    case 151: Click(A::Map,16); break;
+    case 151: Click(A::Map,15); break;
     case 157: Click(A::Apply); break;
     case 163:
-        if (Check(Preferences->Map == 16 && Deck.Page == P::Home, TEXT("apply map"))) Click(A::Options);
+        if (Check(Preferences->Map == 15 && Deck.Page == P::Home, TEXT("apply map"))) Click(A::Options);
         break;
     case 164: Click(A::Quality,1); break;
     case 165: Click(A::Music,-2); Click(A::Dialogue,-1); break;
@@ -441,7 +470,7 @@ void AFrontierPilot::InspectDeck()
     case 190: Click(A::PickItem,3); break;
     case 191: Click(A::Home); break;
     case 193:
-        if (Check(Deck.Destination == 16, TEXT("wrong departure"))) Click(A::Start);
+        if (Check(Deck.Destination == 15, TEXT("wrong departure"))) Click(A::Start);
         break;
     case 210:
         if (Check(RoleIndex == 3 && !Deck.bPaused && GetCharacterMovement()->IsComponentTickEnabled(),
@@ -462,7 +491,7 @@ void AFrontierPilot::InspectDeck()
     case 219:
         Deck.bPaused = true;
         Deck.Role = RoleIndex;
-        Deck.Destination = 16;
+        Deck.Destination = 15;
         SetDeckOpen(true);
         break;
     case 221: Click(A::Options); break;

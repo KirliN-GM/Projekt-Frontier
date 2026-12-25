@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "FrontierBaseRules.h"
+#include "FrontierMissions.h"
 
 namespace FrontierDeck
 {
@@ -38,7 +39,7 @@ namespace FrontierDeck
         EPage Page = EPage::Home;
         TArray<FTarget> Targets;
         int32 Role = 4;
-        int32 Destination = 16;
+    int32 Destination = FrontierMissions::Last;
         int32 Focus = INDEX_NONE;
         int32 Item = 0;
         int32 ImportResult = 0;
@@ -78,7 +79,7 @@ namespace FrontierDeck
         bool bSuppressFire = false;
         bool bSaveError = false;
         bool bKeyboard = false;
-        static bool Playable(int32 Id) { return Id >= 1 && Id <= 16; }
+    static bool Playable(int32 Id) { return FrontierMissions::Playable(Id); }
         void Go(EPage NewPage)
         {
             if (NewPage!=EPage::Inspection) Inspector.Reset();

@@ -387,17 +387,26 @@ void AFrontierPilot::EditAccount(bool bName)
     FSlateApplication::Get().SetKeyboardFocus(Input,EFocusCause::SetDirectly);
 }
 
-UTexture2D* AFrontierHUD::BreacherArt()
+UTexture2D* AFrontierHUD::ClassArt(int32 OperatorIndex)
 {
-    if (!bTriedBreacherPortrait)
+    static const TCHAR* const Portraits[]={TEXT("Pathfinder"),TEXT("Vanguard"),TEXT("Lifeline"),TEXT("Relay"),TEXT("Bulwark"),TEXT("Breacher")};
+    if(OperatorIndex<0 || OperatorIndex>=int32(UE_ARRAY_COUNT(Portraits))) return nullptr;
+    // Keep at most one 1024 x 1536 decode resident, independent of how many
+    // profiles have been inspected. Ordinary navigation only uses the 3D rig.
+    if (PortraitOwner!=OperatorIndex)
     {
-        bTriedBreacherPortrait=true;
+        ClassPortrait=nullptr;
+        PortraitOwner=OperatorIndex;
         TArray<uint8> Encoded;
-        const FString File=FPaths::ProjectContentDir()/TEXT("FrontierData/Breacher.png");
+        const FString File=FPaths::ProjectContentDir()/TEXT("FrontierData")/(FString(Portraits[OperatorIndex])+TEXT(".png"));
         if(FFileHelper::LoadFileToArray(Encoded,*File) && Encoded.Num()<10*1024*1024)
-            BreacherPortrait=FImageUtils::ImportBufferAsTexture2D(Encoded);
-        if (!BreacherPortrait) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_BREACHER Missing portrait")); }
-        else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_BREACHER portrait=%dx%d"),BreacherPortrait->GetSizeX(),BreacherPortrait->GetSizeY()); }
+            ClassPortrait=FImageUtils::ImportBufferAsTexture2D(Encoded);
+        if (!ClassPortrait) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_ART missing %s"),Portraits[OperatorIndex]); }
+        else
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ART %s portrait=%dx%d"),Portraits[OperatorIndex],ClassPortrait->GetSizeX(),ClassPortrait->GetSizeY());
+            if(OperatorIndex==5) UE_LOG(LogTemp,Display,TEXT("FRONTIER_BREACHER portrait=%dx%d"),ClassPortrait->GetSizeX(),ClassPortrait->GetSizeY());
+        }
     }
-    return BreacherPortrait.Get();
+    return ClassPortrait.Get();
 }

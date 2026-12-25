@@ -66,14 +66,16 @@ bool FFrontierForgeTest::RunTest(const FString&)
     TestTrue(TEXT("Cannot scrap another class's gun"),!C->Quote(1,0,FrontierForge::Recycle,0).Available());
     C->Observe(2); C->Observe(2); C->Observe(2,true);
     TestTrue(TEXT("Flush once"),C->FlushLog() && C->Revision==2 && C->FlushLog() && C->Revision==2);
-    TestTrue(TEXT("Boss record"),C->RecordBoss(1,16) && C->Sighting(41)==2 && C->Sighting(20)==2);
+    TestFalse(TEXT("Retired boss"),C->RecordBoss(1,16));
+    TestFalse(TEXT("Retired mission"),C->RecordEvacuation(0,20,20,16));
+    TestTrue(TEXT("Boss record"),C->RecordBoss(1,15) && C->Sighting(40)==2 && C->Sighting(20)==2);
     const auto* Reloaded=UFrontierCareer::ReadSlot(Root);
-    TestTrue(TEXT("Reload"),Reloaded->Sighting(2)==2 && Reloaded->Sighting(41)==2 && Reloaded->Items.Num()==6 &&
+    TestTrue(TEXT("Reload"),Reloaded->Sighting(2)==2 && Reloaded->Sighting(40)==2 && Reloaded->Items.Num()==6 &&
         Reloaded->Items[0].Rank==1 && Reloaded->Materials[0]==7);
-    TestFalse(TEXT("Invalid secret reward"),C->RecordEvacuation(0,20,20,16,nullptr,47));
+    TestFalse(TEXT("Invalid secret reward"),C->RecordEvacuation(0,20,20,15,nullptr,47));
     TestEqual(TEXT("Invalid payout rolls back"),C->ForRole(0).Evacuations,0);
     TestEqual(TEXT("No phantom chest"),C->ForRole(0).Chests,0);
-    TestTrue(TEXT("Evacuation"),C->RecordEvacuation(0,20,20,16,nullptr,46) && C->GetColony().Total()==54 &&
+    TestTrue(TEXT("Evacuation"),C->RecordEvacuation(0,20,20,15,nullptr,46) && C->GetColony().Total()==54 &&
         C->ForRole(0).Chests==1 && C->ForRole(0).Evacuations==1);
     for (const auto& Slot:{A,B}) if (UGameplayStatics::DoesSaveGameExist(Slot,0)) UGameplayStatics::DeleteGameInSlot(Slot,0);
     return true;

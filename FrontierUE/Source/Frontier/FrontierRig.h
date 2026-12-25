@@ -56,6 +56,8 @@ struct FFrontierRig
     bool bReplacement = false;
     bool bOptical = false;
     bool bSegmented = false;
+    bool bTailored = false;
+    mutable int8 LastVisibility = -1;
     int32 ClassId = INDEX_NONE;
     int32 FeedShape = 0;
     bool bFoldingTips = false;

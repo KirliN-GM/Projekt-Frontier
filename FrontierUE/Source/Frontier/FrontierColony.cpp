@@ -1,6 +1,8 @@
 #include "FrontierColony.h"
+#include "FrontierTraversal.h"
 #include "FrontierWorld.h"
 #include "FrontierData.h"
+#include "FrontierHabitatView.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -229,6 +231,49 @@ bool LoadMap(int32 MapId,TArray<uint8>& Out)
     return FCompression::UncompressMemory(NAME_Zlib,Out.GetData(),Size,Bytes.GetData()+In.Pos,Bytes.Num()-In.Pos);
 }
 
+// One invisible instance batch per world. These volumes are queried by the
+// character capsule only, including swept rolls and class rushes.
+void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransform>& Solids,
+                  const TArray<FTransform>& Decks)
+{
+    using namespace FrontierTraversal;
+    TArray<FTransform> Limits;
+    for (const FTransform& Solid : Solids)
+    {
+        const FVector Centre=Solid.GetLocation(), Size=Solid.GetScale3D();
+        const double Top=Centre.Z+50.*Size.Z;
+        const double Floor=MapId==1 ? 0. : FFrontierColony::Route(MapId,Centre.X*.01).Z;
+        if (!NeedsGuard(Top,Floor)) continue;
+        // Upper decks on the late routes have columns ending just under the
+        // grating. Extending those columns would block the playable walkway.
+        if (Decks.ContainsByPredicate([&](const FTransform& Deck)
+        {
+            const FVector Local=Deck.GetRotation().UnrotateVector(Centre-Deck.GetLocation());
+            const FVector Half=Deck.GetScale3D()*50.;
+            return SupportsDeck(Top,Deck.GetLocation().Z-Half.Z,Local.X,Local.Y,Half.X,Half.Y);
+        })) continue;
+        const FVector At(Centre.X,Centre.Y,Top+GuardHeight*.5-Overlap);
+        Limits.Emplace(Solid.GetRotation(),At,FVector(Size.X,Size.Y,GuardHeight*.01));
+    }
+    if (Limits.IsEmpty()) return;
+    auto* Walls=Piece<UInstancedStaticMeshComponent>(Site);
+    Walls->SetMobility(EComponentMobility::Static);
+    Walls->SetStaticMesh(Box);
+    Walls->SetCanEverAffectNavigation(false);
+    Walls->SetGenerateOverlapEvents(false);
+    Walls->SetCastShadow(false);
+    Walls->SetVisibility(false);
+    Walls->SetHiddenInGame(true);
+    Walls->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Walls->SetCollisionObjectType(ECC_WorldStatic);
+    Walls->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Walls->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+    Walls->CanCharacterStepUpOn=ECB_No;
+    Walls->AddInstances(Limits,false,false,false);
+    Walls->RegisterComponent();
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_WALL_GUARDS map=%d count=%d"),MapId,Limits.Num());
+}
+
 bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
 {
     auto* Box=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -238,6 +283,7 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
     const int32 Count=In.Int();
     if(Count<20||Count>4096)return false;
     TArray<FTransform> Transforms;
+    TArray<FTransform> Solids,Decks;
     Transforms.Reserve(Count);
     for(int32 I=0;I<Count;I++)
     {
@@ -246,6 +292,8 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
         const int32 Ground=In.Int();
         if(!In.bOK||Size.GetMin()<=0||Size.GetMax()>700.||Ground<0||Ground>1)return false;
         Transforms.Emplace(FRotator(Pitch,Yaw,0),Centre,Size);
+        if (Pitch==0.f && !Ground) Solids.Add(Transforms.Last());
+        if (Pitch==0.f && Ground && Size.Z<=.5) Decks.Add(Transforms.Last());
     }
     auto* Hull=Piece<UInstancedStaticMeshComponent>(Site);
     Hull->SetMobility(EComponentMobility::Static);
@@ -258,10 +306,14 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
     Hull->SetCollisionProfileName(TEXT("BlockAll"));
     Hull->AddInstances(Transforms,false,false,false);
     Hull->RegisterComponent();
+    ProtectWalls(Site,Box,MapId,Solids,Decks);
 
     constexpr uint32 RGB[]={0,0xFF6522,0x57FFC0,0x48DFFF,0xFF53D7,0xFFCE68,0xEBF6FF};
     auto* Grain=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail"));
-    UMaterialInterface* Materials[UE_ARRAY_COUNT(RGB)]={Grain?Grain:Paint};
+    auto* Basic=Grain?Grain:Paint;
+    UMaterialInterface* Materials[UE_ARRAY_COUNT(RGB)]={FrontierHabitat::Coating(Basic)};
+    const bool bAlloy=Materials[0]!=Basic;
+    const bool bHandheld=FrontierMobile::Enabled();
     const int32 Chunks=In.Int();
     if(Chunks<1||Chunks>512)return false;
     int32 Total=0;
@@ -290,9 +342,9 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
             V.Normal.Normalize();
             FVector Tangent,Second;
             V.Normal.FindBestAxisVectors(Tangent,Second);
-            V.Tangent=FProcMeshTangent(Tangent,false);
             const uint8 R=In.Get<uint8>(),G=In.Get<uint8>(),B=In.Get<uint8>();
-            V.Color=FLinearColor::FromSRGBColor(FColor(R,G,B,255)).ToFColor(false);
+            const uint32 Code=(uint32(R)<<16)|(uint32(G)<<8)|uint32(B);
+            FrontierHabitat::FinishVertex(V,Tangent,Second,Code,MapId,bAlloy&&Light==0);
             Mesh.SectionLocalBox+=V.Position;
         }
         Mesh.ProcIndexBuffer.Reserve(Indices);
@@ -306,17 +358,51 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
         Part->SetCanEverAffectNavigation(false);
         Part->SetGenerateOverlapEvents(false);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Part->SetCastShadow(Light==0 && Cut!=1);
-        Part->SetCullDistance(Light?11000.f:14300.f);
+        Part->SetCastShadow(!bHandheld && Light==0 && Cut!=1);
+        Part->SetCullDistance(bHandheld?(Light?7400.f:9900.f):(Light?11000.f:14300.f));
         Part->SetMaterial(0,Materials[Light]);
         Part->SetProcMeshSection(0,Mesh);
         Part->RegisterComponent();
         if(Cut>0)View.Parts.Add(FCut{Part,Cut,Sec});
     }
+    if(In.Done())if(const auto* Info=Survey(MapId))FrontierHabitat::Build(Site,MapId,Info->Count,Solids);
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_COLONY map=%d chunks=%d vertices=%d solids=%d"),MapId,Chunks,Total,Count);
     return In.Done();
 }
 } // namespace FrontierColony
+
+void FFrontierColony::ProtectShip(UWorld& World)
+{
+    // MapOne was baked as world-space cube instances. Floors, inclines and
+    // door lintels must stay open. Only grounded, upright hulls qualify.
+    auto* Box=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!Box) return;
+    TArray<FTransform> Solids;
+    for (TActorIterator<AActor> It(&World);It;++It)
+    {
+        auto* Hull=It->FindComponentByClass<UInstancedStaticMeshComponent>();
+        if (!Hull || !Hull->IsQueryCollisionEnabled() || Hull->GetStaticMesh()!=Box ||
+            Hull->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) continue;
+        for (int32 I=0;I<Hull->GetInstanceCount();++I)
+        {
+            FTransform Shape;
+            if (!Hull->GetInstanceTransform(I,Shape,true)) continue;
+            const FVector Size=Shape.GetScale3D();
+            if (Size.Z<=1.5 || Shape.GetLocation().Z-50.*Size.Z>5. ||
+                Shape.GetRotation().GetAxisZ().Z<.99999) continue;
+            Solids.Add(Shape);
+        }
+    }
+    if (Solids.IsEmpty()) return;
+    if (auto* Site=World.SpawnActor<AActor>())
+    {
+        auto* Root=NewObject<USceneComponent>(Site);
+        Root->SetMobility(EComponentMobility::Static);
+        Site->SetRootComponent(Root);
+        Root->RegisterComponent();
+        FrontierColony::ProtectWalls(*Site,Box,1,Solids,{});
+    }
+}
 
 int32 FFrontierColony::Sector(int32 MapId,double Xcm)
 {

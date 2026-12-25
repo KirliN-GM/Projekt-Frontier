@@ -53,6 +53,7 @@ namespace FrontierAvatar
         Lamp->SetUseInverseSquaredFalloff(false);
         Lamp->SetLightColor(FLinearColor::FromSRGBColor(Tint));
         Lamp->SetIntensity(Intensity);
+        Lamp->SetSpecularScale(.63f);
         Lamp->SetAttenuationRadius(395.f);
         Lamp->SetCastShadows(false);
         Lamp->RegisterComponent();
@@ -118,7 +119,8 @@ namespace FrontierAvatar
             Lamp->SetRelativeRotation((FVector(0,0,115)-Key).Rotation());
             Lamp->SetUseInverseSquaredFalloff(false);
             Lamp->SetLightColor(FLinearColor::FromSRGBColor(FColor(255,235,211)));
-            Lamp->SetIntensity(7.1f);
+            Lamp->SetIntensity(7.65f);
+            Lamp->SetSpecularScale(Role==1?.25f:.84f);
             Lamp->SetInnerConeAngle(21.f);
             Lamp->SetOuterConeAngle(33.f);
             Lamp->SetAttenuationRadius(414.f);
@@ -177,7 +179,11 @@ namespace FrontierAvatar
             FrontierStudioCapture::ConfigureMobile(*Capture);
             Frame->InitAutoFormat(3*Units[Tier],4*Units[Tier]);
         }
-        else if (Detailed) Frame->InitAutoFormat(864,1152);
+        else if (Detailed)
+        {
+            const int32 Size=FrontierStudioCapture::Quality()>=3?360:288;
+            Frame->InitAutoFormat(Size*3,Size*4);
+        }
         else Frame->InitAutoFormat(Lens.Width,Lens.PixelsHigh);
         Frame->UpdateResourceImmediate(true);
         Capture->TextureTarget=Frame;
@@ -274,7 +280,7 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         // A scene-capture-only mesh can lose its visible-mip priority as the
         // main view is hidden. Lease only this suit's device-allowed levels.
         // Don't suspend streaming for world assets or change any global flag.
-        if(Role==5 && (First || Reframe || Now>=Studio->NextSuitRequest))
+        if(First || Reframe || Now>=Studio->NextSuitRequest)
         {
             if(auto* Suit=Studio->Dress.Skin.Get()) Suit->PrestreamTextures(2.f,false);
             Studio->NextSuitRequest=Now+1.5;

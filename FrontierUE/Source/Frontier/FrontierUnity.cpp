@@ -1,4 +1,5 @@
 #include "FrontierUnity.h"
+#include "FrontierMissions.h"
 #include "FrontierCareer.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -260,6 +261,7 @@ bool Read(const FString& Json, FSnapshot& Out)
         !Flag(*Prefs, TEXT("swap"), Next.bSwap) ||
         !Flag(*Prefs, TEXT("english"), Next.bEnglish) ||
         !Flag(*Prefs, TEXT("effectsMuted"), Next.bEffectsMuted)) return false;
+    Next.LastLanding=FrontierMissions::FromSave(Next.LastLanding);
     Out = MoveTemp(Next);
     return true;
 }
@@ -273,7 +275,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierUnityTest, "Frontier.Data.UnitySnapsho
 bool FFrontierUnityTest::RunTest(const FString&)
 {
     const FString Fixture = TEXT(R"json({
-        "format":"Frontier.Unity","version":1,"preferences":{"view":2,"english":true,"swap":true,"edenModule":1},
+        "format":"Frontier.Unity","version":1,"preferences":{"view":2,"english":true,"swap":true,"edenModule":1,"lastLanding":16},
         "talents":[1,0,0,0,0],
         "career":{"classes":[{"level":2,"experience":3},{"level":1,"experience":0},{"level":1,"experience":1},
             {"level":100,"experience":0},{"level":1,"experience":0}],
@@ -285,6 +287,7 @@ bool FFrontierUnityTest::RunTest(const FString&)
     })json");
     FrontierUnity::FSnapshot Saved;
     if (!TestTrue(TEXT("Unity profile"), FrontierUnity::Read(Fixture, Saved))) return false;
+    TestEqual(TEXT("Legacy Unity landing"),Saved.LastLanding,15);
     TestTrue(TEXT("profile and levels"), Saved.Classes.Num() == 5 && Saved.Classes[0].Talents == 1 &&
         Saved.Classes[2].Experience == 1 && Saved.Classes[3].Level == 100 && Saved.bSwap && Saved.bEnglish &&
         Saved.EdenModule == 1 && Saved.View == 2 && Saved.Credits == 47 && Saved.Premium == 2);

@@ -1,4 +1,5 @@
 #include "../Source/Frontier/FrontierArms.h"
+#include "../Source/Frontier/FrontierLoadoutRules.h"
 #include <cstdio>
 #include <map>
 #include <numeric>
@@ -37,9 +38,12 @@ struct Groups
 // Weld only coincident positions across flat/smooth normal and material seams.
 // AABB overlap is conservative: disjoint bounds prove a gap but overlap alone
 // cannot establish contact between e.g. two diagonal braces.
-int check(const char* id,int kind,int grade,bool detail,int stars)
+int check(const char* id,int kind,int grade,bool detail,int stars,int slot=-1)
 {
-    auto m=FrontierArms::Build(id,kind,grade,detail,0,stars);
+    FrontierArms::Rack rack{};
+    for(int s=1;s<FrontierArms::Rack::Count;++s)
+        if(slot==0 || slot==s) rack.mounts[s]={grade,0,s,stars};
+    auto m=FrontierArms::Build(id,kind,grade,detail,0,stars,slot<0?nullptr:&rack);
     if(m.indices.empty() || m.indices.size()%3 ||
         *std::max_element(m.indices.begin(),m.indices.end())>=m.vertices.size())
     {
@@ -79,9 +83,9 @@ int check(const char* id,int kind,int grade,bool detail,int stars)
         double gap=1e7;
         for(unsigned i=0;i<flat.size();++i)if(b.root(i)==c.first)
             for(unsigned j=0;j<flat.size();++j)if(b.root(j)==main->first)gap=std::min(gap,flat[i].gap(flat[j]));
-        std::printf("%d %s %d %d %06X %.3f %.3f %.3f %.3f %.3f %.3f %.3f %u stars=%d\n",kind,id,grade,int(detail),box.rgb,
+        std::printf("%d %s %d %d %06X %.3f %.3f %.3f %.3f %.3f %.3f %.3f %u stars=%d slot=%d\n",kind,id,grade,int(detail),box.rgb,
             .5*(box.l[0]+box.h[0]),.5*(box.l[1]+box.h[1]),.5*(box.l[2]+box.h[2]),
-            box.h[0]-box.l[0],box.h[1]-box.l[1],box.h[2]-box.l[2],gap,box.n,stars);
+            box.h[0]-box.l[0],box.h[1]-box.l[1],box.h[2]-box.l[2],gap,box.n,stars,slot);
     }
     return int(clusters.size())-1;
 }
@@ -99,6 +103,14 @@ int main(int argc,char** argv)
                 bad+=check(d.Id,d.Kind,grade,detail,argc>3?std::atoi(argv[3]):0);
                 ++total;
                 if(argc<=3){bad+=check(d.Id,d.Kind,grade,detail,5);++total;}
+                // Include every standalone attachment and a fully populated
+                // rack on the factory finish of each playable weapon.
+                if(argc==1 && grade==d.Grade && FrontierStash::PlayableKind(d.Kind))
+                    for(int slot=0;slot<FrontierArms::Rack::Count;++slot)
+                    {
+                        bad+=check(d.Id,d.Kind,grade,detail,3,slot);
+                        ++total;
+                    }
             }
     std::fprintf(stderr,"%d disconnected groups found in %d meshes\n",bad,total);
     return bad?1:0;

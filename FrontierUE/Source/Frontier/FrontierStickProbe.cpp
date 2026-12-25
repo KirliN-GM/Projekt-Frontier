@@ -89,7 +89,7 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     {
         Expect(!Deck.bOpen && !Deck.bPaused && GetCharacterMovement()->IsComponentTickEnabled() &&
             !bEyes && !Deck.bSaveError,TEXT("camera and pause restored"));
-        if (StickFrame>0) UE_LOG(LogTemp,Display,TEXT("FRONTIER_STICKS PASS map=%d"),bShip?1:16);
+    if (StickFrame>0) UE_LOG(LogTemp,Display,TEXT("FRONTIER_STICKS PASS map=%d"),MapId);
     }
 }
 #endif

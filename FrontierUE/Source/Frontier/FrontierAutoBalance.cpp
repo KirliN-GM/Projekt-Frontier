@@ -5,8 +5,8 @@
 #include "FrontierMenuSave.h"
 
 // Run in a fresh RedArsenal verification world before gameplay starts.
-// The pilot stays on one spot on the open deck. This measures weapon-only
-// time to kill and incoming pressure, not win rate or a complete mission.
+// The pilot stays on one spot and operates the turn control to track the boss.
+// This measures weapon time to kill and incoming pressure, not win rate.
 void AFrontierPilot::VerifyAutoBalance()
 {
     TGuardValue<bool> Practice(bPractice,true);
@@ -33,21 +33,21 @@ void AFrontierPilot::VerifyAutoBalance()
     const FVector Bench=Campaign.Boss+FVector(-1300,0,98);
     SetActorLocationAndRotation(Bench,FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
 
-    // Four unoccluded targets. The closest sentry is side-on, a little farther
-    // away is a forward-facing sentry. A wounded elite and a full-health epic
-    // make each of the other preferences unique as well.
-    auto AddTarget=[&](int32 Species,double X,double Y,float Fraction)
+    // Four clear rays inside the assist cone, all in shotgun range. The
+    // nearest sentry is at the edge, a second sentry is nearer the crosshair.
+    const FVector Offsets[]={{750,-154,0},{825,169,0},{890,-59,0},{795,53,0}};
+    auto AddTarget=[&](int32 Species,float Fraction)
     {
         auto& A=Field.Agents.AddDefaulted_GetRef();
         A.Id=Species;
-        A.Feet=Feet()+FVector(X,Y,0);
+        A.Feet=Feet()+Offsets[Field.Agents.Num()-1];
         A.Visible=true;
         A.HP=FrontierEncounters::Levels[Species][MapId-1].Integrity*Fraction;
     };
-    AddTarget(25,0,-500,1.f);
-    AddTarget(24,625,360,.35f);
-    AddTarget(22,800,-460,1.f);
-    AddTarget(23,600,0,1.f);
+    AddTarget(25,1.f);
+    AddTarget(24,.35f);
+    AddTarget(22,1.f);
+    AddTarget(23,1.f);
     constexpr int32 Expected[]={3,0,1,2};
     int32 Completed=0;
     bool OK=Campaign.Classes.Num()==6 && GetActorLocation().Equals(Bench,1.);
@@ -57,14 +57,12 @@ void AFrontierPilot::VerifyAutoBalance()
         RoleIndex=Id;
         const auto& Kit=Campaign.Classes[Id];
         const float Dt=1.f/Hz;
-        // The shotgun range is 9 m. Put the pilot 7 m from the boss and
-        // bring the farthest target inside its effective range for this trial.
+        // The shotgun range is 9 m. Put the pilot 7 m from the boss.
         if (Id==5)
         {
             const FVector Closer=Bench+FVector(600,0,0);
             SetActorLocation(Closer,false,nullptr,ETeleportType::TeleportPhysics);
-            const FVector Offsets[]={{0,-500,0},{625,360,0},{800,-460,0},{600,0,0}};
-            for (int32 I=0;I<4;++I) Field.Agents[I].Feet=Feet()+.9*Offsets[I];
+            for (int32 I=0;I<4;++I) Field.Agents[I].Feet=Feet()+Offsets[I];
             Ammo=0;
             Reload=1.f;
             PowerLeft=PowerCooldown=0.f;
@@ -81,8 +79,8 @@ void AFrontierPilot::VerifyAutoBalance()
             Preferences->AimPriority=Mode;
             SetActorRotation(FRotator::ZeroRotator);
             AutoTarget=INDEX_NONE;
-            bool Aligned=false;
-            for (int32 Step=0;Step<Hz && !Aligned;++Step) Aligned=AutoAim(Dt,false);
+            const bool Aligned=AutoAim(Dt,false);
+            OK &= GetActorRotation().IsNearlyZero() && AimPitch==0.f;
             AimEnd=TraceAim();
             if (Aligned && AutoTarget==Expected[Mode] && AutoShotClear()) ++Matched;
             else
@@ -95,7 +93,7 @@ void AFrontierPilot::VerifyAutoBalance()
         // The healthiest high-ranked enemy must give up its lock to a
         // lower-ranked one if a sentry crosses the line of fire.
         {
-            TGuardValue<FVector> Crossing(Field.Agents[3].Feet,Feet()+FVector(400,-230,0));
+            TGuardValue<FVector> Crossing(Field.Agents[3].Feet,Feet()+.5*Offsets[2]);
             AutoAim(Dt,false);
             if (AutoTarget!=1)
             {
@@ -122,13 +120,31 @@ void AFrontierPilot::VerifyAutoBalance()
         };
         Restart(Arena.HP,Arena.Armor);
         int32 Lost=0,Frames=0,Shots=0;
+        int32 SteeringFrames=0;
+        FFrontierMotion TestOperator;
         float Taken=0;
         const FVector Station=Feet();
         while (Duel.HP>0 && Frames<Hz*400)
         {
             ++Frames;
             const int32 Before=Ammo;
-            const bool Locked=AutoAim(Dt,false);
+            // A 1.82 m sidestep at the shotgun bench (7 m) exceeds 12 degrees.
+            // Supply a bounded player turn to follow it. The assist must leave
+            // the resulting view untouched, even during a moving acquisition.
+            const double Heading=(BossPosition()-Station).Rotation().Yaw;
+            const double Delta=FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw,Heading);
+            FFrontierMotion::FInput Controls;
+            Controls.Turn=FMath::Clamp(float(Delta/(Dt*FFrontierMotion::TurnRate)),-1.f,1.f);
+            const float Turn=TestOperator.Step(Dt,Controls).TurnDegrees;
+            const bool Steering=FMath::Abs(Turn)>.01f;
+            if (Steering)
+            {
+                AddActorWorldRotation(FRotator(0.,Turn,0.));
+                ++SteeringFrames;
+            }
+            const FRotator Facing=GetActorRotation();
+            const bool Locked=AutoAim(Dt,Steering);
+            OK &= GetActorRotation().Equals(Facing) && AimPitch==0.f;
             Gait.Fired=false;
             Shoot(Dt,Locked,true);
             // The benchmark skips UpdatePose. Verify its input for real shots
@@ -155,8 +171,8 @@ void AFrontierPilot::VerifyAutoBalance()
         const bool Cleared=Duel.HP<=0 && Shots>0 && Seconds>0;
         if (Cleared) ++Completed;
         OK &= Cleared && Matched==4;
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_AUTO_BALANCE role=%d hz=%d class=%s priorities=%d seconds=%.3f shots=%d damage=%.1f dps=%.2f taken=%.2f deaths=%d cleared=%d"),
-               Id,Hz,*Kit.NameEN,Matched,Seconds,Shots,Damage,Seconds>0 ? Damage/Seconds : 0.,Taken,Lost,int32(Cleared));
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_AUTO_BALANCE role=%d hz=%d class=%s priorities=%d seconds=%.3f shots=%d damage=%.1f dps=%.2f taken=%.2f deaths=%d cleared=%d steering=%d"),
+               Id,Hz,*Kit.NameEN,Matched,Seconds,Shots,Damage,Seconds>0 ? Damage/Seconds : 0.,Taken,Lost,int32(Cleared),SteeringFrames);
     }
     Field.Agents=MoveTemp(Residents);
     SetActorLocationAndRotation(Origin,Rotation,false,nullptr,ETeleportType::TeleportPhysics);

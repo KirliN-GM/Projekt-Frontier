@@ -1,11 +1,14 @@
-// Run node --test Tools/FrontierRig.test.cjs. Checks the exported mesh catalog
-// even on a machine without a Unity installation. See FrontierRig.cjs --check
-// to validate it independently against the source meshes.
+// Run node --test Tools/FrontierRig.test.cjs. Requires a C++17 compiler.
+// Check the frozen FGP1 archive and the complete live UE catalog separately.
+// No Unity installation or exported GLBs are required.
 'use strict';
 const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { weapons, output } = require('./FrontierRig.cjs');
+const campaign = require('../Content/FrontierData/Campaign.json');
 
 const catalog = fs.readFileSync(output);
 function parse(data) {
@@ -34,7 +37,7 @@ function parse(data) {
     return all;
 }
 
-test('every equippable firearm has distinct indexed geometry',()=>{
+test('all 33 original Unity profiles retain their distinct indexed geometry',()=>{
     const models=parse(catalog);
     assert.equal(models.size,33);
     const shapes=new Set();
@@ -48,7 +51,7 @@ test('every equippable firearm has distinct indexed geometry',()=>{
     assert.equal(shapes.size,models.size);
 });
 
-test('each barrel terminates at the grip-relative socket and has finite normals',()=>{
+test('each archived barrel terminates at the grip-relative socket and has finite normals',()=>{
     for (const [,m] of parse(catalog)) {
         const end=[];
         let stock=0;
@@ -65,7 +68,7 @@ test('each barrel terminates at the grip-relative socket and has finite normals'
     }
 });
 
-test('first-person weapon profiles leave space around the reticle at every pitch',()=>{
+test('archived first-person weapon profiles leave space around the reticle at every pitch',()=>{
     for (const [,m] of parse(catalog)) {
         const roles = ({0:[2],1:[1],2:[0],5:[4],7:[3]})[m.kind];
         for (const role of roles) {
@@ -95,4 +98,82 @@ test('reject truncated catalogs and invalid vertex indices',()=>{
     const copy=Buffer.from(catalog);
     copy.writeUInt16LE(65535,copy.length-2);
     assert.throws(()=>parse(copy));
+});
+
+// Build the actual exporter instead of relying on a previously generated copy
+// of Catalog.json. Verification runs in memory and never replaces an export.
+function liveProfiles() {
+    const root=path.resolve(__dirname,'..');
+    const cwd=path.resolve(process.env.FRONTIER_TEST_OUTPUT || path.join(root,'Saved'));
+    fs.mkdirSync(cwd,{recursive:true});
+    const source=path.join(__dirname,'ExportArms.cpp');
+    const base=path.join(cwd,'FrontierRigTest-'+process.pid);
+    const windows=process.platform==='win32';
+    const exe=windows?base+'.exe':base;
+    try {
+        if(windows) {
+            const latest=(dir,valid=()=>true)=>path.join(dir,fs.readdirSync(dir)
+                .filter(name=>/^\d+\.\d+/.test(name) && valid(name))
+                .sort((a,b)=>a.localeCompare(b,'en',{numeric:true})).at(-1));
+            const x86=process.env['ProgramFiles(x86)'];
+            const kit=path.join(x86,'Windows Kits','10');
+            const vc=process.env.VCToolsInstallDir || latest(path.join(execFileSync(
+                path.join(x86,'Microsoft Visual Studio','Installer','vswhere.exe'),
+                ['-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+                    '-property','installationPath'],{encoding:'utf8'}).trim(),'VC','Tools','MSVC'));
+            const inc=latest(path.join(kit,'Include'),n=>fs.existsSync(path.join(kit,'Lib',n,'um','x64','kernel32.lib')));
+            const lib=path.join(kit,'Lib',path.basename(inc));
+            const env={...process.env,
+                INCLUDE:[path.join(vc,'include'),...['ucrt','shared','um'].map(d=>path.join(inc,d))].join(';'),
+                LIB:[path.join(vc,'lib','x64'),...['ucrt','um'].map(d=>path.join(lib,d,'x64'))].join(';')};
+            execFileSync(path.join(vc,'bin','Hostx64','x64','cl.exe'),
+                ['/nologo','/std:c++17','/W4','/WX','/permissive-','/EHsc','/utf-8','/O2',source,
+                    '/Fo:'+base+'.obj','/Fe:'+exe],{cwd,env,stdio:'inherit'});
+        } else {
+            execFileSync(process.env.CXX || 'c++',
+                ['-std=c++17','-Wall','-Wextra','-Werror','-O2',source,'-o',exe],{cwd,stdio:'inherit'});
+        }
+        return execFileSync(exe,['--verify-rig'],{cwd,encoding:'utf8'}).trim().split(/\r?\n/);
+    } finally {
+        fs.rmSync(exe,{force:true});
+        if(windows) fs.rmSync(base+'.obj',{force:true});
+    }
+}
+
+test('live UE catalog covers all six roles, every grade and both geometry detail levels',()=>{
+    const kinds=[2,1,0,7,5,3];
+    assert.equal(campaign.classes.length,kinds.length);
+    const imported=new Map(campaign.weapons.map(w=>[w.id,w]));
+    assert.equal(imported.size,campaign.weapons.length);
+    const checked=new Map();
+    for(const line of liveProfiles()) {
+        const [id,...fields]=line.split(' ');
+        assert.match(id,/^[a-zA-Z0-9_-]+$/);
+        assert.equal(fields.length,5,line);
+        const [kind,fresh,role,grade,detail]=fields.map(Number);
+        assert(Number.isInteger(kind) && kind>=0 && kind<=8,line);
+        assert.equal(role,kinds.indexOf(kind),id);
+        assert.equal(fresh,Number(!imported.has(id)),id);
+        if(!fresh) {
+            assert.equal(imported.get(id).category,kind,id);
+            assert.equal(imported.get(id).playable,role>=0,id);
+        }
+        if(!checked.has(id)) checked.set(id,{kind,role,fresh,samples:new Set()});
+        const report=checked.get(id);
+        assert.equal(report.kind,kind,id);
+        assert(Number.isInteger(grade) && grade>=0 && grade<6 && (detail===0 || detail===1),line);
+        const key=2*grade+detail;
+        assert(!report.samples.has(key),line);
+        report.samples.add(key);
+    }
+    for(const id of imported.keys()) assert(checked.has(id),id);
+    for(const [id,report] of checked) assert.equal(report.samples.size,12,id);
+    const active=[...checked].filter(([,r])=>r.role>=0);
+    assert.equal(active.filter(([,r])=>!r.fresh).length,36);
+    assert.equal(active.filter(([,r])=>r.fresh).length,24);
+    assert.deepEqual(active.filter(([,r])=>r.role===5 && !r.fresh).map(([id])=>id).sort(),
+        ['Basil','Cinder','Rook']);
+    assert.equal(active.filter(([,r])=>r.role===5).length,7);
+    assert.equal(checked.get(campaign.classes[5].weapon)?.role,5);
+    for(const [role] of kinds.entries()) assert(active.some(([,r])=>r.role===role));
 });

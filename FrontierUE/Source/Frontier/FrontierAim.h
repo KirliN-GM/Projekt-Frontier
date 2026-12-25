@@ -11,6 +11,14 @@ namespace FrontierAim
     constexpr int None=-1, Device=-2, Boss=-3;
     enum EPriority : int { Balanced, Nearest, LowestHealth, HighestThreat };
 
+    // Shot correction only. A held look input tightens the window so that the
+    // player can pass over targets and still fire while tracking deliberately.
+    constexpr double AssistAngle(bool Steering) { return Steering ? 6. : 12.; }
+    inline bool InCone(double Facing,bool Steering=false)
+    {
+        return Facing>=std::cos(AssistAngle(Steering)*0.017453292519943295);
+    }
+
     // Roster threat spans 0..8. A telegraphed attack always outranks an idle
     // foe, then the roster score and the ordinary facing/distance lock decide.
     inline double ThreatScore(int RosterThreat,bool Telegraph)
@@ -54,14 +62,14 @@ namespace FrontierAim
         bool Consider(int Id, bool Alive, double Distance, double Reach, double Facing, TVisible Visible,
                       double LifeFraction=1.,double Threat=0.)
         {
-            if (!Alive || Id==None || Reach<=0. || Distance<0. || Distance>Reach) return false;
+            if (!Alive || Id==None || Reach<=0. || Distance<0. || Distance>Reach || !InCone(Facing)) return false;
             if (Id==Device && Target!=None) return false;
             // Explicit preferences take precedence over lock hysteresis.
             // Equal values and unrecognised settings use the balanced rule.
             const double Key=Priority==Nearest ? Distance :
                 Priority==LowestHealth ? std::clamp(LifeFraction,0.,1.) :
                 Priority==HighestThreat ? -Threat : 0.;
-            const double Score=Distance*(1.+.32*(1.-std::clamp(Facing,-1.,1.)))*(Id==Old?.65:1.);
+            const double Score=Distance*(1.+40.*(1.-std::clamp(Facing,-1.,1.)))*(Id==Old?.9:1.);
             if (Target!=None && Target!=Device && (Key>Primary ||
                 (Key==Primary && (Score>Cost || (Score==Cost && Id>=Target))))) return false;
             if (!Visible()) return false;
@@ -71,13 +79,6 @@ namespace FrontierAim
             return true;
         }
     };
-
-    inline double Turn(double DeltaDegrees,double Dt)
-    {
-        const double Limit=300.*std::clamp(Dt,0.,.1);
-        const double Delta=std::remainder(DeltaDegrees,360.);
-        return std::clamp(Delta,-Limit,Limit);
-    }
 
     // Intercept the moving range plates with a finite-speed round. Lanes
     // move more slowly than the projectile, so this iteration converges.

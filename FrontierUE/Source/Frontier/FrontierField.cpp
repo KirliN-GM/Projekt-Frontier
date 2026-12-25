@@ -1,4 +1,5 @@
 #include "FrontierField.h"
+#include "FrontierMissionPropsView.h"
 #include "FrontierBalance.h"
 #include "FrontierGame.h"
 #include "FrontierColony.h"
@@ -10,6 +11,7 @@
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -126,6 +128,42 @@ void FFrontierField::Escort(AFrontierPilot& P,float Dt)
     }
 }
 
+void FFrontierField::PresentObjective(AFrontierPilot& P,const FVector& Site,bool bExtraction)
+{
+    const int32 Stage=bExtraction?MAX_int32:P.JobIndex;
+    if(MainEquipment==Stage)return;
+    MainEquipment=Stage;
+    const auto Item=bExtraction?FrontierMissionProps::K::Evac:FrontierMissionProps::Resolve(P.MapId,Stage,false);
+    FrontierMissionProps::Install(*P.Objective.Get(),P.MapId,Item,false);
+    P.Objective->SetWorldLocation(Site);
+}
+
+void FFrontierField::PresentSide(AFrontierPilot& P)
+{
+    if(!Cache.IsValid())return;
+    if(P.bCheckpoint||!Optional.IsValidIndex(Progress))
+    {
+        Cache->SetVisibility(false);
+        return;
+    }
+    const auto Item=FrontierMissionProps::Resolve(P.MapId,Progress,true);
+    if(SideEquipment!=Progress)
+    {
+        SideEquipment=Progress;
+        Cache->SetVisibility(Item!=FrontierMissionProps::K::Empty);
+        FrontierMissionProps::Install(*Cache.Get(),P.MapId,Item,true);
+        Cache->SetWorldLocationAndRotation(Optional[Progress],FRotator::ZeroRotator);
+        if(P.MapId==2 && Progress==1)
+        {
+            const FRotator Heading=(FrontierArena::Road(Depth+1.44)-FrontierArena::Road(Depth-.81)).Rotation();
+            Cache->SetWorldLocationAndRotation(Optional[Progress]+Heading.RotateVector(FVector(-75,0,180.5)),Heading);
+        }
+    }
+    // The Khepri truck already has its own mesh. A disconnected engine
+    // needs a repair case; the ambush uses only a pin above the living foe.
+    if(P.MapId==2 && Progress==3)Cache->SetWorldLocation(Optional[Progress]+FVector(0,0,215+9*FMath::Sin(Timer*3)));
+}
+
 void FFrontierField::Start(AFrontierPilot& P)
 {
     using namespace FrontierEncounters;
@@ -161,13 +199,11 @@ void FFrontierField::Start(AFrontierPilot& P)
     if (!Optional.IsEmpty())
     {
         Cache=P.Marker(TEXT("SideSignal"),FColor(255,174,42),FVector(.52,.52,.9));
-        Cache->SetWorldLocation(Optional[0]+FVector(0,0,52));
+        PresentSide(P);
     }
     if (P.MapId<=3)
     {
         Breakable=P.MapId==2?390.f:840.f;
-        P.Tint(P.Objective,FColor(247,73,28));
-        P.Objective->SetWorldScale3D(FVector(1.38,1.38,2));
     }
 #if PLATFORM_ANDROID
     // Outside the convoy mission these components are only a fallback for
@@ -215,6 +251,44 @@ void FFrontierField::Retry(AFrontierPilot& P)
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+// Sweep the real capsule through Stratos' first wall, the adjacent lower
+// section and a container. Also check the open path around the west end.
+static bool VerifyStratosTraversal(AFrontierPilot& Pilot)
+{
+    const auto* Capsule=Pilot.GetCapsuleComponent();
+    const auto Shape=Capsule->GetCollisionShape();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierWallTest),false,&Pilot);
+    const FCollisionResponseParams Response(Capsule->GetCollisionResponseToChannels());
+    const double Half=Capsule->GetScaledCapsuleHalfHeight();
+    UWorld* World=Pilot.GetWorld();
+    auto Stopped=[&](double X,double Y,double FeetZ)
+    {
+        FHitResult Hit;
+        const FVector Centre(X,Y,FeetZ+Half);
+        const FVector Extent(310.,0.,0.);
+        return World->SweepSingleByChannel(Hit,Centre-Extent,Centre+Extent,FQuat::Identity,
+                 Capsule->GetCollisionObjectType(),Shape,Query,Response) && Hit.IsValidBlockingHit();
+    };
+    bool Walls=true,Passage=true;
+    for (double FeetZ : {3.,FFrontierMotion::JumpHeightCm+3.,FFrontierMotion::JumpHeightCm+153.})
+    {
+        Walls &= Stopped(2500,0,FeetZ) && Stopped(2500,900,FeetZ) && Stopped(1900,-500,FeetZ);
+        Passage &= !Stopped(2500,-850,FeetZ);
+    }
+    const FVector A(2190,0,420),B(2810,0,420);
+    const bool Sight=!World->LineTraceTestByChannel(A,B,ECC_Visibility,Query) &&
+                     !World->LineTraceTestByChannel(A,B,ECC_Camera,Query) &&
+                     World->LineTraceTestByChannel(A-FVector(0,0,250),B-FVector(0,0,250),ECC_Visibility,Query);
+    if (Walls && Passage && Sight)
+    {
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TRAVERSAL PASS map=4 blocked=9 passage=3 sight=3"));
+        return true;
+    }
+    UE_LOG(LogTemp,Error,TEXT("FRONTIER_TRAVERSAL FAIL map=4 walls=%d passage=%d sight=%d"),
+           int32(Walls),int32(Passage),int32(Sight));
+    return false;
+}
+
 // Opt-in: -FrontierVerify -FrontierAutoAimTest on a field map. Use the actual
 // pawn, weapon, collision scene and aim ray, before any AI has started ticking.
 void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
@@ -239,16 +313,21 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
     for (int32 I=0;I<16 && !Found;++I)
     {
         Dummy.Feet=P.Feet()+FRotator(0.,22.5*I,0.).Vector()*380.;
+        P.SetActorRotation(FRotator(0.,22.5*I-4.,0.));
         P.AutoAim(.016f,false);
         Found=P.AutoTarget==Index;
     }
     bool OK=Found;
+    if (P.MapId==4) OK &= VerifyStratosTraversal(P);
+    const FRotator Facing=P.GetActorRotation();
+    P.SetActorRotation(Facing+FRotator(0.,180.,0.));
+    OK &= !P.AutoAim(.016f,false) && P.AutoTarget==INDEX_NONE;
+    P.SetActorRotation(Facing);
     for (int32 Mode=0;Mode<3 && OK;++Mode)
     {
         P.Preferences->ViewMode=Mode;
-        P.SetActorRotation(Original);
-        bool Aligned=false;
-        for (int32 Step=0;Step<60 && !Aligned;++Step) Aligned=P.AutoAim(1.f/60.f,false);
+        const bool Aligned=P.AutoAim(1.f/60.f,false);
+        OK &= P.GetActorRotation().Equals(Facing) && P.AimPitch==0.f;
         P.AimEnd=P.TraceAim();
         OK &= Aligned && P.AutoTarget==Index && P.AutoShotClear();
         if (OK)
@@ -267,7 +346,11 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
         Dummy.HP=0;
         OK &= !P.AutoShotClear() && !P.AutoAim(.016f,false);
         Dummy.HP=100;
+        OK &= P.AutoAim(.016f,true) && P.GetActorRotation().Equals(Facing) && P.AimPitch==0.f;
+        P.SetActorRotation(Facing-FRotator(0.,6.,0.)); // At 10 degrees, only a released stick assists.
         OK &= !P.AutoAim(.016f,true);
+        OK &= P.AutoAim(.016f,false);
+        P.SetActorRotation(Facing);
         P.Preferences->bAutoAim=false;
         OK &= !P.AutoAim(.016f,false);
         P.Preferences->bAutoAim=true;
@@ -619,17 +702,14 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
     {
         if (P.MapId==2) Escort(P,Dt);
         const auto Point=Optional.IsValidIndex(Progress)?Optional[Progress]:FVector::ZeroVector;
-        if (Cache.IsValid()) Cache->SetVisibility(!SideDone() && (P.MapId!=2 || Progress==1 || Progress==3));
-        if (Cache.IsValid()) Cache->SetWorldLocation(Point+FVector(0,0,80+16*FMath::Sin(Timer*3)));
         const int32 SideCode=Progress<8?FrontierEncounters::SideCodes[P.MapId-1][Progress]:0;
         if (P.MapId!=2 && FVector::Dist2D(Here,Point)<250 && FMath::Abs(Here.Z-Point.Z)<115 && (!SideCode || P.Patrol.Solved(100+Progress)))
         {
             ++Progress;
             P.PlayCue(TEXT("Uplink"));
-            if (SideDone() && Cache.IsValid()) Cache->SetVisibility(false);
         }
     }
-    if (P.bCheckpoint && Cache.IsValid()) Cache->SetVisibility(false);
+    PresentSide(P);
     // Keep references only for this tick, after Escort can add the ambush.
     // Preserve sequential visibility changes: later agents retain last tick's
     // state until their own turn. Never use the camera to filter attackers.

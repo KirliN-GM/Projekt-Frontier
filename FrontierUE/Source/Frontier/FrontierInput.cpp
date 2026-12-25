@@ -132,10 +132,11 @@ void AFrontierPilot::Tick(float Seconds)
         if (GetWorld()->GetTimeSeconds()>.25f && !PC->IsInputKeyDown(EKeys::M))
             bWaitForMapRelease = false;
     }
-    else if ((bShip || MapId==16) && PC->WasInputKeyJustPressed(EKeys::M))
+    else if ((bShip || MapId==FrontierMissions::Last || bCheckRun) && PC->WasInputKeyJustPressed(EKeys::M))
     {
         const FName NextMap = bShip ? TEXT("/Game/Maps/RedArsenal") : TEXT("/Game/Maps/MapOne");
-        UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?WaitForRelease?Launch"),RoleIndex));
+        UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?Mission=%d?WaitForRelease?Launch"),
+            RoleIndex,bShip ? FrontierMissions::Last : 1));
         return;
     }
     Debrief.ActiveSeconds+=Seconds;
@@ -320,6 +321,7 @@ void AFrontierPilot::Tick(float Seconds)
     const bool bAutomatic = !bRushStep && !Frame.bRollStep && !Deck.bSuppressFire &&
         AutoAim(Seconds,Controls.bLookHeld || Controls.Turn!=0 || KeyPitch!=0 ||
             (Preferences->ViewMode!=0 && PC->IsInputKeyDown(EKeys::RightMouseButton)));
+    if (!bAutomatic) AutoTarget=INDEX_NONE; // Rush, roll and UI can bypass acquisition.
     FollowFloor(Seconds,Width,Height);
     if (!bShip) Advance(bRushStep?0.f:Seconds);
     Shoot(Seconds,(bFire || bAutomatic) && !bRushStep,bAutomatic && !bFire);
