@@ -16,6 +16,8 @@ class UStaticMeshComponent;
 struct FFrontierPatrol
 {
     void Start(AFrontierPilot& Pilot);
+    bool SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint);
+    int32 CoopRemaining(const AFrontierPilot& P) const;
     void Retry(AFrontierPilot& Pilot);
     void Tick(AFrontierPilot& Pilot,float Seconds);
     void Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Power,const FVector& ShotDirection);
@@ -44,13 +46,14 @@ private:
         FVector LastContact=FVector::ZeroVector;
         TWeakObjectPtr<UStaticMeshComponent> Body, Gun, Sight, Alert, Track;
         float Yaw=0, Rest=0, Cooldown=0, Tell=0, Red=0, Burst=0, Memory=0, Stun=0;
-        int32 Shot=0, State=0;
+        int32 Shot=0, State=0, TargetSlot=0;
         bool bReturning=false;
         bool Alive() const { return HP.Life>0; }
     };
     TArray<FGuard> Guards;
     FrontierAim::TTarget<FVector> AimTarget(int32 Index,int32 Sector) const;
     void HitGuard(AFrontierPilot& Pilot,FGuard* Victim,float Power);
+    void UnlockCoop(AFrontierPilot& Pilot);
     float Time=0,Truce=0;
     int32 Current=-1;
     void Update(AFrontierPilot& Pilot,FGuard& Guard,int32 Index,float Dt);

@@ -139,7 +139,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     float Tuck,float ElevationAngle,float Barrel,float ReloadTime,bool FirstPerson,bool Portrait)
 {
     using namespace FrontierRig;
-    if(!Portrait)
+    if(!Portrait && !bCompanion)
     {
         if(Pilot.Life>0)
         {
@@ -161,16 +161,16 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const auto& Weapon=Pilot.Campaign.Classes[ClassId];
     auto Phase=FrontierAvatarMotion::Phase(ReloadTime,Weapon.Reload);
     const auto Stance=FrontierAvatarMotion::Stance(ClassId,bOptical);
-    const double Collapse=!Portrait && Pilot.Life<=0?
+    const double Collapse=!Portrait && !bCompanion && Pilot.Life<=0?
         FrontierReaction::Smooth(Pilot.WorldFx.DownAge/(Heavy?.54f:.36f)):0.;
-    const FrontierBodyMotion::FFall Fall(!Portrait && Pilot.Life<=0?
+    const FrontierBodyMotion::FFall Fall(!Portrait && !bCompanion && Pilot.Life<=0?
         Pilot.WorldFx.DownAge/(Heavy?1.07:.66):0.);
     const double HurtSide=Pilot.WorldFx.DownSide*Collapse;
     const FrontierBodyMotion::FRoll Dodge(Tuck>0 ? Pilot.PilotMotion.Progress():0.,Gait.RollX,Gait.RollY,Heavy);
     const FrontierBodyMotion::FFlight Flight(Gait.Vertical,Gait.Air*(1.-Collapse)*(1.-Tuck));
     const double Age=Gait.TimeSinceShot();
     const auto& Signal=FrontierOperatorAction::Signals[ClassId];
-    double Activation=!Portrait && Pilot.PowerLeft>0 && Pilot.Life>0 && !Pilot.Shuttle ?
+    double Activation=!bCompanion && !Portrait && Pilot.PowerLeft>0 && Pilot.Life>0 && !Pilot.Shuttle ?
         FMath::Max(0.,double(Weapon.Duration-Pilot.PowerLeft)) : -1.;
 #if WITH_DEV_AUTOMATION_TESTS
     // Sample the real pose solver at fixed keyframes without modifying the
@@ -260,7 +260,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         Ankle[I]=FVector(Depth+AirBoot.X-Tuck*11.+S*11.*Dodge.Lead-Collapse*(11.+S*5.)-7.*S*HurtSide,
             S*(Lateral+(Wide ? 6.8-3.4*Walk : 0.)+2.8*Flight.Blend+6.*Collapse),
             Floor+Lift+AirBoot.Z+35.*Tuck+S*5.*Dodge.Lead+Fall.Knee*(6.+4.*S));
-        const bool Contact=!Portrait && !FirstPerson && !Pilot.Shuttle && Pilot.Life>0 && Seconds>0 && Ground>.6 &&
+        const bool Contact=!bCompanion && !Portrait && !FirstPerson && !Pilot.Shuttle && Pilot.Life>0 && Seconds>0 && Ground>.6 &&
             Pilot.GetCharacterMovement()->IsMovingOnGround();
         const bool Hold=Contact && !Pilot.PilotMotion.Dodging() && Walk>.02 && Support.Anchor>0.;
         const FVector Heading=FRotator(0,Yaw,0).Vector();
@@ -497,7 +497,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         }
     }
 #endif
-    if(!Portrait && Pilot.Life<=0)
+    if(!Portrait && !bCompanion && Pilot.Life<=0)
     {
         DeathPose(Pilot,Pose);
         return;

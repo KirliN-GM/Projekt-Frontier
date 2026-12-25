@@ -3,6 +3,7 @@
 #include "FrontierCreature.h"
 #include "FrontierAim.h"
 #include "FrontierEncounterRules.h"
+#include "FrontierCoopStages.h"
 class AFrontierPilot;
 class AFrontierHUD;
 class UInstancedStaticMeshComponent;
@@ -12,6 +13,9 @@ class UStaticMeshComponent;
 struct FFrontierField
 {
     void Start(AFrontierPilot& Pilot);
+    bool CoopTarget(const AFrontierPilot& P,FVector& Out) const;
+    int32 CoopRemaining(const AFrontierPilot& P) const;
+    bool SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint);
     void PresentObjective(AFrontierPilot& P,const FVector& Site,bool bExtraction);
 #if WITH_DEV_AUTOMATION_TESTS
     void VerifyAutoAim(AFrontierPilot& Pilot);
@@ -38,6 +42,7 @@ private:
         FFrontierCreature Figure;
         float HP=0,Delay=0,Wind=0,Heading=0,Flash=0,Notice=0,Kick=0;
         bool Boss=false,Action=false,Visible=false;
+        bool Captain=false;
         FVector LastContact=FVector::ZeroVector, Shelter=FVector::ZeroVector;
         float Memory=0,CoverTime=0,Radio=0,ThinkDebt=0,CoverCooldown=0;
         int32 Lane=1;
@@ -46,6 +51,16 @@ private:
     };
     struct FProjectile { FVector Position,Velocity; float Left,Damage; };
     TArray<FAgent> Agents;
+    struct FCheckpoint
+    {
+        FrontierCoopStages::FLine Squad;
+        TWeakObjectPtr<UStaticMeshComponent> Wall;
+        FVector Centre=FVector::ZeroVector;
+    };
+    FCheckpoint Lines[FrontierCoopStages::Count];
+    bool PrepareCoop(AFrontierPilot& P);
+    void UnlockCoop(AFrontierPilot& P);
+    void HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& Point,const FVector& Ray,float DamageValue,bool Bullet);
     FrontierAim::TTarget<FVector> AimTarget(const AFrontierPilot& Pilot,int32 Index) const;
     TArray<FProjectile> Shots;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches;

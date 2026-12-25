@@ -201,11 +201,12 @@ void FFrontierPatrol::BuildShip(AFrontierPilot& P)
 void FFrontierPatrol::AdvanceShip(AFrontierPilot& P,float Dt)
 {
     using namespace FrontierShip;
+    UnlockCoop(P);
     Notice=FMath::Max(0.f,Notice-Dt);
     for (int32 I=0; I<4; ++I)
     {
         auto& Door=Doors[I];
-        const bool Open=Mission.Open(I);
+        const bool Open=Mission.Open(I) && (!P.CoopSize() || I<=P.CoopStage());
         if (Door.Unlocked!=Open)
         {
             Door.Unlocked=Open;
@@ -239,6 +240,7 @@ void FFrontierPatrol::AdvanceShip(AFrontierPilot& P,float Dt)
         }
     }
     if (P.Life<=0 || P.bCleared || !Mission.Cleared(4)) return;
+    if (P.CoopSize() && (P.CoopStage()<3 || P.Crew.Status || P.NetworkDesk->Directory.Grace(1))) return;
     const bool OnPad=FVector::Dist2D(P.Feet(),Job(2))<=212. && FMath::Abs(P.Feet().Z)<60 && !P.PilotMotion.Dodging();
     if (Mission.Extract(OnPad,Dt))
         P.SettleMission(Mission.Down[0]+Mission.Down[1]+Mission.Down[2]+Mission.Down[3],Mission.Side);

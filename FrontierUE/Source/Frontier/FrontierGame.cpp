@@ -112,7 +112,7 @@ void AFrontierPilot::BeginPlay()
     bMenuProbe = !bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest"))
         && FParse::Param(FCommandLine::Get(),TEXT("DeckFlow"));
     bStickProbe = FParse::Param(FCommandLine::Get(),TEXT("FrontierStickTest"));
-    FreshSettings |= bMenuProbe || bStickProbe;
+    FreshSettings |= bMenuProbe || bStickProbe || FParse::Param(FCommandLine::Get(),TEXT("FrontierLobbyTest"));
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
     if (MapId>1 && MapId<=FrontierMissions::Last && !FFrontierColony::Build(*GetWorld(),MapId,Campaign,LoadError,Preferences->bEnglish))
@@ -129,6 +129,7 @@ void AFrontierPilot::BeginPlay()
     bWaitForMapRelease = GetWorld()->URL.HasOption(TEXT("WaitForRelease"));
     const FString Requested = FString(GetWorld()->URL.GetOption(TEXT("Pilot="),TEXT("")));
     if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,Campaign.Classes.Num()-1);
+    SetupCoop();
     for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
                               TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
                               TEXT("Warning"), TEXT("Wave"), TEXT("OrbBurst"), TEXT("Medic"), TEXT("Surge"), TEXT("Vent")})
@@ -215,6 +216,7 @@ void AFrontierPilot::BeginPlay()
     Objective = Marker(TEXT("JobBeacon"), FColor(43,255,194), FVector(.44,.44,1.3));
     if (MapId==16) Commander.Build(*this,Cube.Get(),Surface.Get());
     Field.Start(*this);
+    if(!LoadError.IsEmpty()) return;
     bReady = true;
     Retry();
 #if WITH_DEV_AUTOMATION_TESTS
@@ -322,7 +324,7 @@ void AFrontierPilot::Choose(int32 Index)
 
 bool AFrontierPilot::CanRecordCareer() const
 {
-    return Career && !bPractice && !bCheckRun && FrontierMissions::Playable(MapId);
+    return Career && !bPractice && !bCheckRun && !CoopSize() && FrontierMissions::Playable(MapId);
 }
 
 void AFrontierPilot::Retry()
@@ -335,11 +337,12 @@ void AFrontierPilot::Retry()
     // A retry resumes this encounter. Fresh deployments and practice still reset.
     const bool ResumeBoss=bCheckpoint && Life<=0 && Duel.MaxHP>0;
     const float RemainingLife=Duel.HP, RemainingPlate=Duel.Armor;
-    Duel.Reset(Arena.HP,Arena.Armor);
+    const int32 Team=FMath::Max(1,CoopSize());
+    Duel.Reset(Arena.HP*Team,Arena.Armor*Team);
     if (ResumeBoss)
     {
-        Duel.HP=FMath::Clamp(RemainingLife,0.f,Arena.HP);
-        Duel.Armor=FMath::Clamp(RemainingPlate,0.f,Arena.Armor);
+        Duel.HP=FMath::Clamp(RemainingLife,0.f,Duel.MaxHP);
+        Duel.Armor=FMath::Clamp(RemainingPlate,0.f,Duel.MaxArmor);
     }
     Duel.X = Campaign.Boss.Y * .01f;
     Duel.Z = Campaign.Boss.X * .01f;
@@ -351,7 +354,7 @@ void AFrontierPilot::Retry()
     Choose(RoleIndex);
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-    const FVector Origin = bCheckpoint ? Campaign.Gate + FVector(500,0,0) : Campaign.Spawn;
+    const FVector Origin = bCheckpoint ? Campaign.Gate + FVector(500,0,0) : CoopStage()>0 ? Crew.Checkpoint : Campaign.Spawn;
     const FRotator Entry(0,FrontierMissions::LandingYaw(MapId,bCheckpoint),0);
     SetActorLocationAndRotation(Origin + FVector(0,0,100),Entry,false,nullptr,ETeleportType::TeleportPhysics);
     Advance(0);
@@ -385,9 +388,11 @@ void AFrontierPilot::Advance(float Seconds)
         Objective->SetVisibility(false);
         PlayCue(TEXT("Gate"));
     }
+    if (CoopSize() && CoopStage()<3) return;
     if (!bCheckpoint && JobIndex==Campaign.Jobs.Num() && Feet().X > Campaign.Gate.X + 145)
     {
         bCheckpoint = true;
+        if(CoopSize()) Crew.Checkpoint=Campaign.Gate+FVector(500,0,0);
         Gate->SetVisibility(true);
         Gate->SetCollisionProfileName(TEXT("BlockAllDynamic"));
     }

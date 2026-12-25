@@ -9,6 +9,26 @@
 
 namespace FrontierRoute
 {
+    // A ramp or railing can obscure the torso while leaving another part
+    // of the same upright hit volume exposed. Use the same legal sight
+    // lines for route planning, stopping and the final aim direction.
+    static bool GuardShot(UWorld& World,const FCollisionQueryParams& Query,const FVector& Origin,
+                          const FVector& Feet,double Range,FVector& Aim)
+    {
+        const double Flat=FVector::Dist2D(Origin,Feet);
+        if (Flat<1. || Flat>Range) return false;
+        for (double Height : {102.,62.,145.,32.})
+        {
+            const FVector Candidate=Feet+FVector(0,0,Height);
+            if (FMath::Abs(Candidate.Z-Origin.Z)>=Flat*1.14 ||
+                FVector::DistSquared(Origin,Candidate)>=Range*Range ||
+                World.LineTraceTestByChannel(Origin,Candidate,ECC_Visibility,Query)) continue;
+            Aim=Candidate;
+            return true;
+        }
+        return false;
+    }
+
     // Sample the floor from the current deck, rather than from above the map.
     // Successors at identical XY can be on different decks under a catwalk.
     struct FSurvey
@@ -47,7 +67,7 @@ namespace FrontierRoute
     };
 
     static bool Plan(AFrontierPilot& Pilot,FFrontierRoute& Run,FVector From,const FVector& Goal,double Radius,
-                     double Grid,float Margin)
+                     double Grid,float Margin,double FiringRange)
     {
         TArray<FNode> Nodes;
         TArray<FEntry> Queue;
@@ -76,7 +96,13 @@ namespace FrontierRoute
             // Maps 2 and 3 have a single distant target. Use rolling legs so that
             // one search never has to resolve the entire map at centimetre scale.
             const bool Leg=InitialDistance>7800. && FVector::Dist2D(Here,Goal)<InitialDistance-4200.;
-            if (Leg || (FVector::DistSquared2D(Here,Goal)<=Radius*Radius && FMath::Abs(Here.Z-Goal.Z)<84))
+            // A guard may be stationed on a gantry. Find a firing position on
+            // this deck, without requiring the pawn to occupy the guard's post.
+            FVector Aim;
+            const bool FiringPosition=FiringRange>0 &&
+                GuardShot(Survey.World,Survey.Query,Here+FVector(0,0,123),Goal,FiringRange,Aim);
+            if (Leg || (FiringRange>0?FiringPosition:
+                FVector::DistSquared2D(Here,Goal)<=Radius*Radius && FMath::Abs(Here.Z-Goal.Z)<84))
             {
                 for (int32 Id=Item.Index;Id>=0;Id=Nodes[Id].Parent) Run.Path.Add(Nodes[Id].Point);
                 for (int32 I=0;I<Run.Path.Num()/2;++I) Run.Path.Swap(I,Run.Path.Num()-1-I);
@@ -98,7 +124,7 @@ namespace FrontierRoute
         return false;
     }
 
-    static FVector Walk(AFrontierPilot& Pilot,FFrontierRoute& Run,FVector Here,FVector Goal,int32 Key,double Radius)
+    static FVector Walk(AFrontierPilot& Pilot,FFrontierRoute& Run,FVector Here,FVector Goal,int32 Key,double Radius,double FiringRange=0)
     {
         if (Run.Goal!=Key || FVector::DistSquared(Run.Destination,Goal)>FMath::Square(220.))
         {
@@ -106,7 +132,7 @@ namespace FrontierRoute
             Run.Stalled=Run.Attempts=0;
             Run.Goal=Key;
         }
-        if (FVector::DistSquared2D(Here,Goal)<=Radius*Radius && FMath::Abs(Here.Z-Goal.Z)<100) return FVector::ZeroVector;
+        if (FiringRange<=0 && FVector::DistSquared2D(Here,Goal)<=Radius*Radius && FMath::Abs(Here.Z-Goal.Z)<100) return FVector::ZeroVector;
         if (!Run.Path.IsValidIndex(Run.Waypoint) || Run.Stalled>25)
         {
             if (Run.Stalled>25) ++Run.Attempts;
@@ -118,8 +144,17 @@ namespace FrontierRoute
             // If already touching a wall the padded survey cannot leave the
             // start node. The fine retry uses a small skin, with the actual
             // unmodified capsule still enforcing all movement collisions.
-            const bool Found=Plan(Pilot,Run,Here,Goal,Radius*.75,Run.Attempts%2?40.:55.,Run.Attempts?10.f:8.f)
-                || Plan(Pilot,Run,Here,Goal,Radius*.90,32.,-2.f);
+            const bool Found=Plan(Pilot,Run,Here,Goal,Radius*.75,Run.Attempts%2?40.:55.,Run.Attempts?10.f:8.f,FiringRange)
+                || Plan(Pilot,Run,Here,Goal,Radius*.90,32.,-2.f,FiringRange);
+            if (!Found && FiringRange>0 && Run.Attempts<5)
+            {
+                // A just-possessed ally can be touching a rail on a narrow
+                // ramp. Let the normal motor take a short step, then survey
+                // again. No change to the pawn's collision, range or health.
+                constexpr double Turn[]={0.,55.,-55.,90.,-90.};
+                Run.Stalled=26;
+                return (Goal-Here).GetSafeNormal2D().RotateAngleAxis(Turn[Run.Attempts],FVector::UpVector);
+            }
             if (!Found || Run.Attempts>5)
             {
                 UE_LOG(LogTemp,Error,TEXT("FRONTIER_ROUTE blocked id=%d from=%s target=%s attempts=%d"),
@@ -240,6 +275,7 @@ void AFrontierPilot::DriveRoute(FFrontierMotion::FInput& Controls,bool& Fire,boo
     {
         // A non-arena death can send the player all the way back to deployment.
         // Revisit completed locations as short navigation legs on the return trip.
+        if (CoopStage()>0) Run.Recovery=-1;
         if (Run.Recovery>=0)
         {
             if (Run.Recovery<JobIndex && FVector::Dist(Here,Campaign.Jobs[Run.Recovery].Point)<235.)
@@ -247,9 +283,11 @@ void AFrontierPilot::DriveRoute(FFrontierMotion::FInput& Controls,bool& Fire,boo
             if (Run.Recovery>=JobIndex || MapId<=3) Run.Recovery=-1;
         }
         const int32 Next=Run.Recovery>=0?Run.Recovery:JobIndex;
-        const bool Device=JobIndex==0 && Field.Breakable>0;
+        FVector GuardPoint=FVector::ZeroVector;
+        const bool Group=Run.Recovery<0 && Field.CoopTarget(*this,GuardPoint);
+        const bool Device=!Group && JobIndex==0 && Field.Breakable>0;
         const bool Job=Campaign.Jobs.IsValidIndex(Next);
-        const FVector Goal=Job?Campaign.Jobs[Next].Point:Campaign.Gate+FVector(425,0,0);
+        const FVector Goal=Group?GuardPoint:Job?Campaign.Jobs[Next].Point:Campaign.Gate+FVector(425,0,0);
         const FVector ObjectiveAim=Goal+FVector(0,0,116);
         if (Device && Visible(ObjectiveAim))
         {
@@ -258,14 +296,24 @@ void AFrontierPilot::DriveRoute(FFrontierMotion::FInput& Controls,bool& Fire,boo
         }
         else
         {
-            Approach(Goal,400+Next,Device?220.:160.);
+            if (!Group) Approach(Goal,400+Next,Device?220.:160.);
+            else
+            {
+                // Short weapons need nearly their full legal reach on slopes.
+                const double Reach=FMath::Min(Kit.Range*98.,1850.);
+                FVector AimPoint;
+                if (!GetCharacterMovement()->IsFalling() &&
+                    !FrontierRoute::GuardShot(*GetWorld(),Sight,Origin,Goal,Reach,AimPoint))
+                    Move=FrontierRoute::Walk(*this,Run,Here,Goal,500+CoopStage(),160.,Reach*.96);
+            }
             double Near=FMath::Square(FMath::Min(Kit.Range*100.,2250.));
             for (const auto& Hostile:Field.Agents)
             {
                 if (Hostile.Boss || Hostile.HP<=0) continue;
-                const FVector Point=Hostile.Feet+FVector(0,0,102);
+                FVector Point=Hostile.Feet+FVector(0,0,102);
+                if (Group && !FrontierRoute::GuardShot(*GetWorld(),Sight,Origin,Hostile.Feet,FMath::Sqrt(Near),Point)) continue;
                 const double D=FVector::DistSquared(Origin,Point);
-                if (D>=Near || !Visible(Point)) continue;
+                if (D>=Near || (!Group && !Visible(Point))) continue;
                 Target=Point;
                 Fire=true;
                 Near=D;

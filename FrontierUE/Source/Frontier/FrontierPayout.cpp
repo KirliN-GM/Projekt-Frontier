@@ -6,7 +6,11 @@
 
 void AFrontierPilot::UseFirstAid(int32 Slot)
 {
-    if (!CanRecordCareer() || Life<=0 || bCleared || Deck.bOpen || Deck.bPaused || Deck.bSuppressFire ||
+    // A surviving squad mate can be piloted after losing the last life.
+    // Their actions must never consume the eliminated owner's inventory.
+    const bool CanSpend=CoopSize()>0?Career && !bPractice && !bCheckRun && CoopOwnerDeaths()<3 &&
+        !Crew.Status && !Crew.Lost:CanRecordCareer();
+    if (!CanSpend || Life<=0 || bCleared || Deck.bOpen || Deck.bPaused || Deck.bSuppressFire ||
         Shuttle || Range.Active() || Patrol.Panel!=INDEX_NONE || !Campaign.Classes.IsValidIndex(RoleIndex) ||
         Career->Kits(Slot)<=0 || Life>=Campaign.Classes[RoleIndex].HP) return;
     if (!Career->UseKit(Slot,Life,Campaign.Classes[RoleIndex].HP)) { bCareerWriteError=true; return; }
@@ -28,11 +32,14 @@ void AFrontierPilot::NoteKill(int32 Species)
 
 void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
 {
-    if (bCleared || Life<=0) return;
+    if (bCleared || Life<=0 || (CoopSize() && (Crew.Stage<3 || Crew.Status || NetworkDesk->Directory.Grace(1)))) return;
+    const int32 Squad=CoopSize();
+    const int32 OwnerRole=Squad>0?CoopOwnerRole():RoleIndex;
+    if (Squad>0) FinishCoop();
     bCleared=true;
     Debrief.bSide=bSide;
     Debrief.Enemies=FMath::Max(Kills,Defeated.Num())+1; // Both routes report non-boss kills.
-    Debrief.LevelBefore=Career->ForRole(RoleIndex).Level;
+    Debrief.LevelBefore=Career->ForRole(OwnerRole).Level;
     OutcomeAge=0.f;
     Pads.Clear();
     GetCharacterMovement()->StopMovementImmediately();
@@ -40,7 +47,7 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
     // Drop and presentation are one transaction. Failed writes and isolated
     // traversal tests must never display a chest that was not added to a save.
     bChest=false;
-    if (CanRecordCareer())
+    if (Squad>0?Career && !bPractice && !bCheckRun:CanRecordCareer())
     {
         const auto& Map=Campaign.Maps[MapId-1];
         int32 Budget=Field.Weight, Earned=0;
@@ -58,7 +65,41 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
         const int32 Count=Career->GetItems().Num();
         const int32 SmallBefore=Career->Kits(0)+Career->Kits(1),LargeBefore=Career->Kits(2);
         const TArray<int32> Materials=Career->GetMaterials();
-        if (Career->RecordEvacuation(RoleIndex,XP,Map.MainCredits+(bSide?Map.SideCredits:0),MapId,&Defeated,WorldFx.Supplies()))
+        const int32 Pay=Map.MainCredits+(bSide?Map.SideCredits:0);
+        const int32 Supplies=WorldFx.Supplies();
+        using FrontierPersonalLoot::EClaim;
+        EClaim Claim=EClaim::Failed;
+        if (Squad>0)
+        {
+            FrontierPersonalLoot::FExtraction Result;
+            Result.Match=CoopRunId();
+            Result.Map=MapId;
+            Result.Players=Squad;
+            Result.XP=XP;
+            Result.Credits=Pay;
+            Result.Supplies=Supplies;
+            Result.Objectives=bShip?1+int32(bSide):JobIndex;
+            Result.Role=OwnerRole;
+            Result.Deaths=CoopOwnerDeaths();
+            Result.bEligible=CanClaimCoop();
+            Claim=Career->ClaimCoop(Result,Defeated);
+
+            // Local preview only. Each stand-in has an isolated volatile
+            // career, even if all seats selected the very same class.
+            int32 GuestsPaid=0;
+            for (int32 GuestRole:CoopGuestRoles())
+            {
+                Result.Role=GuestRole;
+                Result.Deaths=0;
+                Result.bEligible=true;
+                if (UFrontierCareer::NewSimulatedProfile()->ClaimCoop(Result,Defeated)==EClaim::Granted) ++GuestsPaid;
+            }
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_COOP_PAYOUT size=%d owner=%d saved=%d guests=%d"),
+                Squad,OwnerRole,int32(Claim==EClaim::Granted),GuestsPaid);
+        }
+        else if (Career->RecordEvacuation(RoleIndex,XP,Pay,MapId,&Defeated,Supplies)) Claim=EClaim::Granted;
+        Debrief.Claim=Claim;
+        if (Claim==EClaim::Granted)
         {
             bChest=true;
             SumXP=XP;
@@ -70,7 +111,7 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
             OutcomeFirst=Count;
             Debrief.Snapshot(Career->GetItems(),Count);
         }
-        else { bCareerWriteError=true; bChest=false; }
+        else if (Claim==EClaim::Failed) bCareerWriteError=true;
     }
     BeginFlight(true);
 }

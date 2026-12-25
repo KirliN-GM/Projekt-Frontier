@@ -70,6 +70,14 @@ void AFrontierPilot::RebuildInventory()
 
 void AFrontierPilot::OpenPause(bool bOptions)
 {
+    if(CoopSize())
+    {
+        Crew.Status=!Crew.Status;
+        Crew.Confirm=false;
+        Pads.Clear();
+        Deck.bSuppressFire=true;
+        return;
+    }
     if (CanRecordCareer()) bCareerWriteError|=!Career->FlushLog();
     Deck.bPaused=true;
     Deck.Role=RoleIndex;
@@ -118,6 +126,11 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     using A = FDeckAction;
     using P = FDeckPage;
     if (Deck.bTravel || Action == A::None) return;
+    if (Action>=A::CrewOpen || Deck.Page==P::Coop)
+    {
+        CoopAction(Action,Choice);
+        return;
+    }
     auto& Pref = *Preferences;
     if (!Deck.bPaused)
     {
@@ -796,6 +809,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     }
     if (Deck.Page==P::Home)
     {
+        if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::L)) DeckAction(A::CrewOpen);
         if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::M)) DeckAction(A::Maps);
         if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::C)) DeckAction(A::Classes);
         if (PC.WasInputKeyJustPressed(EKeys::O)) DeckAction(A::Options);

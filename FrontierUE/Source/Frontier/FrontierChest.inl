@@ -3,6 +3,10 @@
         // This is a read-only view of the transaction committed before liftoff.
         const auto& Run=P->Debrief;
         const auto& Loot=Run.Gear;
+        const bool SquadRun=P->CoopSize()>0;
+        const auto& OwnerStats=SquadRun?P->Career->ForRole(P->CoopOwnerRole()):Stats;
+        const auto& OwnerKit=SquadRun && Data.Classes.IsValidIndex(P->CoopOwnerRole())?Data.Classes[P->CoopOwnerRole()]:Kit;
+        const int32 OwnerNext=OwnerStats.Threshold();
         const bool Saved=P->bChest && P->OutcomeFirst>=0;
         const float T=P->OutcomeAge, X=Total*.5f-560, Y=H/Scale*.5f-320;
         const FLinearColor SurfaceDark(.012f,.031f,.055f), Ink(.003f,.012f,.026f);
@@ -17,7 +21,7 @@
         Text(EN?Arena.NameEN:Arena.Name,X+660,Y+51,432,20,HudSignalTint,1);
         Block(X+28,Y+98,1064,1,Track);
         Text(L(TEXT("RAPORT Z MISJI"),TEXT("MISSION REPORT")),X+28,Y+131,248,14,Ice);
-        Text(EN?Kit.NameEN:Kit.Name,X+270,Y+131,220,16,HudSignalTint,1);
+        Text(EN?OwnerKit.NameEN:OwnerKit.Name,X+270,Y+131,220,16,HudSignalTint,1);
         auto Cell=[&](int32 Id,const TCHAR* Name,const FString& Value)
         {
             const float X0=X+28+(Id%2)*236, Y0=Y+157+(Id/2)*94;
@@ -28,7 +32,7 @@
         Cell(0,L(TEXT("Czas w akcji"),TEXT("Active time")),Run.Clock());
         Cell(1,L(TEXT("Pokonani wrogowie"),TEXT("Enemies defeated")),FString::FromInt(Run.Enemies));
         Cell(2,L(TEXT("Oddane strzały"),TEXT("Shots fired")),FString::FromInt(Run.Shots));
-        Cell(3,L(TEXT("Zgony"),TEXT("Deaths")),FString::FromInt(P->Deaths));
+        Cell(3,L(TEXT("Zgony"),TEXT("Deaths")),FString::FromInt(SquadRun?P->CoopOwnerDeaths():P->Deaths));
         Block(X+28,Y+356,462,1,Track);
         for(int32 N=0;N<2;++N)
         {
@@ -40,14 +44,14 @@
             Text(Done?L(TEXT("Wykonano"),TEXT("Completed")):L(TEXT("Pominięto"),TEXT("Skipped")),X+282,LineY,208,14,Shade,1);
         }
         Block(X+28,Y+454,462,72,SurfaceDark);
-        const FString Level=Stats.Level>Run.LevelBefore
-            ? FString::Printf(TEXT("%d  >  %d"),Run.LevelBefore,Stats.Level) : FString::FromInt(Stats.Level);
+        const FString Level=OwnerStats.Level>Run.LevelBefore
+            ? FString::Printf(TEXT("%d  >  %d"),Run.LevelBefore,OwnerStats.Level) : FString::FromInt(OwnerStats.Level);
         Text(FString(L(TEXT("Poziom  "),TEXT("Level  ")))+Level,X+46,Y+478,204,15,HudPaperTint);
-        Text(Next>0?FString::Printf(TEXT("%d / %d XP"),Stats.Experience,Next):TEXT("MAX"),X+256,Y+478,216,14,Gold,1);
+        Text(OwnerNext>0?FString::Printf(TEXT("%d / %d XP"),OwnerStats.Experience,OwnerNext):TEXT("MAX"),X+256,Y+478,216,14,Gold,1);
         Block(X+46,Y+502,426,7,Track);
-        Block(X+46,Y+502,426*(Next>0?FMath::Clamp(float(Stats.Experience)/Next,0.f,1.f):1.f),7,Gold);
+        Block(X+46,Y+502,426*(OwnerNext>0?FMath::Clamp(float(OwnerStats.Experience)/OwnerNext,0.f,1.f):1.f),7,Gold);
         Block(X+516,Y+124,1,402,Track);
-        Text(L(TEXT("NAGRODY"),TEXT("REWARDS")),X+544,Y+131,218,14,Ice);
+        Text(Saved?L(TEXT("TWOJA SKRZYNIA"),TEXT("YOUR CHEST")):L(TEXT("NAGRODY"),TEXT("REWARDS")),X+544,Y+131,218,14,Ice);
         if(Saved)
         {
             Text(FString::Printf(TEXT("%s   %d / 5"),L(TEXT("Fragmenty"),TEXT("Fragments")),P->Career->GetFragments()),
@@ -109,8 +113,11 @@
         }
         else
         {
-            Text(P->bPractice?L(TEXT("Trening bez nagród"),TEXT("Training · no rewards")):
-                L(TEXT("Nie udało się zapisać nagród"),TEXT("Could not save rewards")),X+544,Y+321,548,18,P->bPractice?Ice:Danger,.5f);
+            const auto* Reason=P->bPractice?L(TEXT("Trening bez nagród"),TEXT("Training · no rewards")):
+                Run.Claim==FrontierPersonalLoot::EClaim::Ineligible?L(TEXT("Brak uprawnień do nagrody"),TEXT("Not eligible for rewards")):
+                Run.Claim==FrontierPersonalLoot::EClaim::AlreadyClaimed?L(TEXT("Skrzynia już przyznana"),TEXT("Chest already granted")):
+                L(TEXT("Nie udało się zapisać nagród"),TEXT("Could not save rewards"));
+            Text(Reason,X+544,Y+321,548,18,P->bPractice?Ice:Danger,.5f);
         }
         Block(X+28,Y+545,1064,1,Track);
         const float ButtonY=Y+320+FrontierRewards::Center(true);

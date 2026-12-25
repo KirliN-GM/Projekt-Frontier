@@ -1,0 +1,171 @@
+// Compile as a C++20 console program and run at the FrontierUE root.
+// Reads the same survey as the field, without requiring an Unreal installation.
+#include "../Source/Frontier/FrontierCoopStages.h"
+#include "../Source/Frontier/FrontierShipRules.h"
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <set>
+#include <string>
+#include <vector>
+
+using namespace FrontierCoopStages;
+using namespace FrontierEncounters;
+
+static std::ifstream Survey("Content/FrontierData/ColonyRoutes.bin",std::ios::binary);
+
+template<class T> T Read()
+{
+    T V;
+    Survey.read(reinterpret_cast<char*>(&V),sizeof(V));
+    assert(Survey.good());
+    return V;
+}
+
+static int Number()
+{
+    const int N=Read<std::int32_t>();
+    assert(N>=0 && N<100000);
+    return N;
+}
+
+static void Skip(int Bytes)
+{
+    Survey.seekg(Bytes,std::ios::cur);
+    assert(Survey.good());
+}
+
+static void Ranks(int Map,int Stage)
+{
+    assert(SpeciesFor(Map,Stage,1)!=SpeciesFor(Map,Stage,2));
+    for (int Slot=0;Slot<Members;++Slot)
+    {
+        const int Id=SpeciesFor(Map,Stage,Slot);
+        assert(Id>=0 && Id<26);
+        assert(Species[Id].Rank==(Slot==0?2:1));
+        const float Pool=Levels[Id][Map-1].Integrity;
+        assert(Pool>0);
+        for (int Team=1;Team<=3;++Team)
+            assert(Pool*Scale(Team,Slot==0)==Pool*Team*(Slot==0?1.25f:1.f));
+    }
+}
+
+static void Ship()
+{
+    using namespace FrontierRangeRules;
+    FrontierShip::FProgress Progress;
+    int Slots[4][3]={},Index=0;
+    for (const auto& Post:Posts)
+    {
+        const int Slot=ShipSlot(Index++);
+        if (Slot>=0)
+        {
+            assert(Post.Sector>=1 && Post.Sector<=Count && Slot<Members);
+            ++Slots[Post.Sector][Slot];
+        }
+    }
+    assert(Index==25 && ShipEntry(0)==0);
+    for (int Sector=0;Sector<=Count;++Sector)
+    {
+        if (Sector)
+        {
+            for (int Slot=0;Slot<Members;++Slot) assert(Slots[Sector][Slot]==1);
+            Ranks(1,Sector);
+            assert(ShipEntry(Sector)==Sector+1);
+            assert(ShipDepth(ShipEntry(Sector))>FrontierShip::Depths[Sector]);
+        }
+        for (int I=0;I<FrontierShip::Guards[Sector];++I)
+        {
+            assert(!Progress.Open(Sector));
+            assert(!Progress.EnterBridge());
+            assert(Progress.Defeat(Sector));
+        }
+        if (Sector==2)
+        {
+            assert(!Progress.Open(Sector));
+            assert(Progress.Complete(false));
+        }
+        assert(Progress.Open(Sector));
+        assert(!Progress.Defeat(Sector));
+    }
+    assert(Progress.EnterBridge() && Progress.Defeat(4));
+    for (int Rank=0;Rank<=2;++Rank)
+        for (int Weight=0;Weight<=2;++Weight)
+            for (int Team=1;Team<=3;++Team)
+            {
+                const auto Base=Guard(Rank,Weight);
+                FShield Armoured{Base.Life*Scale(Team),Base.Armor*Scale(Team)};
+                Armoured.Hit(Base.Armor*Team);
+                assert(Armoured.Armor==0 && Armoured.Life==Base.Life*Team);
+                Armoured.Hit(Base.Life*Team);
+                assert(Armoured.Life==0);
+            }
+}
+
+static void Field()
+{
+    assert(Survey.is_open());
+    assert(Read<std::uint32_t>()==0x35524346u); // FCR5
+    for (int Map=2;Map<=15;++Map)
+    {
+        assert(Number()==Map);
+        const int Sectors=Number();
+        assert(Sectors==Finals[Map-1].Sectors);
+        assert(Boundary(Map,Count)==(Map==2?20700:5000*(Sectors-1)));
+        Skip(Number()*4);
+        for (int Job=Number(); Job>0; --Job)
+        {
+            Skip(12);
+            Skip(Number());
+            Skip(Number());
+            Skip(4);
+        }
+        Skip(Number()*12);
+        const int N=Number();
+        std::vector<float> Posts;
+        for (int Id=0;Id<N;++Id)
+        {
+            Posts.push_back(Read<float>());
+            Skip(8);
+        }
+        std::set<int> Used;
+        for (int Stage=1;Stage<=Count;++Stage)
+        {
+            Ranks(Map,Stage);
+            const int Start=Boundary(Map,Stage-1),End=Boundary(Map,Stage);
+            assert(End>Start);
+            FLine Line;
+            for (int I=0;I<N;++I)
+                if (Posts[I]>Start) Line.Include(I,Posts[I],End);
+            assert(Line.Complete());
+            for (int Slot=0;Slot<Members;++Slot)
+            {
+                const int Index=Line.Post[Slot];
+                assert(Index>=0 && Index<N && Used.insert(Index).second);
+                assert(Posts[Index]>Start && Posts[Index]<End-145);
+                assert(End-Posts[Index]<3200);
+                if (Slot) assert(Line.Forward[Slot]<=Line.Forward[Slot-1]);
+            }
+        }
+        assert(Used.size()==9);
+    }
+    assert(Boundary(16,1)==0 && Boundary(2,4)==0 && Boundary(1,1)==0);
+}
+
+int main()
+{
+    static_assert(Scale(0)==1.f && Scale(0,true)==1.f);
+    static_assert(Scale(1,true)>Scale(1,false));
+    FLine Test;
+    Test.Include(0,400.,600);
+    Test.Include(1,450.,600);
+    Test.Include(2,455.,600);
+    assert(!Test.Complete());
+    Test.Include(3,400.,600);
+    assert(Test.Complete() && Test.Post[0]==1 && Test.Post[1]==0 && Test.Post[2]==3);
+    Ship();
+    Field();
+    std::puts("PASS 15 maps, 45 gate squads (45 strengthened epics + 90 elites), team sizes 1/2/3, ship progression, solo scale.");
+}

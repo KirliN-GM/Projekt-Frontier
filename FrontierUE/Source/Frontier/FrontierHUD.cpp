@@ -9,6 +9,7 @@
 #include "FrontierGlyphs.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace
@@ -18,6 +19,44 @@ namespace
     const FLinearColor HudPaperTint(.90f,.93f,.99f);
     const FLinearColor HudPanelTint(.009f,.018f,.035f,.88f);
     FVector Yard(float X, float Z) { return FVector(100.f*Z,100.f*X,14); }
+
+    struct FCrewListPlacement
+    {
+        float X=16,Y=152,Step=50;
+    };
+
+    FCrewListPlacement PlaceCrewList(float W,float H,float Scale,int32 Count,bool Weapon,
+        const UFrontierMenuSave* Preferences)
+    {
+        // On the default layout the second weapon, when equipped, occupies
+        // the first row. Keep the saved controls and their hit areas intact.
+        if (Preferences->HudCenters.IsEmpty() && Preferences->HudSizes.IsEmpty() &&
+            Preferences->StickLY<0 && Preferences->StickLSize<=1.5f)
+            // The desktop keyboard strip raises the left stick's outer
+            // edge to y=338.7 at 16:9. Compact three rows above it.
+            return {16,Weapon?202.f:152.f,Weapon && Count==3?46.f:50.f};
+        const FrontierTouch::FLayout Layout(W,H,Preferences);
+        const auto Free=[&](float X,float Y,float Step)
+        {
+            const FVector2D Half(156,(Step*Count-4)*.5);
+            const FrontierTouch::FLayout::FFootprint Region{(FVector2D(X,Y)+Half)*Scale,Half*Scale,0};
+            for (int32 I=0;I<2;++I)
+                if (Region.Overlaps({Layout.Hat[I],FVector2D::ZeroVector,Layout.StickReach[I]},3*Scale)) return false;
+            for (int32 I=0;I<FrontierTouch::ButtonCount;++I)
+            {
+                if (!Weapon && FrontierTouch::Buttons[I]==FrontierTouch::EControl::Weapon) continue;
+                if (Region.Overlaps(Layout.Bounds(I,Layout.Position(I)),3*Scale)) return false;
+            }
+            return true;
+        };
+        for (const float X:{16.f,148.f,224.f})
+            for (const float Step:{50.f,42.f,36.f})
+                for (float Y=152;Y+Step*Count<=388;Y+=10)
+                    if (Free(X,Y,Step)) return {X,Y,Step};
+        // A highly customized profile can occupy the entire left column.
+        // Leave the aim reticle and action cluster clear in this case.
+        return {16,Weapon?226.f:152.f,36};
+    }
 }
 
 void AFrontierHUD::GroundLine(const FVector& A, const FVector& B, FLinearColor Color, float Thickness)
@@ -37,6 +76,158 @@ void AFrontierHUD::Arc(FVector Center, double Radius, double Start, double Sweep
         GroundLine(Last,Next,Color);
         Last = Next;
     }
+}
+
+void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
+{
+    const auto& Crew=Pilot.Crew;
+    if (!Crew.Count || !Pilot.NetworkDesk || Pilot.bCleared) return;
+    const auto& Directory=Pilot.NetworkDesk->Directory;
+    const auto Room=Directory.Room(Crew.Room);
+    const bool EN=Pilot.Preferences->bEnglish;
+    const bool Expanded=Crew.Status || Crew.Lost;
+    const int32 Grace=Directory.Grace(1);
+    const int32 Elapsed=FMath::Max(0,FMath::FloorToInt(Crew.Age));
+    const float W=Canvas->SizeX/Scale,H=Canvas->SizeY/Scale,Mid=W*.5f,CY=H*.5f;
+    const FLinearColor Ink(.003f,.012f,.026f),Row(.014f,.039f,.063f,.97f);
+    const FLinearColor Track(.065f,.115f,.16f),Ice(.59f,.75f,.84f),Gold(1.f,.63f,.15f);
+    const auto L=[EN](const TCHAR* PL,const TCHAR* English){return EN?English:PL;};
+    const auto Block=[&](float X,float Y,float Width,float Height,FLinearColor Color)
+    {
+        if (Width>0) DrawRect(Color,X*Scale,Y*Scale,Width*Scale,Height*Scale);
+    };
+    const auto Text=[&](const FString& Str,float X,float Y,float Width,float Points,FLinearColor Color,float Align=0.f)
+    {
+        FrontierDeck::DrawCaption(*Canvas,Str,{(X+Width*Align)*Scale,Y*Scale},Width*Scale,Points*Scale,Color,Align);
+    };
+    const auto Accent=Crew.Lost || Crew.Confirm?Danger:Grace?Gold:HudSignalTint;
+    if (Expanded)
+    {
+        Block(0,0,W,H,FLinearColor(.001f,.004f,.01f,.55f));
+        Block(Mid-332,CY-201,664,402,FLinearColor(.003f,.012f,.026f,.97f));
+        Block(Mid-332,CY-201,664,4,Accent);
+        FrontierDeck::Glyph(*this,FrontierDeck::EIcon::Shield,(Mid-289)*Scale,(CY-161)*Scale,32*Scale,Accent);
+        Text(Crew.Lost?L(TEXT("KONIEC MISJI"),TEXT("MISSION ENDED")):
+            Crew.Confirm?L(TEXT("OPUŚCIĆ MISJĘ?"),TEXT("LEAVE THE MISSION?")):
+            L(TEXT("STATUS DRUŻYNY"),TEXT("SQUAD STATUS")),Mid-260,CY-161,418,21,HudPaperTint);
+        Text(FString::Printf(TEXT("%02d:%02d"),Elapsed/60,Elapsed%60),Mid+163,CY-161,145,20,Accent,1);
+        const auto& Arena=Pilot.Campaign.Maps[Pilot.MapId-1];
+        Text(FString::Printf(TEXT("PvE   /   %02d   %s"),Pilot.MapId,*(EN?Arena.NameEN:Arena.Name)),
+            Mid-308,CY-126,315,13,Ice);
+        Text(FString::Printf(TEXT("%s   %d/3"),L(TEXT("ETAP"),TEXT("STAGE")),FMath::Min(Crew.Stage+1,3)),
+            Mid+28,CY-126,107,13,Ice,1);
+        for (int32 I=0;I<3;++I)
+        {
+            const float X=Mid+148+I*55;
+            Block(X,CY-129,50,6,I<Crew.Stage?HudSignalTint:Track);
+            if (I==Crew.Stage) Block(X,CY-129,14,6,Gold);
+        }
+    }
+    static const FName Faces(TEXT("FrontierFaces"));
+    if (!DeckArt.Contains(Faces))
+        DeckArt.Add(Faces,LoadObject<UTexture2D>(nullptr,TEXT("/Game/Frontier/Textures/FrontierFaces.FrontierFaces")));
+    auto* Atlas=DeckArt.FindChecked(Faces).Get();
+    const auto Placement=Expanded?FCrewListPlacement{Mid-308,CY-104,54}:
+        PlaceCrewList(Canvas->SizeX,Canvas->SizeY,Scale,Crew.Count,Pilot.SecondaryIndex!=INDEX_NONE,Pilot.Preferences.Get());
+    const float X=Placement.X,Width=Expanded?616:312,Height=Placement.Step-4;
+    for (int32 I=0;I<Crew.Count;++I)
+    {
+        const auto& Seat=Crew.Seat[I];
+        if (!Pilot.Campaign.Classes.IsValidIndex(Seat.Role)) continue;
+        const auto& Kit=Pilot.Campaign.Classes[Seat.Role];
+        const auto* Found=Room.Members.FindByPredicate([&](const FFrontierMember& M){return M.Id==Seat.Id;});
+        // Membership stays keyed by account when control passes to another
+        // survivor. The original owner keeps their own name and portrait.
+        const auto Member=Found?*Found:Directory.Member(Seat.Id);
+        const bool Away=Member.bLeft || !Found;
+        const float Current=Away || !Member.Lives?0.f:FMath::Max(0.f,I?Seat.HP:Pilot.Life);
+        const float HP=FMath::Clamp(Current/FMath::Max(1.f,Kit.HP),0.f,1.f);
+        const float Respawn=I?Seat.Respawn:Crew.Down;
+        const FLinearColor Color=Away || HP<=.25f?Danger:Member.bIdle?Gold:HudSignalTint;
+        const float Top=Placement.Y+Placement.Step*I;
+        const float Size=Height-8,Start=X+Size+15;
+        Block(X,Top,Width,Height,Expanded?Row:HudPanelTint);
+        Block(X,Top,3,Height,I?Track:Color);
+        const int32 Face=Seat.Id==1?FMath::Clamp(Pilot.Preferences->Portrait,0,23):Seat.Id==2?8:Seat.Id==3?14:18;
+        if (Atlas && Atlas->GetSizeY()>0)
+            DrawTexture(Atlas,(X+7)*Scale,(Top+4)*Scale,Size*Scale,Size*Scale,(Face%6+.005f)/6,
+                (Face/6+.005f)/6,.99f/6,.99f/6,FLinearColor::White,BLEND_Opaque);
+        else FrontierDeck::Glyph(*this,FrontierDeck::EIcon::Pilot,(X+7+Size*.5f)*Scale,(Top+Height*.5f)*Scale,Size*Scale,Ice);
+        const FString State=Away?L(TEXT("WYSZEDŁ"),TEXT("LEFT")):
+            Member.bIdle?FString::Printf(TEXT("%s %d s"),L(TEXT("POWRÓT"),TEXT("REJOIN")),Directory.Grace(Seat.Id)):
+            !Member.Lives?L(TEXT("POLEGŁ"),TEXT("OUT")):
+            Respawn>0?FString::Printf(TEXT("%s %.1f s"),L(TEXT("ODRODZENIE"),TEXT("RESPAWN")),Respawn):
+            (EN?Kit.NameEN:Kit.Name);
+        const FString Life=FString::Printf(TEXT("%s %d/3"),L(TEXT("ŻYCIA"),TEXT("LIVES")),Away?0:Member.Lives);
+        const float Center=Top+Height*.5f;
+        const FString Name=I==0 && Seat.Id!=1?Member.Name+L(TEXT("  ·  STERUJESZ"),TEXT("  ·  CONTROL")):Member.Name;
+        if (Expanded)
+        {
+            Text(Name,Start,Center,163,14,HudPaperTint);
+            Text(State,X+225,Center,134,12,Away || Member.bIdle || Current<=0?Color:Ice);
+            Text(FString::Printf(TEXT("%d / %d HP"),FMath::CeilToInt(Current),FMath::CeilToInt(Kit.HP)),
+                X+371,Center-7,124,11,HudPaperTint,.5f);
+            Block(X+371,Center+5,124,6,Track);
+            Block(X+371,Center+5,124*HP,6,Color);
+            Text(Life,X+507,Center,95,12,Member.Lives && !Away?Ice:Danger,1);
+        }
+        else
+        {
+            const float Bar=X+Width-90-Start;
+            Text(Name,Start,Top+Height*.30f,Bar-20,12,HudPaperTint);
+            Text(State,X+Width-102,Top+Height*.30f,92,10,Member.bIdle || Current<=0?Color:Ice,1);
+            Block(Start,Top+Height*.67f,Bar,5,Track);
+            Block(Start,Top+Height*.67f,Bar*HP,5,Color);
+            Text(Life,X+Width-85,Top+Height*.72f,75,10,Member.Lives && !Away?Ice:Danger,1);
+        }
+    }
+    if (!Expanded)
+    {
+        if (Crew.Down>0)
+        {
+            Block(Mid-218,CY+82,436,58,HudPanelTint);
+            Block(Mid-218,CY+82,436*FMath::Clamp(1.f-Crew.Down*.5f,0.f,1.f),4,Gold);
+            const bool Out=Directory.Member(Crew.Seat[0].Id).Lives<=0;
+            Text(FString::Printf(TEXT("%s    %.1f s"),Out?L(TEXT("Zmiana operatora za"),TEXT("Switching operator in")):
+                L(TEXT("Odrodzenie za"),TEXT("Respawning in")),Crew.Down),Mid-205,CY+112,410,17,Gold,.5f);
+        }
+        else if (Crew.Message>0 && Crew.Stage>0)
+        {
+            Block(Mid-184,126,368,38,HudPanelTint);
+            Block(Mid-184,126,3,38,HudSignalTint);
+            Text(FString::Printf(TEXT("%s   %d/3"),L(TEXT("ODBLOKOWANO PUNKT KONTROLNY"),
+                TEXT("CHECKPOINT UNLOCKED")),Crew.Stage),Mid-172,145,344,13,HudSignalTint,.5f);
+        }
+        return;
+    }
+    const auto Button=[&](int32 Column,const TCHAR* Title,FLinearColor Fill,FLinearColor Caption)
+    {
+        const float Left=Mid+Column*210-98;
+        Block(Left,CY+123,196,54,Fill);
+        Text(Title,Left+9,CY+150,178,14,Caption,.5f);
+    };
+    if (Crew.Lost)
+    {
+        const int32 Penalty=Directory.Ban(1);
+        const FString Notice=Penalty?FString::Printf(TEXT("%s   %d:%02d"),L(TEXT("Blokada dołączania"),
+            TEXT("Join penalty")),Penalty/60,Penalty%60):L(TEXT("Drużyna straciła wszystkie życia."),TEXT("The squad has no lives left."));
+        Text(Notice,Mid-308,CY+85,616,16,Danger,.5f);
+        Button(0,L(TEXT("WRÓĆ DO MENU"),TEXT("BACK TO MENU")),HudSignalTint,Ink);
+        return;
+    }
+    const FString Notice=Crew.Confirm?
+        L(TEXT("Stracisz nagrody i przez 3 minuty nie dołączysz do innej misji."),TEXT("You lose all rewards and cannot join another mission for 3 minutes.")):
+        Grace?FString::Printf(TEXT("%s   %d s"),L(TEXT("Rozłączono. Czas na powrót"),TEXT("Disconnected. Time to rejoin")),Grace):
+        L(TEXT("Misja trwa. Twoja postać nadal może otrzymać obrażenia."),TEXT("Mission in progress. Your character can still take damage."));
+    Text(Notice,Mid-308,CY+85,616,14,Accent,.5f);
+    const FLinearColor Disabled(.26f,.34f,.39f);
+    const bool CanResume=!Grace || Crew.Confirm;
+    Button(-1,Crew.Confirm?L(TEXT("ANULUJ"),TEXT("CANCEL")):L(TEXT("WRÓĆ DO GRY"),TEXT("RESUME")),
+        CanResume?HudSignalTint:Row,CanResume?Ink:Disabled);
+    Button(0,Grace?L(TEXT("POŁĄCZ PONOWNIE"),TEXT("RECONNECT")):L(TEXT("ROZŁĄCZ (TEST)"),TEXT("TEST DISCONNECT")),
+        Crew.Confirm?Row:Grace?Gold:Track,Crew.Confirm?Disabled:Grace?Ink:HudPaperTint);
+    Button(1,Crew.Confirm?L(TEXT("POTWIERDŹ WYJŚCIE"),TEXT("CONFIRM LEAVE")):L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")),
+        Crew.Confirm?Danger:FLinearColor(.13f,.032f,.024f),Crew.Confirm?Ink:Danger);
 }
 
 void AFrontierHUD::DrawHUD()
@@ -59,8 +250,10 @@ void AFrontierHUD::DrawHUD()
     TrimMobileDeck(*P);
     if (P->Shuttle) { DrawFlight(*P); return; }
     if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }
-    if (P->bShip && P->Patrol.DrawConsole(*P,*this,*Canvas)) return;
-    if (!P->bShip && P->Patrol.DrawGround(*P,*this,*Canvas,P->Preferences->bEnglish)) return;
+    const bool InCrew=P->CoopSize()>0;
+    const bool CrewOverlay=InCrew && (P->Crew.Lost || P->Crew.Status || P->Life<=0);
+    if (!CrewOverlay && P->bShip && P->Patrol.DrawConsole(*P,*this,*Canvas)) return;
+    if (!CrewOverlay && !P->bShip && P->Patrol.DrawGround(*P,*this,*Canvas,P->Preferences->bEnglish)) return;
     if (P->Deck.bOpen)
     {
         if (P->Deck.Page==FrontierDeck::EPage::Sticks) DrawControls(*P);
@@ -74,20 +267,24 @@ void AFrontierHUD::DrawHUD()
     const int32 Sector = P->SectorIndex();
     const bool bJobs = Data.Jobs.IsValidIndex(P->JobIndex);
     const FVector ShipTarget(800, Sector==0 ? 2400 : Sector==1 ? 6600 : Sector==2 ? 11200 : Sector==3 ? 16200 : 19900,0);
-    const FVector Target = P->bShip ? P->Patrol.Target(Sector,P->Feet(),ShipTarget) : bJobs ? Data.Jobs[P->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
+    FVector Target = P->bShip ? P->Patrol.Target(Sector,P->Feet(),ShipTarget) : bJobs ? Data.Jobs[P->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
         (P->bCheckpoint ? P->BossPosition() : Data.Gate + FVector(350,0,0));
+    // Both the arrow and the range must point to a living member of the
+    // checkpoint group once the preceding objectives have been completed.
+    const bool GateFight=InCrew && !P->bShip && P->Field.Breakable<=0 && P->Field.CoopTarget(*P,Target);
     const float Distance = FVector::Dist(Target,P->Feet())*.01;
     const bool EN=P->Preferences->bEnglish;
     const auto& Objectives=EN?Arena.ObjectivesEN:Arena.ObjectivesPL;
     FString Order;
     if(P->bShip) Order=P->Patrol.Order(Sector,EN);
+    else if(GateFight) Order=EN?TEXT("Eliminate the checkpoint squad"):TEXT("Pokonaj oddział przy punkcie kontrolnym");
     else if(bJobs) Order=Objectives.IsValidIndex(P->JobIndex)?Objectives[P->JobIndex]:Data.Jobs[P->JobIndex].Label;
     else if(Duel.HP<=0) Order=EN?TEXT("Reach extraction"):TEXT("Dotrzyj do ewakuacji");
     else if(P->bCheckpoint) Order=FString::Printf(TEXT("%s    /    %s %d"),*(EN?Arena.BossEN:Arena.Boss),EN?TEXT("phase"):TEXT("faza"),Duel.Phase);
     else Order=EN?TEXT("Go through the gate"):TEXT("Przejdź przez bramę");
     if (!P->bShip && P->Field.Breakable>0)
         Order=FString::Printf(TEXT("%s   /   %.0f HP"),*(P->Preferences->bEnglish?Arena.MissionEN:Arena.Mission),P->Field.Breakable);
-    if (bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->JobIndex].Hold-P->Hold);
+    if (!GateFight && bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->JobIndex].Hold-P->Hold);
     if (P->Hurt > 0) DrawRect(FLinearColor(1,0,0,.42f*P->Hurt),0,0,W,H);
     if (P->PowerLeft>0)
     {
@@ -109,6 +306,12 @@ void AFrontierHUD::DrawHUD()
     }
     else if (P->Flash > 0 && !P->WorldFx.Traces3D())
         GroundLine(P->VisualMuzzle(),P->ShotEnd,P->RoleIndex==4 && P->PowerLeft>0 ? Danger : HudSignalTint,3);
+    for (int32 I=1;I<P->CoopSize();++I)
+    {
+        const auto& Ally=P->Crew.Seat[I];
+        if (Ally.Flash>0 && Ally.HP>0)
+            GroundLine(Ally.At+FVector(0,0,120),Ally.End,FLinearColor(.24f,.75f,1.f,.9f),2.f*Scale);
+    }
     if (P->bShip) P->Patrol.DrawWarnings(*P,*this);
     else P->Field.Draw(*P,*this);
     const FLinearColor Alert = Duel.Transition > 0 ? (Duel.Phase == 2 ? HudSignalTint : FLinearColor(1,.1f,.85f)) : Danger;
@@ -207,7 +410,17 @@ void AFrontierHUD::DrawHUD()
     const float MissionWidth=Total-336-Margin;
     Block(336,16,MissionWidth,68,HudPanelTint);
     Block(336,16,3,68,HudSignalTint);
-    Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
+    if (InCrew)
+    {
+        const int32 Remaining=P->bShip?P->Patrol.CoopRemaining(*P):P->Field.CoopRemaining(*P);
+        const FString StageLabel=P->CoopStage()>=FrontierCoopStages::Count?
+            (EN?TEXT("CHECKPOINTS  3/3"):TEXT("PUNKTY KONTROLNE  3/3")):
+            FString::Printf(TEXT("%s  %d/3    ·    %s  %d/3"),EN?TEXT("STAGE"):TEXT("ETAP"),P->CoopStage()+1,
+                EN?TEXT("CHECKPOINT GUARDS"):TEXT("STRAŻ PUNKTU"),Remaining);
+        Text(FString::Printf(TEXT("%02d   %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name)),354,35,(MissionWidth-50)*.4f,11,Ice);
+        Text(StageLabel,354+(MissionWidth-50)*.4f+14,35,(MissionWidth-50)*.6f,11,GateFight?Gold:HudSignalTint,1);
+    }
+    else Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
          Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35,MissionWidth-36,11,Ice);
     Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,MissionWidth-36,14,HudPaperTint);
     if (!P->bShip && !P->bCheckpoint && P->Field.Optional.Num())
@@ -229,7 +442,7 @@ void AFrontierHUD::DrawHUD()
     const FString Ability=EN?Kit.AbilityEN:Kit.Ability;
     const FString Status=Clock>0?FString::Printf(TEXT("%s  %.1f s"),*Ability,Clock):Ability;
     Text(Status,29,135,182,10,P->PowerLeft>0?Gold:Ice);
-    Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),P->Deaths),216,135,98,10,Ice,1);
+    Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),InCrew?P->CoopOwnerDeaths():P->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
     {
         FString Reading=FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS);
@@ -237,10 +450,12 @@ void AFrontierHUD::DrawHUD()
             Reading+=FString::Printf(TEXT("  /  3D %d%%"),P->SceneScale.Current);
         Text(Reading,Total-209,130,185,12,HudSignalTint,1);
     }
-    if (P->bCareerWriteError || P->bPractice)
+    if (InCrew && P->bCareerWriteError)
+        Text(EN?TEXT("Career save failed"):TEXT("Błąd zapisu kariery"),Total-237,156,213,12,Danger,1);
+    else if (P->bCareerWriteError || P->bPractice)
         Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,
             (P->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
-    if (P->Life<=0)
+    if (!InCrew && P->Life<=0)
     {
         // The fall is framed in the middle. Put the retry strip below the body.
         const float Mid=Total*.5f,Y=H/Scale*.5f;
@@ -258,7 +473,7 @@ void AFrontierHUD::DrawHUD()
         return;
     }
     P->WorldFx.Draw(*P,*this);
-    if (P->RadioTime>0 && P->RadioEvent && !P->bCleared)
+    if (P->RadioTime>0 && P->RadioEvent && !P->bCleared && !P->Crew.Lost)
     {
         const auto& Radio=FrontierStory::Chapters[Arena.Id-1];
         const FrontierStory::FVoice* Voice=&Radio.Sender;
@@ -284,7 +499,8 @@ void AFrontierHUD::DrawHUD()
         FString TopLine,BottomLine;
         FrontierStory::Split(Message,TopLine,BottomLine);
         // Offset towards movement so the right-hand jump/fire buttons stay clear.
-        const float X=Total*.5f-312,Y=H/Scale-201;
+        // Keep both subtitle lines below the live status panel at 16:9.
+        const float X=Total*.5f-(P->Crew.Status?266:312),Y=P->Crew.Status?H/Scale*.5f+217:H/Scale-201;
         const auto Accent=StoryReply || P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:HudSignalTint;
         Block(X,Y,532,73,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
         Block(X,Y,3,73,Accent);
@@ -293,9 +509,9 @@ void AFrontierHUD::DrawHUD()
         Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?46:36),500,13,HudPaperTint);
         if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+56,500,13,HudPaperTint);
     }
-    if (!P->bCleared && P->RadioTime<=0 && !P->PilotSubtitle.IsEmpty())
+    if (!P->bCleared && !P->Crew.Lost && P->RadioTime<=0 && !P->PilotSubtitle.IsEmpty())
     {
-        const float X=Total*.5f-290,Y=H/Scale-193;
+        const float X=Total*.5f-(P->Crew.Status?250:290),Y=P->Crew.Status?H/Scale*.5f+217:H/Scale-193;
         Block(X,Y,500,63,FLinearColor(.003f,.012f,.026f,.91f));
         const bool Reply=Data.Classes.IsValidIndex(P->ReplySpeaker);
         const auto& Speaker=Reply?Data.Classes[P->ReplySpeaker]:Kit;
@@ -305,7 +521,9 @@ void AFrontierHUD::DrawHUD()
         if(Reply) Text(EN?TEXT("SQUAD"):TEXT("DRUŻYNA"),X+326,Y+15,158,10,Ice,1);
         Text(P->PilotSubtitle,X+16,Y+41,470,15,HudPaperTint);
     }
-    DrawControls(*P);
+    if (!CrewOverlay) DrawControls(*P);
+    if (InCrew) DrawCrew(*P,Scale);
+    if (CrewOverlay) return;
 #if !PLATFORM_ANDROID && !PLATFORM_IOS
     DrawRect(HudPanelTint,0,H-46*Scale,W,46*Scale);
     const bool bStart = P->CanChoose();
@@ -317,8 +535,9 @@ void AFrontierHUD::DrawHUD()
         if(bStart) Hint=EN?TEXT("Class    1  Scout     2  Assault     3  Medic     4  Technician     5  Titan     6  Breacher"):
                           TEXT("Klasa    1  Zwiadowca     2  Szturmowiec     3  Medyk     4  Technik     5  Tytan     6  Taran");
     Label(Hint,20*Scale,H-34*Scale,HudPaperTint,1.1f);
-    Label(EN?TEXT("V   View     P   Pause"):TEXT("V   Widok     P   Pauza"),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
-    if (P->bShip || P->MapId==FrontierMissions::Last) Label(P->bShip ? (EN?TEXT("M    Map 15"):TEXT("M    Mapa 15")) :
+    Label(InCrew?(EN?TEXT("V   View     P   Squad status"):TEXT("V   Widok     P   Status zespołu")):
+        (EN?TEXT("V   View     P   Pause"):TEXT("V   Widok     P   Pauza")),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
+    if (!InCrew && (P->bShip || P->MapId==FrontierMissions::Last)) Label(P->bShip ? (EN?TEXT("M    Map 15"):TEXT("M    Mapa 15")) :
         (EN?TEXT("M    Frontier ship"):TEXT("M    Statek Frontier")),W-186*Scale,H-34*Scale,HudSignalTint,1.1f);
 #endif
 }

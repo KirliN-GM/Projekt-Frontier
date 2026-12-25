@@ -19,6 +19,7 @@
 #include "FrontierWorld.h"
 #include "FrontierRenderBudget.h"
 #include "FrontierDebrief.h"
+#include "FrontierSession.h"
 #include "FrontierGame.generated.h"
 
 class AFrontierPilot;
@@ -57,6 +58,8 @@ private:
     friend struct FFrontierWorld;
     UPROPERTY() TObjectPtr<UTexture2D> GuideAtlas;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> RosterMaterial;
+    UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> CrewMaterial;
+    void DrawCrew(AFrontierPilot& Pilot,float Scale);
     void LoadGuide(int32 Entry);
     int32 GuideRow = INDEX_NONE;
     void TrimMobileDeck(const AFrontierPilot& Pilot);
@@ -89,6 +92,36 @@ private:
     friend struct FFrontierWorld;
     FFrontierField Field;
     FFrontierWorld WorldFx;
+    UPROPERTY(Transient) TObjectPtr<UFrontierSession> NetworkDesk;
+    FCrewDesk Lobby;
+    FCrewMission Crew;
+    int32 CoopSize() const { return Crew.Count; }
+    int32 CoopStage() const { return Crew.Stage; }
+    int32 CoopOwnerRole() const { return Crew.OwnerRole; }
+    int32 CoopOwnerDeaths() const;
+    TArray<int32> CoopGuestRoles() const;
+    bool CanClaimCoop() const;
+    FString CoopRunId() const;
+    void OnCoopCheckpoint(int32 Stage,const FVector& Location);
+    int32 CoopTargetSlot(const FVector& Attacker) const;
+    bool CoopAllyAlive(int32 Slot) const;
+    FVector CoopAllyFeet(int32 Slot) const;
+    void CoopAllyDamage(int32 Slot,float RawDamage);
+    void FinishCoop();
+    void SetupCoop();
+    void CoopAction(FrontierDeck::EAction Action,int32 Choice);
+    void EnterCrewName();
+    bool InviteByName(const FString& Nick);
+    void CrewExit(bool bForfeit);
+    bool CrewStep(APlayerController& PC,float Seconds);
+    void CrewCombat(float Seconds);
+    void CrewStatus(float Seconds);
+    void CrewWithdraw();
+#if WITH_DEV_AUTOMATION_TESTS
+    void VerifyCrew();
+    int32 CrewFrame=0;
+    float CrewVerifyAge=0.f;
+#endif
     void Spot(int32 Id);
     float LogTimer=0, OutcomeAge=0;
     // Per-sortie radio state survives a retry, never leaks into the next map.

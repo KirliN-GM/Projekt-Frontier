@@ -6,19 +6,25 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
+#include "Misc/Guid.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
-#include "Misc/Guid.h"
 #endif
 
 namespace
 {
     constexpr int32 MaxCareerBytes = 32 * 1024 * 1024;
+    constexpr const TCHAR* SimulatedSlot=TEXT("FrontierCareer_VolatileGuest");
+    bool ValidMatch(const FString& Id)
+    {
+        return !Id.IsEmpty() && Id.Len()<=96 && Id.TrimStartAndEnd()==Id;
+    }
     // The rendered menu probe always starts fresh, including on repeated runs. Native
     // persistence tests exercise real file writes separately under unique test names.
     bool IsMemoryCareer(const FString& Base)
     {
+        if (Base==SimulatedSlot) return true;
 #if !UE_BUILD_SHIPPING
         return Base==TEXT("FrontierCareer_FrontierMenuTest");
 #else
@@ -28,7 +34,7 @@ namespace
     FString CareerSlotBase()
     {
 #if !UE_BUILD_SHIPPING
-        for (const TCHAR* Mode : { TEXT("FrontierMenuTest"), TEXT("FrontierVerify"), TEXT("FrontierStickTest") })
+        for (const TCHAR* Mode : { TEXT("FrontierMenuTest"), TEXT("FrontierVerify"), TEXT("FrontierStickTest"), TEXT("FrontierLobbyTest") })
             if (FParse::Param(FCommandLine::Get(), Mode)) return FString(TEXT("FrontierCareer_")) + Mode;
 #endif
         return TEXT("FrontierCareer");
@@ -75,12 +81,14 @@ bool UFrontierCareer::Valid() const
     {
         const auto& T = Tracks[I];
         if (T.ClassId != I || T.Deaths < 0 || T.Objectives < 0 || T.Bosses < 0 ||
-            T.Chests < 0 || T.Evacuations < T.Chests || T.Level < 1 || T.Level > T.MaxLevel ||
+            T.PvPChests < 0 || T.Chests < T.PvPChests || T.Evacuations < T.Chests-T.PvPChests ||
+            T.Level < 1 || T.Level > T.MaxLevel ||
             T.Experience < 0 || (T.Level == T.MaxLevel ? T.Experience != 0 : T.Experience >= T.Threshold()))
             return false;
     }
     if (!Encounters.IsEmpty() && Encounters.Num()!=42) return false;
     for (int32 Value:Encounters) if (Value<0) return false;
+    for (const FString& Id:PaidMatches) if (!ValidMatch(Id)) return false;
     return ValidStash() && ValidBase() && ValidBuilds();
 }
 
@@ -116,6 +124,12 @@ UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
 UFrontierCareer* UFrontierCareer::Read()
 {
     return ReadSlot(CareerSlotBase());
+}
+
+UFrontierCareer* UFrontierCareer::NewSimulatedProfile()
+{
+    // Each simulated seat gets a new in-memory object, never the owner's slot.
+    return ReadSlot(SimulatedSlot);
 }
 
 const FFrontierCareerStats& UFrontierCareer::ForRole(int32 RoleIndex) const
@@ -176,7 +190,7 @@ void UFrontierCareer::Observe(int32 Id,bool bKill)
     bLogDirty=true;
 }
 
-bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
+bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated,int32 Supplies,int32 Players)
 {
     if (bReadOnly || !Tracks.IsValidIndex(ClassId) || XP < 0 || CreditsEarned < 0
         || CreditsEarned > MAX_int32 - Credits) return false;
@@ -194,7 +208,7 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 Credit
     case EEvent::Boss: Count = &T.Bosses; break;
     case EEvent::Evacuation: Count = &T.Evacuations; break;
     }
-    if (!Count || *Count == MAX_int32) return false;
+    if (!Count || *Count == MAX_int32 || (Event==EEvent::Evacuation && T.Chests==MAX_int32)) return false;
     ++(*Count);
     if (Event==EEvent::Evacuation) ++T.Chests;
     Credits += CreditsEarned;
@@ -206,7 +220,7 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 Credit
     }
     T.Experience = T.Level == T.MaxLevel ? 0 : int32(Total);
     const bool Granted=Event!=EEvent::Evacuation ||
-        (AwardLoot(ClassId,T.Level,MapId,Defeated,Supplies) &&
+        (AwardLoot(ClassId,T.Level,MapId,Defeated,Supplies,Players) &&
          FrontierFirstAid::Add(SmallLeft,SmallRight,LargeKits,
             FrontierFirstAid::Open([](int A,int B){return FMath::RandRange(A,B);})));
     if (Granted && Store()) return true;
@@ -260,7 +274,218 @@ bool UFrontierCareer::RecordEvacuation(int32 RoleIndex, int32 XP, int32 CreditsE
     return Record(RoleIndex, EEvent::Evacuation, XP, CreditsEarned, MapId, Defeated,Supplies);
 }
 
+FrontierPersonalLoot::EClaim UFrontierCareer::ClaimCoop(const FrontierPersonalLoot::FExtraction& Result,
+    const TArray<int32>& Defeated)
+{
+    using FrontierPersonalLoot::EClaim;
+    if (!Result.bEligible) return EClaim::Ineligible;
+    if (!ValidMatch(Result.Match) || !Tracks.IsValidIndex(Result.Role) || !FrontierMissions::Playable(Result.Map)
+        || Result.Players<1 || Result.Players>3 || Result.Objectives<0 || Result.Deaths<0 || Result.Deaths>3
+        || Defeated.Num()>1024) return EClaim::Failed;
+    if (PaidMatches.Contains(Result.Match)) return EClaim::AlreadyClaimed;
+    auto& Track=Tracks[Result.Role];
+    if (bReadOnly || Track.Bosses==MAX_int32 || Track.Objectives>MAX_int32-Result.Objectives ||
+        Track.Deaths>MAX_int32-Result.Deaths) return EClaim::Failed;
+    for (int32 Id:Defeated)
+        if (Id<0 || Id>=26 || FrontierEncounters::Species[Id].Rank==3) return EClaim::Failed;
+
+    // Co-op counters and field notes are deferred until the participant is
+    // eligible. The claim key is persisted in the very same write as the loot.
+    const FFrontierCareerStats Before=Track;
+    const auto Journal=Encounters;
+    const bool Dirty=bLogDirty;
+    ++Track.Bosses;
+    Track.Objectives+=Result.Objectives;
+    Track.Deaths+=Result.Deaths;
+    for (int32 Id:Defeated) Observe(Id,true);
+    Observe(25+Result.Map,true);
+    PaidMatches.Add(Result.Match);
+    if (Record(Result.Role,EEvent::Evacuation,Result.XP,Result.Credits,Result.Map,&Defeated,
+        Result.Supplies,Result.Players)) return EClaim::Granted;
+    PaidMatches.Remove(Result.Match);
+    Track=Before;
+    Encounters=Journal;
+    bLogDirty=Dirty;
+    return EClaim::Failed;
+}
+
+FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int32 Role,int32 Variant,bool bEligible)
+{
+    using namespace FrontierPersonalLoot;
+    if (!bEligible) return EClaim::Ineligible;
+    if (!ValidMatch(Match) || !Tracks.IsValidIndex(Role) || !IsPvPIndex(Variant)) return EClaim::Failed;
+    if (PaidMatches.Contains(Match)) return EClaim::AlreadyClaimed;
+    auto& Track=Tracks[Role];
+    if (bReadOnly || Track.Chests==MAX_int32 || Items.Num()>=32768) return EClaim::Failed;
+    // This is a match-owner entry point. Browsing the gallery, solo and PvE
+    // cannot grant an exclusive item or progress a PvP chest counter.
+    const FString Model=PvPId(Variant,FrontierStash::ArmorWeights[Role]);
+    const auto* Template=Library(PvPGrade).FindByPredicate(
+        [&Model](const FFrontierItem& Pick){ return Pick.Id==Model; });
+    if (!Template) return EClaim::Failed;
+    auto& Item=Items.Emplace_GetRef(*Template);
+    Item.bPending=true;
+    Item.InstanceId=FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    ++Track.Chests;
+    ++Track.PvPChests;
+    PaidMatches.Add(Match);
+    if (Store()) return EClaim::Granted;
+    PaidMatches.Remove(Match);
+    --Track.PvPChests;
+    --Track.Chests;
+    Items.Pop();
+    return EClaim::Failed;
+}
+
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierPersonalLootTest, "Frontier.Data.PersonalLoot",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierPersonalLootTest::RunTest(const FString&)
+{
+    using namespace FrontierPersonalLoot;
+    const TArray<int32> Kills={0,0,0};
+    const auto Salvage=[](const UFrontierCareer* Career)
+    {
+        int32 Total=0;
+        for (int32 Value:Career->GetMaterials()) Total+=Value;
+        return Total;
+    };
+    const auto NoPvP=[](const UFrontierCareer* Career)
+    {
+        return !Career->GetItems().ContainsByPredicate(
+            [](const FFrontierItem& Pick){ return Pick.Id.StartsWith(TEXT("PVP-")); });
+    };
+    FExtraction R;
+    R.Match=TEXT("team-0001");
+    R.Role=5;
+    R.Map=1; // Map 1 guarantees one material drop per defeated enemy.
+    R.Players=1;
+    R.XP=130;
+    R.Credits=27;
+    R.Supplies=4;
+    R.Objectives=2;
+    R.Deaths=3;
+    auto* Solo=UFrontierCareer::NewSimulatedProfile();
+    TestTrue(TEXT("Solo extraction retains normal loot"),
+        Solo->RecordEvacuation(R.Role,R.XP,R.Credits,R.Map,&Kills,R.Supplies) &&
+        Salvage(Solo)==8 && Solo->ForRole(R.Role).Chests==1 && NoPvP(Solo));
+    auto* Left=UFrontierCareer::NewSimulatedProfile();
+    TestTrue(TEXT("Leavers get no chest in either mode"),
+        Left->ClaimCoop(R,Kills)==EClaim::Ineligible && Left->ClaimPvP(R.Match,0,1,false)==EClaim::Ineligible);
+    R.bEligible=true;
+    auto Bad=R;
+    Bad.Match.Reset();
+    TestTrue(TEXT("No anonymous results"),Left->ClaimCoop(Bad,Kills)==EClaim::Failed);
+    Bad=R;
+    Bad.Players=4;
+    TestTrue(TEXT("No oversized squad"),Left->ClaimCoop(Bad,Kills)==EClaim::Failed);
+    Bad=R;
+    Bad.Map=FrontierMissions::Retired;
+    TestTrue(TEXT("No retired map"),Left->ClaimCoop(Bad,Kills)==EClaim::Failed);
+    Bad=R;
+    Bad.Deaths=4;
+    TestTrue(TEXT("No extra lives"),Left->ClaimCoop(Bad,Kills)==EClaim::Failed);
+    Bad=R;
+    Bad.Supplies=47;
+    TestTrue(TEXT("Invalid salvage rolls back the full extraction"),
+        Left->ClaimCoop(Bad,Kills)==EClaim::Failed && Left->CurrentRevision()==0 &&
+        Left->ForRole(R.Role).Bosses==0 && Left->ForRole(R.Role).Deaths==0 &&
+        Left->ForRole(R.Role).Objectives==0 && Left->ForRole(R.Role).Chests==0 &&
+        Left->GetCredits()==0 && Salvage(Left)==0 && Left->Sighting(0)==0 && Left->PaidMatches.IsEmpty());
+    for (int32 Size=1;Size<=3;++Size)
+    {
+        R.Players=Size;
+        for (int32 Seat=0;Seat<Size;++Seat)
+        {
+            auto* Player=UFrontierCareer::NewSimulatedProfile();
+            TestTrue(TEXT("Same run and class, each seat gets a chest"),Player->ClaimCoop(R,Kills)==EClaim::Granted);
+            const auto& T=Player->ForRole(R.Role);
+            TestTrue(TEXT("Owner counters and battle log are recorded once"),
+                T.Chests==1 && T.Evacuations==1 && T.PvPChests==0 && T.Bosses==1 && T.Objectives==2 &&
+                T.Deaths==3 && T.Level==2 && T.Experience==30 && Player->Sighting(26)==2);
+            TestTrue(TEXT("Enemy materials scale with team size, environmental supplies stay fixed"),
+                Salvage(Player)==4+4*Size && Player->GetFragments()==1 && NoPvP(Player));
+            const int32 Small=Player->Kits(0)+Player->Kits(1);
+            TestTrue(TEXT("Single chest roll for each player's kits and credits"),
+                (!Small || (Small>=3 && Small<=5)) && Player->Kits(2)<=2 &&
+                Player->GetCredits()>=127 && Player->GetCredits()<=1027);
+            auto Changed=R;
+            Changed.Role=0;
+            TestTrue(TEXT("Changing class or mode does not duplicate a chest"),
+                Player->ClaimCoop(Changed,Kills)==EClaim::AlreadyClaimed &&
+                Player->ClaimPvP(R.Match,0,0,true)==EClaim::AlreadyClaimed &&
+                Player->CurrentRevision()==1 && Player->ForRole(0).Chests==0);
+        }
+    }
+
+    // Exercise UE serialization and stale writers in two disposable slots.
+    const FString Base=FString(TEXT("FrontierLootQA_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const FString A=Base+TEXT("_A"),B=Base+TEXT("_B");
+    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0))
+    {
+        AddError(TEXT("Temporary loot career already exists"));
+        return false;
+    }
+    auto* Owner=UFrontierCareer::ReadSlot(Base);
+    // The starter base has ten storage slots, six already used by weapons.
+    // Give this fixture a warehouse before testing all six outfits at once.
+    auto Colony=Owner->GetColony();
+    Colony.Levels[1]=1;
+    TestTrue(TEXT("Prepare warehouse for equipment checks"),Owner->CommitBase(Colony));
+    auto* Stale=UFrontierCareer::ReadSlot(Base);
+    TestTrue(TEXT("Commit one co-op extraction"),Owner->ClaimCoop(R,Kills)==EClaim::Granted);
+    TestTrue(TEXT("Stale co-op writer keeps no claim, loot or counters"),
+        Stale->ClaimCoop(R,Kills)==EClaim::Failed && Stale->PaidMatches.IsEmpty() &&
+        Stale->GetCredits()==0 && Salvage(Stale)==0 && Stale->ForRole(R.Role).Chests==0 &&
+        Stale->ForRole(R.Role).Bosses==0 && Stale->Sighting(26)==0 && Stale->GetFragments()==0);
+    Stale=Owner;
+    Owner=UFrontierCareer::ReadSlot(Base);
+    TestTrue(TEXT("Reload remembers extraction"),
+        Owner->ClaimCoop(R,Kills)==EClaim::AlreadyClaimed && Owner->ForRole(R.Role).Chests==1);
+    TestTrue(TEXT("Reject unknown PvP variant and role"),
+        Owner->ClaimPvP(TEXT("pvp-bad"),0,PvPCount,true)==EClaim::Failed &&
+        Owner->ClaimPvP(TEXT("pvp-bad"),INDEX_NONE,0,true)==EClaim::Failed);
+    TSet<FString> Titles;
+    for (int32 I=0;I<PvPCount;++I)
+    {
+        const FString Match=FString::Printf(TEXT("pvp-%d"),I);
+        const int32 Index=Owner->GetItems().Num();
+        const FString Title=PvPChest(I,false);
+        Titles.Add(Title);
+        TestTrue(TEXT("PvP chest is visibly marked"),Title.StartsWith(TEXT("PVP")) && PvPChest(I,true).StartsWith(TEXT("PVP")));
+        TestTrue(TEXT("One exclusive item per match"),Owner->ClaimPvP(Match,I,I,true)==EClaim::Granted &&
+            Owner->GetItems().Num()==Index+1);
+        if (!Owner->GetItems().IsValidIndex(Index)) break;
+        const auto& Pick=Owner->GetItems()[Index];
+        TestTrue(TEXT("Exclusive label, mount and armor weight"),
+            Pick.Id==PvPId(I,FrontierStash::ArmorWeights[I]) && Pick.Label(true)==PvPItem(I,true) &&
+            Pick.Label(false)==PvPItem(I,false) && Pick.Slot()==FrontierStash::ArmorBase+I && Pick.FitsClass(I));
+        TestTrue(TEXT("Exclusive armor equips"),Owner->CanEquip(I,Index) && Owner->ToggleItem(I,Index));
+        Owner=UFrontierCareer::ReadSlot(Base);
+        TestTrue(TEXT("Reload preserves the item and blocks another variant"),
+            Owner->ClaimPvP(Match,I,(I+1)%PvPCount,true)==EClaim::AlreadyClaimed &&
+            Owner->EquippedAt(I,FrontierStash::ArmorBase+I)==Index && Owner->ForRole(I).PvPChests==1 &&
+            Owner->ForRole(I).Chests==1+int32(I==R.Role) && Owner->ForRole(I).Evacuations==int32(I==R.Role));
+    }
+    TestEqual(TEXT("Six distinct PvP chests"),Titles.Num(),6);
+    auto* Packed=UFrontierCareer::NewSimulatedProfile();
+    for (int32 I=0;I<PvPCount;++I)
+        TestTrue(TEXT("A full warehouse keeps the reward in reserve"),
+            Packed->ClaimPvP(FString::FromInt(I),0,I,true)==EClaim::Granted);
+    TestTrue(TEXT("Overflow is owned but not equipped"),
+        Packed->GetItems().Num()==12 && Packed->GetItems().Last().bPending && !Packed->CanEquip(0,11));
+    const int32 Before=Stale->GetItems().Num();
+    TestTrue(TEXT("Stale PvP writer keeps no item or receipt"),
+        Stale->ClaimPvP(TEXT("pvp-stale"),0,0,true)==EClaim::Failed && Stale->GetItems().Num()==Before &&
+        Stale->ForRole(0).PvPChests==0 && !Stale->PaidMatches.Contains(TEXT("pvp-stale")));
+    for (const FString& Slot:{A,B})
+        if (UGameplayStatics::DoesSaveGameExist(Slot,0))
+            TestTrue(TEXT("Remove isolated loot test slot"),UGameplayStatics::DeleteGameInSlot(Slot,0));
+    return !HasAnyErrors();
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierCareerTest, "Frontier.Data.Career",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
     EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)

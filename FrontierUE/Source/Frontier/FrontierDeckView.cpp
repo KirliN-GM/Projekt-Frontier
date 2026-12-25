@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierInspection.h"
+#include "FrontierPersonalLoot.h"
 #include "FrontierBalance.h"
 #include "FrontierGlyphs.h"
 #include "FrontierMobile.h"
@@ -178,6 +179,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     const bool Roster=bHome || D.Page==P::Classes || D.Page==P::Weapons;
     // Both heavy operators deploy from the armored bay.
     Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,Breacher?4:D.Role,.54f);
+#include "FrontierLobbyView.inl"
     if (Roster && !RosterMaterial)
     {
         auto* Ink=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Roster.M_Roster"));
@@ -336,10 +338,12 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         }
         if (!D.bPaused)
         {
-            Button(A::Range,TEXT(""),971,108,434,60);
-            Icon(I::Weapon,1008,138,29,Aqua);
-            Text(L(TEXT("STRZELNICA"),TEXT("FIRING RANGE")),1042,138,256,17,White);
-            Icon(I::Arrow,1367,138,20,Ice);
+            Button(A::Range,TEXT(""),971,108,206,60);
+            Icon(I::Weapon,1000,138,25,Aqua);
+            Text(L(TEXT("STRZELNICA"),TEXT("FIRING RANGE")),1024,138,141,14,White);
+            Button(A::CrewOpen,TEXT(""),1188,108,217,60,false,true);
+            Icon(I::Classes,1217,138,26,Aqua);
+            Text(L(TEXT("KOOPERACJA"),TEXT("CO-OP")),1241,138,153,16,Aqua);
         }
         Box(971,185,434,362,Panel);
         DestinationArt(971,185,434,167);

@@ -43,7 +43,7 @@ namespace FrontierAvatar
         Part->SetMobility(EComponentMobility::Movable);
         Part->SetupAttachment(Actor.GetRootComponent());
         Part->SetAbsolute(true,true,true);
-        Part->SetRelativeLocation(Origin+Location);
+        Part->SetRelativeLocation(Actor.GetActorLocation()+Location);
         return Part;
     }
 
@@ -214,7 +214,7 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         Opt.ObjectFlags|=RF_Transient;
         Opt.Owner=&Pilot;
         Opt.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        auto* Actor=Pilot.GetWorld()->SpawnActor<AActor>(Class,FrontierAvatar::Origin,FRotator::ZeroRotator,Opt);
+        auto* Actor=Pilot.GetWorld()->SpawnActor<AActor>(Class,FrontierAvatar::Origin+FVector(0,0,StudioOffset),FRotator::ZeroRotator,Opt);
         if (!Actor) return nullptr;
         Studio->Actor=Actor;
         Actor->SetActorEnableCollision(false);
@@ -231,7 +231,8 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
     auto* Capture=Studio->Camera.Get();
     const bool Dragging=!FMath::IsNearlyEqual(YawDegrees,Studio->PreviousYaw,.02f);
     const bool First=Studio->LastCapture<0.;
-    const bool CloseUp=Pilot.Deck.Page==Page::Classes && Pilot.Deck.bSuitZoom && !Pilot.Deck.bDossier;
+    const bool CloseUp=Pilot.Deck.Page==Page::Coop ||
+        (Pilot.Deck.Page==Page::Classes && Pilot.Deck.bSuitZoom && !Pilot.Deck.bDossier);
     const bool Reframe=Studio->CloseUp!=CloseUp;
     if (Reframe)
     {
@@ -256,10 +257,10 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
             const FRotator Rotation(0,YawDegrees-32.f,0);
             const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
             const FVector Centre=Rotation.RotateVector(FVector(Lens.CentreX,Lens.CentreY,0));
-            Studio->Actor->SetActorLocationAndRotation(FrontierAvatar::Origin-Centre,Rotation,false,nullptr,ETeleportType::TeleportPhysics);
+            Studio->Actor->SetActorLocationAndRotation(FrontierAvatar::Origin+FVector(0,0,StudioOffset)-Centre,Rotation,false,nullptr,ETeleportType::TeleportPhysics);
             Studio->PreviousYaw=YawDegrees;
         }
-        double Clock=Now-Studio->Born;
+        double Clock=Now-Studio->Born+StudioOffset*.001;
 #if WITH_DEV_AUTOMATION_TESTS
         if (Pilot.bMenuProbe && Cutout)
         {

@@ -189,6 +189,25 @@ function walk(map,{solids,crossings}){
         if(!upper)assert.equal(bins[cell(u,v)],2,'unreachable '+[u,v,h]);
         assert(floorTops(u,v).some(y=>abs(y-h)<.06),'wrong elevation '+[u,v,h]);
     }
+    // Test the full standing height at the nine promoted co-op posts.
+    // A valid floor alone would also accept a spawn inside a low ramp.
+    if(id<=15)for(let stage=1;stage<=3;stage++){
+        const boundary=i=>id===2?[0,68,140,207][i]:round((map.count-1)*i/3)*50;
+        const squad=posts.filter(([x])=>x>boundary(stage-1)&&x<boundary(stage)-1.45)
+            .sort(([x],[y])=>y-x).slice(0,3);
+        assert.equal(squad.length,3);
+        squad.forEach(([x,y,z],slot)=>{
+            const head=z+(slot===0?1.94:1.64);
+            for(const box of solids){
+                const dx=x-box.u,dy=y-box.v;
+                const along=dx*cos(box.yaw)+dy*sin(box.yaw);
+                const lateral=-dx*sin(box.yaw)+dy*cos(box.yaw);
+                if(abs(lateral)>box.w*.5 || abs(along)>box.d*.5*cos(box.pitch))continue;
+                const centre=box.h+along*tan(box.pitch),half=box.thick*.5/cos(box.pitch);
+                assert(centre-half>=head || centre+half<=z+.45,'guard touches roof '+[id,stage,slot,x,y,z]);
+            }
+        });
+    }
     for(const t of jobs)assert(t.pl&&t.en&&t.hold>0&&t.hold<=20);
     assert(jobs.every(t=>t.p[0]<gate));
     assert(tail>40000);

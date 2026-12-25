@@ -67,7 +67,7 @@ const TMap<FString,FDefinition>& Catalog()
                 const TSharedPtr<FJsonObject>* Row = nullptr;
                 FDefinition D;
                 if (!Value || !Value->TryGetObject(Row) || !Row || !Row->IsValid() || !D.Read(**Row) ||
-                    Result.Contains(D.Id)) return TMap<FString,FDefinition>{};
+                    D.Id.StartsWith(TEXT("PVP-")) || Result.Contains(D.Id)) return TMap<FString,FDefinition>{};
                 Result.Add(D.Id,D);
             }
         }
@@ -160,6 +160,7 @@ bool UFrontierCareer::Favorite(int32 Index)
 FString FFrontierItem::Label(bool bEnglish) const
 {
     if (ArmorType < 0 || ArmorType >= 6 || Grade < 0 || Grade >= 6) return Id;
+    if (Id.StartsWith(TEXT("PVP-"))) return FrontierPersonalLoot::PvPItem(ArmorType,bEnglish);
     static const TCHAR* NamesPL[] = {TEXT("Hełm"),TEXT("Napierśnik"),TEXT("Buty"),TEXT("Rękawice"),TEXT("Spodnie"),TEXT("Plecak")};
     static const TCHAR* NamesEN[] = {TEXT("Helmet"),TEXT("Chestplate"),TEXT("Boots"),TEXT("Gloves"),TEXT("Leggings"),TEXT("Backpack")};
     return FString::Printf(TEXT("%s %s"),bEnglish ? NamesEN[ArmorType] : NamesPL[ArmorType],FrontierStash::SetNames[Grade]);
@@ -227,6 +228,18 @@ const TArray<FFrontierItem>& UFrontierCareer::Library(int32 Grade)
             I.ArmorType=Type; I.Weight=W; I.Grade=G;
             I.Id=FString::Printf(TEXT("armor-%d-%d"),Type,W);
             I.RequiredLevel=Requirement(I);
+            // Read-only previews live in Library. The PvE draw pool uses
+            // Catalog(), which never contains these exclusive blueprints.
+            if (G==FrontierPersonalLoot::PvPGrade)
+            {
+                auto& Special=Set.AddDefaulted_GetRef();
+                Special.ArmorType=Type;
+                Special.Weight=W;
+                Special.Grade=G;
+                Special.Id=FrontierPersonalLoot::PvPId(Type,W);
+                Special.Livery=FrontierPersonalLoot::PvPPaint;
+                Special.RequiredLevel=Requirement(Special);
+            }
         }
         Set.Sort([](const FFrontierItem& A,const FFrontierItem& B)
         {
@@ -447,6 +460,9 @@ bool UFrontierCareer::ValidStash() const
             Item.Grade < 0 || Item.Grade > 5 || Item.Stars < 0 || Item.Stars > 5 ||
             Item.Rank < 0 || Item.Rank > 20 || Item.Fitting < 0 || Item.Fitting > 3 ||
             Item.RequiredLevel > 100 || Item.RequiredLevel != Requirement(Item)) return false;
+        if (Item.Id.StartsWith(TEXT("PVP-")) &&
+            (Item.Grade!=FrontierPersonalLoot::PvPGrade ||
+             Item.Id!=FrontierPersonalLoot::PvPId(Item.ArmorType,Item.Weight))) return false;
         Ids.Add(Item.InstanceId);
         const int32 Slot = SlotOf(Item);
         const int32 WornMask = Item.RoleMask | Item.SideMask;
@@ -593,23 +609,25 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     return true;
 }
 
-bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
+bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies,int32 Players)
 {
     using namespace FrontierStash;
     // Each successful extraction yields salvage, a fragment and a guaranteed chest.
-    if (Materials.Num() != 6 || !Tracks.IsValidIndex(Role)) return false;
+    if (Materials.Num() != 6 || !Tracks.IsValidIndex(Role) || Players<1 || Players>3) return false;
     int32 Threat=8;
-    const auto Salvage=[&]()
+    const auto Salvage=[&](int32 Amount)
     {
         const int32 Roll=FMath::RandRange(0,9999);
         const int32 Material=Roll<5400?0:Roll<7900?1:Roll<8900?2:Roll<9600?3:Roll<9890?4:5;
-        if (Materials[Material]==MAX_int32) return false;
-        ++Materials[Material];
+        if (Materials[Material]>MAX_int32-Amount) return false;
+        Materials[Material]+=Amount;
         return true;
     };
     if (Supplies<0 || Supplies>46) return false;
-    for (int32 N=0;N<Supplies;++N) if (!Salvage()) return false;
-    if (!Salvage()) return false;
+    // Supplies and chest rolls are personal and unchanged. Scale the yield
+    // of each enemy drop (including guaranteed boss salvage), not its odds.
+    for (int32 N=0;N<Supplies;++N) if (!Salvage(1)) return false;
+    if (!Salvage(Players)) return false;
     if (Defeated)
     {
         if (Defeated->Num()>1024) return false;
@@ -619,7 +637,7 @@ bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArra
             const auto& Unit=FrontierEncounters::Species[Id];
             if (Unit.Rank==3) return false;
             Threat+=Unit.Threat;
-            if ((MapId==1 || FMath::RandRange(0,99)<Unit.Material) && !Salvage()) return false;
+            if ((MapId==1 || FMath::RandRange(0,99)<Unit.Material) && !Salvage(Players)) return false;
         }
     }
     if (++Fragments == 5)
@@ -874,7 +892,8 @@ bool FFrontierStashTest::RunTest(const FString&)
     TestEqual(TEXT("Only active weapon categories enter chests"),PlayableCount,60);
     for (int32 G=0;G<6;++G)
     {
-        TestEqual(TEXT("Complete gear and armor catalog"),UFrontierCareer::Library(G).Num(),294);
+        const int32 PvPVariants=G==FrontierPersonalLoot::PvPGrade?3*FrontierPersonalLoot::PvPCount:0;
+        TestEqual(TEXT("Complete gear and armor catalog"),UFrontierCareer::Library(G).Num(),294+PvPVariants);
         for (const auto& Entry:UFrontierCareer::Library(G))
         {
             TestTrue(TEXT("Catalog is never owned"),Entry.InstanceId.IsEmpty() && Entry.Grade==G);

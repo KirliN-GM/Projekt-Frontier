@@ -10,6 +10,7 @@
 #include "FrontierFrustum.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -29,6 +30,14 @@ namespace FrontierArena
             ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(Footing),false,&P)) || Hit.ImpactNormal.Z<.67) return false;
         Out=Hit.ImpactPoint;
         return true;
+    }
+    // The lower deck is walkable under a raised walkway, but the last
+    // metres under its ramp are too low for a standing guard. A horizontal
+    // trace at waist height alone lets an enemy's head enter the ramp.
+    static bool Headroom(AFrontierPilot& P,const FVector& Feet,int32 Id)
+    {
+        const double Height=Id==12?82.:Id==23?115.:134.+30.*FrontierEncounters::Species[Id].Rank;
+        return !Blocked(P,Feet+FVector(0,0,45),Feet+FVector(0,0,Height));
     }
 }
 
@@ -110,7 +119,7 @@ void FFrontierField::Escort(AFrontierPilot& P,float Dt)
                         A.Home=Road(Depth+6)+FVector(0,Side*315.,0);
                         FrontierArena::Place(P,A.Home,A.Home);
                         A.Feet=A.Home;
-                        A.HP=FrontierEncounters::Levels[A.Id][1].Integrity;
+                        A.HP=FrontierEncounters::Levels[A.Id][1].Integrity*FrontierCoopStages::Scale(P.CoopSize());
                         A.Delay=.8f;
                         A.Notice=8;
                         Weight+=FrontierEncounters::Species[A.Id].XP;
@@ -164,6 +173,160 @@ void FFrontierField::PresentSide(AFrontierPilot& P)
     if(P.MapId==2 && Progress==3)Cache->SetWorldLocation(Optional[Progress]+FVector(0,0,215+9*FMath::Sin(Timer*3)));
 }
 
+bool FFrontierField::PrepareCoop(AFrontierPilot& P)
+{
+    using namespace FrontierCoopStages;
+    auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
+    for (int32 Stage=1; Stage<=Count; ++Stage)
+    {
+        auto& Line=Lines[Stage-1];
+        const int32 Limit=Boundary(P.MapId,Stage),StartX=Boundary(P.MapId,Stage-1);
+        for (int32 I=0; I<Agents.Num(); ++I)
+            if (Agents[I].Home.X>StartX) Line.Squad.Include(I,Agents[I].Home.X,Limit);
+        if (!Line.Squad.Complete()) return false;
+        Line.Centre=FFrontierColony::Route(P.MapId,Limit*.01);
+        for (int32 Slot=0; Slot<Members; ++Slot)
+        {
+            auto& A=Agents[Line.Squad.Post[Slot]];
+            const int32 Id=SpeciesFor(P.MapId,Stage,Slot);
+            Weight+=FrontierEncounters::Species[Id].XP-FrontierEncounters::Species[A.Id].XP;
+            A.Id=Id;
+            A.Captain=Slot==0;
+            A.HP=FrontierEncounters::Levels[Id][P.MapId-1].Integrity*Scale(P.CoopSize(),A.Captain);
+        }
+        // Movement, dashes and line-of-sight queries must agree, including on
+        // the raised lanes. The ordinary final gate still enforces the jobs.
+        auto* Door=P.GetWorld()->SpawnActor<AStaticMeshActor>(Line.Centre+FVector(0,0,500),FRotator::ZeroRotator);
+        if (!Door) return false;
+        auto* Wall=Door->GetStaticMeshComponent();
+        Wall->SetMobility(EComponentMobility::Movable);
+        Wall->SetStaticMesh(P.Cube.Get());
+        Wall->SetWorldScale3D(FVector(.16,110,24));
+        Wall->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Wall->SetCollisionResponseToChannel(ECC_Camera,ECR_Ignore);
+        Wall->SetCastShadow(false);
+        Wall->SetVisibility(false);
+        Line.Wall=Wall;
+        // One instanced draw per gate. These strips participate in depth tests
+        // so the barrier disappears behind walls and never covers HUD text.
+        auto* Beams=NewObject<UInstancedStaticMeshComponent>(Door,NAME_None,RF_Transient);
+        Beams->SetStaticMesh(P.Cube.Get());
+        Beams->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Beams->SetCanEverAffectNavigation(false);
+        Beams->SetGenerateOverlapEvents(false);
+        Beams->SetCastShadow(false);
+        Beams->SetWorldLocation(Line.Centre-FVector(30,0,0));
+        auto* Light=UMaterialInstanceDynamic::Create(Signal?Signal:P.Surface.Get(),Beams);
+        Light->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.75f,.093f,.021f));
+        Beams->SetMaterial(0,Light);
+        Beams->RegisterComponent();
+        TArray<FTransform> Strips;
+        for (double Height : {-115.,-35.,45.,125.,205.,285.})
+            Strips.Emplace(FQuat::Identity,FVector(0,0,Height),FVector(.045,54,.034));
+        for (int32 I=-7; I<=7; ++I)
+        {
+            Strips.Emplace(FQuat::Identity,FVector(0,I*360,85),FVector(.063,.063,4.35));
+            for (double Side : {-1.,1.})
+                Strips.Emplace(FRotator(0,0,Side*45.).Quaternion(),FVector(0,I*360+Side*16,165),FVector(.065,.48,.06));
+        }
+        Beams->AddInstances(Strips,false,false,false);
+#if WITH_DEV_AUTOMATION_TESTS
+        if (P.bCheckRun)
+        {
+            const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierCoopGate),false,&P);
+            const FVector Offset(130,0,0);
+            bool Closed=Wall->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block &&
+                Wall->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block;
+            for (double Height : {100.,100.+FFrontierMotion::JumpHeightCm,770.})
+            {
+                FHitResult Hit;
+                const auto Centre=Line.Centre+FVector(0,0,Height);
+                Closed &= Wall->LineTraceComponent(Hit,Centre-Offset,Centre+Offset,Query);
+            }
+            if (!Closed) return false;
+        }
+#endif
+    }
+    return true;
+}
+
+int32 FFrontierField::CoopRemaining(const AFrontierPilot& P) const
+{
+    if (!P.CoopSize() || P.CoopStage()>=FrontierCoopStages::Count) return 0;
+    int32 Live=0;
+    for (int32 Id:Lines[P.CoopStage()].Squad.Post)
+        if (Agents.IsValidIndex(Id) && Agents[Id].HP>0) ++Live;
+    return Live;
+}
+
+bool FFrontierField::CoopTarget(const AFrontierPilot& P,FVector& Out) const
+{
+    if (!P.CoopSize() || P.CoopStage()>=FrontierCoopStages::Count) return false;
+    const auto& Line=Lines[P.CoopStage()];
+    if (P.Campaign.Jobs.IsValidIndex(P.JobIndex) && P.Campaign.Jobs[P.JobIndex].Point.X<Line.Centre.X-100.) return false;
+    double Closest=TNumericLimits<double>::Max();
+    bool Found=false;
+    for (int32 Id:Line.Squad.Post)
+    {
+        if (!Agents.IsValidIndex(Id) || Agents[Id].HP<=0) continue;
+        const auto& Point=Agents[Id].Feet;
+        const double D=FVector::DistSquared(P.Feet(),Point);
+        if (D>=Closest) continue;
+        Out=Point;
+        Closest=D;
+        Found=true;
+    }
+    return Found;
+}
+
+void FFrontierField::UnlockCoop(AFrontierPilot& P)
+{
+    if (!P.CoopSize() || P.CoopStage()>=FrontierCoopStages::Count) return;
+    auto& Line=Lines[P.CoopStage()];
+    if (!Line.Wall.IsValid() || CoopRemaining(P)>0) return;
+    const int32 Stage=P.CoopStage()+1;
+    // Test the actual collision after world dressing. Never respawn inside
+    // a prop, on the roof of a container or above a gap between platforms.
+    const auto Shape=P.GetCapsuleComponent()->GetCollisionShape();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(Checkpoint),false,&P);
+    auto Safe=[&](const FVector& Candidate,FVector& Out)
+    {
+        FHitResult Hit;
+        if (!P.GetWorld()->LineTraceSingleByChannel(Hit,Candidate+FVector(0,0,65),Candidate-FVector(0,0,100),
+            ECC_Pawn,Query) || Hit.bStartPenetrating || Hit.ImpactNormal.Z<.72) return false;
+        // A 48 cm capsule touching an inclined plane needs slightly more
+        // vertical clearance than its bottom point. Retry places its centre
+        // 100 cm above this point, then CharacterMovement settles it.
+        const double Lift=P.GetCapsuleComponent()->GetScaledCapsuleRadius()*(1./Hit.ImpactNormal.Z-1.);
+        Out=Hit.ImpactPoint+FVector(0,0,Lift);
+        return !P.GetWorld()->OverlapBlockingTestByChannel(Out+FVector(0,0,100),FQuat::Identity,ECC_Pawn,Shape,Query);
+    };
+    FVector Feet;
+    bool Found=false;
+    for (int32 D : {340,560,800,1020})
+    {
+        const auto Base=FFrontierColony::Route(P.MapId,(Line.Centre.X-D)*.01);
+        for (int32 Side : {0,-150,150,-300,300})
+            if (Safe(Base+FVector(0,Side,0),Feet)) { Found=true; break; }
+        if (Found) break;
+    }
+    if (!Found)
+        for (int32 Id:Line.Squad.Post)
+            if (Safe(Agents[Id].Home,Feet)) { Found=true; break; }
+    if (!Found) Feet=P.Feet();
+    P.OnCoopCheckpoint(Stage,Feet);
+#if WITH_DEV_AUTOMATION_TESTS
+    if (P.bCheckRun && (!Found || P.CoopStage()!=Stage))
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_COOP_STAGE unsafe map=%d stage=%d validGround=%d"),P.MapId,Stage,int32(Found));
+#endif
+    // Keep the passage sealed unless the shared mission accepted this stage.
+    if (P.CoopStage()!=Stage) return;
+    Line.Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Line.Wall->GetOwner()->SetActorHiddenInGame(true);
+    Line.Wall.Reset();
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_COOP_STAGE map=%d stage=%d"),P.MapId,Stage);
+}
+
 void FFrontierField::Start(AFrontierPilot& P)
 {
     using namespace FrontierEncounters;
@@ -181,9 +344,16 @@ void FFrontierField::Start(AFrontierPilot& P)
             A.Id=Id; A.Sector=Sector;
             A.Lane=FrontierTactics::Lane(I,Sector);
             A.Home=A.Feet=Posts[I];
-            A.HP=Levels[Id][P.MapId-1].Integrity;
+            // Generated Integrity folds the species' life and armour into one pool.
+            A.HP=Levels[Id][P.MapId-1].Integrity*FrontierCoopStages::Scale(P.CoopSize());
             Weight+=Species[Id].XP;
         }
+    }
+    if (P.CoopSize()>0 && !PrepareCoop(P))
+    {
+        P.LoadError=TEXT("Cannot initialise the three co-op checkpoints.");
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_COOP_STAGE failed on map=%d"),P.MapId);
+        return;
     }
     if (P.MapId!=16)
     {
@@ -233,6 +403,7 @@ void FFrontierField::Start(AFrontierPilot& P)
 
 void FFrontierField::Retry(AFrontierPilot& P)
 {
+    UnlockCoop(P);
     Shots.Reset();
     for (auto& A:Agents)
     {
@@ -388,7 +559,7 @@ FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,
     if (A.Boss || A.HP<=0 || !A.Visible) return {};
     const auto& Kind=FrontierEncounters::Species[A.Id];
     const double Scale=.46+.045*Kind.Rank;
-    const float MaxHP=FrontierEncounters::Levels[A.Id][P.MapId-1].Integrity;
+    const float MaxHP=FrontierEncounters::Levels[A.Id][P.MapId-1].Integrity*FrontierCoopStages::Scale(P.CoopSize(),A.Captain);
     return {A.Feet,130.*Scale,380.*Scale,A.HP/FMath::Max(1.f,MaxHP),
             FrontierAim::ThreatScore(Kind.Threat,A.Action && A.Wind>0)};
 }
@@ -422,16 +593,52 @@ void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
         P.PlayCue(TEXT("Hit"));
         return;
     }
-    Victim->HP-=DamageValue;
-    Victim->Figure.Recoil(Ray,DamageValue,false,false,Timer);
-    P.WorldFx.Contact(P,End,Ray,Victim->Feet.Z,0,0,Victim->HP<=0,false);
-    Victim->Notice=5;
-    Victim->LastContact=P.Feet();
-    Victim->Memory=2.2f;
-    Victim->Flash=.1f;
-    if (Victim->HP<=0)
+    HitAgent(P,*Victim,End,Ray,DamageValue,true);
+}
+
+bool FFrontierField::SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint)
+{
+    if (P.CoopSize()<2 || Power<=0 || RangeCm<=0) return false;
+    if (P.bCheckpoint)
     {
-        P.NoteKill(Victim->Id);
+        if (!P.Duel.bActive || P.Duel.HP<=0) return false;
+        HitPoint=P.BossPosition()+FVector(0,0,165);
+        if (FVector::DistSquared(Origin,HitPoint)>RangeCm*RangeCm || FrontierArena::Blocked(P,Origin,HitPoint)) return false;
+        const float Armor=P.Duel.Armor;
+        P.Duel.Hit(Power);
+        P.WorldFx.BossHit(P,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,Armor,false);
+        return true;
+    }
+    FAgent* Victim=nullptr;
+    double Best=RangeCm*RangeCm;
+    for (auto& A:Agents)
+    {
+        if (A.Boss || !A.Visible || A.HP<=0) continue;
+        const auto Point=A.Feet+FVector(0,0,102);
+        const double D=FVector::DistSquared(Origin,Point);
+        if (D>Best || FrontierArena::Blocked(P,Origin,Point)) continue;
+        Best=D;
+        HitPoint=Point;
+        Victim=&A;
+    }
+    if (!Victim) return false;
+    HitAgent(P,*Victim,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,false);
+    UnlockCoop(P);
+    return true;
+}
+
+void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& End,const FVector& Ray,float DamageValue,bool Bullet)
+{
+    Target.HP-=DamageValue;
+    Target.Figure.Recoil(Ray,DamageValue,false,false,Timer);
+    P.WorldFx.Contact(P,End,Ray,Target.Feet.Z,0,0,Target.HP<=0,false,Bullet);
+    Target.Notice=5;
+    Target.LastContact=P.Feet();
+    Target.Memory=2.2f;
+    Target.Flash=.1f;
+    if (Target.HP<=0)
+    {
+        P.NoteKill(Target.Id);
         P.PlayCue(TEXT("Hit"));
         Refresh=0;
     }
@@ -462,8 +669,6 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     const auto& M=A.Move;
     const FVector Player=P.Feet(), Axis=(A.Lock-A.Start).GetSafeNormal2D();
     const float Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.MapId==6:A.Id==17)?1.77f:1.f);
-    const FVector Delta=Player-A.Start;
-    bool Connected=false;
     if (M.Kind==Shot)
     {
         const FVector From=A.Feet+FVector(0,0,A.Boss?185.:108.);
@@ -482,7 +687,6 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
         const FFrontierFrustum Camera(*P.View);
         for (const FVector& Mark:A.Pattern)
         {
-            if (FVector::Dist2D(Mark,Player)<Radius+36 && FMath::Abs(Player.Z-Mark.Z)<145) Connected=true;
             FVector Ground;
             if(!Camera.Outside(Mark) && FrontierArena::Place(P,Ground,Mark))
                 P.WorldFx.Explosion(P,Ground+FVector(0,0,92),Radius,false);
@@ -490,24 +694,44 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     }
     else if (M.Kind==Dash)
     {
-        const auto Foot=FMath::ClosestPointOnSegment(Player,A.Start,A.Lock);
-        Connected=FVector::Dist2D(Foot,Player)<=Radius+32 && FMath::Abs(Foot.Z-Player.Z)<160;
         FVector Landing;
-        if (FrontierArena::Place(P,Landing,A.Lock) && !FrontierArena::Blocked(P,A.Start+FVector(0,0,80),Landing+FVector(0,0,80)))
+        if (FrontierArena::Place(P,Landing,A.Lock) && !FrontierArena::Blocked(P,A.Start+FVector(0,0,80),Landing+FVector(0,0,80)) &&
+            (!P.CoopSize() || A.Boss || FrontierArena::Headroom(P,Landing,A.Id)))
             A.Feet=Landing;
     }
-    else
+    else if (M.Kind==Bomb && !A.Boss)
     {
-        Connected=Delta.Size2D()<=M.Reach*100.+40 && FMath::Abs(Delta.Z)<160 &&
-            (M.Kind!=Cut || FVector::DotProduct(Delta.GetSafeNormal2D(),Axis)>=FMath::Cos(FMath::DegreesToRadians(M.Width)));
-        if (M.Kind==Bomb && !A.Boss)
-        {
-            P.WorldFx.Explosion(P,A.Feet+FVector(0,0,84),float(M.Reach*100.),false);
-            A.HP=0;
-            P.NoteKill(A.Id);
-        }
+        P.WorldFx.Explosion(P,A.Feet+FVector(0,0,84),float(M.Reach*100.),false);
+        A.HP=0;
+        P.NoteKill(A.Id);
     }
-    if (Connected && (M.Kind==Blast || !FrontierArena::Blocked(P,A.Start+FVector(0,0,112),Player+FVector(0,0,112))))
+    // Windups stay locked to the original telegraph. Each member can dodge,
+    // intercept a projectile or be caught in the same area attack.
+    auto Connected=[&](const FVector& Feet)
+    {
+        if (M.Kind==Shot) return false;
+        if (M.Kind==Blast)
+        {
+            for (const FVector& Mark:A.Pattern)
+                if (FVector::Dist2D(Mark,Feet)<Radius+36 && FMath::Abs(Feet.Z-Mark.Z)<145) return true;
+            return false;
+        }
+        if (M.Kind==Dash)
+        {
+            const auto Foot=FMath::ClosestPointOnSegment(Feet,A.Start,A.Lock);
+            if (FVector::Dist2D(Foot,Feet)>Radius+32 || FMath::Abs(Foot.Z-Feet.Z)>=160) return false;
+        }
+        else
+        {
+            const FVector Delta=Feet-A.Start;
+            if (Delta.Size2D()>M.Reach*100.+40 || FMath::Abs(Delta.Z)>=160) return false;
+            if (M.Kind==Cut && FVector::DotProduct(Delta.GetSafeNormal2D(),Axis)<FMath::Cos(FMath::DegreesToRadians(M.Width))) return false;
+        }
+        return !FrontierArena::Blocked(P,A.Start+FVector(0,0,112),Feet+FVector(0,0,112));
+    };
+    for (int32 Slot=1; Slot<P.CoopSize(); ++Slot)
+        if (P.CoopAllyAlive(Slot) && Connected(P.CoopAllyFeet(Slot))) P.CoopAllyDamage(Slot,M.Power);
+    if (Connected(Player))
     {
         const float Before=P.Life;
         Damage(P,M.Power);
@@ -534,8 +758,6 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
 void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgent*> Neighbours)
 {
     using namespace FrontierEncounters;
-    const FVector Player=P.Feet(),Delta=Player-A.Feet;
-    const double Range=Delta.Size2D();
     A.Flash-=Dt;
     A.Kick=FMath::Max(0.f,A.Kick-Dt);
     A.Notice-=Dt;
@@ -545,7 +767,10 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
         if (A.Wind<=0) Strike(P,A);
         return;
     }
-    const bool Hidden=P.PowerLeft>0 && P.RoleIndex==0;
+    const int32 Slot=P.CoopSize()>1?P.CoopTargetSlot(A.Feet):0;
+    const FVector Player=Slot?P.CoopAllyFeet(Slot):P.Feet(),Delta=Player-A.Feet;
+    const double Range=Delta.Size2D();
+    const bool Hidden=!Slot && P.PowerLeft>0 && P.RoleIndex==0;
     const bool Seen=!Hidden && (A.Boss || Range<(A.Notice>0?2600:1550)) &&
         !FrontierArena::Blocked(P,A.Feet+FVector(0,0,120),Player+FVector(0,0,120));
     A.Memory-=Dt;
@@ -688,12 +913,14 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
                 if (Gap<99.*99. && Gap<FVector::DistSquared2D(A.Feet,Other.Feet)) {Crowded=true;break;}
             }
         if (Crowded || FrontierArena::Blocked(P,A.Feet+Offset,Next+Offset+Along*38.)) continue;
-        if (FrontierArena::Place(P,Next,Next)) { A.Feet=Next; break; }
+        if (FrontierArena::Place(P,Next,Next) &&
+            (!P.CoopSize() || A.Boss || FrontierArena::Headroom(P,Next,A.Id))) { A.Feet=Next; break; }
     }
 }
 
 void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
 {
+    UnlockCoop(P);
     const FVector Here=P.Feet();
     const float Dt=FMath::Min(.1f,Seconds);
     Timer+=Dt;
@@ -720,7 +947,8 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
     {
         if (A.Boss) A.HP=P.Duel.HP+P.Duel.Armor;
         const double DistanceSq=A.HP>0 && !P.bCheckpoint ? FVector::DistSquared2D(A.Feet,Here):0.;
-        const bool Show=A.HP>0 && (A.Boss?P.bCheckpoint:!P.bCheckpoint && DistanceSq<ReachSq);
+        const bool Beyond=P.CoopSize() && P.CoopStage()<FrontierCoopStages::Count && A.Home.X>=Lines[P.CoopStage()].Centre.X;
+        const bool Show=!Beyond && A.HP>0 && (A.Boss?P.bCheckpoint:!P.bCheckpoint && DistanceSq<ReachSq);
         if (Show && !A.Visible) Neighbours.Add(&A);
         if (Show!=A.Visible) Refresh=0;
         A.Visible=Show;
@@ -747,12 +975,28 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         const FVector End=S.Position+S.Velocity*Dt;
         S.Left-=Dt;
         if (S.Left<=0 || FrontierArena::Blocked(P,S.Position,End)) { Shots.RemoveAtSwap(I); continue; }
-        const FVector Target=Here+FVector(0,0,106);
-        if (FVector::DistSquared(Target,FMath::ClosestPointOnSegment(Target,S.Position,End))<FMath::Square(67.))
+        int32 Victim=INDEX_NONE;
+        double First=TNumericLimits<double>::Max();
+        for (int32 Slot=0; Slot<FMath::Max(1,P.CoopSize()); ++Slot)
+        {
+            if (Slot && !P.CoopAllyAlive(Slot)) continue;
+            const FVector Centre=(Slot?P.CoopAllyFeet(Slot):Here)+FVector(0,0,106);
+            const auto Closest=FMath::ClosestPointOnSegment(Centre,S.Position,End);
+            const double Along=FVector::DistSquared(S.Position,Closest);
+            if (Along>=First || FVector::DistSquared(Centre,Closest)>=FMath::Square(67.)) continue;
+            First=Along;
+            Victim=Slot;
+        }
+        if (Victim>0)
+        {
+            P.CoopAllyDamage(Victim,S.Damage);
+            Shots.RemoveAtSwap(I);
+        }
+        else if (Victim==0)
         {
             const float Before=P.Life;
             Damage(P,S.Damage);
-            if(P.Life<Before)P.WorldFx.ArmorHit(P,Target-S.Velocity,Before-P.Life);
+            if(P.Life<Before)P.WorldFx.ArmorHit(P,Here+FVector(0,0,106)-S.Velocity,Before-P.Life);
             Shots.RemoveAtSwap(I);
             if (P.Life<=0) return;
         }
@@ -764,6 +1008,27 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
 void FFrontierField::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
 {
     const FLinearColor Red(1,.085f,.024f),Gold(1,.59f,.04f);
+    if (P.CoopSize() && P.CoopStage()<FrontierCoopStages::Count)
+    {
+        const auto& Line=Lines[P.CoopStage()];
+        const FVector Here=P.Feet();
+        for (int32 Id:Line.Squad.Post)
+        {
+            if (!Agents.IsValidIndex(Id)) continue;
+            const auto& Member=Agents[Id];
+            if (!Member.Visible || Member.HP<=0) continue;
+            const auto Mark=Member.Feet+FVector(0,0,8);
+            Hud.Arc(Mark,Member.Captain?117:88,0,2*PI,Member.Captain?Gold:Red);
+            if (Member.Captain) Hud.Arc(Mark,102,0,2*PI,Gold);
+        }
+        FVector Goal;
+        if (CoopTarget(P,Goal) && FVector::Dist2D(Goal,Here)>420.)
+        {
+            const auto Along=(Goal-Here).GetSafeNormal2D(),Right=FVector::CrossProduct(Along,FVector::UpVector);
+            const auto Tip=Here+Along*175.+FVector(0,0,19);
+            for (int32 S : {1,-1}) Hud.GroundLine(Tip,Tip-Along*46.+Right*S*32.,Red,4);
+        }
+    }
     if (!P.bCheckpoint && Optional.IsValidIndex(Progress))
     {
         const FVector Here=P.Feet(),Goal=Optional[Progress];

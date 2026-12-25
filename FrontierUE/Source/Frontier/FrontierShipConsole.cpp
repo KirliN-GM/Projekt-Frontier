@@ -360,6 +360,16 @@ bool FFrontierPatrol::DrawPanel(AFrontierPilot& P,UCanvas& Canvas,bool EN) const
 void FFrontierPatrol::DrawWarnings(AFrontierPilot& P,AFrontierHUD& Hud) const
 {
     if (P.bCleared || P.Life<=0 || !Hud.Canvas) return;
+    if (P.CoopSize())
+        for (const auto& G:Guards)
+        {
+            if (!G.Alive() || G.Post.Team!=11+P.CoopStage() || G.Post.Sector!=Current) continue;
+            const auto Mark=G.Location+FVector(0,0,8);
+            const bool Epic=G.Post.Id==19 || G.Post.Id==22;
+            const auto Hue=Epic?FLinearColor(1,.59f,.04f):FLinearColor(1,.085f,.024f);
+            Hud.Arc(Mark,Epic?117:88,0,2*PI,Hue);
+            if (Epic) Hud.Arc(Mark,102,0,2*PI,Hue);
+        }
     using namespace FrontierShip;
     namespace S=FrontierShip::Screen;
     const S::FDraw D(*Hud.Canvas);

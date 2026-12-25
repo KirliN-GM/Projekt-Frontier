@@ -562,11 +562,14 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         Caption(Center+FVector2D(0,Side*.22f*S),Timer>0?FString::Printf(TEXT("%.1f s"),Timer):Str,
             Timer>0?Amber:White,1.28f*Factor,false);
     };
+    const bool InCrew=!Editing && Pilot.CoopSize()>0;
+    // A surviving squad mate has no access to the owner's quick slots.
+    const bool PersonalKits=!InCrew || Pilot.Crew.Seat[0].Id==1;
     if(Editing || (Pilot.Life>0 && !Pilot.bCleared))
     for (int32 I=0;I<3;++I)
     {
         const auto C=Layout.Pocket(I);
-        const int32 Count=Pilot.Career?Pilot.Career->Kits(I):0;
+        const int32 Count=PersonalKits && Pilot.Career?Pilot.Career->Kits(I):0;
         const bool Used=!Editing && Pilot.AidSlot==I && Pilot.AidFeedback>0;
         const auto Tint=Used?White:(Count||Editing)?(I==2?Amber:Aqua):FLinearColor(.35f,.48f,.54f);
         auto Bar=[&](float X,float Y,float Width,float Height,FLinearColor Tone)
@@ -582,7 +585,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
 #if !PLATFORM_ANDROID && !PLATFORM_IOS
         Caption(C+FVector2D(-32,24)*S,FString::FromInt(7+I),Tint,1.22f,false);
 #endif
-        const auto Amount=Count>9999?TEXT("9999+"):FString::Printf(TEXT("x%d"),Count);
+        const FString Amount=!PersonalKits?TEXT("—"):Count>9999?TEXT("9999+"):FString::Printf(TEXT("x%d"),Count);
         Caption(C+FVector2D(14,24)*S,Amount,Count?White:Tint,Count>999?1.18f:1.55f,false);
     }
     {
@@ -632,8 +635,9 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     };
     Toolbar(Key::Swap,Layout.Swap,Icon::Swap,EN?TEXT("SWAP"):TEXT("ZAMIEŃ"));
     Toolbar(Key::Camera,Layout.Camera,Icon::Camera,EN?TEXT("VIEW"):TEXT("WIDOK"));
-    Toolbar(Key::Menu,Layout.Menu,Icon::Pause,EN?TEXT("PAUSE"):TEXT("PAUZA"));
-    Toolbar(Key::Settings,Layout.Settings,Icon::Settings,EN?TEXT("SETTINGS"):TEXT("OPCJE"));
+    Toolbar(Key::Menu,Layout.Menu,InCrew?Icon::Shield:Icon::Pause,InCrew?TEXT("STATUS"):EN?TEXT("PAUSE"):TEXT("PAUZA"));
+    Toolbar(Key::Settings,Layout.Settings,InCrew?Icon::Classes:Icon::Settings,
+        InCrew?(EN?TEXT("SQUAD"):TEXT("ZESPÓŁ")):EN?TEXT("SETTINGS"):TEXT("OPCJE"));
     // Visible even when the player lowered control opacity to the minimum.
     if (Editing && Editor.Page==1)
     {

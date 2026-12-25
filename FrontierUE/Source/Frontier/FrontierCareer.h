@@ -6,6 +6,7 @@
 #include "FrontierForge.h"
 #include "FrontierLoadoutRules.h"
 #include "FrontierMissions.h"
+#include "FrontierPersonalLoot.h"
 #include "FrontierCareer.generated.h"
 
 struct FFrontierClass;
@@ -75,6 +76,7 @@ struct FRONTIER_API FFrontierCareerStats
     UPROPERTY(SaveGame) int32 Bosses = 0;
     UPROPERTY(SaveGame) int32 Evacuations = 0;
     UPROPERTY(SaveGame) int32 Chests = 0;
+    UPROPERTY(SaveGame) int32 PvPChests = 0;
     UPROPERTY(SaveGame) int32 Level = 1;
     UPROPERTY(SaveGame) int32 Experience = 0;
     UPROPERTY(SaveGame) int32 Talents = 0;
@@ -89,6 +91,7 @@ class FRONTIER_API UFrontierCareer : public USaveGame
     GENERATED_BODY()
 public:
     static UFrontierCareer* Read();
+    static UFrontierCareer* NewSimulatedProfile();
     const FFrontierCareerStats& ForRole(int32 RoleIndex) const;
     int32 GetCredits() const { return Credits; }
     int32 GetPremium() const { return Premium; }
@@ -145,6 +148,9 @@ public:
     bool RecordBoss(int32 RoleIndex,int32 Mission=0);
     bool RecordEvacuation(int32 RoleIndex, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last,
         const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
+    // Called by the match result owner, never by a chest animation or button.
+    FrontierPersonalLoot::EClaim ClaimCoop(const FrontierPersonalLoot::FExtraction& Result,const TArray<int32>& Defeated);
+    FrontierPersonalLoot::EClaim ClaimPvP(const FString& Match,int32 Role,int32 Variant,bool bEligible);
 
 private:
     friend class FFrontierForgeTest;
@@ -156,6 +162,8 @@ private:
     UPROPERTY(SaveGame) TArray<int32> Encounters;
     bool bLogDirty = false;
     friend class FFrontierCareerTest;
+    friend class FFrontierPersonalLootTest;
+    UPROPERTY(SaveGame) TSet<FString> PaidMatches;
     UPROPERTY(SaveGame) int32 SmallLeft = 0;
     UPROPERTY(SaveGame) int32 SmallRight = 0;
     UPROPERTY(SaveGame) int32 LargeKits = 0;
@@ -182,7 +190,7 @@ private:
 
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
-    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last, const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
+    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last, const TArray<int32>* Defeated = nullptr,int32 Supplies=0,int32 Players=1);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;
@@ -200,7 +208,7 @@ private:
     void GrantBreacherStarter();
     bool MigrateWeapons();
     bool ValidStash() const;
-    bool AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies);
+    bool AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies,int32 Players);
     static UFrontierCareer* ReadSlot(const FString& Base);
     bool Store();
 };

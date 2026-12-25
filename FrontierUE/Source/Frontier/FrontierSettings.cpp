@@ -67,9 +67,13 @@ void AFrontierPilot::PaceDeck(bool Active)
 void AFrontierHUD::TrimMobileDeck(const AFrontierPilot& Pilot)
 {
     if (!FrontierMobile::Enabled() || Pilot.Deck.bOpen) return;
-    static const FName Controls(TEXT("TouchControls"));
+    static const FName Controls(TEXT("TouchControls")),Faces(TEXT("FrontierFaces"));
+    // The squad HUD uses the existing profile atlas every frame. Keep that
+    // single texture alive during the sortie and release it on return to solo.
+    const bool KeepFaces=Pilot.CoopSize()>0;
+    const int32 Needed=int32(DeckArt.Contains(Controls))+int32(KeepFaces && DeckArt.Contains(Faces));
     if (GuideRow==INDEX_NONE && !GuideAtlas && !RosterMaterial &&
-        (DeckArt.IsEmpty() || (DeckArt.Num()==1 && DeckArt.Contains(Controls)))) return;
+        DeckArt.Num()==Needed) return;
     // Drop strong references only. The engine can reclaim unused textures
     // during normal GC without a forced collection on departure or resume.
 #if WITH_DEV_AUTOMATION_TESTS
@@ -81,7 +85,7 @@ void AFrontierHUD::TrimMobileDeck(const AFrontierPilot& Pilot)
     RosterMaterial=nullptr;
     for (auto It=DeckArt.CreateIterator();It;++It)
     {
-        if (It.Key()==Controls) continue;
+        if (It.Key()==Controls || (KeepFaces && It.Key()==Faces)) continue;
 #if WITH_DEV_AUTOMATION_TESTS
         if (auto* Texture=It.Value().Get())
         {
@@ -306,6 +310,8 @@ void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
     RadioVoice.Reset();
     if (RestoreGraphics) RestoreGraphics();
     SuitRig.ClosePreview();
+    Lobby.Close();
+    CrewWithdraw();
     Super::EndPlay(Reason);
 }
 
@@ -320,29 +326,40 @@ void AFrontierPilot::CloseAccountEditor()
 
 // The Slate text editor provides IME, clipboard, Polish characters and the native mobile keyboard.
 // Never put typed text into UE_LOG. Support stays in memory until a server exists.
+void AFrontierPilot::EnterCrewName() { EditAccount(false); }
+
 void AFrontierPilot::EditAccount(bool bName)
 {
     if (TextOverlay.IsValid() || !GetWorld()->GetGameViewport() || !FSlateApplication::IsInitialized()) return;
     if (bName && !Preferences->Nick.IsEmpty()) return;
     const bool EN=Preferences->bEnglish;
     auto L=[EN](const TCHAR* PL,const TCHAR* English){return FText::FromString(EN?English:PL);};
-    const auto Caption=bName?L(TEXT("Nick pilota  /  3–20 znaków"),TEXT("Pilot nickname  /  3–20 characters")):
+    const bool bInvite=Deck.Page==FrontierDeck::EPage::Coop;
+    const auto Caption=bInvite?L(TEXT("Zaproś po nicku"),TEXT("Invite by nickname")):
+        bName?L(TEXT("Nick pilota  /  3–20 znaków"),TEXT("Pilot nickname  /  3–20 characters")):
         L(TEXT("Opisz problem  /  10–1000 znaków"),TEXT("Describe the issue  /  10–1000 characters"));
-    const auto Warning=bName?L(TEXT("Nick możesz zapisać tylko raz na tym urządzeniu."),TEXT("You can set your nickname only once on this device.")):
+    const auto Warning=bInvite?L(TEXT("Wielkość liter nie ma znaczenia."),TEXT("Names are case insensitive.")):
+        bName?L(TEXT("Nick możesz zapisać tylko raz na tym urządzeniu."),TEXT("You can set your nickname only once on this device.")):
         L(TEXT("Nie podawaj haseł ani danych osobowych."),TEXT("Do not enter passwords or personal details."));
-    const auto Invalid=bName?L(TEXT("Wpisz od 3 do 20 znaków w jednym wierszu."),TEXT("Enter 3 to 20 characters on one line.")):
+    const auto Invalid=bInvite?L(TEXT("Sprawdź nick i dostępność gracza."),TEXT("Check the name and player availability.")):
+        bName?L(TEXT("Wpisz od 3 do 20 znaków w jednym wierszu."),TEXT("Enter 3 to 20 characters on one line.")):
         L(TEXT("Wpisz od 10 do 1000 znaków."),TEXT("Enter 10 to 1000 characters."));
     const auto BodyFont=FrontierDeck::CaptionStyle(12.f,false);
     auto Input=SNew(SMultiLineEditableTextBox).Font(BodyFont)
-        .Text(FText::FromString(bName?FString():Deck.Report)).AutoWrapText(true);
+        .Text(FText::FromString((bName || bInvite)?FString():Deck.Report)).AutoWrapText(true);
     auto Status=SNew(STextBlock).Font(BodyFont).Text(Warning).AutoWrapText(true).ColorAndOpacity(FLinearColor(.3f,.93f,.87f));
     TWeakObjectPtr<AFrontierPilot> OwnerPilot(this);
-    auto Confirm=[OwnerPilot,Input,Status,bName,Invalid]()
+    auto Confirm=[OwnerPilot,Input,Status,bName,Invalid,bInvite,EN]()
     {
         if (auto* Pawn=OwnerPilot.Get())
         {
             const FString Value=Input->GetText().ToString().TrimStartAndEnd();
-            if (bName)
+            if (bInvite)
+            {
+                if (!Pawn->InviteByName(Value)) { Status->SetText(Invalid); return FReply::Handled(); }
+                Pawn->Lobby.Notice=EN?TEXT("Invitation ready. Switch seats to accept."):TEXT("Zaproszono. Przełącz profil, by przyjąć zaproszenie.");
+            }
+            else if (bName)
             {
                 if (!Pawn->Preferences->SetFirstNick(Value)) { Status->SetText(Invalid); return FReply::Handled(); }
                 Pawn->SaveChoices();
@@ -372,7 +389,7 @@ void AFrontierPilot::EditAccount(bool bName)
                 SNew(SVerticalBox)
                 +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(STextBlock).Text(Caption).Font(FrontierDeck::CaptionStyle(16.f)) ]
                 +SVerticalBox::Slot().AutoHeight().Padding(5)[ Status ]
-                +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(SBox).WidthOverride(520).HeightOverride(bName?52:112)[Input] ]
+                +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(SBox).WidthOverride(520).HeightOverride((bName || bInvite)?52:112)[Input] ]
                 +SVerticalBox::Slot().AutoHeight().Padding(4)
                 [
                     SNew(SHorizontalBox)

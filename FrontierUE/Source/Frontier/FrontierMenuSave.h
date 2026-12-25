@@ -75,6 +75,7 @@ public:
     UPROPERTY(SaveGame) int32 MusicLevel = 35;
     UPROPERTY(SaveGame) bool bMeter = false;
     UPROPERTY(SaveGame) FString Nick;
+    UPROPERTY(SaveGame) int64 CoopBlockedUntil = 0;
     UPROPERTY(SaveGame) int32 InboxRead = 0;
     UPROPERTY(SaveGame) int32 InboxDeleted = 0;
     UPROPERTY(SaveGame) int32 NoticesRead = 0;

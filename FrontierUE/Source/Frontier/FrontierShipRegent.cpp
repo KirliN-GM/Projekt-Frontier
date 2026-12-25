@@ -1,4 +1,5 @@
 #include "FrontierShipRegent.h"
+#include "FrontierCoopStages.h"
 #include "FrontierPatrol.h"
 
 #include "FrontierGame.h"
@@ -18,22 +19,22 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
     using namespace FrontierShip;
     using R=FRegent;
     const auto& Data=P.Campaign.Maps[0];
-    const FVector Feet=P.Feet(), Eye=Feet+FVector(0,0,100);
-    const auto Hero=XY(Feet);
-    auto StrikePilot=[&](float Power,const FVector& From)
+    const int32 Team=FrontierCoopStages::Size(P.CoopSize());
+    auto Position=[&](int32 Slot){ return Slot?P.CoopAllyFeet(Slot):P.Feet(); };
+    auto StrikePilot=[&](int32 Slot,float Power,const FVector& From)
     {
+        if (Slot) { P.CoopAllyDamage(Slot,Power); return; }
         const float Before=P.Life;
         Damage(P,Power);
         if(P.Life<Before)P.WorldFx.ArmorHit(P,From,Before-P.Life);
     };
-    const bool Hidden=P.RoleIndex==0 && P.PowerLeft>0;
     G.Red-=Dt;
     G.Burst-=Dt;
     if (Truce>0 || !Mission.Sealed) return;
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(ShipRegentSight),false,&P);
-    auto Clear=[&](FVector Start)
+    auto Clear=[&](FVector Start,FVector Feet)
     {
-        return !P.GetWorld()->LineTraceTestByChannel(Start,Eye,ECC_Visibility,Query);
+        return !P.GetWorld()->LineTraceTestByChannel(Start,Feet+FVector(0,0,100),ECC_Visibility,Query);
     };
     auto Slide=[&](FVector Step)
     {
@@ -61,8 +62,18 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
         const bool Wall=P.GetWorld()->SweepSingleByChannel(Hit,Begin,At(Shot.At+Shot.Axis*Length,100),
             FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(13.8f),Query);
         if (Wall) Length*=Hit.Time;
-        const bool Contact=R::HitsBolt(Shot,Length,Hero,Feet.Z) && Clear(Begin);
-        if (Contact) StrikePilot(Shot.Power,Eye-At(Shot.Axis,0)*100.);
+        int32 Victim=INDEX_NONE;
+        double Nearest=TNumericLimits<double>::Max();
+        for (int32 Slot=0; Slot<Team; ++Slot)
+        {
+            if (Slot && !P.CoopAllyAlive(Slot)) continue;
+            const auto Body=Position(Slot);
+            if (!R::HitsBolt(Shot,Length,XY(Body),Body.Z) || !Clear(Begin,Body)) continue;
+            const double Along=FVector::DotProduct(Body-Begin,At(Shot.Axis,0));
+            if (Along<Nearest) { Victim=Slot; Nearest=Along; }
+        }
+        const bool Contact=Victim!=INDEX_NONE;
+        if (Contact) StrikePilot(Victim,Shot.Power,Position(Victim)+FVector(0,0,100)-At(Shot.Axis,0)*100.);
         Shot.At=Shot.At+Shot.Axis*Length;
         Shot.Left-=Length;
         if (Wall || Contact || Shot.Left<=.1) Shot=Regent.Bolts[--Regent.ShotCount];
@@ -70,7 +81,7 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
     if (P.Life<=0) return;
 
     const float Previous=Regent.Transition;
-    Regent.Tick(Dt,(G.HP.Armor+G.HP.Life)/FMath::Max(1.f,Data.Armor+Data.HP));
+    Regent.Tick(Dt,(G.HP.Armor+G.HP.Life)/FMath::Max(1.f,(Data.Armor+Data.HP)*Team));
     if (Regent.Transition>0)
     {
         if (Previous<=0) P.PlayCue(TEXT("SpinUp"));
@@ -88,8 +99,15 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
             const FVector Start=G.Location;
             const double Advanced=FMath::Max(0.,FVector::DotProduct(Axis,Slide(Axis*Step)));
             Regent.Travel+=Advanced;
-            const bool Hit=Regent.HitsRam(XY(Start),Advanced,Hero,Feet.Z) && Clear(Start+FVector(0,0,100));
-            if (Hit) StrikePilot(Regent.Damage,Start+FVector(0,0,100));
+            bool Hit=false;
+            for (int32 Slot=0; Slot<Team; ++Slot)
+            {
+                if (Slot && !P.CoopAllyAlive(Slot)) continue;
+                const auto Body=Position(Slot);
+                if (!Regent.HitsRam(XY(Start),Advanced,XY(Body),Body.Z) || !Clear(Start+FVector(0,0,100),Body)) continue;
+                Hit=true;
+                StrikePilot(Slot,Regent.Damage,Start+FVector(0,0,100));
+            }
             if (Hit || Advanced<.32*Step || Regent.Travel>=Regent.Distance-2.5 || Regent.Delay< -1.5f)
                 Regent.Finish();
             return;
@@ -98,8 +116,13 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
         P.PlayCue(Regent.Attack==R::Rivets?TEXT("Pulse"):TEXT("OrbCast"));
         for(int32 I=0;I<Regent.ZoneCount;++I)
             P.WorldFx.Explosion(P,At(Regent.Zones[I],92),float(R::Get(Regent.Attack).Width),true);
-        if (Regent.Hits(Hero,Feet.Z) && Clear(At(Regent.Source,100)))
-            StrikePilot(Regent.Damage,At(Regent.Source,100));
+        for (int32 Slot=0; Slot<Team; ++Slot)
+        {
+            if (Slot && !P.CoopAllyAlive(Slot)) continue;
+            const auto Body=Position(Slot);
+            if (Regent.Hits(XY(Body),Body.Z) && Clear(At(Regent.Source,100),Body))
+                StrikePilot(Slot,Regent.Damage,At(Regent.Source,100));
+        }
         Regent.Release();
         // A muzzle behind a pillar must never create a projectile on its other side.
         for (int32 I=Regent.ShotCount-1;I>=0;--I)
@@ -108,7 +131,10 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
         return;
     }
 
-    if (Hidden || Regent.Recoil>0) return;
+    const int32 Priority=Team>1?P.CoopTargetSlot(G.Location):0;
+    if ((!Priority && P.RoleIndex==0 && P.PowerLeft>0) || Regent.Recoil>0) return;
+    const auto Feet=Position(Priority);
+    const auto Hero=XY(Feet);
     const FVector Gap=Feet-G.Location;
     const double Range=Gap.Size2D();
     const auto Axis=Gap.GetSafeNormal2D();
@@ -139,7 +165,7 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
         return;
     }
 
-    const bool Seen=Clear(G.Location+FVector(0,0,100));
+    const bool Seen=Clear(G.Location+FVector(0,0,100),Feet);
     const double Travel=FMath::Min(344.*Dt,FMath::Max(0.,Range-(Seen?Regent.Stop():205.)));
     if (Travel>0)
     {
@@ -148,7 +174,7 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
             if (Slide(FRotator(0,Angle,0).RotateVector(Axis)*Travel).Size2D()>.32*Travel) break;
     }
     if (FVector::DotProduct(Axis,FRotator(0,G.Yaw,0).Vector())>=.55 &&
-        Clear(G.Location+FVector(0,0,100)) && Regent.Begin(XY(G.Location),Hero))
+        Clear(G.Location+FVector(0,0,100),Feet) && Regent.Begin(XY(G.Location),Hero))
     {
         G.Yaw=At(Regent.Axis,0).Rotation().Yaw;
         if (Regent.Attack==R::Ram)

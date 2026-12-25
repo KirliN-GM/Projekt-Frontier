@@ -83,9 +83,9 @@ if ($PilotControls) {
         Write-Output "PASS $Name"
     }
     if (1 -in $Maps) {
-        $tests='TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career','SquadRules','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
+        $tests='TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career','SquadRules','CoopPolicy','PersonalLoot','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
         Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
-            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
+            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.CoopPolicy+Frontier.Data.PersonalLoot+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
             '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
         # A fixed timestep/benchmark suppresses UE's actual FPS limiter.
         $normalFlags=$common

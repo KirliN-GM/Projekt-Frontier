@@ -1,0 +1,52 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "FrontierSquad.h"
+#include "FrontierRig.h"
+#include "FrontierGait.h"
+#include "FrontierSession.generated.h"
+
+// Lifetime is per game instance. No static lobbies shared between PIE clients.
+// This adapter hosts local seats only. It never trusts a map URL for a roster.
+UCLASS()
+class FRONTIER_API UFrontierSession final : public UGameInstanceSubsystem
+{
+    GENERATED_BODY()
+public:
+    FFrontierSquad Directory;
+    int32 Acting=1, LaunchRoom=0;
+    int32 Choice[5]={0,0,2,4,5};
+    FString Run;
+    double LastClock=0;
+    void Open(const FString& Name,int32 DefaultRole,int64 PenaltyUntil);
+    void Pump();
+    void Retire();
+};
+
+enum class ECrewUI : uint8 { Board, Create, Pin, Lobby, Invite, Loot };
+struct FCrewDesk
+{
+    ECrewUI Mode=ECrewUI::Board;
+    FString Pin,Notice;
+    int32 Target=0,Map=1;
+    bool Locked=false;
+    FFrontierRig Stand[3];
+    void Close() { Pin.Reset(); Notice.Reset(); for(auto& Rig:Stand) Rig.ClosePreview(); }
+};
+struct FCrewSeat
+{
+    FFrontierRig Rig;
+    FFrontierGait Gait;
+    TWeakObjectPtr<AActor> Avatar;
+    FVector At=FVector::ZeroVector,End=FVector::ZeroVector;
+    int32 Id=0,Role=0,Ammo=0;
+    float HP=0,Respawn=0,Wait=0,Age=0,Flash=0;
+};
+struct FCrewMission
+{
+    int32 Room=0,Count=0,Stage=0,OwnerRole=0;
+    FCrewSeat Seat[3]; // local controller first, stable account IDs on handover
+    FVector Checkpoint=FVector::ZeroVector;
+    float Age=0,Down=0,Message=0;
+    bool Status=false,Confirm=false,Lost=false,Drill=false,Returned=false;
+};

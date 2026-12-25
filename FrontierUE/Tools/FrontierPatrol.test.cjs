@@ -48,6 +48,19 @@ test('All spawn positions and checkpoint capsules clear rotated hulls, rails and
         check(east/100,north/100,high?deck.p[1]+deck.s[1]/2:0,radius/100,height/100);
     }
     assert.equal(elevated,5);
+    // The aft trio in each of the three co-op rooms uses larger hulls.
+    // Check the biggest possible captain at all three posts, independently
+    // of which of the two elite escorts occupies each flank.
+    const promoted=kits.filter(([rank])=>rank===1 || rank===2);
+    const r=Math.max(...promoted.map(k=>k[2]))/100, h=Math.max(...promoted.map(k=>k[3]))/100;
+    for (let room=1;room<=3;room++) {
+        const group=posts.filter(p=>p[0]===room).slice(-3);
+        assert.equal(group.length,3);
+        for(const [,,,east,north] of group) {
+            const high=room===3 && Math.abs(east/100-deck.p[0])<deck.s[2]/2;
+            check(east/100,north/100,high?deck.p[1]+deck.s[1]/2:0,r,h);
+        }
+    }
     for(const [x,z] of [[0,11],[33,8],[75,8],[121,8],[171,8]]) check(x,z,0,.48,1.96);
 });
 

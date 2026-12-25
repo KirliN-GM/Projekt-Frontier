@@ -14,6 +14,7 @@ namespace
     {
 #if !UE_BUILD_SHIPPING
         if (FParse::Param(FCommandLine::Get(), TEXT("FrontierStickTest"))) return TEXT("FrontierStickTest");
+        if (FParse::Param(FCommandLine::Get(), TEXT("FrontierLobbyTest"))) return TEXT("FrontierLobbyTest");
         if (FParse::Param(FCommandLine::Get(), TEXT("FrontierMenuTest")))
             return TEXT("FrontierMenuTest");
 #endif

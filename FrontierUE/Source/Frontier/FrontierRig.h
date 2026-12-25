@@ -58,6 +58,8 @@ struct FFrontierRig
     TMap<FName,TWeakObjectPtr<UStaticMeshComponent>> Pieces;
     FString Appearance;
     bool bReplacement = false;
+    bool bCompanion = false;
+    double StudioOffset = 0.;
     bool bOptical = false;
     bool bSegmented = false;
     bool bTailored = false;
@@ -80,6 +82,8 @@ struct FFrontierRig
     void VerifyDeath(AFrontierPilot& Pilot);
 #endif
 private:
+    friend class AFrontierPilot;
+    friend class AFrontierHUD;
     TSharedPtr<FFrontierAvatarPreview> Studio;
     TSharedPtr<FFrontierRagdollState> Death;
     FVector LastVelocity=FVector::ZeroVector;

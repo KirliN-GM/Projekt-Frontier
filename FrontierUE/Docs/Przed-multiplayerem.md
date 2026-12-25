@@ -1,6 +1,6 @@
 # Project Frontier · gotowość do kooperacji
 
-Stan z 25 grudnia 2026 r. Zakres obejmuje istniejącą kampanię 1–15. Poniższe decyzje i progi są propozycją do planowania, a nie wynikami pomiaru sieci.
+Stan z 25 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
 
 **Rekomendacja.** Najpierw wydzielić wspólną symulację jednej misji. Potem zacząć od dwóch graczy na Stratos i osobno sprawdzić statek z jego odrębnymi regułami. Przy obecnej architekturze drugie uruchomienie logiki pilota może stworzyć drugiego bossa, zdublować łup i rozjechać kolizje. Finalne modele, skórki, gildie i sklep mogą poczekać.
 
@@ -17,7 +17,7 @@ Stan z 25 grudnia 2026 r. Zakres obejmuje istniejącą kampanię 1–15. Poniżs
 
 | Nr | Zadanie | Gotowe, kiedy… |
 |---|---|---|
-| 1 | Ustalić kontrakt sesji. Proponuję prywatne PvE dla dwóch graczy, bez obrażeń od sojuszników, z osobnym łupem, wspólnymi celami i jasną zasadą wyjścia gospodarza. | Są zapisane reguły startu, pauzy, dołączania w trakcie, opuszczenia, śmierci, wskrzeszenia, porażki i odlotu. Ustalono też, czy gracze mają móc szkodzić sobie przez beczki. |
+| 1 | PvE dla maksymalnie trzech osób, otwarte lub prywatne lobby z kodem, osobisty łup i trzy życia na osobę. | Reguły rozpoczęcia i zamknięcia sesji, pauzy, dołączenia, opuszczenia, porażki i wypłat dają powtarzalny wynik w teście lokalnym. Zdolności drużynowe i obrażenia pośrednie od obiektów wymagają testu dwóch klientów w punkcie 10. |
 | 2 | Oddzielić wejście, HUD, kamerę, animacje i audio od logiki. Klient zgłasza zamiar ruchu, strzału lub użycia slotu. | Misja działa bez lokalnego kontrolera, ekranu i dźwięku. Wysłanie tego samego polecenia drugi raz nie zwiększa efektu. |
 | 3 | Utworzyć jeden stan misji. Reguły wygranej trzyma GameMode, wspólny postęp GameState, dane gracza PlayerState, a rzeczy postaci jej komponenty. | Drugi pilot nie tworzy nowego świata. Cele, bramy, zegar, boss, terminal, pogoda i odlot są pojedyncze na misję. Działa też wariant statku. |
 | 4 | Nadać trwałe identyfikatory przeciwnikom, kontenerom i interakcjom. Zastąpić rozpoznawanie niskich brył po wymiarach jawnym typem przy eksporcie. | Dwie instancje tej samej wersji danych tworzą ten sam spis obiektów. Odtworzenie zapisanego stanu nie przywraca wysadzonych beczek ani niewidzialnych kolizji. |
@@ -36,4 +36,4 @@ Punkty 1–6 blokują miarodajny prototyp ze wspólnym stanem. Pomiary 7–8 war
 12. **Próby z opóźnieniami.** Porównać 0, 60, 120 i 200 ms RTT oraz 0, 1 i 5% strat pakietów, zmienne opóźnienia, przejście Wi-Fi–LTE i uśpienie aplikacji. Mierzyć korekty pozycji, liczbę rozbieżności, użycie łącza, czas wznowienia i piki pamięci. Powtórzyć scenariusz na wszystkich 15 mapach.
 13. **Przed udostępnieniem testów zewnętrznych.** Wybrać usługę sesji i uwierzytelniania, środowisko testowe, sposób wygaszania sesji, migrację zapisów i procedurę powrotu do wcześniejszej wersji. Ustalić koszty, regiony serwera, zakres logów bez sekretów, procedurę usunięcia konta, obsługę zgłoszeń i zgodność wersji klientów. Osobno ocenić obsługę gildii, handlu i płatności.
 
-**Kryterium przejścia do szerszych testów.** Po pełnym cyklu misji, ponownym połączeniu i powtórzeniu ostatniego żądania obaj gracze muszą widzieć te same cele i stan świata, a każdy profil dokładnie jeden wynik. Utrata lub powielenie przedmiotu, drugie przyznanie nagrody, samoczynny obrót przy celowaniu i możliwość ominięcia bramy skokiem blokują rozszerzenie testów.
+**Kryterium przejścia do szerszych testów.** Po pełnym cyklu misji, ponownym połączeniu i powtórzeniu ostatniego żądania wszyscy gracze muszą widzieć te same cele i stan świata, a każdy profil dokładnie jeden wynik. Powtórzyć test z dwiema i trzema osobami. Utrata lub powielenie przedmiotu, drugie przyznanie nagrody, samoczynny obrót przy celowaniu i możliwość ominięcia bramy skokiem blokują rozszerzenie testów.

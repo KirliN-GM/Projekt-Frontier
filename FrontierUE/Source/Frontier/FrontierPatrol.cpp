@@ -1,4 +1,5 @@
 #include "FrontierPatrol.h"
+#include "FrontierCoopStages.h"
 #include "FrontierBalance.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -175,14 +176,23 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
         Piece->RegisterComponent();
         return Piece;
     };
-    for (const auto& Entry:FrontierRangeRules::Posts)
+    for (auto Entry:FrontierRangeRules::Posts)
     {
+        const int32 Slot=Pilot.CoopSize()?FrontierCoopStages::ShipSlot(Guards.Num()):-1;
+        if (Slot>=0)
+        {
+            Entry.Id=FrontierCoopStages::SpeciesFor(1,Entry.Sector,Slot);
+            Entry.Team=10+Entry.Sector;
+        }
         FGuard& G=Guards.AddDefaulted_GetRef();
         G.Post=Entry;
         G.Location=G.Goal=Post(Entry);
         const auto& K=Kit(Entry.Id);
         const auto& Map=Pilot.Campaign.Maps[0];
         G.HP=K.Rank==3 ? FrontierRangeRules::FShield{Map.HP,Map.Armor}:FrontierRangeRules::Guard(K.Rank,K.Weight);
+        const float Scalar=FrontierCoopStages::Scale(Pilot.CoopSize(),Slot==0);
+        G.HP.Life*=Scalar;
+        G.HP.Armor*=Scalar;
         G.MaxHP=FMath::Max(1.f,G.HP.Life);
         G.Yaw=Entry.Sector ? -90.f:180.f;
         if (Emergency)
@@ -202,13 +212,32 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_PATROL posts=%d sectors=5"),Guards.Num());
 }
 
+int32 FFrontierPatrol::CoopRemaining(const AFrontierPilot& P) const
+{
+    if (!P.CoopSize() || P.CoopStage()>=FrontierCoopStages::Count) return 0;
+    int32 Live=0;
+    for (const auto& G:Guards)
+        if (G.Post.Team==11+P.CoopStage() && G.Alive()) ++Live;
+    return Live;
+}
+
+void FFrontierPatrol::UnlockCoop(AFrontierPilot& P)
+{
+    const int32 Stage=P.CoopStage()+1;
+    if (!P.CoopSize() || Stage>FrontierCoopStages::Count || !Mission.Open(Stage) || CoopRemaining(P)>0) return;
+    const double Depth=FrontierCoopStages::ShipDepth(FrontierCoopStages::ShipEntry(Stage));
+    P.OnCoopCheckpoint(Stage,FVector(800,Depth,0));
+    if (P.CoopStage()!=Stage) return;
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_COOP_STAGE map=%d stage=%d"),P.MapId,Stage);
+}
+
 void FFrontierPatrol::Retry(AFrontierPilot& P)
 {
-    const int32 Sector=FMath::Clamp(P.SectorIndex(),0,4);
+    UnlockCoop(P);
+    const int32 Sector=P.CoopSize()?FrontierCoopStages::ShipEntry(P.CoopStage()):FMath::Clamp(P.SectorIndex(),0,4);
     // Keep defeats and damage, especially against the Regent. Resume at the
     // current section's entry rather than invoking the Arsenal duel reset.
-    constexpr double Entry[]={0,3300,7500,12100,17100};
-    const FVector Origin=Sector==0 ? P.Campaign.Spawn:FVector(800,Entry[Sector],0);
+    const FVector Origin=Sector==0 ? P.Campaign.Spawn:FVector(800,FrontierCoopStages::ShipDepth(Sector),0);
     P.Pads.Clear();
     P.PilotMotion.Stop();
     P.PowerCooldown=P.Hurt=P.Hold=P.CueDelay=0;
@@ -223,6 +252,7 @@ void FFrontierPatrol::Retry(AFrontierPilot& P)
     for (auto& G:Guards)
     {
         G.Memory=G.Tell=G.Burst=G.Red=G.Stun=0;
+        G.TargetSlot=0;
         G.Location=G.Goal=FrontierWatch::Post(G.Post);
         G.Cooldown=1.f;
     }
@@ -268,6 +298,32 @@ void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,
         !Victim->Alive(),Victim->Post.Sector==4);
 }
 
+bool FFrontierPatrol::SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint)
+{
+    if (P.CoopSize()<2 || Power<=0 || RangeCm<=0) return false;
+    const int32 Sector=P.SectorIndex();
+    if (Sector==4 ? !Mission.Sealed : Mission.Sealed || (Sector>0 && !Mission.Open(Sector-1))) return false;
+    FGuard* Victim=nullptr;
+    double Best=RangeCm*RangeCm;
+    for (auto& G:Guards)
+    {
+        if (!G.Alive() || G.Post.Sector!=Sector) continue;
+        const auto Point=G.Location+FVector(0,0,FrontierWatch::Kit(G.Post.Id).Height*.52);
+        const double D=FVector::DistSquared(Origin,Point);
+        if (D>Best || !FrontierWatch::Sees(P,Origin,Point)) continue;
+        HitPoint=Point;
+        Best=D;
+        Victim=&G;
+    }
+    if (!Victim) return false;
+    const auto Direction=(HitPoint-Origin).GetSafeNormal();
+    const float Armor=Victim->HP.Armor;
+    HitGuard(P,Victim,Power);
+    Victim->Figure.Recoil(Direction,Power,Armor>0,Armor>0 && Victim->HP.Armor<=0,Time);
+    P.WorldFx.Contact(P,HitPoint,Direction,Victim->Location.Z,Armor,Victim->HP.Armor,!Victim->Alive(),Sector==4,false);
+    return true;
+}
+
 void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
 {
     Victim->HP.Hit(Power);
@@ -287,6 +343,7 @@ void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
             P.PlayCue(TEXT("Cleared"));
         }
         else P.NoteKill(Victim->Post.Id);
+        UnlockCoop(P);
         P.PlayCue(TEXT("Hit"));
     }
 }
@@ -384,7 +441,7 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
     Time+=Dt;
     Truce=FMath::Max(0.f,Truce-Dt);
     const int32 Sector=P.SectorIndex();
-    if (Sector==4 && Mission.EnterBridge())
+    if (Sector==4 && (!P.CoopSize() || P.CoopStage()==FrontierCoopStages::Count) && Mission.EnterBridge())
     {
         P.bCheckpoint=true;
         P.PlayCue(TEXT("SpinUp"));
@@ -445,9 +502,10 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
 {
     using namespace FrontierWatch;
     const auto& K=Kit(G.Post.Id);
-    const bool Hidden=P.RoleIndex==0 && P.PowerLeft>0;
+    if (G.Tell<=0) G.TargetSlot=P.CoopSize()>1?P.CoopTargetSlot(G.Location):0;
+    const bool Hidden=G.TargetSlot ? !P.CoopAllyAlive(G.TargetSlot) : P.RoleIndex==0 && P.PowerLeft>0;
     const FVector Mount=G.Location+FVector(0,0,K.Height*.80);
-    const FVector Player=P.GetActorLocation();
+    const FVector Player=G.TargetSlot && !Hidden?P.CoopAllyFeet(G.TargetSlot)+FVector(0,0,100):P.GetActorLocation();
     const double Distance=FVector::Dist2D(Player,G.Location);
     const bool Visible=!Hidden && Distance<1900. && Sees(P,Mount,Player);
     if (Visible) P.Spot(G.Post.Id);
@@ -471,8 +529,9 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
         G.Burst=.11f;
         G.Cooldown=K.Delay;
         if (Along>0 && Along<=K.Reach+60 && FVector::DistSquared(Mount+Ray*Along,Player)<Radius*Radius
-            && (Distance<1900. ? Visible:Sees(P,Mount,Player)) && !P.PilotMotion.Dodging())
+            && (Distance<1900. ? Visible:Sees(P,Mount,Player)) && (G.TargetSlot || !P.PilotMotion.Dodging()))
         {
+            if (G.TargetSlot) { P.CoopAllyDamage(G.TargetSlot,K.Power); return; }
             const float Before=P.Life;
             Damage(P,K.Power);
             if(P.Life<Before)P.WorldFx.ArmorHit(P,Mount,Before-P.Life);

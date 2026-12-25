@@ -23,7 +23,9 @@ void AFrontierPilot::Tick(float Seconds)
     Super::Tick(Seconds);
     auto* PC = Cast<APlayerController>(GetController());
     if (!bReady || !PC || !PC->IsLocalController() || Seconds <= 0) return;
+    if(NetworkDesk) NetworkDesk->Pump();
 #if WITH_DEV_AUTOMATION_TESTS
+    VerifyCrew();
     if (bMenuProbe) InspectDeck();
     if (bStickProbe && Deck.bOpen && !Deck.bTravel)
     {
@@ -65,13 +67,27 @@ void AFrontierPilot::Tick(float Seconds)
         SuitRig.ClosePreview();
     if (Shuttle) { Fly(*PC,Seconds); return; }
     if (Range.Active()) { Range.Tick(*this,*PC,Seconds); return; }
+    if (CoopSize() && !bCleared && CrewStep(*PC,Seconds)) return;
 #if WITH_DEV_AUTOMATION_TESTS
     const bool WalkRoute=bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute"));
     // HandleDeck skips key release processing in test worlds.
     if (WalkRoute && Patrol.Panel<0) Deck.bSuppressFire=false;
 #endif
-    if (!IsRushing() && bShip && Patrol.HandleConsole(*this,*PC,Seconds)) return;
-    if (!IsRushing() && !bShip && !Deck.bOpen && !bCleared && Life>0 && Field.Console(*this,*PC,Seconds)) return;
+    if (!IsRushing() && (bShip ? Patrol.HandleConsole(*this,*PC,Seconds)
+        : !Deck.bOpen && !bCleared && Life>0 && Field.Console(*this,*PC,Seconds)))
+    {
+        if(CoopSize())
+        {
+            CrewStatus(Seconds);
+            if(Life<=0)
+            {
+                Patrol.Panel=INDEX_NONE;
+                Patrol.Offered=INDEX_NONE;
+                GetCharacterMovement()->SetComponentTickEnabled(true);
+            }
+        }
+        return;
+    }
     if (HandleDeck(*PC)) return;
 #if WITH_DEV_AUTOMATION_TESTS
     const bool TestArena=bCheckRun && bCheckpoint && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat"));
@@ -132,7 +148,7 @@ void AFrontierPilot::Tick(float Seconds)
         if (GetWorld()->GetTimeSeconds()>.25f && !PC->IsInputKeyDown(EKeys::M))
             bWaitForMapRelease = false;
     }
-    else if ((bShip || MapId==FrontierMissions::Last || bCheckRun) && PC->WasInputKeyJustPressed(EKeys::M))
+    else if (!CoopSize() && (bShip || MapId==FrontierMissions::Last || bCheckRun) && PC->WasInputKeyJustPressed(EKeys::M))
     {
         const FName NextMap = bShip ? TEXT("/Game/Maps/RedArsenal") : TEXT("/Game/Maps/MapOne");
         UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?Mission=%d?WaitForRelease?Launch"),
@@ -155,7 +171,7 @@ void AFrontierPilot::Tick(float Seconds)
     bool bSwapPressed=PC->WasInputKeyJustPressed(EKeys::Tab);
 #if !UE_BUILD_SHIPPING
     // QA shortcut to the arena without simulating a completed map or granting rewards.
-    if (!bShip && !bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
+    if (!CoopSize() && !bShip && !bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
     {
         bPractice = true;
         JobIndex = Campaign.Jobs.Num();

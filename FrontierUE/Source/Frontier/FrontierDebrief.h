@@ -7,6 +7,7 @@ struct FFrontierDebrief
     double ActiveSeconds=0.;
     int32 Shots=0, Enemies=0, LevelBefore=1;
     bool bSide=false;
+    FrontierPersonalLoot::EClaim Claim=FrontierPersonalLoot::EClaim::Failed;
     TArray<FFrontierItem> Gear;
 
     FString Clock() const

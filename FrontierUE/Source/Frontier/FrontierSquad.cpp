@@ -1,0 +1,490 @@
+#include "FrontierSquad.h"
+#include "FrontierLoadoutRules.h"
+#include "FrontierMissions.h"
+#include "Internationalization/TextChar.h"
+
+namespace FrontierSquadRules
+{
+    static bool ValidRole(int32 Role)
+    {
+        return Role>=0 && Role<FrontierStash::RoleCount;
+    }
+
+    static bool ValidPin(const FString& Pin)
+    {
+        if (Pin.Len()!=3) return false;
+        for (TCHAR C : Pin) if (C<TEXT('0') || C>TEXT('9')) return false;
+        return true;
+    }
+
+    // FChar::ToLower works only for ASCII. FTextChar uses Unicode lowercasing
+    // independent of the UI locale. Retain the Polish letters on non-ICU hosts.
+    static FString LookupName(const FString& Raw)
+    {
+        const FString Name=Raw.TrimStartAndEnd();
+        if (Name.Len()<3 || Name.Len()>20) return FString();
+        FString Key;
+        for (int32 Pos=0;Pos<Name.Len();)
+        {
+            int32 Width=0;
+            const UTF32CHAR Code=FTextChar::GetCodepoint(*Name+Pos,&Width);
+            if (Width<1 || Pos+Width>Name.Len() || Code<32 || Code==127) return FString();
+            UTF32CHAR Lower=FTextChar::ToLower(Code);
+#if !UE_ENABLE_ICU
+            constexpr TCHAR UpperPL[]=TEXT("ĄĆĘŁŃÓŚŹŻ");
+            constexpr TCHAR LowerPL[]=TEXT("ąćęłńóśźż");
+            for (int32 N=0;N<9;++N) if (Code==UTF32CHAR(UpperPL[N])) Lower=UTF32CHAR(LowerPL[N]);
+#endif
+            if (!FTextChar::AppendCodepointToString(Lower,Key)) return FString();
+            Pos+=Width;
+        }
+        return Key;
+    }
+}
+
+FFrontierMember* FFrontierSquad::FLobby::Find(int32 Id)
+{
+    return View.Members.FindByPredicate([Id](const FFrontierMember& M){return M.Id==Id;});
+}
+
+void FFrontierSquad::FLobby::CheckDefeat()
+{
+    if (!View.bStarted || View.bFinished) return;
+    for (const auto& M : View.Members) if (!M.bLeft && M.Lives>0) return;
+    View.bFinished=true;
+}
+
+bool FFrontierSquad::Register(int32 Id,const FString& Name)
+{
+    const FString Key=FrontierSquadRules::LookupName(Name);
+    if (Id<=0 || Key.IsEmpty()) return false;
+    if (const int32* Existing=Names.Find(Key)) return *Existing==Id;
+    if (Accounts.Contains(Id)) return false;
+    Names.Add(Key,Id);
+    Accounts.Add(Id).Name=Name.TrimStartAndEnd();
+    return true;
+}
+
+bool FFrontierSquad::Friend(int32 A,int32 B)
+{
+    if (A==B || !Accounts.Contains(A) || !Accounts.Contains(B)) return false;
+    Accounts.FindChecked(A).Friends.Add(B);
+    Accounts.FindChecked(B).Friends.Add(A);
+    return true;
+}
+
+bool FFrontierSquad::SetGuild(int32 Id,int32 Guild)
+{
+    FAccount* User=Accounts.Find(Id);
+    if (!User || Guild<0) return false;
+    User->Guild=Guild;
+    return true;
+}
+
+void FFrontierSquad::RestorePenalty(int32 Id,int32 RemainingSeconds)
+{
+    FAccount* User=Accounts.Find(Id);
+    if (!User || User->Current || RemainingSeconds<=0) return;
+    User->BannedUntil=FMath::Max(User->BannedUntil,Clock+FMath::Min(PenaltySeconds,RemainingSeconds));
+}
+
+bool FFrontierSquad::Available(int32 Id) const
+{
+    const FAccount* User=Accounts.Find(Id);
+    return User && !User->Current && Clock>=User->BannedUntil;
+}
+
+void FFrontierSquad::Admit(FLobby& Lobby,int32 Id,int32 Role)
+{
+    FAccount& User=Accounts.FindChecked(Id);
+    User.Current=Lobby.View.Id;
+    Lobby.View.Members.Add(FFrontierMember{Id,User.Name,Role,LivesPerPlayer});
+    // An invite is single use. Entering a different room also declines it.
+    for (auto& Pair : Rooms) Pair.Value.Invitations.Remove(Id);
+}
+
+bool FFrontierSquad::Create(int32 Id,int32 Map,int32 Role,const FString& Pin)
+{
+    if (!Available(Id) || !FrontierMissions::Playable(Map) || !FrontierSquadRules::ValidRole(Role) ||
+        (!Pin.IsEmpty() && !FrontierSquadRules::ValidPin(Pin)) || NextRoom==MAX_int32) return false;
+    const int32 RoomId=NextRoom++;
+    FLobby& Lobby=Rooms.Add(RoomId);
+    Lobby.View.Id=RoomId;
+    Lobby.View.Map=Map;
+    Lobby.View.Host=Id;
+    Lobby.View.bPrivate=!Pin.IsEmpty();
+    Lobby.Pin=Pin;
+    Admit(Lobby,Id,Role);
+    return true;
+}
+
+bool FFrontierSquad::Join(int32 Id,int32 RoomId,int32 Role,const FString& Pin)
+{
+    FLobby* Lobby=Rooms.Find(RoomId);
+    if (!Lobby || !Available(Id) || Lobby->View.bStarted || Lobby->View.Members.Num()>=Capacity ||
+        Lobby->Kicked.Contains(Id) || !FrontierSquadRules::ValidRole(Role)) return false;
+    if (Lobby->View.bPrivate && !Lobby->Invitations.Contains(Id) &&
+        (!FrontierSquadRules::ValidPin(Pin) || !Lobby->Pin.Equals(Pin,ESearchCase::CaseSensitive))) return false;
+    Admit(*Lobby,Id,Role);
+    return true;
+}
+
+bool FFrontierSquad::Offer(int32 Host,int32 Id)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Host));
+    if (!Lobby || Lobby->View.Host!=Host || Lobby->View.bStarted ||
+        Lobby->View.Members.Num()>=Capacity || !Available(Id)) return false;
+    Lobby->Kicked.Remove(Id);
+    Lobby->Invitations.Add(Id);
+    return true;
+}
+
+bool FFrontierSquad::Invite(int32 Host,const FString& Name)
+{
+    const int32* Id=Names.Find(FrontierSquadRules::LookupName(Name));
+    return Id && Offer(Host,*Id);
+}
+
+bool FFrontierSquad::InviteFriend(int32 Host,int32 Id)
+{
+    const FAccount* Sender=Accounts.Find(Host);
+    return Sender && Sender->Friends.Contains(Id) && Offer(Host,Id);
+}
+
+bool FFrontierSquad::InviteGuild(int32 Host,int32 Id)
+{
+    const FAccount* Sender=Accounts.Find(Host);
+    const FAccount* Target=Accounts.Find(Id);
+    return Sender && Target && Sender->Guild && Sender->Guild==Target->Guild && Offer(Host,Id);
+}
+
+bool FFrontierSquad::Kick(int32 Host,int32 Id)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Host));
+    if (!Lobby || Host==Id || Lobby->View.Host!=Host || Lobby->View.bStarted ||
+        RoomOf(Id)!=Lobby->View.Id) return false;
+    Lobby->Kicked.Add(Id);
+    return Depart(Id,false,Clock);
+}
+
+bool FFrontierSquad::Choose(int32 Id,int32 Role)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Id));
+    if (!Lobby || Lobby->View.bStarted || !FrontierSquadRules::ValidRole(Role)) return false;
+    Lobby->Find(Id)->Role=Role;
+    return true;
+}
+
+bool FFrontierSquad::Start(int32 Host)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Host));
+    if (!Lobby || Lobby->View.Host!=Host || Lobby->View.bStarted) return false;
+    Lobby->View.bStarted=true;
+    Lobby->Invitations.Reset();
+    Lobby->Kicked.Reset();
+    Lobby->Pin.Empty();
+    return true;
+}
+
+bool FFrontierSquad::Checkpoint(int32 RoomId,int32 Stage)
+{
+    FLobby* Lobby=Rooms.Find(RoomId);
+    if (!Lobby || !Lobby->View.bStarted || Lobby->View.bFinished ||
+        Stage!=Lobby->View.Stage+1 || Stage>3) return false;
+    Lobby->View.Stage=Stage;
+    return true;
+}
+
+bool FFrontierSquad::Die(int32 Id)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Id));
+    if (!Lobby || !Lobby->View.bStarted || Lobby->View.bFinished) return false;
+    FFrontierMember& M=*Lobby->Find(Id);
+    // Idle players can still take lethal damage. Reconnection cannot add lives.
+    if (!M.Lives) return false;
+    --M.Lives;
+    Lobby->CheckDefeat();
+    return true;
+}
+
+bool FFrontierSquad::Finish(int32 RoomId,bool Won)
+{
+    FLobby* Lobby=Rooms.Find(RoomId);
+    if (!Lobby || !Lobby->View.bStarted || Lobby->View.bFinished ||
+        (Won && Lobby->View.Stage!=3)) return false;
+    Lobby->View.bFinished=true;
+    Lobby->View.bWon=Won;
+    return true;
+}
+
+bool FFrontierSquad::Depart(int32 Id,bool Forfeit,double When)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Id));
+    if (!Lobby) return false;
+    FAccount& User=Accounts.FindChecked(Id);
+    FFrontierRoom& View=Lobby->View;
+    User.Current=0;
+    User.ReconnectBy=0;
+    if (Forfeit) User.BannedUntil=When+PenaltySeconds;
+    if (View.bStarted)
+    {
+        FFrontierMember& M=*Lobby->Find(Id);
+        M.bIdle=false;
+        M.bLeft=Forfeit;
+        Lobby->CheckDefeat();
+    }
+    else
+    {
+        View.Members.RemoveAll([Id](const FFrontierMember& M){return M.Id==Id;});
+    }
+    if (View.Host==Id)
+    {
+        Lobby->Invitations.Reset();
+        View.Host=0;
+        // Prefer a connected survivor. Keep disconnected
+        // players and their reconnect deadlines even if the last peer leaves.
+        int32 Successor=INDEX_NONE;
+        int32 Highest=INDEX_NONE;
+        for (int32 I=0;I<View.Members.Num();++I)
+        {
+            const FFrontierMember& Candidate=View.Members[I];
+            if (RoomOf(Candidate.Id)!=View.Id) continue;
+            const int32 Priority=(Candidate.bIdle ? 0 : 2)+(Candidate.Lives>0 ? 1 : 0);
+            if (Priority>Highest)
+            {
+                Highest=Priority;
+                Successor=I;
+            }
+        }
+        if (Successor==INDEX_NONE)
+        {
+            const int32 EmptyId=View.Id;
+            Rooms.Remove(EmptyId);
+            return true;
+        }
+        if (Successor!=0) View.Members.Swap(0,Successor);
+        View.Host=View.Members[0].Id;
+    }
+    return true;
+}
+
+bool FFrontierSquad::Leave(int32 Id)
+{
+    const FLobby* Lobby=Rooms.Find(RoomOf(Id));
+    if (!Lobby) return false;
+    return Depart(Id,Lobby->View.bStarted && (!Lobby->View.bFinished || Grace(Id)>0),Clock);
+}
+
+bool FFrontierSquad::Disconnect(int32 Id)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Id));
+    if (!Lobby) return false;
+    FFrontierMember& M=*Lobby->Find(Id);
+    if (M.bIdle) return false;
+    if (!Lobby->View.bStarted || Lobby->View.bFinished) return Leave(Id);
+    M.bIdle=true;
+    Accounts.FindChecked(Id).ReconnectBy=Clock+GraceSeconds;
+    return true;
+}
+
+bool FFrontierSquad::Reconnect(int32 Id)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Id));
+    if (!Lobby) return false;
+    FAccount& User=Accounts.FindChecked(Id);
+    if (Clock>=User.ReconnectBy) return false;
+    User.ReconnectBy=0;
+    Lobby->Find(Id)->bIdle=false;
+    return true;
+}
+
+void FFrontierSquad::Tick(double DeltaSeconds)
+{
+    if (!FMath::IsFinite(DeltaSeconds) || DeltaSeconds<=0 || !FMath::IsFinite(Clock+DeltaSeconds)) return;
+    Clock+=DeltaSeconds;
+    // Depart never mutates the set of accounts. Count the penalty from the
+    // original deadline even after a hitch or a long suspension.
+    for (const auto& Pair : Accounts)
+    {
+        const double Due=Pair.Value.ReconnectBy;
+        if (Due>0 && Due<=Clock) Depart(Pair.Key,true,Due);
+    }
+}
+
+int32 FFrontierSquad::RoomOf(int32 Id) const
+{
+    const FAccount* User=Accounts.Find(Id);
+    return User ? User->Current : 0;
+}
+
+int32 FFrontierSquad::Ban(int32 Id) const
+{
+    const FAccount* User=Accounts.Find(Id);
+    return User && User->BannedUntil>Clock ? int32(FMath::CeilToInt(User->BannedUntil-Clock)) : 0;
+}
+
+int32 FFrontierSquad::Grace(int32 Id) const
+{
+    const FAccount* User=Accounts.Find(Id);
+    return User && User->ReconnectBy>Clock ? int32(FMath::CeilToInt(User->ReconnectBy-Clock)) : 0;
+}
+
+FFrontierRoom FFrontierSquad::Room(int32 RoomId) const
+{
+    const FLobby* Lobby=Rooms.Find(RoomId);
+    return Lobby ? Lobby->View : FFrontierRoom{};
+}
+
+FFrontierMember FFrontierSquad::Member(int32 Id) const
+{
+    if (const FLobby* Lobby=Rooms.Find(RoomOf(Id)))
+        for (const auto& M : Lobby->View.Members) if (M.Id==Id) return M;
+    if (const FAccount* User=Accounts.Find(Id)) return FFrontierMember{Id,User->Name};
+    return FFrontierMember{};
+}
+
+TArray<FFrontierRoom> FFrontierSquad::List() const
+{
+    TArray<FFrontierRoom> Result;
+    for (const auto& Pair : Rooms)
+        if (!Pair.Value.View.bStarted) Result.Add(Pair.Value.View);
+    Result.Sort([](const FFrontierRoom& A,const FFrontierRoom& B){return A.Id<B.Id;});
+    return Result;
+}
+
+bool FFrontierSquad::Invited(int32 RoomId,int32 Id) const
+{
+    const FLobby* Lobby=Rooms.Find(RoomId);
+    return Lobby && Lobby->Invitations.Contains(Id);
+}
+
+bool FFrontierSquad::Eligible(int32 RoomId,int32 Id) const
+{
+    const FLobby* Lobby=Rooms.Find(RoomId);
+    if (Lobby && Lobby->View.bWon)
+        for (const auto& M : Lobby->View.Members)
+            if (M.Id==Id) return !M.bLeft && !M.bIdle;
+    return false;
+}
+
+bool FFrontierSquad::CanAct(int32 Id) const
+{
+    const FLobby* Lobby=Rooms.Find(RoomOf(Id));
+    if (Lobby && Lobby->View.bStarted && !Lobby->View.bFinished)
+        for (const auto& M : Lobby->View.Members)
+            if (M.Id==Id) return !M.bIdle && !M.bLeft && M.Lives>0;
+    return false;
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierCoopPolicyTest,"Frontier.Data.CoopPolicy",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierCoopPolicyTest::RunTest(const FString&)
+{
+    FFrontierSquad S;
+    TestTrue(TEXT("Registered a directory"),S.Register(1,TEXT("Aurora")) && S.Register(2,TEXT("  Łódź_Żuraw  ")) &&
+        S.Register(3,TEXT("Rush")) && S.Register(4,TEXT("Mira")) && S.Register(5,TEXT("Astra")));
+    TestFalse(TEXT("Case cannot duplicate nick"),S.Register(9,TEXT("łÓDŹ_żURAW")));
+    TestFalse(TEXT("Account cannot swap identity"),S.Register(2,TEXT("Raptor")));
+    TestFalse(TEXT("Unknown principal"),S.Create(9,1,1) || S.Invite(9,TEXT("Aurora")) || S.CanAct(9));
+    TestFalse(TEXT("Unknown room"),S.Join(1,7,1) || S.Eligible(7,1) || S.Finish(7,true));
+    TestFalse(TEXT("Retired map"),S.Create(1,16,2));
+    TestFalse(TEXT("Bad role"),S.Create(1,4,6));
+    TestFalse(TEXT("Three decimal digits only"),S.Create(1,4,1,TEXT(" 11")) || S.Create(1,4,1,TEXT("00")) ||
+        S.Create(1,4,1,TEXT("0000")) || S.Create(1,4,1,TEXT("-00")));
+    TestTrue(TEXT("Private and public rooms"),S.Create(1,4,2,TEXT("007")) && S.Create(4,1,1));
+    const int32 Match=S.RoomOf(1),Other=S.RoomOf(4);
+    auto Public=S.List();
+    TestTrue(TEXT("Visible private lobby"),Public.Num()==2 && Public[0].bPrivate && !Public[1].bPrivate);
+    if (Public.Num()!=2) return false;
+    Public[0].bPrivate=false;
+    TestFalse(TEXT("Snapshot cannot open a lock"),S.Join(2,Match,2) || S.Join(2,Match,2,TEXT("700")));
+    TestFalse(TEXT("No shared unassigned guild"),S.InviteGuild(1,3));
+    TestFalse(TEXT("Friendship is required"),S.InviteFriend(1,3));
+    TestFalse(TEXT("Cannot occupy two rooms"),S.Join(1,Other,1));
+    TestTrue(TEXT("Direct Polish nick skips PIN once"),S.Invite(1,TEXT("łÓDŹ_żURAW")) &&
+        S.Invited(Match,2) && S.Join(2,Match,2) && !S.Invited(Match,2));
+    TestFalse(TEXT("Only host can invite, kick or launch"),S.Invite(2,TEXT("Rush")) || S.Kick(2,1) || S.Start(2));
+    TestTrue(TEXT("Join with correct PIN"),S.Join(3,Match,4,TEXT("007")));
+    TestFalse(TEXT("Capacity includes host"),S.Join(5,Match,1,TEXT("007")));
+    TestTrue(TEXT("Kick has no penalty and blocks immediate rejoin"),S.Kick(1,2) && !S.Ban(2) &&
+        !S.Join(2,Match,2,TEXT("007")));
+    TestTrue(TEXT("Friend can be invited back"),S.Friend(2,1) && S.InviteFriend(1,2) && S.Join(2,Match,2));
+    TestTrue(TEXT("Guild invitation"),S.Leave(3) && S.SetGuild(1,21) && S.SetGuild(3,21) &&
+        S.InviteGuild(1,3) && S.Join(3,Match,4) && S.Choose(3,2));
+    const FFrontierRoom Seats=S.Room(Match);
+    TestTrue(TEXT("Host on centre podium, all same class"),Seats.Members.Num()==3 &&
+        Seats.Members[0].Id==1 && Seats.Members[0].Role==2 && Seats.Members[1].Role==2 && Seats.Members[2].Role==2);
+    TestTrue(TEXT("Launch seals roster"),S.Start(1) && !S.Start(1) && S.List().Num()==1 &&
+        !S.Choose(2,3) && !S.Kick(1,2) && !S.Join(5,Match,4,TEXT("007")));
+    TestFalse(TEXT("No early extraction"),S.Finish(Match,true));
+    TestTrue(TEXT("Shared ordered checkpoints"),!S.Checkpoint(Match,2) && S.Checkpoint(Match,1) &&
+        !S.Checkpoint(Match,1) && S.Checkpoint(Match,2) && S.Room(Match).Stage==2);
+    TestTrue(TEXT("Disconnect freezes commands, not damage"),S.CanAct(2) && S.Disconnect(2) &&
+        S.Grace(2)==30 && S.Member(2).bIdle && !S.CanAct(2) && S.Die(2));
+    S.Tick(29.75);
+    TestTrue(TEXT("Reconnect preserves remaining lives"),!S.Disconnect(2) && S.Grace(2)==1 &&
+        S.Reconnect(2) && S.CanAct(2) && S.Member(2).Lives==2 && !S.Grace(2));
+    TestTrue(TEXT("Three lives with no reset or fourth death"),S.Die(2) && S.Die(2) &&
+        !S.Die(2) && !S.CanAct(2) && S.Member(2).Lives==0 && !S.Room(Match).bFinished);
+    TestTrue(TEXT("Host departure transfers host"),S.Leave(1) && S.Ban(1)==180 &&
+        S.Room(Match).Host==3 && S.Room(Match).Members.Num()==3 && S.CanAct(3));
+    TestTrue(TEXT("Penalty applies to another room, invitations and creation"),
+        !S.Join(1,Other,0) && !S.Invite(4,TEXT("Aurora")) && !S.Create(1,4,2));
+    TestTrue(TEXT("Successful extraction waits for final stage"),S.Checkpoint(Match,3) &&
+        !S.Checkpoint(Match,4) && S.Finish(Match,true) && !S.Finish(Match,true));
+    TestTrue(TEXT("Only remaining participants eligible"),!S.Eligible(Match,1) &&
+        S.Eligible(Match,2) && S.Eligible(Match,3) && !S.Eligible(Match,4));
+    TestTrue(TEXT("Results leave without penalty"),S.Leave(2) && S.Leave(3) && !S.Ban(2) &&
+        !S.Ban(3) && !S.Room(Match).Id);
+    S.Tick(179.75);
+    TestTrue(TEXT("Penalty still active"),S.Ban(1)==1 && !S.Join(1,Other,2));
+    S.Tick(.25);
+    TestTrue(TEXT("Boundary allows rejoining"),S.Join(1,Other,2) && S.Join(3,Other,4) && S.Start(4));
+    TestTrue(TEXT("Two disconnected accounts"),S.Disconnect(4) && S.Disconnect(3));
+    S.Tick(30);
+    TestTrue(TEXT("Timeout at exactly 30 seconds"),!S.Reconnect(4) && !S.RoomOf(4) &&
+        S.Ban(4)==180 && S.Ban(3)==180 && S.Room(Other).Host==1 && S.CanAct(1));
+    TestTrue(TEXT("Last player exhausts lives"),S.Die(1) && S.Die(1) && S.Die(1) &&
+        S.Room(Other).bFinished && !S.Room(Other).bWon && !S.Eligible(Other,1) && S.Leave(1));
+    S.RestorePenalty(3,5);
+    S.RestorePenalty(2,500);
+    TestTrue(TEXT("Restored penalty capped and cannot shorten existing penalty"),S.Ban(3)==180 && S.Ban(2)==180);
+    S.Tick(180);
+    TestTrue(TEXT("Pending invitations expire with a host change"),
+        S.Create(1,3,5,TEXT("052")) && S.Join(2,S.RoomOf(1),5,TEXT("052")) && !S.InviteFriend(2,1) &&
+        S.Invite(1,TEXT("Astra")) && S.Leave(1) && !S.Ban(1) &&
+        S.Room(S.RoomOf(2)).Host==2 && !S.Join(5,S.RoomOf(2),2) && S.Leave(2));
+    TestTrue(TEXT("Empty room expires after last disconnect"),
+        S.Create(3,3,0) && S.Start(3) && S.Disconnect(3));
+    const int32 Orphan=S.RoomOf(3);
+    S.Tick(210);
+    TestTrue(TEXT("Large time jump preserves both deadlines"),
+        !S.Room(Orphan).Id && !S.Ban(3) && !S.Grace(3) && !S.RoomOf(3));
+    for (int32 Map=1;Map<=FrontierMissions::Last;++Map)
+    {
+        TestTrue(TEXT("Campaign room"),S.Create(1,Map,5,TEXT("000")));
+        const int32 Id=S.RoomOf(1);
+        TestTrue(TEXT("Gate order and idle extraction"),S.Join(2,Id,5,TEXT("000")) && S.Start(1) &&
+            S.Checkpoint(Id,1) && S.Checkpoint(Id,2) && S.Checkpoint(Id,3) &&
+            S.Disconnect(2) && S.Finish(Id,true) && !S.Eligible(Id,2));
+        if (Map%2)
+        {
+            S.Tick(29.5);
+            TestTrue(TEXT("Rejoin in grace can claim"),S.Reconnect(2) && S.Eligible(Id,2) && S.Leave(2));
+        }
+        else
+        {
+            S.Tick(35);
+            TestTrue(TEXT("Missed grace forfeits despite team victory"),!S.Eligible(Id,2) && S.Ban(2)==175);
+            S.Tick(175);
+        }
+        TestTrue(TEXT("Last exit frees room"),S.Leave(1) && !S.Room(Id).Id);
+    }
+    return true;
+}
+#endif

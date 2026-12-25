@@ -1,0 +1,143 @@
+# Cooked Win64 Development test runner. Each case uses a private -UserDir.
+# .\Tools\CheckCoop.ps1 -UI -MobilePreview
+# .\Tools\CheckCoop.ps1 -UI -Travel
+# .\Tools\CheckCoop.ps1 -Life
+# .\Tools\CheckCoop.ps1 -Route -Maps 1,4,15 -Size 1,2,3 -ForcePilot 1
+[CmdletBinding()]
+param(
+    [string]$Package,
+    [string]$Output,
+    [switch]$UI,
+    [switch]$Travel,
+    [ValidateSet('Arrival','Pay','Forfeit','Timeout')][string]$Outcome='Arrival',
+    [switch]$Life,
+    [switch]$Route,
+    [switch]$Limited,
+    [ValidateNotNullOrEmpty()][ValidateRange(1,15)][int[]]$Maps=(1..15),
+    [ValidateNotNullOrEmpty()][ValidateRange(1,3)][int[]]$Size=@(3),
+    [ValidateRange(0,5)][int]$ForcePilot=1,
+    [switch]$MobilePreview
+)
+$ErrorActionPreference='Stop'
+if (@(@($UI,$Life,$Route) | Where-Object {$_}).Count -ne 1) {throw 'Choose exactly one of -UI, -Life or -Route.'}
+if ($Travel -and !$UI) {throw '-Travel requires -UI.'}
+if ($Outcome -ne 'Arrival' -and !$Travel) {throw '-Outcome requires -UI -Travel.'}
+if ($Limited -and !$Route) {throw '-Limited requires -Route.'}
+$root=Split-Path -Parent $PSScriptRoot
+if (!$Package) {$Package=Join-Path $root 'Builds\Windows'}
+if (!$Output) {$Output=Join-Path $root 'Saved\WindowsQA\Coop'}
+$Package=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Package)
+$Output=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+$exe=Join-Path $Package 'Frontier\Binaries\Win64\Frontier.exe'
+if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {throw "Missing $exe"}
+$packs=Get-ChildItem -LiteralPath (Join-Path $Package 'Frontier\Content\Paks') -Filter '*.pak' -File
+if (!$packs) {throw "Missing cooked content in $Package"}
+
+$ini='-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True'
+if ($MobilePreview) {
+    $ini+=',[/Script/Engine.Engine]:MediumFontName=/Engine/EngineFonts/Roboto.Roboto,[/Script/Engine.Engine]:SmallFontName=/Engine/EngineFonts/Roboto.Roboto'
+}
+$common=@('-unattended','-nosplash','-NoSound','-benchmark','-fps=30','-windowed','-RenderOffscreen',
+    '-NoP4','-NoCrashDialog','-NoLoadingScreen','-NoCrashReportClient','-NoOnlineSubsystem','-NoEOS','-NoNetwork',
+    '-NoAnalytics','-NoEpicPortal','-NoSendAnalytics','-NoScreenMessages','-NoLogTimes','-forcelogflush',
+    '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol',
+    $ini,'-dx11','-NoVSync')
+if ($MobilePreview) {$common+='-FrontierMobileQA'}
+
+function Invoke-FrontierCoopCase {
+    param([string]$Name,[string[]]$Options,[string]$PassPattern,[int]$MinFrames=0,[int]$Mission=0,[int]$PartySize=0)
+    $out=Join-Path $Output $Name
+    [void][IO.Directory]::CreateDirectory($out)
+    $log=Join-Path $out 'Test.log'
+    $flags=$Options+$common+@(('-UserDir="'+$out+'"'),('-abslog="'+$log+'"'))
+    $begin=[DateTime]::UtcNow
+    $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
+    if (!$run.WaitForExit(240000)) {
+        $run.Kill()
+        $run.WaitForExit()
+        throw "Timeout $Name. Check $log"
+    }
+    if ($run.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log -PathType Leaf) -or
+        (Get-Item -LiteralPath $log).LastWriteTimeUtc -lt $begin) {
+        throw "$Name failed or stale log, exit $($run.ExitCode). Check $log"
+    }
+    $report=[IO.File]::ReadAllText($log)
+    $errorPattern='(?im)^Log\w+: (?:Error|Fatal):|Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_(?:CREATURE|RIG) missing|FRONTIER_\w+ FAIL\b|FRONTIER_TRAVERSE|Failed to compile Material|Failed to find shader'
+    $problem=[regex]::Match($report,$errorPattern)
+    if ($problem.Success) {throw "Failure $($problem.Value) in $log"}
+    $pass=[regex]::Matches($report,$PassPattern)
+    if ($pass.Count -ne 1) {throw "Expected one success for $Name. Check $log"}
+    if ($PartySize -gt 0) {
+        $startMap=if ($Mission -gt 0) {$Mission} else {4}
+        $drill=[int]($Mission -gt 0 -and !$Limited)
+        if ([regex]::Matches($report,"FRONTIER_CREW start map=$startMap size=$PartySize drill=$drill\b").Count -ne 1) {
+            throw "Incorrect crew size, map or drill mode. Check $log"
+        }
+    }
+    if ($Mission -gt 0) {
+        $stages=[regex]::Matches($report,"FRONTIER_COOP_STAGE map=$Mission stage=(\d+)\b") |
+            ForEach-Object {$_.Groups[1].Value}
+        if ($Limited -and $pass[0].Value.StartsWith('FRONTIER_LIMIT defeat')) {
+            if ($pass[0].Value -notmatch "size=$PartySize stage=$(@($stages).Count) lives=0 rewards=0") {
+                throw "Inconsistent team defeat in $log"
+            }
+            Write-Output "DEFEAT $Name $($pass[0].Value)"
+            return
+        }
+        if (($stages -join ',') -ne '1,2,3') {throw "Expected checkpoints 1,2,3 in order once each. Check $log"}
+        foreach ($needle in "FRONTIER_FLIGHT END map=$Mission pickup=0 skipped=0",
+                "FRONTIER_ROUTE arena map=$Mission ","FRONTIER_FLIGHT END map=$Mission pickup=1 skipped=0") {
+            if ([regex]::Matches($report,$needle).Count -ne 1) {throw "Expected one $needle in $log"}
+        }
+        Write-Output "PASS $Name stages=1,2,3 $($pass[0].Value)"
+    }
+    else {
+        $screens=Join-Path $out 'Saved\Screenshots\Windows'
+        $shots=@(Get-ChildItem -LiteralPath $screens -Filter '*.png' -File |
+            Where-Object {$_.LastWriteTimeUtc -ge $begin -and $_.Length -gt 4096})
+        if ($shots.Count -lt $MinFrames) {throw "Only $($shots.Count) valid new images for $Name, expected at least $MinFrames. Check $log"}
+        Write-Output "PASS $Name frames=$($shots.Count) $($pass[0].Value)"
+    }
+}
+
+if ($UI -and $Travel) {
+    $argsUI=@('/Game/Maps/RedArsenal','-FrontierLobbyTest','-FrontierCrewTravel','-seconds=20',
+        '-ResX=1280','-ResY=720')
+    if ($Outcome -ne 'Arrival') {$argsUI+="-FrontierCrew$Outcome"}
+    $case="Travel-$Outcome"
+    Invoke-FrontierCoopCase $case $argsUI 'FRONTIER_LOBBY PASS transfer=1\b[^\r\n]*' 9 0 3
+    $logUI=[IO.File]::ReadAllText((Join-Path $Output "$case\Test.log"))
+    if ($Outcome -eq 'Pay' -and ($logUI -notmatch 'FRONTIER_SETTLEMENT PASS owner=1 duplicate=0' -or
+        $logUI -notmatch 'FRONTIER_COOP_PAYOUT size=3 owner=5 saved=1 guests=2')) {throw 'Expected three distinct payouts.'}
+    if ($Outcome -in 'Forfeit','Timeout') {
+        $flag=[int]($Outcome -eq 'Timeout')
+        if ($logUI -notmatch "FRONTIER_FORFEIT PASS timeout=$flag " -or $logUI.Contains('FRONTIER_COOP_PAYOUT')) {
+            throw 'Invalid penalty or premature settlement.'
+        }
+    }
+}
+elseif ($UI) {
+    Invoke-FrontierCoopCase 'UI' @('/Game/Maps/RedArsenal','-FrontierLobbyTest','-seconds=6',
+        '-ResX=1280','-ResY=720') 'FRONTIER_LOBBY PASS\b[^\r\n]*' 6
+}
+elseif ($Life) {
+    Invoke-FrontierCoopCase 'Life' @('/Game/Maps/RedArsenal?Pilot=1?Mission=4?Launch','-FrontierVerify',
+        '-FrontierCoopTest=3','-FrontierCrewLife','-seconds=12','-ResX=1280','-ResY=720') 'FRONTIER_CREW_LIFE PASS\b[^\r\n]*' 2 0 3
+}
+else {
+    foreach ($count in $Size) {
+        foreach ($map in $Maps) {
+            $level=if ($map -eq 1) {'MapOne'} else {'RedArsenal'}
+            $options=@("/Game/Maps/$($level)?Pilot=$($ForcePilot)?Mission=$($map)?Launch",'-FrontierVerify',
+                '-FrontierRoute','-FrontierFlightTest','-FrontierCombat',"-FrontierCoopTest=$count",
+                '-seconds=1800','-ResX=640','-ResY=360','-ExecCmds="showflag.Rendering 0"')
+            if ($Limited) {
+                Invoke-FrontierCoopCase "Limit-$count-$map-$ForcePilot" $options "FRONTIER_(?:LIMIT defeat|ROUTE PASS) map=$map\b[^\r\n]*" 0 $map $count
+            }
+            else {
+                $options+='-FrontierCoopDrill'
+                Invoke-FrontierCoopCase "Route-$count-$map-$ForcePilot" $options "FRONTIER_ROUTE PASS map=$map role=$ForcePilot\b[^\r\n]*" 0 $map $count
+            }
+        }
+    }
+}
