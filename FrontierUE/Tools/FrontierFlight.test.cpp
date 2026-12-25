@@ -1,10 +1,12 @@
 #include "../Source/Frontier/FrontierFlight.h"
 #include "../Source/Frontier/FrontierScore.h"
 #include "../Source/Frontier/FrontierLanding.inl"
+#include "../Source/Frontier/FrontierKestrel.inl"
 #include <cassert>
 #include <cstdio>
 #include <cstdint>
 #include <set>
+#include <vector>
 
 namespace
 {
@@ -57,11 +59,120 @@ struct FInspect
         }
     }
 };
+struct FAssembly
+{
+    int Triangles=0;
+    std::vector<V> Points;
+    void operator()(V A,V B,V C,V D,unsigned Paint)
+    {
+        assert(Paint<=0xFFFFFFu);
+        const auto N=(B-A).Cross(C-A);
+        assert(N.Length()>.0001);
+        const bool Quad=(C-D).Length()>.0001;
+        if (Quad)
+        {
+            const auto M=(C-A).Cross(D-A);
+            assert(N.X*M.X+N.Y*M.Y+N.Z*M.Z>0.);
+        }
+        Triangles+=Quad?2:1;
+        Points.insert(Points.end(),{A,B,C,D});
+    }
+};
+void CheckJetRings()
+{
+    using namespace FrontierKestrel;
+    struct FMesh
+    {
+        int Count=0,Triangles=0,Seams=0;
+        void Face(int A,int B,int C)
+        {
+            // Mirrors the immediate point reads in FShuttleGeometry::Face.
+            for (int I:{A,B,C}) assert(I>=Count-2*JetSides && I>=0 && I<Count);
+            assert(A!=B && B!=C && C!=A);
+            if (B==Count-1 && C==Count-JetSides) ++Seams;
+            ++Triangles;
+        }
+    };
+    for (int Rings:{3,6}) // core and tail
+    {
+        FMesh Mesh;
+        for (int R=0;R<Rings;++R)
+        {
+            Mesh.Count+=JetSides;
+            if (Mesh.Count>JetSides) JoinJetRing(Mesh,Mesh.Count);
+            assert(Mesh.Triangles==R*2*JetSides && Mesh.Seams==R);
+        }
+    }
+    std::puts("PASS: jet core and tail face indices valid at emission, both seams closed");
+}
+V Tilt(V P,double Angle)
+{
+    const double C=std::cos(Angle),S=std::sin(Angle);
+    return {C*P.X-S*P.Z,P.Y,S*P.X+C*P.Z};
+}
+void CheckAirframe()
+{
+    using namespace FrontierFlight;
+    using Model=FrontierKestrel::TAirframe<FAssembly>;
+    FAssembly Hull,Jets,Door,Lights;
+    Model{Hull}.Hull(); Model{Jets}.Turbines(); Model{Door}.Ramp(); Model{Lights}.Status();
+    const int Added=Hull.Triangles+Jets.Triangles+Door.Triangles+Lights.Triangles;
+    assert(Hull.Triangles>600 && Jets.Triangles>300 && Door.Triangles>100 && Lights.Triangles>0);
+    assert(Added<5400);
+    for (const auto& Part:{&Hull,&Lights}) for (V P:Part->Points)
+    {
+        // The aisle floor, doorway and headroom are clear at every station.
+        if (P.X< -117 && P.Z>=92 && P.Z<290) assert(std::abs(P.Y)>52);
+    }
+    constexpr double Radians=FrontierLanding::Turn/360.;
+    for (int Map:{1,2,4,6,9}) for (bool Pickup:{false,true})
+    for (int I=0;I<=int(Duration(Pickup)*30);++I)
+    {
+        const auto State=Sample(Map,Pickup,I/30.f);
+        const double R=-State.Roll*Radians;
+        auto Check=[&](V P)
+        {
+            const V Rolled(P.X,P.Y*std::cos(R)-P.Z*std::sin(R),P.Y*std::sin(R)+P.Z*std::cos(R));
+            const V At=Tilt(Rolled,State.Pitch*Radians);
+            assert(std::isfinite(At.Length()) && std::hypot(At.X,At.Y)<585.);
+            assert(At.Z<=535. && At.Z>=-70.);
+            assert(At.Z+State.Height*100.>=-.01);
+        };
+        for (V P:Hull.Points) Check(P);
+        for (V P:Jets.Points) Check(Tilt(P,State.Hover()*90.*Radians)+V(-214,0,202.5));
+        for (V P:Door.Points) Check(Tilt(P,State.Angle())+V(-300,0,92));
+        for (V P:Lights.Points) Check(P);
+        for (double S:{-1.,1.}) for (double X:{-259.,258.})
+            Check({X,S*144.,100.*State.Retract()});
+    }
+    std::printf("PASS: Kestrel Mk II, %d added triangles, airlock, landing struts and swept volumes\n",Added);
+}
+void CheckCamera(int Map,bool Pickup,float T,const FrontierFlight::FCourse& P)
+{
+    using namespace FrontierFlight;
+    const auto Shot=FrontierKestrel::Frame(Map,Pickup,T,P);
+    assert(Shot.Eye.X> -1240 && Shot.Eye.X<935 && std::abs(Shot.Eye.Y)<905 && Shot.Eye.Z>60);
+    assert((Shot.Eye-Shot.Target).Length()>300);
+    if ((!Pickup && T<Landing) || (Pickup && T>=Sealed)) return;
+    // Include the helmet of the tallest suit and the sole closest to camera.
+    const double F=std::tan(Shot.Vertical*FrontierLanding::Turn/720.);
+    const V Forward=(Shot.Target-Shot.Eye).Unit();
+    const V Up=Forward.Cross(FrontierLanding::Up.Cross(Forward)).Unit();
+    for (double Z:{0.,206.}) for (double X:{-30.,30.})
+    {
+        const V Ray=V(100.*P.Walker+X,0,100.*Floor(P.Walker)+Z)-Shot.Eye;
+        const double D=Ray.X*Forward.X+Ray.Y*Forward.Y+Ray.Z*Forward.Z;
+        const double Screen=(Ray.X*Up.X+Ray.Y*Up.Y+Ray.Z*Up.Z)/(D*F);
+        assert(D>200 && Screen>-.75 && Screen<.93);
+    }
+}
 }
 
 int main()
 {
     using namespace FrontierFlight;
+    CheckJetRings();
+    CheckAirframe();
     std::set<std::uint64_t> Geometry;
     for (int Mission=1;Mission<=16;++Mission)
     {
@@ -94,6 +205,10 @@ int main()
         {
             const float T=std::min(DurationSec,float(I)/FPS);
             const auto P=Sample(Map,Pickup,T);
+            CheckCamera(Map,Pickup,T,P);
+            assert(P.Brace>=0 && P.Brace<=1 && std::abs(P.Look)<=14 && P.Carry>=-31 && P.Carry<=-10);
+            assert(P.BoardingClear()==(T>=Landing && (!Pickup || T<=Sealed)));
+            assert(P.Height+P.Retract()>=0);
             assert(P.Door>=0 && P.Door<=1 && P.Gear>=0 && P.Gear<=1 && P.Height>=-.039f);
             assert(P.Thrust>=0 && P.Thrust<=1 && P.Hover()>=0 && P.Hover()<=1);
             assert(P.Fade>=0 && P.Fade<=1);

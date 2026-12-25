@@ -242,16 +242,15 @@ void AFrontierHUD::DrawHUD()
             (P->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
     if (P->Life<=0)
     {
-        // Keep the fall visible through the centre. The retry button stays
-        // live at its original hit box while the two status lines extend.
+        // The fall is framed in the middle. Put the retry strip below the body.
         const float Mid=Total*.5f,Y=H/Scale*.5f;
         const float Recover=FrontierRewards::Ease(P->WorldFx.DownAge/.62f);
         Block(0,0,Total,H/Scale,{.015f,.006f,.01f,.15f+.19f*Recover});
-        Block(Mid-257,Y-176,514,94,HudPanelTint);
+        Block(Mid-257,Y+192,514,58,HudPanelTint);
         const float Bar=64.f+193.f*Recover;
-        Block(Mid-Bar,Y-176,Bar*2.f,4,Danger);
-        Text(EN?TEXT("PILOT DOWN"):TEXT("POLEGŁEŚ"),Mid-240,Y-143,480,22,Danger,.5f);
-        Text(EN?TEXT("Return to the checkpoint"):TEXT("Powrót do punktu kontrolnego"),Mid-240,Y-107,480,15,Ice,.5f);
+        Block(Mid-Bar,Y+192,Bar*2.f,4,Danger);
+        Text(EN?TEXT("PILOT DOWN"):TEXT("POLEGŁEŚ"),Mid-239,Y+223,188,19,Danger);
+        Text(EN?TEXT("Return to the checkpoint"):TEXT("Powrót do punktu kontrolnego"),Mid-58,Y+223,294,15,Ice,1);
         const float RetryY=Y+FrontierRewards::Center(false);
         Block(Mid-257,RetryY-35,514,70,HudPanelTint);
         Block(Mid-250,RetryY-28,500,56,Gold);
@@ -285,18 +284,18 @@ void AFrontierHUD::DrawHUD()
         FString TopLine,BottomLine;
         FrontierStory::Split(Message,TopLine,BottomLine);
         // Offset towards movement so the right-hand jump/fire buttons stay clear.
-        const float X=Total*.5f-357,Y=H/Scale-152;
+        const float X=Total*.5f-312,Y=H/Scale-201;
         const auto Accent=StoryReply || P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:HudSignalTint;
-        Block(X,Y,584,81,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
-        Block(X,Y,3,81,Accent);
-        Text(Speaker.ToUpper(),X+16,Y+16,395,11,Accent);
-        Text(FString::Printf(TEXT("%s   /   %02d"),StoryReply?(EN?TEXT("SQUAD"):TEXT("DRUŻYNA")):TEXT("COM"),Arena.Id),X+411,Y+16,156,10,Ice,1);
-        Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?49:39),550,13,HudPaperTint);
-        if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+61,550,13,HudPaperTint);
+        Block(X,Y,532,73,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
+        Block(X,Y,3,73,Accent);
+        Text(Speaker.ToUpper(),X+16,Y+14,325,11,Accent);
+        Text(FString::Printf(TEXT("%s   /   %02d"),StoryReply?(EN?TEXT("SQUAD"):TEXT("DRUŻYNA")):TEXT("COM"),Arena.Id),X+360,Y+14,156,10,Ice,1);
+        Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?46:36),500,13,HudPaperTint);
+        if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+56,500,13,HudPaperTint);
     }
     if (!P->bCleared && P->RadioTime<=0 && !P->PilotSubtitle.IsEmpty())
     {
-        const float X=Total*.5f-290,Y=H/Scale-135;
+        const float X=Total*.5f-290,Y=H/Scale-193;
         Block(X,Y,500,63,FLinearColor(.003f,.012f,.026f,.91f));
         const bool Reply=Data.Classes.IsValidIndex(P->ReplySpeaker);
         const auto& Speaker=Reply?Data.Classes[P->ReplySpeaker]:Kit;
@@ -311,8 +310,8 @@ void AFrontierHUD::DrawHUD()
     DrawRect(HudPanelTint,0,H-46*Scale,W,46*Scale);
     const bool bStart = P->CanChoose();
     const TCHAR* Hint=P->Preferences->bAutoAim
-        ? (EN?TEXT("WASD   move       Q / E   turn       Aim assist + auto fire       F   jump       Shift   dodge"):
-              TEXT("WASD   ruch       Q / E   obrót       Asysta + ogień AUTO       F   skok       Shift   unik"))
+        ? (EN?TEXT("WASD   move     Q / E   turn     AUTO + Space   fire     F   jump     Shift   dodge     7 / 8 / 9   medkits"):
+              TEXT("WASD   ruch     Q / E   obrót     AUTO + Spacja   ogień     F   skok     Shift   unik     7 / 8 / 9   apteczki"))
         : (EN?TEXT("WASD   move       Q / E   turn       Space   fire       F   jump       Shift   dodge"):
               TEXT("WASD   ruch       Q / E   obrót       Spacja   ogień       F   skok       Shift   unik"));
         if(bStart) Hint=EN?TEXT("Class    1  Scout     2  Assault     3  Medic     4  Technician     5  Titan     6  Breacher"):

@@ -1,6 +1,8 @@
 #include "FrontierCreature.h"
 #include "FrontierMobile.h"
 #include "FrontierReaction.h"
+#include "FrontierDeathMotion.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
@@ -286,7 +288,9 @@ namespace FrontierCreature
                 Normals[I]=Uniform[V.Bone] ? Joint.TransformVectorNoScale(V.Value) :
                     Joint.TransformVectorNoScale(V.Value*Inv[V.Bone]).GetSafeNormal();
             }
-            const double Floor=Fall==0.f ? Rig.Base:FMath::Lerp(Rig.Base,Low,Fall);
+            // Preserve the initial height of hovering species but prevent a
+            // tilted arm or leg from passing through the floor on the way down.
+            const double Floor=Fall==0.f?Rig.Base:FMath::Min(Low,FMath::Lerp(Rig.Base,Low,Fall));
             const int32 Num=Rig.Bind.Num();
             P.SetNumUninitialized(Num,EAllowShrinking::No);
             N.SetNumUninitialized(Num,EAllowShrinking::No);
@@ -402,27 +406,43 @@ void FFrontierCreature::Hide(float Time,bool Dead)
     if(!Part)return;
     if(Dead && Part->IsVisible())
     {
-        if(Death<0)Death=Time;
+        const bool Start=Death<0;
+        if(Start)Death=Time;
         const float Age=Time-Death;
         const FrontierReaction::FDown Fall(Age,Model>=26);
         if(Fall.Sink<1)
         {
             const auto* Rig=FrontierCreature::Get(Model);
             const double Height=Part->GetComponentScale().Z*Rig->Height;
-            const FVector Away=Death-HitAt<.31f?Blow:-Part->GetForwardVector();
-            const float Slide=FrontierReaction::Smooth(Fall.T/.77f);
-            const double Drift=.115*Slide+.024*Fall.Settle;
-            Part->SetWorldLocation(LastFeet+Away*(Height*Drift)+FVector(0,0,Height*(.032*Fall.Settle-1.08*Fall.Sink)));
+            if(Start)
+            {
+                LastFeet=Part->GetComponentLocation();
+                if(Death-HitAt>=.31f || Blow.IsNearlyZero())
+                {
+                    Blow=-Part->GetForwardVector();
+                    Force=.4f;
+                }
+                Blow=(Blow+Lean*.28).GetSafeNormal2D();
+                SlideLimit=FrontierDeathMotion::FThrow(1.,Height,Force,Model>=26).Slide;
+                const FVector From=LastFeet+FVector(0,0,Height*.28);
+                FHitResult Hit;
+                if(Part->GetWorld()->SweepSingleByChannel(Hit,From,From+Blow*SlideLimit,FQuat::Identity,
+                   ECC_Visibility,FCollisionShape::MakeSphere(float(Height*.15)),
+                   FCollisionQueryParams(SCENE_QUERY_STAT(FrontierWreck),false,Part->GetOwner())))
+                    SlideLimit=FMath::Max(0.,Hit.Distance-1.);
+            }
+            const FrontierDeathMotion::FThrow Drift(Age,Height,Force,Model>=26);
+            Part->SetWorldLocation(LastFeet+Blow*FMath::Min(SlideLimit,Drift.Slide)+
+                FVector(0,0,Drift.Height-Height*1.08*Fall.Sink));
             // Leave a static wreck for a moment, then sink it out of the scene
             // without re-skinning the entire mesh during the hold or cleanup.
             if(Time-Last>=.028f && Last-Death<=(Model>=26?1.18f:.74f))
             {
                 Last=Time;
-                const FVector Local=Part->GetComponentQuat().UnrotateVector(Away);
-                const float Bend=.24f*(1.f-Fall.Drop)-.078f*Fall.Settle;
-                FrontierCreature::Scratch().Skin(*Part,*FrontierCreature::Get(Model),
+                const FVector Local=Part->GetComponentQuat().UnrotateVector(Blow);
+                FrontierCreature::Scratch().Skin(*Part,*Rig,
                     Time*12+Model,Step,Walk,0,0,1-FMath::Min(1.f,Age*8),Fall.Drop,false,
-                    FVector3f(Local)*Bend,Cold);
+                    FVector3f(Local)*Drift.Bend,Cold);
             }
             return;
         }

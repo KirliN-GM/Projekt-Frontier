@@ -4,6 +4,17 @@
 #include "FrontierMenuSave.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
+void AFrontierPilot::UseFirstAid(int32 Slot)
+{
+    if (!CanRecordCareer() || Life<=0 || bCleared || Deck.bOpen || Deck.bPaused || Deck.bSuppressFire ||
+        Shuttle || Range.Active() || Patrol.Panel!=INDEX_NONE || !Campaign.Classes.IsValidIndex(RoleIndex) ||
+        Career->Kits(Slot)<=0 || Life>=Campaign.Classes[RoleIndex].HP) return;
+    if (!Career->UseKit(Slot,Life,Campaign.Classes[RoleIndex].HP)) { bCareerWriteError=true; return; }
+    AidSlot=Slot;
+    AidFeedback=.44f;
+    PlayCue(TEXT("Medic"));
+}
+
 void AFrontierPilot::Spot(int32 Id)
 {
     if (CanRecordCareer()) Career->Observe(Id);
@@ -45,11 +56,14 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
             FrontierEncounters::XP(Map.KillXP-Map.BossXP,Budget,Earned);
         const int32 Credits=Career->GetCredits(),Premium=Career->GetPremium();
         const int32 Count=Career->GetItems().Num();
+        const int32 SmallBefore=Career->Kits(0)+Career->Kits(1),LargeBefore=Career->Kits(2);
         const TArray<int32> Materials=Career->GetMaterials();
         if (Career->RecordEvacuation(RoleIndex,XP,Map.MainCredits+(bSide?Map.SideCredits:0),MapId,&Defeated,WorldFx.Supplies()))
         {
             bChest=true;
             SumXP=XP;
+            SumSmall=Career->Kits(0)+Career->Kits(1)-SmallBefore;
+            SumLarge=Career->Kits(2)-LargeBefore;
             SumCredits=Career->GetCredits()-Credits;
             SumPremium=Career->GetPremium()-Premium;
             for (int32 I=0;I<Materials.Num();++I) SumMats+=Career->GetMaterials()[I]-Materials[I];

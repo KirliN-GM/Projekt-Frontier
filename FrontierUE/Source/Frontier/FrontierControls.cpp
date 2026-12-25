@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierCareer.h"
 #include "FrontierGlyphs.h"
 #include "FrontierMenuSave.h"
 #include "Engine/Canvas.h"
@@ -34,7 +35,8 @@ void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Confi
         // Keep health, objectives, editor tabs, FPS counter and reticle visible.
         if (B.Center.Y-Y<226*Scale && (B.Center.X-X<ToolbarLeft || B.Center.Y+Y>178*Scale)) return false;
         if (B.Overlaps({Middle,FVector2D(80,82)*Scale,0},8*Scale)) return false;
-        if (B.Overlaps({{Middle.X-96*Scale,H-168*Scale},FVector2D(438,61)*Scale,0},6*Scale)) return false;
+        if (B.Overlaps({AidCenter,FVector2D(186,48)*Scale,0},6*Scale)) return false;
+        if (B.Overlaps({{Middle.X-65*Scale,H-234*Scale},FVector2D(293,42)*Scale,0},6*Scale)) return false;
         for (int32 I=0;I<2;++I)
         {
             if (B.Overlaps({Hat[I],FVector2D::ZeroVector,StickReach[I]},4*Scale)) return false;
@@ -54,7 +56,6 @@ void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Confi
         const auto Strip=Bounds(IndexOf(EControl::Weapon),Weapon);
         for (const int32 I:Order)
         {
-            if (Buttons[I]==EControl::Fire && !bManualFire) continue;
             FFootprint B=Bounds(I,*Keys[I]);
             const auto Free=[&]()
             {
@@ -103,7 +104,6 @@ void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Confi
             const FFootprint Label{Hat[Side]+FVector2D(0,StickRadius[Side]+20*Scale),FVector2D(66,24)*Scale,0};
             for (const int32 I:Order)
             {
-                if (!bManualFire && Buttons[I]==EControl::Fire) continue;
                 const auto B=Bounds(I,*Keys[I]);
                 if (!B.Overlaps(Stick,4*Scale) && !B.Overlaps(Label,4*Scale)) continue;
                 const double Edge=StickRadius[Side]+36*Scale;
@@ -119,7 +119,7 @@ void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Confi
     {
         Fallback[I]=*Keys[I];
         const auto& P=Config.Custom[I];
-        if ((!bManualFire && Buttons[I]==EControl::Fire) || P.X<0 || P.Y<0) continue;
+        if (P.X<0 || P.Y<0) continue;
         const FVector2D Target(P.X*W,P.Y*H);
         if (Valid(Bounds(I,Target)))
         {
@@ -136,7 +136,7 @@ void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Confi
             const FFootprint B=Bounds(I,*Keys[I]);
             for (int32 J=0;J<ButtonCount;++J)
             {
-                if (J==I || (!bManualFire && Buttons[J]==EControl::Fire)) continue;
+                if (J==I) continue;
                 if (!B.Overlaps(Bounds(J,*Keys[J]),6*Scale)) continue;
                 *Keys[I]=Fallback[I];
                 Changed[I]=false;
@@ -237,8 +237,7 @@ EStickResult FStickEditor::Input(float W,float H,FVector2D Point,bool Pressed,bo
             if (Next || Panel.Select(false).IsInsideOrOn(Point))
             {
                 constexpr int32 Count=ButtonCount+2;
-                do Selected=(Selected+(Next?1:Count-1))%Count;
-                while (!Draft.bManualFire && Selected==2+IndexOf(EControl::Fire));
+                Selected=(Selected+(Next?1:Count-1))%Count;
                 return EStickResult::None;
             }
             if (Plus || Panel.SizeStep(false).IsInsideOrOn(Point))
@@ -563,7 +562,29 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         Caption(Center+FVector2D(0,Side*.22f*S),Timer>0?FString::Printf(TEXT("%.1f s"),Timer):Str,
             Timer>0?Amber:White,1.28f*Factor,false);
     };
-    if (Layout.bManualFire)
+    if(Editing || (Pilot.Life>0 && !Pilot.bCleared))
+    for (int32 I=0;I<3;++I)
+    {
+        const auto C=Layout.Pocket(I);
+        const int32 Count=Pilot.Career?Pilot.Career->Kits(I):0;
+        const bool Used=!Editing && Pilot.AidSlot==I && Pilot.AidFeedback>0;
+        const auto Tint=Used?White:(Count||Editing)?(I==2?Amber:Aqua):FLinearColor(.35f,.48f,.54f);
+        auto Bar=[&](float X,float Y,float Width,float Height,FLinearColor Tone)
+        {
+            DrawRect(Dim(Tone),C.X+X*S,C.Y+Y*S,Width*S,Height*S);
+        };
+        Bar(-59,-46,118,92,Used?FLinearColor(.02f,.36f,.25f):FLinearColor(.008f,.025f,.042f,.93f));
+        Bar(-59,-46,118,3,Tint);
+        Bar(-45,-21,28,8,Tint);
+        Bar(-35,-31,8,28,Tint);
+        Caption(C+FVector2D(19,-17)*S,I==2?TEXT("80%"):TEXT("50%"),Tint,1.58f,false);
+        Bar(-46,5,92,1,FLinearColor(.20f,.30f,.35f));
+#if !PLATFORM_ANDROID && !PLATFORM_IOS
+        Caption(C+FVector2D(-32,24)*S,FString::FromInt(7+I),Tint,1.22f,false);
+#endif
+        const auto Amount=Count>9999?TEXT("9999+"):FString::Printf(TEXT("x%d"),Count);
+        Caption(C+FVector2D(14,24)*S,Amount,Count?White:Tint,Count>999?1.18f:1.55f,false);
+    }
     {
         const auto Trigger=Layout.Trigger;
         const bool Shooting=ActiveKey(Key::Fire);

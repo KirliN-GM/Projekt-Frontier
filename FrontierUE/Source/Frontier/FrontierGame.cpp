@@ -196,6 +196,9 @@ void AFrontierPilot::BeginPlay()
         }
 #endif
         SetupDeck();
+#if WITH_DEV_AUTOMATION_TESTS
+        if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRescueTest"))) WorldFx.VerifyRescue(*this);
+#endif
         if (bCheckRun) BeginFlight(false);
         return;
     }
@@ -221,6 +224,9 @@ void AFrontierPilot::BeginPlay()
         VerifyAutoBalance();
 #endif
     SetupDeck();
+#if WITH_DEV_AUTOMATION_TESTS
+    if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRescueTest"))) WorldFx.VerifyRescue(*this);
+#endif
     if (bCheckRun) BeginFlight(false);
 }
 
@@ -399,15 +405,19 @@ FVector AFrontierPilot::TraceAim() const
     return TraceShot(FiringDirection());
 }
 
-FVector AFrontierPilot::TraceShot(const FVector& Ray) const
+FVector AFrontierPilot::TraceShot(const FVector& Ray,UPrimitiveComponent** First) const
 {
+    if(First) *First=nullptr;
     const FVector Origin=GetActorLocation()+FVector(0,0,25);
     const FVector End=Origin+Ray*(100.f*Campaign.Classes[RoleIndex].Range);
     FHitResult Result;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierFire),false,this);
     if (GetWorld()->LineTraceSingleByChannel(Result,Origin,MuzzleLocation(),ECC_Visibility,Params)
         || GetWorld()->LineTraceSingleByChannel(Result,Origin,End,ECC_Visibility,Params))
+    {
+        if(First) *First=Result.GetComponent();
         return Result.ImpactPoint;
+    }
     return End;
 }
 
@@ -563,7 +573,9 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
         for(int32 N=0;N<Count;++N)
         {
             const FVector Ray=Pattern.Ray(N);
-            FVector End=Scatter || (Preferences->ViewMode==0 && !bAutomatic) ? TraceShot(Ray) : AimEnd;
+            UPrimitiveComponent* First=nullptr;
+            const FVector Solid=TraceShot(Ray,&First);
+            FVector End=Solid;
             const double Limit=FVector::DotProduct(End-Origin,Ray);
             if (Scatter && (Limit<=0. || !FVector::PointsAreNear(End,Origin+Ray*Limit,.5)))
             {
@@ -588,7 +600,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
                 }
             }
             if (!N) ShotEnd=End;
-            WorldFx.Impact(*this,End,Part);
+            WorldFx.Impact(*this,End,Part,End.Equals(Solid,.001)?First:nullptr);
             if (Life<=0) return;
         }
         Flash = .052f;

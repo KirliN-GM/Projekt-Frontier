@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierRoute.h"
+#include "FrontierCareer.h"
 #include "UnrealClient.h"
 #include "FrontierMenuSave.h"
 #include "Camera/CameraComponent.h"
@@ -36,6 +37,32 @@ void AFrontierPilot::InspectFrame()
     ++FrameIndex;
     if (TestRoute)
     {
+        // Optional matching tests. Ordinary routes never spend items. The
+        // separate verification profile exercises the real write path on use.
+        auto& Trial=*TestRoute;
+        if (FrameIndex==1 && bCheckRun && FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),Trial.AidTrial))
+        {
+            for(int32 N=0;N<128 && (Career->Kits(0)<2 || Career->Kits(1)<2 || !Career->Kits(2));++N)
+                if(!Career->RecordEvacuation(RoleIndex,0,0,MapId)) break;
+            if(Career->Kits(0)<2 || Career->Kits(1)<2 || !Career->Kits(2))
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_KIT_TRIAL missing stock"));
+        }
+        if (bCheckRun && Trial.AidTrial==1 && !bCleared && !Shuttle && Life>0)
+        {
+            const float Max=Campaign.Classes[RoleIndex].HP;
+            const int32 Slot=Life<=Max*.22f && !Trial.LargeUsed?2:
+                Life<=Max*.48f && Trial.SmallUsed<4?Trial.SmallUsed%2:
+                Life<=Max*.30f && !Trial.LargeUsed?2:INDEX_NONE;
+            if(Slot!=INDEX_NONE)
+            {
+                if (!Career->UseKit(Slot,Life,Max))
+                {
+                    UE_LOG(LogTemp,Error,TEXT("FRONTIER_KIT_TRIAL use failed"));
+                }
+                else if(Slot==2) ++Trial.LargeUsed;
+                else ++Trial.SmallUsed;
+            }
+        }
 #include "FrontierRouteAudit.inl"
         return;
     }

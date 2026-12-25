@@ -7,7 +7,8 @@
 // Lengths from HangarHudSkin in Unity (reference resolution 1920 x 1080).
 namespace FrontierTouch
 {
-    enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Swap, Camera, Menu, Settings, Fire, Weapon };
+    enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Swap, Camera, Menu, Settings, Fire, Weapon,
+        KitLeft,KitMiddle,KitRight };
     // Keep this order stable. Additional controls must not renumber old saves.
     constexpr int32 ButtonCount=9;
     constexpr EControl Buttons[ButtonCount]={EControl::Jump,EControl::Dodge,EControl::Power,
@@ -39,7 +40,7 @@ namespace FrontierTouch
         int32 ButtonSize[ButtonCount];
         FVector2D Custom[ButtonCount];
         bool bCustom=false;
-        bool bManualFire=true;
+        bool bManualFire=true; // Pro stick mode. Physical trigger is available in both modes.
         explicit FStickConfig(const UFrontierMenuSave* Preferences=nullptr)
         {
             for (auto& V:Custom) V={-1,-1};
@@ -105,6 +106,13 @@ namespace FrontierTouch
         int32 MoveSensitivity, AimSensitivity;
         FVector2D Hat[2], Trigger, Jump, Dodge, Power, Menu, Swap, Camera, Settings, Weapon;
         float Unit[ButtonCount];
+        FVector2D AidCenter;
+        FVector2D Pocket(int32 I) const { return AidCenter+FVector2D((I-1)*126*Scale,0); }
+        bool InPocket(FVector2D P,int32 I) const
+        {
+            const auto D=P-Pocket(I);
+            return FMath::Abs(D.X)<=60*Scale && FMath::Abs(D.Y)<=48*Scale;
+        }
         float ButtonScale(EControl Key) const { return Unit[IndexOf(Key)]; }
         static float ToolbarReserve(const UFrontierMenuSave* Preferences)
         {
@@ -174,6 +182,7 @@ namespace FrontierTouch
             const float Floor=H-82*Scale;
 #endif
             const float Right=W-X;
+            AidCenter={W*.5,Floor-50*Scale};
             for (int32 I=0;I<2;++I)
             {
                 const float R=Radius*FMath::Clamp(Config.Size[I],FStickConfig::MinSize,FStickConfig::MaxSize);
@@ -183,7 +192,9 @@ namespace FrontierTouch
                 const float Reach=FMath::Min(R*156.f/144.f,288*Scale);
                 StickReach[I]=Reach;
                 const float MinX=R+36*Scale;
-                const float MaxX=.5f*W-120*Scale-Reach;
+                // Large sticks sit higher. Only their lower arc reaches the belt.
+                const float Reserve=FMath::Max(145*Scale,195*Scale-.43f*FMath::Max(0.f,Reach-172*Scale));
+                const float MaxX=.5f*W-Reserve-Reach;
                 const auto& P=Config.Center[I];
                 const float DefaultX=FMath::Max(X,R+40*Scale);
                 Hat[I].X=FMath::Clamp(P.X>=0?float(P.X)*W:(I?W-DefaultX:DefaultX),I?W-MaxX:MinX,I?W-MinX:MaxX);
@@ -227,12 +238,12 @@ namespace FrontierTouch
                     FMath::Abs(Delta.Y-StickRadius[1]-20*Scale)>120*Scale;
             };
             if (ClearOfStick(Jump) && ClearOfStick(Dodge) && ClearOfStick(Power) &&
-                (!bManualFire || ClearOfStick(Trigger))) return;
-            // The 224 x 210 (minimum) spacing leaves at least four cells clear
-            // even at 200%. Pick the nearest free cell to each original action.
+                ClearOfStick(Trigger)) return;
+            // Tighten the bottom row to keep all four cells outside the belt
+            // even on a narrow phone with a fully enlarged aiming stick.
             FVector2D* Actions[]={&Jump,&Dodge,&Power,&Trigger};
             uint32 Taken=0;
-            for (int32 I=0;I<(bManualFire?4:3);++I)
+            for (int32 I=0;I<4;++I)
             {
                 int32 Best=INDEX_NONE;
                 double Distance=MAX_dbl;
@@ -240,10 +251,11 @@ namespace FrontierTouch
                 for (int32 Cell=0;Cell<16;++Cell)
                 {
                     if (Taken&(1u<<Cell)) continue;
-                    const FVector2D Point(W-(104+224*(Cell%4))*Scale,
-                        264*Scale+(Cell/4)*(Floor-368*Scale)/3.f);
+                    const FVector2D Point(W-(96+(Cell>=12?192:226)*(Cell%4))*Scale,
+                        233*Scale+(Cell/4)*(Floor-329*Scale)/3.f);
                     // Prefer not to cover the radio panel on short screens.
                     const bool Radio=Point.X<W*.5+440*Scale && Point.Y>Floor-295*Scale;
+                    if(Point.X<W*.5+282*Scale && Point.Y>Floor-196*Scale) continue;
                     const double D=(*Actions[I]-Point).SizeSquared()+(Radio?FMath::Square(1600*Scale):0.);
                     if (D>=Distance || !ClearOfStick(Point)) continue;
                     Distance=D;
@@ -257,12 +269,14 @@ namespace FrontierTouch
         bool WeaponKey=false;
         EControl Hit(FVector2D Pos) const
         {
+            for(int32 I=0;I<3;++I)
+                if(InPocket(Pos,I)) return EControl(int32(EControl::KitLeft)+I);
             auto Near=[&](FVector2D C,float R){ return (C-Pos).SizeSquared() <= FMath::Square(R); };
             if (Near(Hat[0],StickRadius[0])) return EControl::Left;
             if (Near(Hat[1],StickRadius[1])) return EControl::Right;
             for (int32 I=0;I<ButtonCount;++I)
             {
-                if ((!bManualFire && Buttons[I]==EControl::Fire) || (!WeaponKey && Buttons[I]==EControl::Weapon)) continue;
+                if (!WeaponKey && Buttons[I]==EControl::Weapon) continue;
                 if (Bounds(I,Position(I)).Contains(Pos)) return Buttons[I];
             }
             return EControl::None;
@@ -335,6 +349,7 @@ namespace FrontierTouch
     struct FState
     {
         bool WeaponPressed=false;
+        int32 AidPressed=INDEX_NONE;
         float LookY=0;
         EControl Captured[FSample::Fingers+1] = {};
         FVector2D Stick[2] = {};
@@ -348,6 +363,7 @@ namespace FrontierTouch
                   FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Swap, bool& Menu, bool& Camera, bool& Settings, bool AutoFire=true)
         {
             WeaponPressed=false;
+            AidPressed=INDEX_NONE;
             LookY=0;
             // Release before acquisition so a second contact can take over on the same frame.
             for (int32 I=0;I<=FSample::Mouse;++I)
@@ -362,7 +378,9 @@ namespace FrontierTouch
                 {
                     const EControl Key=Layout.Hit(Sample.Point);
                     if (Key!=EControl::None && !Held(Key)) Owner=Key;
-                    else if (Layout.bManualFire && I==FSample::Mouse && Key==EControl::None) Owner=EControl::Fire;
+                    else if (I==FSample::Mouse && Key==EControl::None) Owner=EControl::Fire;
+                    if(Owner>=EControl::KitLeft && Owner<=EControl::KitRight && AidPressed==INDEX_NONE)
+                        AidPressed=int32(Owner)-int32(EControl::KitLeft);
                     Motion.bJump |= Owner==EControl::Jump;
                     Motion.bDodge |= Owner==EControl::Dodge;
                     Ability |= Owner==EControl::Power;
@@ -372,7 +390,7 @@ namespace FrontierTouch
                     Camera |= Owner==EControl::Camera;
                     Settings |= Owner==EControl::Settings;
                 }
-                Fire |= Layout.bManualFire && Owner==EControl::Fire;
+                Fire |= Owner==EControl::Fire;
                 if (Owner!=EControl::Left && Owner!=EControl::Right) continue;
                 const int32 Index=Owner==EControl::Left ? 0 : 1;
                 // Preserve ownership even when dragged out of the ring or across the other stick.

@@ -104,6 +104,10 @@ private:
     FFrontierDebrief Debrief;
     int32 MapId = FrontierMissions::Last;
     int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
+    int32 SumSmall = 0, SumLarge = 0;
+    float AidFeedback=0;
+    int32 AidSlot=INDEX_NONE;
+    void UseFirstAid(int32 Slot);
     int32 OutcomeFirst = INDEX_NONE;
     TArray<int32> Defeated;
     void NoteKill(int32 Species);
@@ -152,7 +156,7 @@ private:
     bool bEyes = false;
     FVector AimEnd = FVector::ZeroVector;
     FVector TraceAim() const;
-    FVector TraceShot(const FVector& Ray) const;
+    FVector TraceShot(const FVector& Ray,UPrimitiveComponent** First=nullptr) const;
     int32 AutoTarget = INDEX_NONE;
     FVector AssistRay = FVector::ForwardVector;
     bool AutoAim(float Seconds, bool bManualLook);

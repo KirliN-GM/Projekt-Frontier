@@ -11,6 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 #if WITH_DEV_AUTOMATION_TESTS
+#include "FrontierMenuSave.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #endif
@@ -86,6 +87,22 @@ FVector AFrontierPilot::VisualMuzzle() const
 void AFrontierPilot::UpdatePose(float Seconds,const FFrontierMotion::FStep& Step)
 {
     using namespace FrontierRig;
+#if WITH_DEV_AUTOMATION_TESTS
+    const bool DeathAudit=bCheckRun && Seconds>0 && FParse::Param(FCommandLine::Get(),TEXT("FrontierDeathAudit"));
+    if(DeathAudit && FrameIndex==6)
+    {
+        int32 Mode=1;
+        FParse::Value(FCommandLine::Get(),TEXT("FrontierDeathView="),Mode);
+        Preferences->ViewMode=FMath::Clamp(Mode,0,2);
+    }
+    if(DeathAudit && FrameIndex==36 && Life>0)
+    {
+        Life=0;
+        PilotMotion.Stop();
+        GetCharacterMovement()->DisableMovement();
+        WorldFx.ArmorHit(*this,Feet()+GetActorForwardVector()*420.+GetActorRightVector()*185.+FVector(0,0,120),60.f);
+    }
+#endif
     const bool Rolling=Life>0 && PilotMotion.Dodging();
     const bool Heavy=RoleIndex==4 || RoleIndex==5;
     const auto* Move=GetCharacterMovement();
@@ -103,22 +120,8 @@ void AFrontierPilot::UpdatePose(float Seconds,const FFrontierMotion::FStep& Step
     const FrontierBodyMotion::FRoll Roll(Rolling?PilotMotion.Progress():0.,Gait.RollX,Gait.RollY,Heavy);
     const float Tuck=float(Roll.Tuck);
     FQuat Fold=FQuat::Identity;
-    double Lowering=Roll.Sink;
-    if(Life<=0)
-    {
-        // The capsule remains fixed for retry. The body pitches back, knees
-        // fold, and the last incoming bearing biases the shoulder roll.
-        const FrontierReaction::FDown D(WorldFx.DownAge,Heavy);
-        const double Lean=88.*D.Drop-4.*D.Settle;
-        const double Side=WorldFx.DownSide*D.Drop;
-        Fold=FRotator(Lean,16.*Side,11.*Side).Quaternion();
-        Lowering=(Heavy?55.:62.)*(1.-FMath::Cos(FMath::DegreesToRadians(Lean)))-2.*D.Settle;
-        // Death freezes the capsule, even in mid-jump. Only the visual rig
-        // continues to fall to the deck sampled at the instant of impact.
-        Lowering+=FMath::Min(WorldFx.DownDistance,
-            .5*FrontierReaction::Gravity*WorldFx.DownAge*WorldFx.DownAge);
-    }
-    else if (Rolling)
+    const double Lowering=Roll.Sink;
+    if (Rolling)
     {
         Fold=FQuat(FVector(-Gait.RollY,Gait.RollX,0).GetSafeNormal(SMALL_NUMBER,FVector::RightVector),
             2.*UE_DOUBLE_PI*Roll.Turns);
@@ -126,13 +129,29 @@ void AFrontierPilot::UpdatePose(float Seconds,const FFrontierMotion::FStep& Step
     Suit->SetRelativeLocationAndRotation(Fold.RotateVector(FVector(0,0,-98))-FVector(0,0,Lowering),Fold);
     BreathPhase+=Seconds;
     BarrelAngle=FMath::Fmod(BarrelAngle+Seconds*1280.f*Gait.Spin,360.f);
-    SuitRig.Solve(*this,Gait,Seconds,BreathPhase,Tuck,AimPitch,BarrelAngle,Reload,bEyes,false);
+    SuitRig.Solve(*this,Gait,Seconds,BreathPhase,Tuck,AimPitch,BarrelAngle,Life>0?Reload:0.f,Life>0 && bEyes,false);
+#if WITH_DEV_AUTOMATION_TESTS
+    if(DeathAudit && Life<=0)SuitRig.VerifyDeath(*this);
+#endif
 }
 
 void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float Seconds,double Clock,
     float Tuck,float ElevationAngle,float Barrel,float ReloadTime,bool FirstPerson,bool Portrait)
 {
     using namespace FrontierRig;
+    if(!Portrait)
+    {
+        if(Pilot.Life>0)
+        {
+            if(Death)EndDeath(Pilot);
+            LastVelocity=Pilot.GetVelocity();
+        }
+        else if(Death && Pilot.WorldFx.DownAge>=.18f)
+        {
+            DeathPose(Pilot,nullptr);
+            return;
+        }
+    }
     const bool Breacher=ClassId==5;
     const bool Heavy=ClassId==4 || Breacher;
     // The six tailored suits share joint anchors. Heavy governs momentum
@@ -478,7 +497,12 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         }
     }
 #endif
-    if(!Portrait && !FirstPerson && (Tuck>0.f || Collapse>0.))
+    if(!Portrait && Pilot.Life<=0)
+    {
+        DeathPose(Pilot,Pose);
+        return;
+    }
+    if(!Portrait && !FirstPerson && Tuck>0.f)
     {
         // On an inverted frame the head and shoulders become the contact
         // points. Project the solved joints onto the deck instead of rotating
@@ -502,10 +526,8 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
             ContactPoint(AnkleL+J,FVector(-7.,0,-10.),6.);
             ContactPoint(AnkleL+J,FVector(19.,0,-10.),6.);
         }
-        const double Drop=Collapse>0. ? FMath::Min(Pilot.WorldFx.DownDistance,
-            .5*FrontierReaction::Gravity*Pilot.WorldFx.DownAge*Pilot.WorldFx.DownAge):0.;
-        const double Depth=-98.-Drop-Low;
-        const double Blend=FrontierAvatarMotion::Ramp(Tuck+Collapse,0.,.42);
+        const double Depth=-98.-Low;
+        const double Blend=FrontierAvatarMotion::Ramp(Tuck,0.,.42);
         Pilot.Suit->AddRelativeLocation(FVector(0,0,FMath::Max(-20.,Depth)*Blend));
     }
     Muzzle=Pose[Gun].TransformPosition(BarrelTip);

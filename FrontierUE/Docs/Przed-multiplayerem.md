@@ -1,0 +1,39 @@
+# Project Frontier · gotowość do kooperacji
+
+Stan z 25 grudnia 2026 r. Zakres obejmuje istniejącą kampanię 1–15. Poniższe decyzje i progi są propozycją do planowania, a nie wynikami pomiaru sieci.
+
+**Rekomendacja.** Najpierw wydzielić wspólną symulację jednej misji. Potem zacząć od dwóch graczy na Stratos i osobno sprawdzić statek z jego odrębnymi regułami. Przy obecnej architekturze drugie uruchomienie logiki pilota może stworzyć drugiego bossa, zdublować łup i rozjechać kolizje. Finalne modele, skórki, gildie i sklep mogą poczekać.
+
+## Co już mamy
+
+- Sześć klas, ruch, trzy kamery, celowanie ręczne i wspomagane, zestawy uzbrojenia, postęp klas i wspólne zasoby. Model obrażeń rozróżnia życie i pancerz.
+- Dwie ścieżki misji. Na statku za sektory i strażników odpowiada `FFrontierPatrol`. Na powierzchni działają `FFrontierField` i `FFrontierDuel`. Są cele, terminale, boss, ekstrakcja, dwa poziomy i ewakuacja.
+- `FrontierPowers.cpp` zawiera reguły wsparcia i lokalne sprawdzenia uprawnień dla Medyka i Technika. Nie ma jeszcze pełnego przesyłania stanu drużyny między procesami.
+- `FrontierCareer.cpp` wykrywa nieaktualną rewizję oraz uszkodzenia lokalnego zapisu. Dane są przypisane do lokalnych slotów. Nie stanowią tożsamości gracza na serwerze.
+- `FrontierInput.cpp` wraca z funkcji, gdy kontroler nie jest lokalny. Ten sam przebieg aktualizuje strzały, przeciwników i cele. `FrontierGame.h` trzyma na pilocie stan misji, zasoby, AI i stan widoku. `FrontierWorld.cpp` przechowuje obiekty i pogodę osobno dla każdego pilota. Własne pola rozgrywki nie mają jeszcze konfiguracji replikacji.
+- Testy lokalne sprawdzają logikę, interfejs i przejście kampanii. Nie obejmują opóźnień sieciowych ani współbieżności dwóch klientów.
+
+## Przed podłączeniem drugiego gracza
+
+| Nr | Zadanie | Gotowe, kiedy… |
+|---|---|---|
+| 1 | Ustalić kontrakt sesji. Proponuję prywatne PvE dla dwóch graczy, bez obrażeń od sojuszników, z osobnym łupem, wspólnymi celami i jasną zasadą wyjścia gospodarza. | Są zapisane reguły startu, pauzy, dołączania w trakcie, opuszczenia, śmierci, wskrzeszenia, porażki i odlotu. Ustalono też, czy gracze mają móc szkodzić sobie przez beczki. |
+| 2 | Oddzielić wejście, HUD, kamerę, animacje i audio od logiki. Klient zgłasza zamiar ruchu, strzału lub użycia slotu. | Misja działa bez lokalnego kontrolera, ekranu i dźwięku. Wysłanie tego samego polecenia drugi raz nie zwiększa efektu. |
+| 3 | Utworzyć jeden stan misji. Reguły wygranej trzyma GameMode, wspólny postęp GameState, dane gracza PlayerState, a rzeczy postaci jej komponenty. | Drugi pilot nie tworzy nowego świata. Cele, bramy, zegar, boss, terminal, pogoda i odlot są pojedyncze na misję. Działa też wariant statku. |
+| 4 | Nadać trwałe identyfikatory przeciwnikom, kontenerom i interakcjom. Zastąpić rozpoznawanie niskich brył po wymiarach jawnym typem przy eksporcie. | Dwie instancje tej samej wersji danych tworzą ten sam spis obiektów. Odtworzenie zapisanego stanu nie przywraca wysadzonych beczek ani niewidzialnych kolizji. |
+| 5 | Ujednolicić rozstrzyganie walki. Walidować klasę, broń, zasięg, szybkostrzelność, amunicję, osłony, skok, unik, zdolności, leczenie i eksplozje. | Ten sam scenariusz działa przy różnych FPS. Serwer będzie mógł zweryfikować trafienie z kierunku strzału. Efekt ragdoll nie zmienia pozycji kapsuły, wyniku ani listy trafień. |
+| 6 | Zaprojektować rozliczenie ekwipunku i kont. Oddzielić profil treningowy i lokalny od przyszłego postępu online. | Identyfikator misji i gracza pozwala powtórzyć zapis po zerwaniu połączenia. Nagroda, XP i waluta trafiają do profilu raz. Zużyta apteczka znika raz. Konflikt rewizji lub błąd zapisu nie duplikuje nagród. |
+| 7 | Zmierzyć przeżywalność sześciu klas i wpływ apteczek. Proponuję 1000 par prób na każdą klasę przy identycznych zestawach map, poziomów, ekwipunku i zachowaniach. | Osobno są wyniki świeżego profilu i rozwiniętej kariery, śmierci na próbę, ukończenia, czas zabijania, wykorzystane i zmarnowane leczenie oraz zużycie przy bossie. Oceniamy też różnice między metodami celowania. |
+| 8 | Ustalić budżet mobilny pomiarem na urządzeniach. Obciążyć najcięższy widok, bossa, wiele jednoczesnych trafień, transport, zapis apteczki i upadek. | Są czasy CPU i GPU, 95. i 99. percentyl czasu klatki, pamięć, zużycie baterii oraz termika po 20 minutach. Punkt wyjścia to 30 FPS na słabszym telefonie i 60 na mocniejszym. Podgląd mobilny na PC tego nie potwierdza. |
+
+Punkty 1–6 blokują miarodajny prototyp ze wspólnym stanem. Pomiary 7–8 warto zacząć od razu i powtarzać po podłączeniu drugiego gracza. Brak wersji sklepowej ani kompletu dodatków kosmetycznych nie blokuje prototypu.
+
+## Pierwszy etap sieciowy i warunki rozszerzenia testów
+
+9. **Dwa niezależne procesy.** Uruchomić najpierw lokalną sesję gospodarza z klientem na Stratos oraz osobny test serwera bez renderowania. Od początku przewidzieć serwer dedykowany do trwałej progresji. Sprawdzić ruch, obroty i korekty pozycji, a następnie ograniczyć częstość przesyłania odległych obiektów.
+10. **Wspólna walka.** Dwie osoby strzelają jednocześnie do tej samej beczki i bossa. Wszyscy widzą ten sam wynik, eksplozja występuje raz. Medyk i Technik wspierają właściwych sojuszników. Pauza jednego gracza otwiera jego menu, bez zatrzymania pozostałych.
+11. **Pełna misja i odzyskiwanie sesji.** Połączyć lobby, wybór klasy, gotowość, lądowanie, rozdzielenie drużyny między piętrami, terminale, śmierć, ponowne dołączenie, nagrody i powrót. Przerwać sesję przy otwieraniu skrzyni. Sprawdzić odtworzenie stanu po wznowieniu i po wyjściu gospodarza.
+12. **Próby z opóźnieniami.** Porównać 0, 60, 120 i 200 ms RTT oraz 0, 1 i 5% strat pakietów, zmienne opóźnienia, przejście Wi-Fi–LTE i uśpienie aplikacji. Mierzyć korekty pozycji, liczbę rozbieżności, użycie łącza, czas wznowienia i piki pamięci. Powtórzyć scenariusz na wszystkich 15 mapach.
+13. **Przed udostępnieniem testów zewnętrznych.** Wybrać usługę sesji i uwierzytelniania, środowisko testowe, sposób wygaszania sesji, migrację zapisów i procedurę powrotu do wcześniejszej wersji. Ustalić koszty, regiony serwera, zakres logów bez sekretów, procedurę usunięcia konta, obsługę zgłoszeń i zgodność wersji klientów. Osobno ocenić obsługę gildii, handlu i płatności.
+
+**Kryterium przejścia do szerszych testów.** Po pełnym cyklu misji, ponownym połączeniu i powtórzeniu ostatniego żądania obaj gracze muszą widzieć te same cele i stan świata, a każdy profil dokładnie jeden wynik. Utrata lub powielenie przedmiotu, drugie przyznanie nagrody, samoczynny obrót przy celowaniu i możliwość ominięcia bramy skokiem blokują rozszerzenie testów.

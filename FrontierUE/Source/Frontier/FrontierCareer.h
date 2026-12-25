@@ -136,6 +136,11 @@ public:
     bool FlushLog() { return !bLogDirty || Store(); }
 
     bool RecordDeath(int32 RoleIndex);
+    int32 Kits(int32 Slot) const
+    {
+        return Slot==0?SmallLeft:Slot==1?SmallRight:Slot==2?LargeKits:0;
+    }
+    bool UseKit(int32 Slot,float& HP,float MaxHP);
     bool RecordObjective(int32 RoleIndex);
     bool RecordBoss(int32 RoleIndex,int32 Mission=0);
     bool RecordEvacuation(int32 RoleIndex, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last,
@@ -151,6 +156,9 @@ private:
     UPROPERTY(SaveGame) TArray<int32> Encounters;
     bool bLogDirty = false;
     friend class FFrontierCareerTest;
+    UPROPERTY(SaveGame) int32 SmallLeft = 0;
+    UPROPERTY(SaveGame) int32 SmallRight = 0;
+    UPROPERTY(SaveGame) int32 LargeKits = 0;
     friend class FFrontierStashTest;
     friend class FFrontierImportCheck;
     static constexpr int32 CurrentVersion = 5;

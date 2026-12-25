@@ -246,8 +246,16 @@ void AFrontierPilot::Tick(float Seconds)
         Controls.bMoveHeld=Controls.bLookHeld=false;
         bFire=PC->IsInputKeyDown(EKeys::SpaceBar);
     }
-    // The controller tests can drive the weapon explicitly even with default settings.
-    if ((Preferences->bAutoAim && !bCheckRun) || Deck.bSuppressFire) bFire=false;
+    if (Deck.bSuppressFire) bFire=false;
+    AidFeedback=FMath::Max(0.f,AidFeedback-Seconds);
+    if(!Deck.bSuppressFire)
+    {
+        int32 Pocket=Width>0 && Height>0?Pads.AidPressed:INDEX_NONE;
+        const FKey QuickKeys[]={EKeys::Seven,EKeys::Eight,EKeys::Nine};
+        for(int32 I=0;I<3 && Pocket==INDEX_NONE;++I)
+            if(PC->WasInputKeyJustPressed(QuickKeys[I])) Pocket=I;
+        if(Pocket!=INDEX_NONE) UseFirstAid(Pocket);
+    }
 #if WITH_DEV_AUTOMATION_TESTS
     // Optional real trigger / ability test. The normal camera probe stays
     // neutral. Run each family once, preserving the actual cooldown and ammo.
@@ -318,7 +326,9 @@ void AFrontierPilot::Tick(float Seconds)
     }
     AimPitch=FrontierFlight::Pitch(AimPitch,Vertical,KeyPitch,PC->WasInputKeyJustPressed(EKeys::Home),
                                    Preferences->ViewMode!=0,Seconds);
-    const bool bAutomatic = !bRushStep && !Frame.bRollStep && !Deck.bSuppressFire &&
+    // Holding FIRE temporarily takes the ray back from the magnet, even
+    // when an enemy is close to the crate being aimed at.
+    const bool bAutomatic = !bFire && !bRushStep && !Frame.bRollStep && !Deck.bSuppressFire &&
         AutoAim(Seconds,Controls.bLookHeld || Controls.Turn!=0 || KeyPitch!=0 ||
             (Preferences->ViewMode!=0 && PC->IsInputKeyDown(EKeys::RightMouseButton)));
     if (!bAutomatic) AutoTarget=INDEX_NONE; // Rush, roll and UI can bypass acquisition.

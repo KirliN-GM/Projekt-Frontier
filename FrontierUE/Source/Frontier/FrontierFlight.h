@@ -2,11 +2,10 @@
 #include <algorithm>
 #include <cmath>
 
-// Angles are in degrees. The same dead zone and rate are used for mouse-drag and touch.
 namespace FrontierFlight
 {
-    // Kestrel 07. Unity ShuttleFlight.Approach/Launch and FrontierShuttle.Pose.
-    // All distances below use Unity metres. The view converts them to UE centimetres.
+    // Keep the original airlock and the timing of the arrival/liftoff audio.
+    // The flight path uses metres. The renderer converts to UE centimetres.
     constexpr float Landing=3.55f, Walk=2.45f, Sealed=Landing+Walk, Liftoff=2.84f;
     constexpr float Hinge=-3.f, Cabin=-1.85f, Pad=-7.55f, RampLength=2.24f, Drop=.89f;
     inline float Duration(bool Pickup) { return Sealed+(Pickup?Liftoff:.24f); }
@@ -22,9 +21,11 @@ namespace FrontierFlight
     {
         float Forward=0,Right=0,Height=0,Pitch=0,Yaw=0,Roll=0;
         float Gear=1,Door=1,Thrust=0;
-        float Walker=0,Fade=0;
+        float Walker=0,Fade=0,Look=0,Carry=-22,Brace=0;
         float Hover() const { return Ease(0,.8f,Gear); }
-        float Retract() const { return .71f*(1-Ease(.2f,1,Gear)); }
+        // The hull absorbs touchdown. The four sleds remain planted.
+        float Retract() const { return std::max(-Height,.71f*(1-Ease(.2f,1,Gear))); }
+        bool BoardingClear() const { return Height==0 && Door==1 && Gear==1; }
         float Angle() const { return Door*std::acos(-Drop/RampLength); }
     };
     inline int Side(int Map) { return Map==6 || Map==8 || Map==10 ? -1 : 1; }
@@ -39,15 +40,25 @@ namespace FrontierFlight
         const float D=std::min(W,1-W);
         const float Path=(D<Shoulder?.5f*D*D/Shoulder:D-.5f*Shoulder)/(1-Shoulder);
         P.Walker=Cabin+(Pad-Cabin)*((W<.5f)!=Pickup ? Path : 1-Path);
+        const float Hand=float(Side(Map));
+        // Look up at the inbound craft, lower the muzzle in the doorway and
+        // scan the landing site after clearing the ramp. No gameplay aim input.
+        const float Scan=Ease(.46f,.67f,W)-Ease(.78f,1.f,W);
+        P.Look=Hand*(Pickup ? -14.f*(1-Ease(1.38f,3.38f,T)) : 12.f*Scan);
+        P.Carry=Pickup ? -25.f+15.f*(1-Ease(.38f,2.7f,T))-6.f*Ease(.56f,1.f,W)
+                       : -29.f+19.f*Ease(.32f,.92f,W);
         if (T<Landing)
         {
             const float Coast=1-Ease(0,2.4f,T),DropPhase=1-Ease(.12f,2.92f,T);
-            const float Hand=float(Side(Map));
             P.Forward=(Map>=3 ? (Pickup?3.f:7.f) : Map==2 && Pickup?2.4f:11.f)*Coast;
             P.Right=(Map>=3 ? (Pickup?-8.f:-7.f) : Map==2 && Pickup?-15.f:-11.f)*Coast*Hand;
-            P.Height=(7.3f*DropPhase+.24f*std::sin(Pi*Coast)-.038f*std::sin(Pi*Fraction(2.84f,3.f,T)))*(Map==9?.67f:1.f);
-            P.Pitch=6*Coast; P.Yaw=(Map>1 && Pickup?96.f:129.f)*Coast*Hand;
-            P.Roll=-Hand*9*std::sin(Coast*Pi);
+            const float Compression=Ease(2.84f,2.94f,T)-Ease(2.94f,3.105f,T);
+            const float Brake=Ease(.85f,1.81f,T)-Ease(1.81f,2.62f,T);
+            P.Height=(7.3f*DropPhase+.24f*std::sin(Pi*Coast)-.038f*Compression)*(Map==9?.67f:1.f);
+            P.Pitch=6*Coast+5*Brake;
+            P.Yaw=((Map>1 && Pickup?96.f:129.f)*Coast-3*Brake)*Hand;
+            P.Roll=Hand*(-9*std::sin(Coast*Pi)+3*Brake);
+            if (!Pickup) P.Brace=.68f*(Ease(2.84f,2.975f,T)-Ease(2.975f,3.26f,T));
             P.Thrust=(.57f+.38f*Ease(1.46f,2.68f,T))*(1-Ease(2.84f,3.46f,T));
             P.Gear=Ease(.38f,2.03f,T); P.Door=Ease(2.96f,Landing,T);
             P.Fade=1-Ease(0,.31f,T);
@@ -58,7 +69,9 @@ namespace FrontierFlight
             const float Rise=std::pow(Fraction(.62f,Liftoff,A),1.56f),Rush=std::pow(Fraction(.91f,Liftoff,A),2.65f);
             P.Forward=(Map==1?49.f:Map==2?33.f:6.f)*Rush;
             P.Right=(Map==1?-5.f:-3.f)*Rush; P.Height=(Map==1?13.3f:27.5f)*Rise;
-            P.Pitch=18*Ease(.58f,2.65f,A); P.Yaw=-7*Rise; P.Roll=-7*Rise;
+            P.Pitch=18*Ease(.72f,2.65f,A); P.Yaw=-7*Rise;
+            P.Roll=-7*Rise+5*(Ease(1.1f,1.6f,A)-Ease(1.6f,2.25f,A));
+            P.Brace=.53f*(Ease(.42f,.74f,A)-Ease(.74f,1.53f,A));
             P.Thrust=Ease(.09f,.69f,A);
             P.Gear=1-Ease(1.05f,1.85f,A); P.Door=1-Ease(0,.59f,A);
             P.Fade=Ease(2.46f,2.81f,A);

@@ -82,7 +82,14 @@
             Gain(1,L(TEXT("Kredyty"),TEXT("Credits")),P->SumCredits,Gold);
             Gain(2,L(TEXT("Materiały"),TEXT("Salvage")),P->SumMats,HudPaperTint);
             Gain(3,TEXT("Premium"),P->SumPremium,Gold);
-            Text(L(TEXT("ZDOBYTY EKWIPUNEK"),TEXT("GEAR RECOVERED")),X+544,Y+309,348,13,Ice);
+            Text(L(TEXT("ZDOBYTY EKWIPUNEK"),TEXT("GEAR RECOVERED")),X+544,Y+309,195,13,Ice);
+            if(T>.54f && (P->SumSmall || P->SumLarge))
+            {
+                FString Kits=L(TEXT("Apteczki"),TEXT("Medkits"));
+                if(P->SumSmall) Kits+=FString(L(TEXT("   małe +"),TEXT("   small +")))+FString::FromInt(P->SumSmall);
+                if(P->SumLarge) Kits+=FString(L(TEXT("   duże +"),TEXT("   large +")))+FString::FromInt(P->SumLarge);
+                Text(Kits,X+746,Y+309,346,15,HudSignalTint,1);
+            }
             if (Loot.IsEmpty() && T>.82f)
                 Text(L(TEXT("Brak nowego ekwipunku"),TEXT("No new gear")),X+544,Y+431,548,17,Ice,.5f);
             for(int32 N=0;N<Loot.Num();++N)

@@ -9,6 +9,7 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class UTexture;
 struct FFrontierAvatarPreview;
+struct FFrontierRagdollState;
 struct FFrontierGait;
 
 namespace FrontierRig
@@ -35,6 +36,9 @@ namespace FrontierRig
         TWeakObjectPtr<UStaticMeshComponent> Piece;
         int32 Joint;
     };
+    void SolveChain(FTransform* Pose,int32 Key,FVector Root,FVector End,FVector Pole,FVector A,FVector B,FQuat Extremity);
+    void Articulate(FTransform* Pose,const FTransform& Palm,double Release,double TriggerPressure,
+        bool Folding,bool TriggerHand);
 }
 
 struct FFrontierRig
@@ -72,8 +76,15 @@ struct FFrontierRig
     FVector FootNormal[2]={FVector::UpVector,FVector::UpVector};
     bool Planted[2]{};
     FVector Muzzle = FVector::ZeroVector;
+#if WITH_DEV_AUTOMATION_TESTS
+    void VerifyDeath(AFrontierPilot& Pilot);
+#endif
 private:
     TSharedPtr<FFrontierAvatarPreview> Studio;
+    TSharedPtr<FFrontierRagdollState> Death;
+    FVector LastVelocity=FVector::ZeroVector;
+    void DeathPose(AFrontierPilot& Pilot,const FTransform* Animated);
+    void EndDeath(AFrontierPilot& Pilot);
     void BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,const FVector& Socket);
     void Apply(const FTransform* Pose,bool Portrait,bool FirstPerson) const;
     void ShowModel(bool BodyVisible,bool GunVisible) const;

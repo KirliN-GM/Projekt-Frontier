@@ -473,6 +473,14 @@ void AFrontierPilot::InspectDeck()
         if (Check(Deck.Destination == 15, TEXT("wrong departure"))) Click(A::Start);
         break;
     case 210:
+        // Only the isolated in-memory menu test. Show actual stock from the
+        // award path in the combat captures, including the two separate stacks.
+        if (bMenuProbe)
+        {
+            for(int32 N=0;N<128 && (!Career->Kits(1) || !Career->Kits(2));++N)
+                if(!Check(Career->RecordEvacuation(RoleIndex,0,0,MapId),TEXT("first aid payout")))return;
+            if(!Check(Career->Kits(0) && Career->Kits(1) && Career->Kits(2),TEXT("first aid stocks")))return;
+        }
         if (Check(RoleIndex == 3 && !Deck.bPaused && GetCharacterMovement()->IsComponentTickEnabled(),
             TEXT("launch"))) Shot(P::Home, TEXT("game"), false);
         break;
@@ -544,7 +552,7 @@ void AFrontierPilot::InspectDeck()
         bCleared=bChest=true;
         OutcomeFirst=0;
         OutcomeAge=2.f;
-        SumXP=1750; SumCredits=2360; SumMats=14; SumPremium=3;
+        SumXP=1750; SumCredits=2360; SumMats=14; SumPremium=3; SumSmall=5; SumLarge=2;
         Debrief.ActiveSeconds=486.3; Debrief.Shots=1249; Debrief.Enemies=64;
         Debrief.bSide=true;
         Debrief.Snapshot(Sample,0);
@@ -566,7 +574,7 @@ void AFrontierPilot::InspectDeck()
     case 269:
         bCleared=false;
         Debrief=FFrontierDebrief{};
-        SumXP=SumCredits=SumMats=SumPremium=0;
+        SumXP=SumCredits=SumMats=SumPremium=SumSmall=SumLarge=0;
         OutcomeAge=0.f;
         break;
     case 270:

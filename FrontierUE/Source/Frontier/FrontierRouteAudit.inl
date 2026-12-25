@@ -75,6 +75,9 @@
                     MapId,int32(Ready),Run.Sectors,Required,Deaths,Run.Respawns);
                 return;
             }
+            if(Run.AidTrial>=0)
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_KIT_TRIAL mode=%d role=%d deaths=%d small=%d large=%d"),
+                    Run.AidTrial,RoleIndex,Deaths,Run.SmallUsed,Run.LargeUsed);
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE PASS map=%d role=%d frame=%d deaths=%d sectors=%d jobs=%d deck=%d distance_m=%.2f max_step_cm=%.2f plans=%d"),
                 MapId,RoleIndex,FrameIndex,Deaths,Required,bShip?2:JobIndex,Run.DeckJobs,Run.Distance*.01,Run.LongestStep,Run.Plans);
         }

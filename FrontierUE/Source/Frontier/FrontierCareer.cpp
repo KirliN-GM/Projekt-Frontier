@@ -1,4 +1,5 @@
 #include "FrontierCareer.h"
+#include "FrontierFirstAid.h"
 #include "FrontierCargo.h"
 #include "FrontierEncounterRules.h"
 #include "Kismet/GameplayStatics.h"
@@ -68,6 +69,7 @@ int32 FFrontierCareerStats::Threshold() const
 
 bool UFrontierCareer::Valid() const
 {
+    if (!FrontierFirstAid::Valid(SmallLeft,SmallRight,LargeKits)) return false;
     if (Version != CurrentVersion || Revision <= 0 || Credits < 0 || Tracks.Num() != ClassCount) return false;
     for (int32 I = 0; I < ClassCount; ++I)
     {
@@ -182,6 +184,7 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 Credit
     const FFrontierCareerStats Before = T;
     const int32 OldCount = Items.Num(), OldCredits = Credits, OldPremium = Premium;
     const int32 OldFragments = Fragments;
+    const int32 OldLeft=SmallLeft,OldRight=SmallRight,OldLarge=LargeKits;
     const TArray<int32> OldMaterials = Materials;
     int32* Count = nullptr;
     switch (Event)
@@ -202,7 +205,12 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 Credit
         ++T.Level;
     }
     T.Experience = T.Level == T.MaxLevel ? 0 : int32(Total);
-    if ((Event != EEvent::Evacuation || AwardLoot(ClassId,T.Level,MapId,Defeated,Supplies)) && Store()) return true;
+    const bool Granted=Event!=EEvent::Evacuation ||
+        (AwardLoot(ClassId,T.Level,MapId,Defeated,Supplies) &&
+         FrontierFirstAid::Add(SmallLeft,SmallRight,LargeKits,
+            FrontierFirstAid::Open([](int A,int B){return FMath::RandRange(A,B);})));
+    if (Granted && Store()) return true;
+    SmallLeft=OldLeft; SmallRight=OldRight; LargeKits=OldLarge;
     Items.SetNum(OldCount);
     Credits = OldCredits;
     Premium = OldPremium;
@@ -210,6 +218,17 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 Credit
     Materials = OldMaterials;
     T = Before;
     return false;
+}
+
+bool UFrontierCareer::UseKit(int32 Slot,float& HP,float MaxHP)
+{
+    const float Next=FrontierFirstAid::After(Slot,HP,MaxHP);
+    if (bReadOnly || Kits(Slot)<=0 || !(Next>HP)) return false;
+    int32& Stock=Slot==0?SmallLeft:Slot==1?SmallRight:LargeKits;
+    --Stock;
+    if (!Store()) { ++Stock; return false; }
+    HP=Next;
+    return true;
 }
 
 bool UFrontierCareer::RecordDeath(int32 RoleIndex)
@@ -344,6 +363,23 @@ bool FFrontierCareerTest::RunTest(const FString&)
         StarterCopies==1);
     TestTrue(TEXT("Remove isolated v4 fixture"),UGameplayStatics::DeleteGameInSlot(Primary,0));
     TestTrue(TEXT("Remove v5 fixture"),UGameplayStatics::DeleteGameInSlot(Secondary,0));
+    {
+        auto* Belt=UFrontierCareer::ReadSlot(Base);
+        float Health=25;
+        TestTrue(TEXT("Legacy inventory starts empty"),!Belt->Kits(0) && !Belt->Kits(1) && !Belt->Kits(2));
+        TestFalse(TEXT("Empty slot"),Belt->UseKit(0,Health,200));
+        Belt->SmallLeft=2; Belt->SmallRight=1; Belt->LargeKits=1;
+        TestTrue(TEXT("Small heals half of max"),Belt->UseKit(1,Health,200) && Health==125);
+        auto* Old=UFrontierCareer::ReadSlot(Base);
+        TestTrue(TEXT("Large saturates"),Belt->UseKit(2,Health,200) && Health==200);
+        TestFalse(TEXT("Full HP"),Belt->UseKit(0,Health,200));
+        Health=10;
+        TestTrue(TEXT("Lost revision rolls back both"),!Old->UseKit(0,Health,200) && Health==10 && Old->Kits(0)==2);
+        auto* SavedBelt=UFrontierCareer::ReadSlot(Base);
+        TestTrue(TEXT("Distinct pockets persist"),SavedBelt->Kits(0)==2 && SavedBelt->Kits(1)==0 && SavedBelt->Kits(2)==0);
+        TestTrue(TEXT("Remove kit fixture A"),UGameplayStatics::DeleteGameInSlot(Primary,0));
+        TestTrue(TEXT("Remove kit fixture B"),UGameplayStatics::DeleteGameInSlot(Secondary,0));
+    }
     TestFalse(TEXT("Unknown class"), Pilot->RecordDeath(6));
     TestFalse(TEXT("Invalid payout"), Pilot->RecordEvacuation(4, -1, 0));
     TestTrue(TEXT("Death"), Pilot->RecordDeath(4));

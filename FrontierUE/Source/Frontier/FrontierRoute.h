@@ -12,6 +12,7 @@ struct FFrontierRoute
     uint32 Sectors=0;
     double Distance=0, LongestStep=0;
     bool HavePrevious=false, Crossed=false, Done=false;
+    int32 AidTrial=-1,SmallUsed=0,LargeUsed=0;
     void Restart()
     {
         ++Respawns;

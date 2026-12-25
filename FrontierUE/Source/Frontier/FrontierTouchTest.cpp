@@ -261,14 +261,26 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         UFrontierMenuSave* Preferences=NewObject<UFrontierMenuSave>();
         Preferences->bAutoAim=true;
         Layout=FLayout(Size.X,Size.Y,Preferences);
-        Check(Layout.Hit(Layout.Trigger)==EControl::None,TEXT("auto mode removes trigger hit region"));
+        Check(Layout.Hit(Layout.Trigger)==EControl::Fire,TEXT("auto keeps manual trigger"));
         State.Clear();
         Sample=FSample{};
         Press(0,Layout.Trigger);
         Press(FSample::Mouse,Layout.Trigger);
         Press(2,Right+East*.7);
         Read();
+        Check(Input.bLookHeld && Fire && State.Held(EControl::Fire),TEXT("explicit trigger with auto aim"));
+        Sample.Contacts[0]={};
+        Sample.Contacts[FSample::Mouse]={};
+        Read();
         Check(Input.bLookHeld && !Fire && !State.Held(EControl::Fire),TEXT("no ghost fire with touch or mouse"));
+        for(int32 I=0;I<3;++I)
+        {
+            Press(0,Layout.Pocket(I));
+            Read();
+            Check(State.AidPressed==I && !Fire && Input.bLookHeld,TEXT("quick slot while aiming"));
+            Read();
+            Check(State.AidPressed==INDEX_NONE && !Fire,TEXT("held slot never consumes twice"));
+        }
         State.Clear();
         Sample=FSample{};
         Preferences->bAutoAim=false;
@@ -449,9 +461,9 @@ bool FFrontierButtonSizeTest::RunTest(const FString&)
         Tap(Panel.Tab(1));
         Editor.Input(W,H,FLayout(W,H,Editor.Draft).Settings,true,false);
         Tap(Panel.Select(true));
-        TestTrue(TEXT("automatic mode skips hidden trigger"),Editor.Selected==2+IndexOf(EControl::Weapon));
+        TestTrue(TEXT("automatic mode edits trigger"),Editor.Selected==2+IndexOf(EControl::Fire));
         Tap(Panel.Select(false));
-        TestTrue(TEXT("reverse also skips hidden trigger"),Editor.Selected==2+IndexOf(EControl::Settings));
+        TestTrue(TEXT("reverse returns to settings"),Editor.Selected==2+IndexOf(EControl::Settings));
         Tap(Panel.Command(0));
         TestTrue(TEXT("cancel after reset preserves saved sizes"),
             Tap(Panel.Command(1))==EStickResult::Cancel && FStickConfig(Preferences).ButtonSize[0]==150);
@@ -477,7 +489,6 @@ bool FFrontierButtonSizeTest::RunTest(const FString&)
             Layout.WeaponKey=true;
             for (int32 I=0;I<ButtonCount;++I)
             {
-                if (!Manual && Buttons[I]==EControl::Fire) continue;
                 const auto B=Layout.Bounds(I,Layout.Position(I));
                 const double DX=B.Half.X+B.Radius,DY=B.Half.Y+B.Radius;
                 bool Safe=B.Center.X>DX && B.Center.X+DX<W && B.Center.Y>DY && B.Center.Y+DY<H &&
@@ -488,8 +499,8 @@ bool FFrontierButtonSizeTest::RunTest(const FString&)
                 for (int32 J=0;J<2;++J)
                     Safe&=!B.Overlaps({Layout.Hat[J],FVector2D::ZeroVector,Layout.StickReach[J]},.1);
                 for (int32 J=0;J<I;++J)
-                    if (Manual || Buttons[J]!=EControl::Fire)
-                        Safe&=!B.Overlaps(Layout.Bounds(J,Layout.Position(J)),.1);
+                    Safe&=!B.Overlaps(Layout.Bounds(J,Layout.Position(J)),.1);
+                Safe&=!B.Overlaps({Layout.AidCenter,FVector2D(186,48)*Layout.Scale,0},.1);
                 if (!Safe)
                 {
                     AddError(FString::Printf(TEXT("Button %d overlap at %dx%d, %d%%, sample (%d,%d), manual %d"),
@@ -545,7 +556,7 @@ bool FFrontierStickBoundsTest::RunTest(const FString&)
                 Layout.Hit(FVector2D(258,263)*S)==EControl::Weapon;
             const FVector2D Actions[]={Layout.Jump,Layout.Dodge,Layout.Power,Layout.Trigger};
             const EControl Keys[]={EControl::Jump,EControl::Dodge,EControl::Power,EControl::Fire};
-            for (int32 I=0;I<(Manual?4:3);++I)
+            for (int32 I=0;I<4;++I)
             {
                 const FVector2D B=Actions[I];
                 const float Margin=92*S;

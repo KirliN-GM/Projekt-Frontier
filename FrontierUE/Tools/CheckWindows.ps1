@@ -1,7 +1,7 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
 param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..15),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1,
-    [switch]$Roster,[switch]$SuitQA,[switch]$Tour,
+    [switch]$Roster,[switch]$SuitQA,[switch]$Tour,[ValidateRange(-1,1)][int]$KitTrial=-1,
     [ValidateRange(0,18)][float]$PoseTime,[switch]$WeaponFX,[switch]$ActionPoses)
 if ($ActionPoses -and $WeaponFX){throw 'Use separate runs for action keyframes and live weapon effects.'}
 if ($ActionPoses){$FieldArms=$true}
@@ -83,9 +83,9 @@ if ($PilotControls) {
         Write-Output "PASS $Name"
     }
     if (1 -in $Maps) {
-        $tests='TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career','SquadRules','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range'
+        $tests='TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career','SquadRules','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
         Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
-            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range;Quit"',
+            '-ExecCmds="Automation RunTests Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
             '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
         # A fixed timestep/benchmark suppresses UE's actual FPS limiter.
         $normalFlags=$common
@@ -108,9 +108,10 @@ if ($PilotControls) {
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
         $pilot=if($ForcePilot -ge 0){$ForcePilot}else{($id+3)%6}
         $aimChecks=@("FRONTIER_AUTO_AIM PASS map=$id role=$pilot")
+        if ($id -le 15) { $aimChecks+=@("FRONTIER_RESCUE PASS map=$id role=$pilot","FRONTIER_TRAVERSAL_AUDIT PASS map=$id ") }
         if ($id -eq 4) { $aimChecks+='FRONTIER_TRAVERSAL PASS map=4' }
         Invoke-FrontierControlCheck "Aim-$id" @("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
-            '-FrontierVerify','-FrontierAutoAimTest','-seconds=2','-ExecCmds="showflag.Rendering 0"') $aimChecks
+            '-FrontierVerify','-FrontierAutoAimTest','-FrontierRescueTest','-FrontierTraversalTest','-seconds=2','-ExecCmds="showflag.Rendering 0"') $aimChecks
     }
     return
 }
@@ -193,6 +194,7 @@ if ($Route) {
         $flags=@("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
             '-FrontierVerify','-FrontierRoute','-FrontierFlightTest','-FrontierCombat','-seconds=1800',
             '-dx11','-ResX=640','-ResY=360','-NoVSync','-ExecCmds="showflag.Rendering 0"',('-abslog="'+$log+'"'))+$common
+        if ($KitTrial -ge 0) { $flags+="-FrontierKitTrial=$KitTrial" }
         $begin=Get-Date
         $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
         if (!$run.WaitForExit(240000)){ $run.Kill(); throw "Route timeout $id" }
@@ -202,6 +204,9 @@ if ($Route) {
         $report=[IO.File]::ReadAllText($log)
         $pass=[regex]::Match($report,"FRONTIER_ROUTE PASS map=$id role=$pilot frame=(\d+) deaths=(\d+) sectors=(\d+) jobs=(\d+) deck=(\d+) distance_m=([0-9.]+) max_step_cm=([0-9.]+) plans=(\d+)")
         $retries=[regex]::Matches($report,"FRONTIER_ROUTE respawn map=$id count=").Count
+        if ($KitTrial -ge 0 -and !$report.Contains("FRONTIER_KIT_TRIAL mode=$KitTrial role=$pilot deaths=$retries ")){
+            throw "Kit trial did not complete on map $id"
+        }
         if (!$pass.Success -or $retries -ne [int]$pass.Groups[2].Value -or
             ($id -eq 16 -and $pass.Groups[5].Value -ne '2') -or
             $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_CREATURE missing|FRONTIER_TRAVERSE'){

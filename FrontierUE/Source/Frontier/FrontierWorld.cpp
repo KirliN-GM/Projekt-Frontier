@@ -1,4 +1,5 @@
 #include "FrontierWorld.h"
+#include "FrontierCareer.h"
 #include "FrontierWorldRules.h"
 #include "FrontierHabitatView.h"
 #include "FrontierTraversal.h"
@@ -8,6 +9,7 @@
 #include "FrontierMenuSave.h"
 #include "FrontierRigMesh.h"
 #include "FrontierImpact.h"
+#include "FrontierRagdoll.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -340,7 +342,13 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     State=MakeShared<FFrontierEnvironment>();
     auto& S=*State;
     S.Map=P.bShip?1:P.MapId;
-    S.Clock.Init(S.Map,FPlatformTime::Cycles());
+    uint32 WeatherSeed=FPlatformTime::Cycles();
+#if WITH_DEV_AUTOMATION_TESTS
+    int32 PairMode=INDEX_NONE;
+    if(P.bCheckRun && FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),PairMode))
+        WeatherSeed=20261225u+S.Map;
+#endif
+    S.Clock.Init(S.Map,WeatherSeed);
     UWorld* World=P.GetWorld();
     AActor* Site=World->SpawnActor<AActor>();
     if(!Site) return;
@@ -349,6 +357,9 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     Root->RegisterComponent();
     FWorkshop W{Site,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"))};
     if(S.Map==1)FrontierHabitat::Build(*Site,1,5,{});
+#if WITH_DEV_AUTOMATION_TESTS
+    if(P.bCheckRun && S.Map<=15) FFrontierColony::VerifyTraversal(P,S.Map);
+#endif
     if(!W.Metal)return;
     UStaticMesh* Library[5]={};
     for(const FSite& Entry:Sites)
@@ -420,6 +431,73 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         S.Particles=Snow;
     }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
+{
+    using namespace FrontierWeather;
+    if(!P.bCheckRun || !P.Career || !P.Preferences) return;
+    if(!State) Begin(P);
+    auto& S=*State;
+    bool OK=P.Preferences->bAutoAim && P.Career->RecordEvacuation(P.RoleIndex,1,0,S.Map);
+    for(int32 N=0;N<32 && (P.Career->Kits(0)<1 || P.Career->Kits(1)<1 || P.Career->Kits(2)<1);++N)
+        OK &= P.Career->RecordEvacuation(P.RoleIndex,1,0,S.Map);
+    const float Max=P.Campaign.Classes[P.RoleIndex].HP;
+    {
+        TGuardValue<bool> Allow(P.bCheckRun,false),Training(P.bPractice,false),Open(P.Deck.bOpen,false),
+            Pause(P.Deck.bPaused,false),Block(P.Deck.bSuppressFire,false);
+        for(int I=0;I<3;++I)
+        {
+            const auto Before=P.Career->Kits(I);
+            P.Life=Max;
+            P.UseFirstAid(I);
+            P.Life=0;
+            P.UseFirstAid(I);
+            P.Life=.1f*Max;
+            P.Deck.bPaused=true; P.UseFirstAid(I); P.Deck.bPaused=false;
+            OK &= P.Career->Kits(I)==Before && P.Life==.1f*Max;
+            P.UseFirstAid(I);
+            OK &= P.Career->Kits(I)==Before-1 && FMath::Abs(P.Life-Max*(I==2?.9f:.6f))<.01f;
+        }
+    }
+    P.Life=Max;
+    int32 Seen=0,Removed=0,Types=0;
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierBeltQA),false,&P);
+    // Trace an actual surface, not the box centre. First try all sides to
+    // account for adjacent walls. Break non-explosives before testing blasts.
+    for(int Kind=4;Kind>=0;--Kind)
+    for(auto& Obj:S.Props)
+    {
+        if(Obj.Kind!=Kind || !Obj.Hull.IsValid()) continue;
+        const auto At=Obj.Hull->GetComponentLocation();
+        const auto Radius=Obj.Hull->GetUnscaledBoxExtent();
+        bool Found=false;
+        FHitResult Hit;
+        for(auto Axis:{FVector::ForwardVector,FVector::RightVector,-FVector::ForwardVector,-FVector::RightVector,FVector::UpVector})
+        {
+            if(P.GetWorld()->LineTraceSingleByChannel(Hit,At+Obj.Hull->GetComponentQuat().RotateVector(Axis*(Radius+FVector(75))),
+                At,ECC_Visibility,Params) && Hit.GetComponent()==Obj.Hull.Get() && !Hit.bStartPenetrating) { Found=true; break; }
+        }
+        if(!Found) continue;
+        ++Seen;
+        const float Before=Obj.HP;
+        Impact(P,Hit.ImpactPoint,1,nullptr);
+        OK &= Obj.HP==Before;
+        Impact(P,Hit.ImpactPoint,1,Hit.GetComponent());
+        OK &= Obj.HP==Before-1 && Obj.Skin.IsValid() && Obj.Skin->IsVisible();
+        Impact(P,Hit.ImpactPoint,Before,Hit.GetComponent());
+        if(Obj.HP<=0 && Obj.Skin.IsValid() && !Obj.Skin->IsVisible() &&
+           Obj.Hull->GetCollisionEnabled()==ECollisionEnabled::NoCollision &&
+           (!Obj.Guard.IsValid() || Obj.Guard->GetCollisionEnabled()==ECollisionEnabled::NoCollision))
+        {
+            ++Removed; Types|=1<<Kind;
+        }
+    }
+    OK &= Removed==S.Props.Num() && Types==31;
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_RESCUE %s map=%d role=%d props=%d visible=%d cleared=%d types=%d"),
+        OK?TEXT("PASS"):TEXT("FAIL"),S.Map,P.RoleIndex,S.Props.Num(),Seen,Removed,Types);
+}
+#endif
 
 void FFrontierEnvironment::Atmosphere(FVector Hero,int32 Quality)
 {
@@ -688,21 +766,27 @@ void FFrontierWorld::BossHit(AFrontierPilot& P,const FVector& Point,const FVecto
 
 void FFrontierWorld::ArmorHit(AFrontierPilot& P,const FVector& From,float Damage)
 {
-    if(!State || Damage<=0)return;
+    if(Damage<=0)return;
     const FVector Origin=P.Feet()+FVector(0,0,108);
-    State->Incoming.Hit(From-Origin,Damage);
+    if(State)State->Incoming.Hit(From-Origin,Damage);
     const FVector Normal=(From-Origin).GetSafeNormal();
     const bool Lethal=P.Life<=0;
     if(Lethal)
     {
         DownSide=float(-FVector::DotProduct(Normal,P.GetActorRightVector()));
+        DownImpulse=-Normal;
+        DownForce=FrontierReaction::Force(Damage,false,false);
         const auto Feet=P.Feet();
         FHitResult Floor;
         if(P.GetWorld()->LineTraceSingleByChannel(Floor,Feet+FVector(0,0,8),Feet-FVector(0,0,530),
             ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FrontierDownFloor),false,&P)))
+        {
             DownDistance=FMath::Max(0.,Feet.Z-Floor.ImpactPoint.Z);
-        State->Impacts.Waves.Add(Feet-FVector(0,0,DownDistance),132.f,FrontierCombatFX::EWave::Defeat,true);
+            if(Floor.ImpactNormal.Z>.76)DownNormal=Floor.ImpactNormal;
+        }
+        if(State)State->Impacts.Waves.Add(Feet-FVector(0,0,DownDistance),132.f,FrontierCombatFX::EWave::Defeat,true);
     }
+    if(!State)return;
     const FVector Point=Origin+Normal*41.;
     if(!P.View || FFrontierFrustum(*P.View).Outside(Point))return;
     // Debris from a mid-jump death must bounce on the same deck as the rig.
@@ -714,13 +798,13 @@ void FFrontierWorld::Fall(AFrontierPilot& P,float Seconds)
 {
     // Damage and the world simulation are frozen. Only the rig and transient
     // effects finish playing, and a retry is accepted from the very first frame.
-    if(DownAge>=1.35f)return;
+    if(DownAge>=FrontierRagdoll::Duration)return;
     const float Previous=DownAge;
     DownAge+=Seconds;
     P.Hurt=FMath::Max(0.f,P.Hurt-Seconds);
     P.Flash=0;
-    if(Previous<1.17f)P.UpdatePose(Seconds,{});
-    if(!State)return;
+    P.UpdatePose(Seconds,{});
+    if(!State || Previous>=1.35f)return;
     State->Incoming.Advance(Seconds);
     State->Impacts.Advance(Seconds,P.Preferences->Quality);
     State->FadeBurst(Seconds);
@@ -729,7 +813,9 @@ void FFrontierWorld::Fall(AFrontierPilot& P,float Seconds)
 
 void FFrontierWorld::ResetFeedback(AFrontierPilot& P)
 {
-    DownAge=DownSide=0;
+    DownAge=DownSide=DownForce=0;
+    DownImpulse=FVector::ZeroVector;
+    DownNormal=FVector::UpVector;
     DownDistance=0;
     if(!State)return;
     State->Incoming={};
@@ -772,7 +858,7 @@ void FFrontierWorld::Explosion(AFrontierPilot& P,const FVector& Centre,float Rad
     }
 }
 
-void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
+void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,const UPrimitiveComponent* First)
 {
     using namespace FrontierWeather;
     if(!State || Damage<=0)return;
@@ -783,12 +869,10 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
     const FVector Muzzle=P.VisualMuzzle();
     const FVector Ray=P.FiringDirection();
     Fx.Shot(Muzzle,Point,P.RoleIndex);
-    for(auto& Obj:S.Props)
+    if(First && !ActorHit) for(auto& Obj:S.Props)
     {
-        if(Obj.HP<=0 || !Obj.Hull.IsValid())continue;
-        const FVector D=Obj.Hull->GetComponentTransform().InverseTransformPosition(Point);
-        const FVector Gap=D.GetAbs()-Obj.Hull->GetUnscaledBoxExtent();
-        if(FMath::Abs(Gap.GetMax())>2)continue;
+        // A coincident face or a nearer enemy must not damage the prop behind it.
+        if(Obj.HP<=0 || Obj.Hull.Get()!=First)continue;
         Obj.HP-=Damage;
         P.PlayCue(TEXT("Hit"));
         if(Obj.HP>0)
@@ -814,6 +898,10 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
             if(Other.HP<=0 || !Other.Hull.IsValid() || Specs[Other.Kind].Radius)continue;
             const FVector At=Other.Hull->GetComponentLocation();
             if(FVector::Dist(Centre,At)>Radius)continue;
+            FHitResult Cover;
+            if(P.GetWorld()->LineTraceSingleByChannel(Cover,Centre,At,ECC_Visibility,
+                    FCollisionQueryParams(SCENE_QUERY_STAT(FrontierBlastProp),false,&P)) &&
+                Cover.GetComponent()!=Other.Hull.Get()) continue;
             Other.HP-=250;
             if(Other.HP<=0)
             {
@@ -822,7 +910,13 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage)
                     Fx.Spray(At,At-Centre,At.Z-Specs[Other.Kind].Height*.5,Obj.Kind==1,true,false,1.3f);
             }
         }
-        auto Near=[&](FVector Feet){return FVector::Dist(Centre,Feet+FVector(0,0,100))<=Radius;};
+        const FCollisionQueryParams BlastPath(SCENE_QUERY_STAT(FrontierBlastPath),false,&P);
+        auto Near=[&](FVector Feet)
+        {
+            const FVector At=Feet+FVector(0,0,100);
+            return FVector::DistSquared(Centre,At)<=FMath::Square(double(Radius)) &&
+                !P.GetWorld()->LineTraceTestByChannel(Centre,At,ECC_Visibility,BlastPath);
+        };
         const float LifeBefore=P.Life;
         if(P.bShip)
         {
@@ -968,6 +1062,31 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
     const float W=float(Hud.Canvas->SizeX),H=float(Hud.Canvas->SizeY);
     const FLinearColor Aqua(.14f,.89f,1);
     const FLinearColor Gold(1,.69f,.12f);
+    // Expose one destructible under the player's actual sight, without adding
+    // objects to enemy acquisition or tracking unrelated containers on the HUD.
+    if(P.AutoTarget==INDEX_NONE && P.Life>0 && !P.bCleared && !P.PilotMotion.Dodging())
+    {
+        UPrimitiveComponent* First=nullptr;
+        const auto Point=P.TraceShot(P.FiringDirection(),&First);
+        if(First) for(const auto& Box:S.Props)
+        {
+            if(Box.HP<=0 || Box.Hull.Get()!=First)continue;
+            const auto XY=Hud.Project(Point);
+            const float U=FMath::Min(W/1280.f,H/720.f);
+            if(XY.Z<=0 || XY.X<78*U || XY.X>W-78*U || XY.Y<165*U || XY.Y>H-135*U)break;
+            const bool Tank=Specs[Box.Kind].Radius>0;
+            const auto Tint=Tank?FLinearColor(1.f,.26f,.06f):Gold;
+            const float Side=FMath::Clamp(Box.HP/Specs[Box.Kind].Health,0.f,1.f);
+            Hud.DrawRect(FLinearColor(.006f,.013f,.02f,.9f),XY.X-37*U,XY.Y-39*U,74*U,8*U);
+            Hud.DrawRect(Tint,XY.X-35*U,XY.Y-37*U,70*U*Side,4*U);
+            for(float Sign:{-1.f,1.f})
+            {
+                Hud.DrawLine(XY.X+Sign*17*U,XY.Y-7*U,XY.X+Sign*10*U,XY.Y,Tint,2*U);
+                Hud.DrawLine(XY.X+Sign*17*U,XY.Y+7*U,XY.X+Sign*10*U,XY.Y,Tint,2*U);
+            }
+            break;
+        }
+    }
     if(C.Shield>0)Hud.Arc(Here+FVector(0,0,11),95,0,2*PI,Aqua);
     if(C.Heal>0)Hud.Arc(Here+FVector(0,0,9),66+36*FMath::Frac(C.Time),0,2*PI,{.16f,1,.43f});
     for(const auto& Burst:S.Bursts)
@@ -1038,7 +1157,7 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
     const float TextScale=FrontierDeck::CaptionScale(Font,Scale);
     float TW=0,TH=0;
     Hud.GetTextSize(Label,TW,TH,Font,TextScale);
-    const float X=(W-TW)*.5f,Y=H*.75f-TH*.5f;
+    const float X=(W-TW)*.5f,Y=H*.70f-TH*.5f;
     Hud.DrawRect(FLinearColor(.008f,.022f,.041f,.87f),X-13*Scale,Y-6*Scale,TW+26*Scale,TH+12*Scale);
     Hud.DrawRect(Color,X-13*Scale,Y-6*Scale,3*Scale,TH+12*Scale);
     Hud.DrawText(Label,Color,X,Y,Font,TextScale);

@@ -166,9 +166,9 @@ namespace FrontierBay
             Box(Left,24,Height-216,180,180); Box(Right,Width-204,Height-216,180,180);
             Box(Fire,Middle-68,Height-201,136,68);
         }
-        int32 Find(FVector2D Cursor,bool Assist=false) const
+        int32 Find(FVector2D Cursor,bool =false) const
         {
-            const int32 Last=Assist ? Fire:Count;
+            const int32 Last=Count;
             for (int32 I=1;I<Last;++I) if(Keys[I].IsInsideOrOn(Cursor)) return I;
             return None;
         }
@@ -470,7 +470,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
         return;
     }
     Cooldown=FMath::Max(0.f,Cooldown);
-    if (bAssist ? !bOnTarget || Locked<0 : !Trigger) { Cooldown-=Dt; return; }
+    if (!Trigger && (!bAssist || !bOnTarget || Locked<0)) { Cooldown-=Dt; return; }
     if (Cooldown>0.f) Cooldown-=Dt;
     for (int32 N=0;Cooldown<=.00001f && N<12 && Rounds>0;++N)
     {
@@ -479,7 +479,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
         Score.Fire(Time);
         if (--Rounds==0) ReloadLeft=FMath::Max(.01f,Spec.Reload);
         P.At=Eye;
-        P.Direction=bAssist ? (AimPoint-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
+        P.Direction=bAssist && !Trigger ? (AimPoint-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
         P.Left=Spec.Reach/Speed;
         if (Role==5)
         {
@@ -529,7 +529,7 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
     else if (Press(EKeys::T)) Action=ProfileUp;
     else if (Press(EKeys::G)) Action=Mode;
     else if (Press(EKeys::M)) Action=Motion;
-    bool Trigger=!bAssist && Hold(EKeys::SpaceBar), Touch=false, Stick=false;
+    bool Trigger=Hold(EKeys::SpaceBar), Touch=false, Stick=false;
     Hat[0]=Hat[1]=FVector2D::ZeroVector;
     const int32 Index=Pilot.bSwap ? 0:1;
     for (int32 I=0;I<=10;++I)
@@ -554,10 +554,10 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
         if (New)
         {
             Key=Layout.Find(Point,bAssist);
-            if (!bAssist && Key==None && Mouse) Key=Fire;
+            if (Key==None && Mouse) Key=Fire;
             if (Action==None && Key>None && Key<Left) Action=Key;
         }
-        if (!bAssist && Key==Fire) Trigger=true;
+        if (Key==Fire) Trigger=true;
         if (Key==Left || Key==Right)
         {
             const FVector2D Amount=(Point-Layout.Keys[Key].GetCenter())/75.;
@@ -695,7 +695,7 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
     Button(Play,bRunning ? (EN?TEXT("PAUSE"):TEXT("PAUZA")):Time>0 ? (EN?TEXT("RESUME"):TEXT("WZNÓW")):TEXT("START"),true);
     Button(Motion,bMoving ? (EN?TEXT("MOVING"):TEXT("RUCHOME")):(EN?TEXT("FIXED"):TEXT("STAŁE")));
     Button(FrontierBay::Centre,EN?TEXT("CENTER"):TEXT("WYCENTRUJ"));
-    if (!bAssist) Button(Fire,EN?TEXT("FIRE"):TEXT("OGIEŃ"));
+    Button(Fire,EN?TEXT("FIRE"):TEXT("OGIEŃ"));
     Box(Mid-333,H-251,666,38,Ink);
     Text(!bRunning ? (EN?TEXT("FIRING RANGE   /   No rewards or equipment changes"):TEXT("STRZELNICA   /   Bez nagród i zmiany wyposażenia")) :
         bAssist ? (EN?TEXT("Aim near a plate to assist and fire. You control the view."):TEXT("Skieruj celownik w pobliże tarczy. Asysta skoryguje strzał i otworzy ogień.")) :
@@ -766,13 +766,16 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
     {
         TGuardValue<float> ShortRange(Choices[Weapon].Reach,100.f);
         Place(Pilot,16.f/9.f,1.f/60.f);
-        Step(Pilot,1.f/60.f,true);
+        Step(Pilot,1.f/60.f,false);
         OK &= Locked==INDEX_NONE && Score.Shots==0 && Rounds==Size;
     }
     Yaw=-75.f;
     Place(Pilot,16.f/9.f,1.f/60.f,true);
-    Step(Pilot,1.f/60.f,true);
+    Step(Pilot,1.f/60.f,false);
     OK &= Locked==INDEX_NONE && Score.Shots==0 && Yaw==-75.f && Pitch==0.f;
+    Step(Pilot,1.f/60.f,true);
+    OK &= Locked==INDEX_NONE && Score.Shots==1 && Rounds==Size-1 && Yaw==-75.f && Pitch==0.f;
+    Reset(Pilot);
     // Short-range weapons must be pointed at the near lane by the test
     // operator. The assist must leave that manual orientation untouched.
     if (Role!=5 && Choices[Weapon].Reach<1750.f)
@@ -844,7 +847,7 @@ bool FFrontierRangeTest::RunTest(const FString&)
         const FLayout Layout(Width,720);
         for (int32 I=1;I<Count;++I)
             TestEqual(TEXT("Key center dispatches uniquely"),Layout.Find(Layout.Keys[I].GetCenter()),I);
-        TestEqual(TEXT("Auto hides trigger hit area"),Layout.Find(Layout.Keys[Fire].GetCenter(),true),int32(None));
+        TestEqual(TEXT("Auto permits manual fire"),Layout.Find(Layout.Keys[Fire].GetCenter(),true),int32(Fire));
     }
     FScore Score;
     FShield Full{40,20}, PlateHP=Full;

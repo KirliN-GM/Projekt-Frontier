@@ -1,5 +1,5 @@
 #include "FrontierFlight.h"
-#include "FrontierLanding.inl"
+#include "FrontierKestrel.inl"
 #include "FrontierGame.h"
 #include "FrontierGlyphs.h"
 #include "FrontierMenuSave.h"
@@ -52,7 +52,7 @@ namespace FrontierFlight
             Mesh->CreateMeshSection(0,P,I,N,{},Colors,{},false);
             Mesh->RegisterComponent();
         }
-        bool Read(FReader& In)
+        bool Read(FReader& In,bool Airframe)
         {
             if (!In.Fits(8)) return false;
             const int32 V=In.Next<int32>(),K=In.Next<int32>();
@@ -67,7 +67,8 @@ namespace FrontierFlight
                 const uint8 R=In.Next<uint8>(),G=In.Next<uint8>(),Blue=In.Next<uint8>(),Tag=In.Next<uint8>();
                 P.Add(At);
                 N.Add(FVector(A,B,C).GetSafeNormal(SMALL_NUMBER,FVector::UpVector));
-                const auto Tint=FLinearColor::FromSRGBColor(FColor(R,G,Blue,255));
+                const uint32 Paint=(uint32(R)<<16)|(uint32(G)<<8)|Blue;
+                const auto Tint=SurfaceColor(Airframe?FrontierKestrel::Enamel(Tag,Paint):Paint);
                 Colors.Add((Tint*(Tag<100?2.45f:1.f)).ToFColor(false));
             }
             for (int32 J=0;J<K;++J)
@@ -84,6 +85,26 @@ namespace FrontierFlight
         {
             const bool Flip=FVector::DotProduct(FVector::CrossProduct(P[B]-P[A],P[C]-P[A]),N[A])>0.;
             I.Add(A); I.Add(Flip?C:B); I.Add(Flip?B:C);
+        }
+        void operator()(FrontierLanding::FSitePoint A,FrontierLanding::FSitePoint B,FrontierLanding::FSitePoint C,
+            FrontierLanding::FSitePoint D,uint32 Paint)
+        {
+            const auto Convert=[](FrontierLanding::FSitePoint V){return FVector(V.X,V.Y,V.Z);};
+            const FVector Start=Convert(A),Edge=Convert(B),Far=Convert(C),Last=Convert(D);
+            const FVector Normal=FVector::CrossProduct(Edge-Start,Far-Start).GetSafeNormal();
+            const FColor Tint=SurfaceColor(Paint).ToFColor(false);
+            const int32 K=P.Num();
+            auto Push=[&](FVector Point)
+            {
+                P.Add(Point); N.Add(Normal); Colors.Add(Tint);
+            };
+            Push(Start); Push(Edge); Push(Far);
+            Face(K,K+1,K+2);
+            if (!Last.Equals(Far,.0001))
+            {
+                Push(Last);
+                Face(K,K+2,K+3);
+            }
         }
         // Retain the Unity pad, railings, markings, inner airlock and moving
         // pressure doors. Clear the orbital arrays and tall service towers
@@ -195,18 +216,25 @@ namespace FrontierFlight
                 Face(K,K+1,K+2);Face(K+1,K+2,K+3);
             }
         }
-        void Exhaust()
+        void Exhaust(bool Tail)
         {
-            constexpr int32 Sides=14;
-            for (int32 J=0;J<=Sides;++J)
+            // A short white-hot throat, followed by two cooling shock cells.
+            // Vertex colour on the tail carries the gradient in nozzle space.
+            constexpr int32 Sides=FrontierKestrel::JetSides;
+            constexpr float Length[]={0,.115f,.245f,.39f,.48f,.64f,.74f,1.f};
+            constexpr float Radius[]={1.f,.87f,.61f,.48f,.54f,.25f,.31f,.012f};
+            constexpr uint32 Hue[]={0xFFFFFF,0xFFFFFF,0xFFFBDA,0xFFB36B,0xFF9341,0xF6602D,0xF87D3E,0xC84923};
+            for (int32 R=Tail?2:0;R<=(Tail?7:2);++R)
             {
-                const double Angle=J*(2.*PI/Sides);
-                const FVector Radial(0,FMath::Cos(Angle),FMath::Sin(Angle));
-                P.Add(Radial);P.Add(FVector(1,0,0)+.025*Radial);
-                N.Add(Radial);N.Add(Radial);
-                Colors.Add(FColor::White);Colors.Add(FColor::White);
-                const int32 K=2*J;
-                if (J) { Face(K-2,K-1,K);Face(K,K-1,K+1); }
+                for (int32 J=0;J<Sides;++J)
+                {
+                    const double Angle=J*(2.*PI/Sides);
+                    const FVector Radial(0,FMath::Cos(Angle),FMath::Sin(Angle));
+                    P.Add(FVector(Length[R],0,0)+Radial*Radius[R]);
+                    N.Add(Radial);
+                    Colors.Add(SurfaceColor(Hue[R]).ToFColor(false));
+                }
+                if (P.Num()>Sides) FrontierKestrel::JoinJetRing(*this,P.Num());
             }
         }
     };
@@ -221,24 +249,7 @@ namespace FrontierFlight
             using namespace FrontierLanding;
             auto& Batch=Paint==Signal?Strip:Paint==PilotLight?Marker:
                 Paint==Gunmetal || Paint==Iron || Paint==Steel || Paint==Ivory || Paint==Brass?Metal:Stone;
-            const auto Convert=[](FSitePoint V){return FVector(V.X,V.Y,V.Z);};
-            const FVector Start=Convert(A),Edge=Convert(B),Far=Convert(C),Last=Convert(D);
-            const FVector Normal=FVector::CrossProduct(Edge-Start,Far-Start).GetSafeNormal();
-            const FColor Tint=SurfaceColor(Paint).ToFColor(false);
-            const int32 K=Batch.P.Num();
-            auto Push=[&](FVector Point)
-            {
-                Batch.P.Add(Point);
-                Batch.N.Add(Normal);
-                Batch.Colors.Add(Tint);
-            };
-            Push(Start); Push(Edge); Push(Far);
-            Batch.Face(K,K+1,K+2);
-            if (!Last.Equals(Far,.0001))
-            {
-                Push(Last);
-                Batch.Face(K,K+2,K+3);
-            }
+            Batch(A,B,C,D,Paint);
         }
     };
     bool SkipButton(float X,float Y,float W,float H)
@@ -251,13 +262,15 @@ namespace FrontierFlight
 struct FFrontierShuttle
 {
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Parts;
+    TWeakObjectPtr<UProceduralMeshComponent> BayLights;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Interlock;
     TWeakObjectPtr<UPointLightComponent> Fill,Wash,Port,Starboard;
     TWeakObjectPtr<UAudioComponent> Voice;
     FVector Ground;
     FTransform OldView,OldSuit;
-    float OldFov=0,Elapsed=0,Duration=0,NextStep=56.f,Depth=0;
+    float OldFov=0,Elapsed=0,Duration=0,Depth=0;
     FFrontierGait Walk;
-    bool Pickup=false,OldEyes=false,WasMoving=false;
+    bool Pickup=false,OldEyes=false,WasMoving=false,Clear=false;
 
     UProceduralMeshComponent* Part(AFrontierPilot& Pilot,bool Shadows)
     {
@@ -289,27 +302,46 @@ struct FFrontierShuttle
         // The off-map stage has its own hull, sky and illumination. No nearby roofs,
         // moving platforms, doors, target volumes or gameplay cameras are altered.
         Ground=Pilot.GetActorLocation()+FVector(0,0,24500);
+        int32 Added=0;
         for (int32 J=0;J<Count;++J)
         {
             FShuttleGeometry Shape;
-            if (!Shape.Read(In)) return false;
+            if (!Shape.Read(In,J<Dock)) return false;
+            const int32 Previous=Shape.I.Num();
+            FrontierKestrel::TAirframe<FShuttleGeometry> Kit{Shape};
+            if (J==Hull) Kit.Hull();
+            if (J==Motors) Kit.Turbines();
+            if (J==Ramp) Kit.Ramp();
+            Added+=(Shape.I.Num()-Previous)/3;
             if (J>=Dock) Shape.LocalFinish(Map,J==Dock);
             Shape.Bake(Part(Pilot,J<Dock),J==Dock?Metal:Armor);
         }
         if (In.Cursor!=In.Data.Num()) return false;
         FShuttleGeometry Sky;
         Sky.SkyDome(Map); Sky.Bake(Part(Pilot,false),Armor);
-        FShuttleGeometry Cone;
-        Cone.Exhaust();
+        FShuttleGeometry Cone,Tail;
+        Cone.Exhaust(false);
+        Tail.Exhaust(true);
+        auto* Flame=UMaterialInstanceDynamic::Create(Glow,&Pilot);
+        Flame->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.34f,.65f,.24f));
         for (int32 J=0;J<4;++J)
         {
             auto* Nozzle=Part(Pilot,false);
-            auto* Mat=UMaterialInstanceDynamic::Create(Glow,Nozzle);
-            Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.65f,.49f,.085f));
-            Cone.Bake(Nozzle,Mat);
+            Nozzle->SetMaterial(1,Armor);
+            Nozzle->CreateMeshSection(1,Tail.P,Tail.I,Tail.N,{},Tail.Colors,{},false);
+            Cone.Bake(Nozzle,Flame);
         }
         // The animated hull, door, dome and four nozzles use fixed indices.
         // Append all local scenery only after their transforms are allocated.
+        FShuttleGeometry Lamps;
+        FrontierKestrel::TAirframe<FShuttleGeometry>{Lamps}.Status();
+        BayLights=Part(Pilot,false);
+        Interlock=UMaterialInstanceDynamic::Create(Glow,BayLights.Get());
+        Interlock->SetVectorParameterValue(TEXT("Color"),FLinearColor(.86f,.21f,.02f));
+        Lamps.Bake(BayLights.Get(),Interlock.Get());
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_KESTREL map=%d pickup=%d added_triangles=%d"),
+            Map,int32(Pickup),Added+Lamps.I.Num()/3);
+        const int32 YardStart=Parts.Num();
         FLandingBatches Yard;
         FrontierLanding::TLanding<FLandingBatches>(Yard,Map).Build();
         if (!Yard.Metal.I.IsEmpty()) Yard.Metal.Bake(Part(Pilot,false),Metal);
@@ -325,7 +357,7 @@ struct FFrontierShuttle
         Illuminate(Yard.Strip,Site.Lamp);
         Illuminate(Yard.Marker,Site.Beacon);
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_LANDING map=%d triangles=%d batches=%d"),Map,
-            (Yard.Metal.I.Num()+Yard.Stone.I.Num()+Yard.Strip.I.Num()+Yard.Marker.I.Num())/3,Parts.Num()-Count-5);
+            (Yard.Metal.I.Num()+Yard.Stone.I.Num()+Yard.Strip.I.Num()+Yard.Marker.I.Num())/3,Parts.Num()-YardStart);
         auto Light=[&](FVector Point,FLinearColor Color,float Radius,float Power)
         {
             auto* Lamp=NewObject<UPointLightComponent>(&Pilot,NAME_None,RF_Transient);
@@ -366,6 +398,13 @@ struct FFrontierShuttle
         const FVector Axis=Pin-Seat;
         const FQuat Jack=FQuat(FVector::RightVector,FMath::Atan2(Axis.X,Axis.Z));
         Parts[Hull]->SetWorldTransform(Craft);
+        BayLights->SetWorldTransform(Craft);
+        if (P.BoardingClear()!=Clear)
+        {
+            Clear=P.BoardingClear();
+            Interlock->SetVectorParameterValue(TEXT("Color"),Clear ?
+                FLinearColor(.04f,.78f,.42f):FLinearColor(.86f,.21f,.02f));
+        }
         Parts[Motors]->SetWorldTransform(FTransform(Tilt,Axle)*Craft);
         Parts[Skids]->SetWorldTransform(FTransform(FVector(0,0,100*P.Retract()))*Craft);
         Parts[Ramp]->SetWorldTransform(FTransform(Door,HingeAt)*Craft);
@@ -385,16 +424,21 @@ struct FFrontierShuttle
             const int32 Sign=J%2?1:-1;
             const FVector At=Front ? FVector(64,Sign*219,70.2):Axle+Tilt.RotateVector(FVector(-136.7,Sign*235,0));
             const FVector Ray=Front ? FVector::DownVector:Tilt.RotateVector(-FVector::ForwardVector);
-            const float Reach=(Front?251.f:479.f-210.f*P.Hover())*Power*(.92f+.08f*FMath::Sin(Elapsed*46+J));
+            const float Length=(Front?212.f:438.f-198.f*P.Hover())*Power*(.91f+.09f*FMath::Sin(Elapsed*34+J));
+            const double Down=-Craft.TransformVectorNoScale(Ray).Z;
+            const double Height=Craft.TransformPosition(At).Z-Ground.Z;
+            const double Reach=Down>.04 ? FMath::Clamp((Height-3.)/Down,1.,double(Length)):Length;
             const float Radius=(Front?29.f:40.f)*FMath::Sqrt(Power);
             Jet->SetWorldTransform(FTransform(Ray.Rotation(),At,FVector(Reach,Radius,Radius))*Craft);
         }
         const float Bay=Ease(3.21f,Landing,Elapsed)*(1-Ease(Sealed,Sealed+.36f,Elapsed));
+        const float Lift=Pickup?Ease(Sealed+.25f,Sealed+1.6f,Elapsed):0.f;
+        Fill->SetWorldLocation(Craft.TransformPosition(FVector(-590+1020*Lift,180-480*Lift,720)));
         if (Bay>0)
         {
-            Wash->SetWorldLocation(Ground+FVector(-349,33,265));
-            Wash->SetLightColor(FLinearColor(.29f,.74f,1.f));
-            Wash->SetIntensity(Bay*380);
+            Wash->SetWorldLocation(Ground+FVector(100*P.Walker,-34,100*Floor(P.Walker)+218));
+            Wash->SetLightColor(FLinearColor(.44f,.77f,1.f));
+            Wash->SetIntensity(Bay*218);
         }
         else
         {
@@ -518,66 +562,24 @@ void AFrontierPilot::Fly(APlayerController& PC,float Seconds)
     const FVector FootAt(100*P.Walker,0,100*Z);
     const bool Onboard=(!Pickup && T<Landing) || (Pickup && T>=Sealed);
     const FVector Hero=Onboard?Craft.TransformPosition(FootAt):S.Ground+FootAt;
-    const FQuat Towards=FRotator(0,Pickup?0:180,0).Quaternion();
+    const FQuat Towards=FRotator(0,(Pickup?0:180)+P.Look,0).Quaternion();
     Suit->SetWorldLocationAndRotation(Hero,Onboard?Craft.GetRotation()*Towards:Towards);
     const float PrevDepth=Sample(MapId,Pickup,Previous).Walker;
     const float DX=100*(P.Walker-PrevDepth),DZ=100*(Z-Floor(PrevDepth));
     const float Speed=Dt>0 ? FMath::Sqrt(DX*DX+DZ*DZ)/Dt:0.f;
-    const float Travel=100*FMath::Abs(P.Walker-(Pickup?Pad:Cabin));
-    if (Travel>=S.NextStep)
-    {
-        PlayCue(S.Walk.Phase<.5f?TEXT("Metal0"):TEXT("Metal1"));
-        S.NextStep+=80.f;
-    }
+    const float PrevPhase=S.Walk.Phase;
     S.Walk.Advance(Dt,Speed,0,Speed,690,0,true,false,RoleIndex>=4,0);
-    SuitRig.Solve(*this,S.Walk,Dt,BreathPhase+T,0,-22,BarrelAngle,0,false,false);
+    // Follow actual heel strikes, including the longer stride of heavy rigs.
+    if (PrevPhase<.5f && S.Walk.Phase>=.5f) PlayCue(TEXT("Metal0"));
+    if (PrevPhase>S.Walk.Phase) PlayCue(TEXT("Metal1"));
+    S.Walk.Landing=P.Brace;
+    S.Walk.Impact=.76f;
+    SuitRig.Solve(*this,S.Walk,Dt,BreathPhase+T,0,P.Carry,BarrelAngle,0,false,false);
 
-    FVector Eye,Target;
-    float Vertical;
-    if (T<Landing)
-    {
-        const float EaseIn=Ease(0,3.73f,T);
-        Eye=FMath::Lerp(FVector(-1065,510,210),FVector(-955,580,276),double(EaseIn));
-        if (MapId>1) Eye.Y-=220;
-        Eye.Y*=FrontierFlight::Side(MapId);
-        Target=.87*Offset+FVector(-45,0,142);
-        Vertical=44-2*EaseIn;
-        if (Pickup)
-        {
-            // Pull back toward the open airlock to include the scout on the
-            // pickup mark, with the approaching craft above the same sightline.
-            Eye=FVector(-1190+30*EaseIn,(165+98*EaseIn)*FrontierFlight::Side(MapId),139+24*EaseIn);
-            Target=FVector(-165,0,152)+Offset*FVector(.64,.36,.48);
-            Vertical=61-8*EaseIn;
-        }
-    }
-    else if (!Pickup || T<Sealed)
-    {
-        // Track the actual suit instead of Unity's camera duplicate. Both angles
-        // keep the contact point of the moving boot and the ramp in the frame.
-        const float WalkT=Ease(Landing,Sealed,T);
-        const float A=Pickup?1-WalkT:WalkT;
-        Eye=FVector(-760-255*A,(192+42*A)*FrontierFlight::Side(MapId),206+59*A);
-        Target=FootAt+FVector(6,0,101);
-        Vertical=39+11*A;
-    }
-    else
-    {
-        const float A=T-Sealed;
-        if (A<.83f)
-        {
-            Eye=FVector(-821-46*A,322,159);
-            Target=Offset+FVector(-236,0,156);
-            Vertical=53;
-        }
-        else
-        {
-            const float Pan=Ease(.83f,2.65f,A);
-            Eye=FVector(645+215*Pan,-814+235*Pan,105+140*Pan);
-            Target=Offset+FVector(0,0,158);
-            Vertical=47+17*Ease(.93f,1.83f,A);
-        }
-    }
+    const auto Shot=FrontierKestrel::Frame(MapId,Pickup,T,P);
+    const FVector Eye(Shot.Eye.X,Shot.Eye.Y,Shot.Eye.Z);
+    const FVector Target(Shot.Target.X,Shot.Target.Y,Shot.Target.Z);
+    const float Vertical=Shot.Vertical;
     View->SetWorldLocationAndRotation(S.Ground+Eye,(Target-Eye).Rotation());
     const float Aspect=(W>0 && H>0)?float(W)/H:16.f/9.f;
     View->SetFieldOfView(FMath::Clamp(2.f*FMath::RadiansToDegrees(

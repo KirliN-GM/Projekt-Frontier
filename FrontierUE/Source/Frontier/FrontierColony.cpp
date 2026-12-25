@@ -15,6 +15,12 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/Character.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#endif
 
 // FCR5 contains just the sampled travel curves, authored objective names and
 // validated anchor points. Each FCO5 is a separately compressed scenery survey.
@@ -238,12 +244,24 @@ void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransf
 {
     using namespace FrontierTraversal;
     TArray<FTransform> Limits;
+    const FSurvey* Path=Survey(MapId);
+    int32 Low=0,FixedLow=0,Slopes=0,Supports=0;
     for (const FTransform& Solid : Solids)
     {
         const FVector Centre=Solid.GetLocation(), Size=Solid.GetScale3D();
         const double Top=Centre.Z+50.*Size.Z;
         const double Floor=MapId==1 ? 0. : FFrontierColony::Route(MapId,Centre.X*.01).Z;
-        if (!NeedsGuard(Top,Floor)) continue;
+        const auto Kind=Surface(MapId,Size.X*100.,Size.Y*100.,Size.Z*100.,Top,Floor);
+        if (Kind==ESurface::Ground) continue;
+        if (Kind==ESurface::LowObstacle) { ++Low; continue; }
+        if (Top-Floor>=NaturalWall)
+        {
+            const auto Axis=Solid.GetRotation().GetAxisX();
+            const double HalfX=(FMath::Abs(Axis.X)*Size.X+FMath::Abs(Axis.Y)*Size.Y)*50.;
+            if (!Path || !ReachableFromSlope(Top,Centre.X,HalfX,Path->Centre.Num(),
+                [Path](int I){return Path->Centre[I].Y;})) continue;
+            ++Slopes;
+        }
         // Upper decks on the late routes have columns ending just under the
         // grating. Extending those columns would block the playable walkway.
         if (Decks.ContainsByPredicate([&](const FTransform& Deck)
@@ -251,7 +269,8 @@ void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransf
             const FVector Local=Deck.GetRotation().UnrotateVector(Centre-Deck.GetLocation());
             const FVector Half=Deck.GetScale3D()*50.;
             return SupportsDeck(Top,Deck.GetLocation().Z-Half.Z,Local.X,Local.Y,Half.X,Half.Y);
-        })) continue;
+        })) { ++Supports; continue; }
+        if (Top-Floor<=CoverHeight+.01) ++FixedLow;
         const FVector At(Centre.X,Centre.Y,Top+GuardHeight*.5-Overlap);
         Limits.Emplace(Solid.GetRotation(),At,FVector(Size.X,Size.Y,GuardHeight*.01));
     }
@@ -259,6 +278,9 @@ void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransf
     auto* Walls=Piece<UInstancedStaticMeshComponent>(Site);
     Walls->SetMobility(EComponentMobility::Static);
     Walls->SetStaticMesh(Box);
+#if WITH_DEV_AUTOMATION_TESTS
+    Walls->ComponentTags.Add(TEXT("FrontierTraversalGuards"));
+#endif
     Walls->SetCanEverAffectNavigation(false);
     Walls->SetGenerateOverlapEvents(false);
     Walls->SetCastShadow(false);
@@ -271,7 +293,8 @@ void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransf
     Walls->CanCharacterStepUpOn=ECB_No;
     Walls->AddInstances(Limits,false,false,false);
     Walls->RegisterComponent();
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_WALL_GUARDS map=%d count=%d"),MapId,Limits.Num());
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_WALL_GUARDS map=%d count=%d fixedLow=%d vaultable=%d uphill=%d supports=%d"),
+        MapId,Limits.Num(),FixedLow,Low,Slopes,Supports);
 }
 
 bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
@@ -373,8 +396,8 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
 
 void FFrontierColony::ProtectShip(UWorld& World)
 {
-    // MapOne was baked as world-space cube instances. Floors, inclines and
-    // door lintels must stay open. Only grounded, upright hulls qualify.
+    // MapOne was baked as world-space cube instances. Inclines and decks
+    // stay walkable. Guards on lintels start above the actual doorway.
     auto* Box=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     if (!Box) return;
     TArray<FTransform> Solids;
@@ -387,9 +410,7 @@ void FFrontierColony::ProtectShip(UWorld& World)
         {
             FTransform Shape;
             if (!Hull->GetInstanceTransform(I,Shape,true)) continue;
-            const FVector Size=Shape.GetScale3D();
-            if (Size.Z<=1.5 || Shape.GetLocation().Z-50.*Size.Z>5. ||
-                Shape.GetRotation().GetAxisZ().Z<.99999) continue;
+            if (Shape.GetRotation().GetAxisZ().Z<.99999) continue;
             Solids.Add(Shape);
         }
     }
@@ -403,6 +424,93 @@ void FFrontierColony::ProtectShip(UWorld& World)
         FrontierColony::ProtectWalls(*Site,Box,1,Solids,{});
     }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+// -FrontierVerify -FrontierTraversalTest. Use the spawned character and the
+// registered Chaos scene. No teleportation, damage or mutation of the pilot.
+void FFrontierColony::VerifyTraversal(ACharacter& Pilot,int32 MapId)
+{
+    if (!FParse::Param(FCommandLine::Get(),TEXT("FrontierTraversalTest"))) return;
+    UWorld* World=Pilot.GetWorld();
+    const auto* Capsule=Pilot.GetCapsuleComponent();
+    const auto Channel=Capsule->GetCollisionObjectType();
+    const auto Shape=Capsule->GetCollisionShape();
+    const double Half=Capsule->GetScaledCapsuleHalfHeight();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierTraversalAudit),false,&Pilot);
+    const FCollisionResponseParams Response(Capsule->GetCollisionResponseToChannels());
+    int32 Guards=0,Shields=0,Decks=0,Failed=0;
+    auto Check=[&](bool Ok,const TCHAR* Label,const FVector& At)
+    {
+        if (!Ok && ++Failed<=5)
+        {
+            UE_LOG(LogTemp,Error,TEXT("FRONTIER_TRAVERSAL_AUDIT %s map=%d at=%s"),Label,MapId,*At.ToString());
+        }
+    };
+    auto Blocked=[&](const FVector& A,const FVector& B)
+    {
+        FHitResult Hit;
+        return World->SweepSingleByChannel(Hit,A,B,FQuat::Identity,Channel,Shape,Query,Response);
+    };
+    for (TActorIterator<AActor> It(World);It;++It)
+    {
+        if (!It->GetActorEnableCollision()) continue;
+        TInlineComponentArray<UInstancedStaticMeshComponent*> Meshes(*It);
+        for (auto* Instances : Meshes)
+        {
+            if (!Instances->IsQueryCollisionEnabled()) continue;
+            const bool Limit=Instances->ComponentHasTag(TEXT("FrontierTraversalGuards"));
+            if (!Limit && MapId<12) continue;
+            if (Limit)
+                Check(Instances->GetCollisionResponseToChannel(Channel)==ECR_Block &&
+                      Instances->GetCollisionResponseToChannel(ECC_Camera)==ECR_Ignore &&
+                      Instances->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Ignore,
+                      TEXT("channels"),Instances->GetComponentLocation());
+            for (int32 I=0;I<Instances->GetInstanceCount();++I)
+            {
+                FTransform Box;
+                if (!Instances->GetInstanceTransform(I,Box,true)) continue;
+                if (Limit)
+                {
+                    // Above the real obstacle so the original hull cannot
+                    // satisfy the test in place of its pawn-only extension.
+                    const FVector At=Box.GetLocation()+FVector(0,0,Half+12.-50.*Box.GetScale3D().Z);
+                    Check(World->OverlapBlockingTestByChannel(At,FQuat::Identity,Channel,Shape,Query,Response),
+                          TEXT("wall"),At);
+                    ++Guards;
+                }
+                else if (Box.GetScale3D().Equals(FVector(18.,5.4,.25),.001))
+                {
+                    const FVector At=Box.GetLocation()+FVector(0,0,12.5+Half+5.);
+                    const FVector Edge=Box.GetRotation().GetAxisX()*850.;
+                    Check(!Blocked(At-Edge,At+Edge) && Blocked(At,At-FVector(0,0,20)),
+                          TEXT("upper deck"),At);
+                    ++Decks;
+                }
+            }
+        }
+    }
+    for (const auto& Entry : FrontierHabitat::Shields)
+    {
+        if (Entry.level!=MapId) continue;
+        const FVector At(Entry.x,Entry.y,Entry.base+Half+5.);
+        const FVector Across=MapId==1 ? FVector(0,135,0) : FVector(135,0,0);
+        const FVector Above=At+FVector(0,0,Entry.height);
+        Check(Blocked(At-Across,At+Across) && !Blocked(Above-Across,Above+Across) &&
+              Blocked(Above,Above-FVector(0,0,20)),TEXT("low obstacle"),At);
+        ++Shields;
+    }
+    if (Guards && Shields && (MapId<12 || Decks) && !Failed)
+    {
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TRAVERSAL_AUDIT PASS map=%d guards=%d shields=%d upper=%d"),
+            MapId,Guards,Shields,Decks);
+    }
+    else
+    {
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_TRAVERSAL_AUDIT FAIL map=%d guards=%d shields=%d upper=%d errors=%d"),
+            MapId,Guards,Shields,Decks,Failed);
+    }
+}
+#endif
 
 int32 FFrontierColony::Sector(int32 MapId,double Xcm)
 {

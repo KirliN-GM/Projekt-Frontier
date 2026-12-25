@@ -1,6 +1,7 @@
 #include "FrontierCommander.h"
 #include "FrontierDuel.h"
 #include "FrontierReaction.h"
+#include "FrontierDeathMotion.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
@@ -212,7 +213,8 @@ void FFrontierCommander::Hide(float Seconds)
             const float Fold=FrontierReaction::Smooth(Fall.T/.46f);
             const double Roll=1.09*Fall.Drop-.072*Fall.Settle;
             const FQuat Tilt(Axis,Roll);
-            const FVector Base=Hip+Travel*(64.*Fall.Drop)+FVector(0,0,-52.*Fold+9.*Fall.Settle-420.*Fall.Sink);
+            const FrontierDeathMotion::FThrow Drift(Collapse,390.,Force,true);
+            const FVector Base=Hip+Travel*Drift.Slide+FVector(0,0,Drift.Height-52.*Fold+9.*Fall.Settle-420.*Fall.Sink);
             for(int32 I=0;I<Pieces.Num();++I)
             {
                 auto* Part=Pieces[I].Get();
@@ -245,6 +247,7 @@ void FFrontierCommander::Update(const FVector& Feet,const FVector& Facing,const 
     {
         Collapse=-1;
         HitAge=1;
+        Force=0;
         Blow=FVector::ZeroVector;
         Previous = Feet;
         Clock = Cycle = Stride = Recoil = Flinch = 0;

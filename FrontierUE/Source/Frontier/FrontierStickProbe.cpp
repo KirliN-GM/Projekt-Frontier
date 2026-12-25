@@ -3,6 +3,7 @@
 #include "UnrealClient.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "FrontierMenuSave.h"
+#include "FrontierCareer.h"
 #include "Camera/CameraComponent.h"
 
 // Inject samples before the same capture and motion logic that receives live fingers.
@@ -60,6 +61,29 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     if (StickFrame==124) Touch(0,Layout.Swap,true);
     if (StickFrame==129) Touch(2,Layout.Jump,true);
     if (StickFrame==135) Expect(GetCharacterMovement()->IsFalling(),TEXT("jump"));
+    if (StickFrame==153)
+    {
+        Preferences->bAutoAim=true;
+        // FrontierStickTest always runs with a separate career slot.
+        for(int I=0;I<128 && Career->Kits(0)==0;++I)
+            if(!Career->RecordEvacuation(RoleIndex,0,0,MapId))break;
+        Expect(Career->Kits(0)>0,TEXT("stock from chest"));
+        Life=.25f*Campaign.Classes[RoleIndex].HP;
+        Ammo=Campaign.Classes[RoleIndex].Capacity;
+        Reload=GunDelay=0;
+    }
+    if (StickFrame>=154 && StickFrame<=158)
+    {
+        Touch(0,Layout.Pocket(0),StickFrame==154);
+        Touch(1,Layout.Trigger,StickFrame==154);
+    }
+    if (StickFrame==159)
+    {
+        Expect(Preferences->bAutoAim && Ammo<Campaign.Classes[RoleIndex].Capacity &&
+            AidSlot==0 && AidFeedback>0 && FMath::Abs(Life-Campaign.Classes[RoleIndex].HP*.75f)<.1f,
+            TEXT("auto trigger and one small kit while held"));
+        Preferences->bAutoAim=false;
+    }
     if (StickFrame==178) Touch(0,Layout.Dodge,true);
     if (StickFrame==186) Expect(PilotMotion.Dodging(),TEXT("dodge"));
     if (StickFrame==221) Touch(1,Layout.Power,true);

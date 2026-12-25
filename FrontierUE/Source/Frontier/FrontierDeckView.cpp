@@ -1154,12 +1154,12 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         L(TEXT("Unik"),TEXT("Dodge")),L(TEXT("Umiejętność"),TEXT("Ability")),L(TEXT("Menu i pauza"),TEXT("Menu / pause")),
         L(TEXT("Zmiana joysticków"),TEXT("Swap sticks")),L(TEXT("Zmień broń I / II"),TEXT("Switch weapon I / II")),L(TEXT("Przeładuj / ponów"),TEXT("Reload / retry")),
         L(TEXT("Zmień widok"),TEXT("Change view")),L(TEXT("Ustawienia"),TEXT("Settings"))};
-    const FString Keys[]={TEXT("W A S D"),TEXT("Q / E"),Pref.bAutoAim?TEXT("Auto"):L(TEXT("LPM / Spacja"),TEXT("LMB / Space")),TEXT("F"),
+    const FString Keys[]={TEXT("W A S D"),TEXT("Q / E"),L(TEXT("LPM / Spacja"),TEXT("LMB / Space")),TEXT("F"),
         TEXT("Shift"),TEXT("C"),TEXT("P / Esc"),TEXT("Tab"),TEXT("X"),TEXT("R"),TEXT("V"),TEXT("O")};
     for (int32 N=0;N<12;++N) Row(Moves[N],Keys[N],241+(N/6)*494,224+N%6*53,456);
     Text(Pref.bAutoAim?
-        L(TEXT("Ty obracasz postać. Asysta koryguje strzał i otwiera ogień, gdy cel jest blisko celownika."),
-          TEXT("You control the turn. Aim assist adjusts the shot and fires when a target is close to the crosshair.")):
+        L(TEXT("AUTO strzela do wrogów. Przytrzymaj OGIEŃ, aby strzelić prosto w beczkę lub skrzynię. Apteczki 7 / 8 / 9."),
+          TEXT("AUTO fires at enemies. Hold FIRE to shoot straight at barrels and crates. Medkits 7 / 8 / 9.")):
             L(TEXT("W trybie Pro celuj drążkiem lub myszą z wciśniętym PPM. Strzelaj przyciskiem OGIEŃ, spacją lub LPM."),
               TEXT("In Pro, aim with the stick or hold RMB and move the mouse. Shoot with FIRE, Space or LMB.")),241,552,958,15,Ice,0,false);
     Button(A::Sticks,L(TEXT("UKŁAD I CZUŁOŚĆ HUD"),TEXT("HUD & SENSITIVITY")),241,588,462,68);

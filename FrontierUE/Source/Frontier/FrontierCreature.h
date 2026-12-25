@@ -19,5 +19,6 @@ private:
     FVector LastFeet=FVector::ZeroVector,Blow=FVector::ZeroVector,Lean=FVector::ZeroVector;
     int32 Model=INDEX_NONE;
     float Last=-1,Death=-1,Step=0,Walk=0,HitAt=-1,Force=0;
+    double SlideLimit=0;
     bool Cold=false;
 };
