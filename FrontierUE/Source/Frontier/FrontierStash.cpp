@@ -609,25 +609,24 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     return true;
 }
 
-bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies,int32 Players)
+bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
 {
     using namespace FrontierStash;
     // Each successful extraction yields salvage, a fragment and a guaranteed chest.
-    if (Materials.Num() != 6 || !Tracks.IsValidIndex(Role) || Players<1 || Players>3) return false;
+    if (Materials.Num() != 6 || !Tracks.IsValidIndex(Role)) return false;
     int32 Threat=8;
-    const auto Salvage=[&](int32 Amount)
+    const auto Salvage=[&]()
     {
         const int32 Roll=FMath::RandRange(0,9999);
         const int32 Material=Roll<5400?0:Roll<7900?1:Roll<8900?2:Roll<9600?3:Roll<9890?4:5;
-        if (Materials[Material]>MAX_int32-Amount) return false;
-        Materials[Material]+=Amount;
+        if (Materials[Material]==MAX_int32) return false;
+        ++Materials[Material];
         return true;
     };
     if (Supplies<0 || Supplies>46) return false;
-    // Supplies and chest rolls are personal and unchanged. Scale the yield
-    // of each enemy drop (including guaranteed boss salvage), not its odds.
-    for (int32 N=0;N<Supplies;++N) if (!Salvage(1)) return false;
-    if (!Salvage(Players)) return false;
+    // Each player already receives a separate chest. One unit per successful roll.
+    for (int32 N=0;N<Supplies;++N) if (!Salvage()) return false;
+    if (!Salvage()) return false; // Guaranteed boss salvage.
     if (Defeated)
     {
         if (Defeated->Num()>1024) return false;
@@ -637,7 +636,7 @@ bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArra
             const auto& Unit=FrontierEncounters::Species[Id];
             if (Unit.Rank==3) return false;
             Threat+=Unit.Threat;
-            if ((MapId==1 || FMath::RandRange(0,99)<Unit.Material) && !Salvage(Players)) return false;
+            if ((MapId==1 || FMath::RandRange(0,99)<Unit.Material) && !Salvage()) return false;
         }
     }
     if (++Fragments == 5)

@@ -12,7 +12,9 @@ namespace FrontierCoopStages
     constexpr int Size(int Players) { return Players>=1 && Players<=3 ? Players:1; }
     constexpr float Scale(int Players,bool Captain=false)
     {
-        return Size(Players)*(Captain && Players>0 ? 1.25f:1.f);
+        // Enemy durability only. Counts used for targeting remain integral.
+        const float Durability=Players==3 ? 1.70f : Players==2 ? 1.40f : 1.f;
+        return Durability*(Captain && Players>0 ? 1.25f:1.f);
     }
     constexpr int Boundary(int Map,int Stage)
     {

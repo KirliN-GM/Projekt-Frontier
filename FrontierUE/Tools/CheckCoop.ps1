@@ -75,6 +75,10 @@ function Invoke-FrontierCoopCase {
         }
     }
     if ($Mission -gt 0) {
+        $durability=@(100,100,140,170)[$PartySize]
+        if ([regex]::Matches($report,"FRONTIER_DURABILITY PASS map=$Mission size=$PartySize percent=$durability\b").Count -ne 1) {
+            throw "Unexpected enemy HP or armor, expected $durability% in $log"
+        }
         $stages=[regex]::Matches($report,"FRONTIER_COOP_STAGE map=$Mission stage=(\d+)\b") |
             ForEach-Object {$_.Groups[1].Value}
         if ($Limited -and $pass[0].Value.StartsWith('FRONTIER_LIMIT defeat')) {

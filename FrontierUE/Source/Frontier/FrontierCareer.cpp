@@ -190,7 +190,7 @@ void UFrontierCareer::Observe(int32 Id,bool bKill)
     bLogDirty=true;
 }
 
-bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated,int32 Supplies,int32 Players)
+bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
 {
     if (bReadOnly || !Tracks.IsValidIndex(ClassId) || XP < 0 || CreditsEarned < 0
         || CreditsEarned > MAX_int32 - Credits) return false;
@@ -220,7 +220,7 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 Credit
     }
     T.Experience = T.Level == T.MaxLevel ? 0 : int32(Total);
     const bool Granted=Event!=EEvent::Evacuation ||
-        (AwardLoot(ClassId,T.Level,MapId,Defeated,Supplies,Players) &&
+        (AwardLoot(ClassId,T.Level,MapId,Defeated,Supplies) &&
          FrontierFirstAid::Add(SmallLeft,SmallRight,LargeKits,
             FrontierFirstAid::Open([](int A,int B){return FMath::RandRange(A,B);})));
     if (Granted && Store()) return true;
@@ -301,7 +301,7 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimCoop(const FrontierPersonalLo
     Observe(25+Result.Map,true);
     PaidMatches.Add(Result.Match);
     if (Record(Result.Role,EEvent::Evacuation,Result.XP,Result.Credits,Result.Map,&Defeated,
-        Result.Supplies,Result.Players)) return EClaim::Granted;
+        Result.Supplies)) return EClaim::Granted;
     PaidMatches.Remove(Result.Match);
     Track=Before;
     Encounters=Journal;
@@ -400,13 +400,16 @@ bool FFrontierPersonalLootTest::RunTest(const FString&)
         for (int32 Seat=0;Seat<Size;++Seat)
         {
             auto* Player=UFrontierCareer::NewSimulatedProfile();
+            const int32 ItemsBefore=Player->GetItems().Num();
             TestTrue(TEXT("Same run and class, each seat gets a chest"),Player->ClaimCoop(R,Kills)==EClaim::Granted);
             const auto& T=Player->ForRole(R.Role);
             TestTrue(TEXT("Owner counters and battle log are recorded once"),
                 T.Chests==1 && T.Evacuations==1 && T.PvPChests==0 && T.Bosses==1 && T.Objectives==2 &&
                 T.Deaths==3 && T.Level==2 && T.Experience==30 && Player->Sighting(26)==2);
-            TestTrue(TEXT("Enemy materials scale with team size, environmental supplies stay fixed"),
-                Salvage(Player)==4+4*Size && Player->GetFragments()==1 && NoPvP(Player));
+            TestTrue(TEXT("One material per kill, supply and boss in each personal chest"),
+                Salvage(Player)==Salvage(Solo) && Player->GetFragments()==1 && NoPvP(Player));
+            TestTrue(TEXT("Map one allows at most one armor and one weapon per seat"),
+                Player->GetItems().Num()-ItemsBefore<=2);
             const int32 Small=Player->Kits(0)+Player->Kits(1);
             TestTrue(TEXT("Single chest roll for each player's kits and credits"),
                 (!Small || (Small>=3 && Small<=5)) && Player->Kits(2)<=2 &&
@@ -416,8 +419,13 @@ bool FFrontierPersonalLootTest::RunTest(const FString&)
             TestTrue(TEXT("Changing class or mode does not duplicate a chest"),
                 Player->ClaimCoop(Changed,Kills)==EClaim::AlreadyClaimed &&
                 Player->ClaimPvP(R.Match,0,0,true)==EClaim::AlreadyClaimed &&
-                Player->CurrentRevision()==1 && Player->ForRole(0).Chests==0);
+                Player->CurrentRevision()==1 && Player->ForRole(0).Chests==0 && Salvage(Player)==8);
         }
+        auto* BossOnly=UFrontierCareer::NewSimulatedProfile();
+        auto BossResult=R;
+        BossResult.Supplies=0;
+        TestTrue(TEXT("A boss without minions always yields one material per player"),
+            BossOnly->ClaimCoop(BossResult,{})==EClaim::Granted && Salvage(BossOnly)==1);
     }
 
     // Exercise UE serialization and stale writers in two disposable slots.

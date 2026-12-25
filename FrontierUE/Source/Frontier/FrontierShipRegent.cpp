@@ -81,7 +81,8 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
     if (P.Life<=0) return;
 
     const float Previous=Regent.Transition;
-    Regent.Tick(Dt,(G.HP.Armor+G.HP.Life)/FMath::Max(1.f,(Data.Armor+Data.HP)*Team));
+    const float FullIntegrity=(Data.Armor+Data.HP)*FrontierCoopStages::Scale(Team);
+    Regent.Tick(Dt,(G.HP.Armor+G.HP.Life)/FMath::Max(1.f,FullIntegrity));
     if (Regent.Transition>0)
     {
         if (Previous<=0) P.PlayCue(TEXT("SpinUp"));

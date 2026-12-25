@@ -3,6 +3,7 @@
 #include "FrontierAim.h"
 #include "FrontierReticle.h"
 #include "FrontierBalance.h"
+#include "FrontierCoopStages.h"
 #include "FrontierFlight.h"
 #include "FrontierColony.h"
 #include "FrontierMenuSave.h"
@@ -337,8 +338,8 @@ void AFrontierPilot::Retry()
     // A retry resumes this encounter. Fresh deployments and practice still reset.
     const bool ResumeBoss=bCheckpoint && Life<=0 && Duel.MaxHP>0;
     const float RemainingLife=Duel.HP, RemainingPlate=Duel.Armor;
-    const int32 Team=FMath::Max(1,CoopSize());
-    Duel.Reset(Arena.HP*Team,Arena.Armor*Team);
+    const float Durability=FrontierCoopStages::Scale(CoopSize());
+    Duel.Reset(Arena.HP*Durability,Arena.Armor*Durability);
     if (ResumeBoss)
     {
         Duel.HP=FMath::Clamp(RemainingLife,0.f,Duel.MaxHP);

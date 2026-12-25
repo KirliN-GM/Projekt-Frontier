@@ -190,7 +190,7 @@ private:
 
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
-    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last, const TArray<int32>* Defeated = nullptr,int32 Supplies=0,int32 Players=1);
+    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last, const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;
@@ -208,7 +208,7 @@ private:
     void GrantBreacherStarter();
     bool MigrateWeapons();
     bool ValidStash() const;
-    bool AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies,int32 Players);
+    bool AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies);
     static UFrontierCareer* ReadSlot(const FString& Base);
     bool Store();
 };

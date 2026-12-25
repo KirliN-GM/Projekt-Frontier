@@ -1,6 +1,32 @@
         auto& Run=*TestRoute;
         const auto Here=Feet();
         const int32 Sector=SectorIndex();
+        if (FrameIndex==1 && CoopSize()>0)
+        {
+            // Verify live starting pools separately, before the first hit or checkpoint.
+            const auto& Arena=Campaign.Maps[MapId-1];
+            const float StartHP=bShip?Patrol.Guards.Last().HP.Life:Duel.HP;
+            const float StartArmor=bShip?Patrol.Guards.Last().HP.Armor:Duel.Armor;
+            const int32 Percent=CoopSize()==3?170:CoopSize()==2?140:100;
+            auto Matches=[Percent](float Actual,float Base)
+            {
+                return FMath::IsNearlyEqual(Actual,Base*Percent/100.f,FMath::Max(.001f,Base*.000001f));
+            };
+            bool Valid=Matches(StartHP,Arena.HP) && Matches(StartArmor,Arena.Armor);
+            if (!bShip)
+            {
+                for (const auto& Unit:Field.Agents)
+                    if (!Unit.Boss && !Matches(Unit.HP,FrontierEncounters::Levels[Unit.Id][MapId-1].Integrity*(Unit.Captain?1.25f:1.f)))
+                        Valid=false;
+            }
+            if (!Valid)
+            {
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_DURABILITY FAIL map=%d size=%d hp=%.2f armor=%.2f"),MapId,CoopSize(),StartHP,StartArmor);
+                FPlatformMisc::RequestExit(false);
+                return;
+            }
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_DURABILITY PASS map=%d size=%d percent=%d hp=%.2f armor=%.2f"),MapId,CoopSize(),Percent,StartHP,StartArmor);
+        }
         if (CanRecordCareer() || Here.ContainsNaN() || bPractice || Sector<0 || Sector>=31 ||
             FParse::Param(FCommandLine::Get(),TEXT("FrontierTraverse")))
         {

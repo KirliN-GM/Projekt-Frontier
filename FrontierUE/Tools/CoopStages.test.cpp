@@ -14,6 +14,9 @@
 using namespace FrontierCoopStages;
 using namespace FrontierEncounters;
 
+// Independent fixture: do not derive expected results from the gameplay curve.
+constexpr int DurabilityPct[]={100,100,140,170};
+
 static std::ifstream Survey("Content/FrontierData/ColonyRoutes.bin",std::ios::binary);
 
 template<class T> T Read()
@@ -48,7 +51,10 @@ static void Ranks(int Map,int Stage)
         const float Pool=Levels[Id][Map-1].Integrity;
         assert(Pool>0);
         for (int Team=1;Team<=3;++Team)
-            assert(Pool*Scale(Team,Slot==0)==Pool*Team*(Slot==0?1.25f:1.f));
+        {
+            const double Expected=Pool*(DurabilityPct[Team]/100.)*(Slot==0?1.25:1.);
+            assert(std::abs(Pool*Scale(Team,Slot==0)-Expected)<Expected*1.e-6);
+        }
     }
 }
 
@@ -97,9 +103,12 @@ static void Ship()
             {
                 const auto Base=Guard(Rank,Weight);
                 FShield Armoured{Base.Life*Scale(Team),Base.Armor*Scale(Team)};
-                Armoured.Hit(Base.Armor*Team);
-                assert(Armoured.Armor==0 && Armoured.Life==Base.Life*Team);
-                Armoured.Hit(Base.Life*Team);
+                assert(std::abs(Armoured.Life-Base.Life*DurabilityPct[Team]/100.)<.001);
+                assert(std::abs(Armoured.Armor-Base.Armor*DurabilityPct[Team]/100.)<.001);
+                const float ExpectedLife=Armoured.Life;
+                Armoured.Hit(Armoured.Armor);
+                assert(Armoured.Armor==0 && Armoured.Life==ExpectedLife);
+                Armoured.Hit(ExpectedLife);
                 assert(Armoured.Life==0);
             }
 }
@@ -157,7 +166,9 @@ static void Field()
 int main()
 {
     static_assert(Scale(0)==1.f && Scale(0,true)==1.f);
-    static_assert(Scale(1,true)>Scale(1,false));
+    static_assert(Scale(1)==1.f && Scale(2)==1.4f && Scale(3)==1.7f);
+    static_assert(Scale(1,true)==1.25f && Scale(2,true)==1.75f && Scale(3,true)==2.125f);
+    static_assert(Size(2)==2 && Size(3)==3);
     FLine Test;
     Test.Include(0,400.,600);
     Test.Include(1,450.,600);
@@ -167,5 +178,5 @@ int main()
     assert(Test.Complete() && Test.Post[0]==1 && Test.Post[1]==0 && Test.Post[2]==3);
     Ship();
     Field();
-    std::puts("PASS 15 maps, 45 gate squads (45 strengthened epics + 90 elites), team sizes 1/2/3, ship progression, solo scale.");
+    std::puts("PASS 15 maps, 45 gate squads (45 strengthened epics + 90 elites), health and armor 100/140/170%, ship progression, solo scale.");
 }
