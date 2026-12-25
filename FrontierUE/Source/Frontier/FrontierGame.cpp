@@ -540,6 +540,9 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
         }
         GunDelay += 1.f / Rate;
         ++Debrief.Shots;
+        // The entire shell is one accepted trigger. The rig consumes this
+        // event once in UpdatePose even when the centre pellet hits cover.
+        Gait.Fired = true;
         --Ammo;
         if (Ammo <= 0) Reload = FMath::Max(.01f,Kit.Reload);
         // Keep the aim aligned to the centre line and check the short path to the muzzle.

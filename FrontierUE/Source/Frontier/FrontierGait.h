@@ -5,7 +5,7 @@ struct FFrontierGait
 {
     struct FFoot { float Depth, Lift; }; // centimetres, positive depth is forward
     float Phase = 0, Forward = 0, Side = 0, Turn = 0, Speed = 0;
-    float Air = 0, Lead = 1, Landing = 0, Load = 0, Recoil = 0, Spin = 0;
+    float Air = 0, Lead = 1, Landing = 0, Load = 0, Recoil = 0, Spin = 0, Brace = 0;
     bool Fired = false;
     constexpr float TimeSinceShot() const { return ShotAge; }
     constexpr float ContactEnd() const { return .57f-.27f*Jog-.055f*Sprint; }
@@ -56,6 +56,10 @@ struct FFrontierGait
         // Trigger on accepted shots. A held key without ammo never drives the rotor.
         ShotAge = Fired ? 0.f : Min(1.f,ShotAge+Dt);
         Fired = false;
+        // The gun moves immediately. Shoulders and hips take longer to accept
+        // the load and remain braced between rounds of a sustained burst.
+        const float Pressure=1.f-Smooth((ShotAge-.16f)/.35f);
+        Brace += (Pressure-Brace)*Gain(Dt*(Pressure>Brace ? (Heavy?15.f:20.f):24.f));
         Recoil = 1.f-Smooth(ShotAge/.115f);
         Load += (Smooth(RemainingReload/.16f)-Load)*Gain(Dt*17.f);
         Spin += ((ShotAge < .065f ? 1.f : 0.f)-Spin)*Gain(Dt*(ShotAge < .065f ? 20.f : 7.f));

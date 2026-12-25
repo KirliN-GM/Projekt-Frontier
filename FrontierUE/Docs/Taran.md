@@ -1,6 +1,8 @@
 # Taran / Breacher
 
-W menu **Klasy** wybierz **06 Taran** albo naciśnij **6** i zatwierdź klasę. **Powiększ** pokazuje portret, a **Model 3D** przywraca animowany podgląd. W profilu można obracać postać i otworzyć zakładkę **Talenty**.
+W menu **Klasy** wybierz **06 Taran** albo naciśnij **6**. Przed zatwierdzeniem możesz obejrzeć pancerz i broń. Kliknij **Zbliżenie 3D** i przeciągnij postać w bok, by ją obrócić. Przycisk **Cała postać** przywraca szerszy kadr. Obie opcje działają dla wszystkich sześciu klas.
+
+Przycisk **Powiększ** pod miniaturą otwiera ilustrację. **Model 3D** przywraca animowany podgląd. W profilu możesz otworzyć zakładkę **Talenty**.
 
 ## Pierwsza linia
 
@@ -25,14 +27,46 @@ Każdy talent ma trzy rangi. W każdej gałęzi kolejny talent wymaga co najmnie
 
 W ustawieniach głosu dostępne są Nova, Atlas i Echo. W każdym języku postać ma 12 kwestii, po dwie reakcje na aktywację mocy, przeładowanie, eliminację, unik, trafienie i strzał. Odstępy między wypowiedziami ograniczają ich częstotliwość. Dwa banki PVA1 zawierają łącznie 72 nagrania z napisami.
 
-Portret jest fotorealistyczną ilustracją. W misji oraz w obrotowym podglądzie gra renderuje osobny, stylizowany model 3D z 19 ruchomymi częściami. Geometria zawiera wizjer z materiałem emisyjnym, kołnierz, segmentowe osłony, uchwyty nabojów i rękawice. Przy tworzeniu modelu gra przyciemnia zagłębienia między płytami. W widoku klasy na wysokich ustawieniach Windows dodatkowy reflektor rzuca cienie na pancerz. Uproszczony wariant mobilny nie wymaga tego reflektora.
+Portret jest fotorealistyczną ilustracją. W misji i w obrotowym podglądzie gra wyświetla stylizowany model 3D z 19 ruchomymi częściami. Taran nosi hełm z przyciemnionym wizjerem, napierśnik z numerem 06 i pas z pięcioma nabojami. W menu sprawdza zapas amunicji, ogląda broń i unosi pięść. W walce po strzale cofa ramię i wraca do pozycji strzeleckiej. Przy zmianie kierunku biegu przenosi ciężar ciała na nogę podporową.
+
+Pełny model ciała ma 38 874 trójkąty. Wariant mobilny używa 19 172 trójkątów. Osobna rękawica w widoku pierwszoosobowym ma odpowiednio 2996 i 1584 trójkąty. Na wysokich ustawieniach Windows reflektor rzuca cienie na pancerz. Podgląd mobilny pomija ten reflektor.
+
+Wszystkie klasy korzystają z mapy detali powierzchni 1024 × 1024. Cztery pierwsze klasy zachowują własne tekstury kombinezonów. Na metalowych płytach i tkaninie światło inaczej odbija się od zarysowań i przetarć. Pliki materiałów znajdują się w `Content/Frontier/Surfaces`. Generator `Tools/PilotSurface.cjs` zapisuje źródłową teksturę w `Saved/PilotSurface`, a `Tools/PilotSurface.py` odtwarza materiały w edytorze UE z włączoną obsługą Pythona.
 
 ## Weryfikacja
 
 Zrzuty z testów są w `Builds/Windows/QA-UE/Taran`. Testy wykonano na Windows, w tym w trybie podglądu mobilnego. Wydanie Android 0.1.4 pozostaje bez zmian.
 
 - `Tools/CheckMenu.ps1` sprawdza ekran klas, profil, ekwipunek, oba języki, strzelnicę, przeładowanie, Auto i powrót do misji.
+- `Tools/CheckWindows.ps1 -DX11 -FieldArms` zapisuje widoki z góry, zza ramienia i z oczu dla każdej klasy. Opcja `-PoseTime` w osobnym teście menu pozwala zatrzymać ruch Tarana w określonej sekundzie.
+- `Tools/Avatar.test.cpp` sprawdza geometrię, ustawienie stóp i kadry portretowe. `Tools/Locomotion.test.cpp` testuje chód, bieg, skręty, unik i reakcje na strzał przy 30, 60 oraz 120 krokach obliczeń na sekundę. Wynik przesunięcia stopy dotyczy płaskiego podłoża w symulacji.
 - `Tools/CheckWindows.ps1 -DX11 -MobilePreview -PilotControls -ForcePilot 5` sprawdza zestaw testów UE i sterowanie. Numer 5 jest wewnętrznym identyfikatorem szóstej klasy.
 - `Tools/CheckWindows.ps1 -DX11 -MobilePreview -Route -ForcePilot 5` uruchamia bota na 16 mapach. Zgony i odrodzenia są rejestrowane oddzielnie. Trasy testują przejście misji bez mierzenia wydajności GPU.
 - `Tools/PilotVoice.ps1 -VerifyOnly` weryfikuje wszystkie 432 próbki i 144 napisy sześciu klas. Skrypt nie nadpisuje nagrań Tarana. Do ponownego złożenia jego banków z prywatnych nagrań służy `Tools/PackBreacher.cjs`.
 - `node Tools/Survival.cjs` symuluje rozwój i losowanie ekwipunku. Przy ziarnie 20261223 Taran ukończył 200 kampanii, z czego 48 bez śmierci. Odnotowano 572 zgony, w tym 447 podczas walk z bossami. Model zakłada podejście na 4,5 m i pomija osłony. To osobny test od przejścia map przez bota w silniku.
+
+### Test wersji Windows z 25 grudnia 2026
+
+Bot grający Taranem ukończył każdą z 16 map w osobnej próbie. W teście z wyłączonym renderowaniem odnotowano 67 zgonów i 67 odrodzeń. Na areny bossów przypadły 62 zgony (92,5%). Najwięcej było ich na mapie 15. To wynik konkretnego sposobu sterowania botem. Nie mierzy liczby klatek na telefonie ani średniej liczby zgonów innych graczy.
+
+| Mapa | Zgony na trasie | Zgony na arenie | Razem |
+|---|---:|---:|---:|
+| 1 | 0 | 2 | 2 |
+| 2 | 0 | 2 | 2 |
+| 3 | 0 | 3 | 3 |
+| 4 | 0 | 3 | 3 |
+| 5 | 0 | 2 | 2 |
+| 6 | 0 | 4 | 4 |
+| 7 | 0 | 4 | 4 |
+| 8 | 0 | 3 | 3 |
+| 9 | 1 | 4 | 5 |
+| 10 | 0 | 6 | 6 |
+| 11 | 0 | 5 | 5 |
+| 12 | 0 | 6 | 6 |
+| 13 | 1 | 5 | 6 |
+| 14 | 0 | 5 | 5 |
+| 15 | 2 | 5 | 7 |
+| 16 | 1 | 3 | 4 |
+| **Łącznie** | **5** | **62** | **67** |
+
+Edytor UE przeszedł test 41 widoków w 1920 × 1080. Gra Windows przeszła test tych samych widoków w 1280 × 720 na ustawieniach komputera i w podglądzie mobilnym. Dodatkowo sprawdzono 24 testy danych oraz trzy kamery w misji dla każdej z sześciu klas. Pliki `Fist.png` oraz `Shells.png` pokazują zbliżenie podczas gestu i sprawdzania amunicji.

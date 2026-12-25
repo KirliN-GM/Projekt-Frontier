@@ -1,5 +1,7 @@
 #include "FrontierRig.h"
 #include "FrontierRigMesh.h"
+#include "FrontierPilotSurface.h"
+#include "FrontierMobile.h"
 #include "FrontierAvatarTitan.h"
 #include "FrontierAvatarBreacher.h"
 #include "FrontierGame.h"
@@ -363,6 +365,8 @@ UPoseableMeshComponent* Bind(AActor& Owner,int32 Index,int32* Map)
     auto* Body=NewObject<UPoseableMeshComponent>(&Owner,NAME_None,RF_Transient);
     Configure(*Body,Owner);
     Body->SetSkinnedAssetAndUpdate(Asset);
+    if(Index<4 && !FrontierPilotSurface::Dress(*Body,Index))
+        UE_LOG(LogTemp,Warning,TEXT("FRONTIER_SURFACE missing suit material, class %d"),Index);
     Body->SetBoundsScale(2.3f);
     Body->RegisterComponent();
     // The animation driver is explicitly refreshed after the solver, including
@@ -402,13 +406,13 @@ struct FPlateWriter
 {
     FBuilder& Target;
     FPolygonGroupID Armor, Signal;
-    int32 GlassMin=MAX_int32, GlassMax=INDEX_NONE;
+    TArray<FIntPoint,TInlineAllocator<4>> Slits{};
     void visor(bool Active)
     {
         Target.Group=Active?Signal:Armor;
         const int32 Next=Target.Mesh.VertexInstances().Num();
-        if(Active) GlassMin=FMath::Min(GlassMin,Next);
-        else GlassMax=Next;
+        if(Active) Slits.Emplace(Next,Next);
+        else Slits.Last().Y=Next;
     }
     void Occlude(const FrontierBreacher::Shelter& Shade) const
     {
@@ -417,7 +421,8 @@ struct FPlateWriter
         auto Colors=Target.Attr.GetVertexInstanceColors();
         for(const FVertexInstanceID Id:Target.Mesh.VertexInstances().GetElementIDs())
         {
-            if(Id.GetValue()>=GlassMin && Id.GetValue()<GlassMax)continue;
+            if(Slits.ContainsByPredicate([Id](FIntPoint Span)
+                { return Span.X<=Id.GetValue() && Id.GetValue()<Span.Y; }))continue;
             const FVector3f P=Positions[Target.Mesh.GetVertexInstanceVertex(Id)];
             const FVector3f N=Normals[Id];
             const float K=float(Shade.light({P.X,P.Y,P.Z},{N.X,N.Y,N.Z}));
@@ -526,6 +531,9 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
     }
     if (Material)
     {
+        auto* Alloy=FrontierPilotSurface::Alloy();
+        if(!Alloy) UE_LOG(LogTemp,Warning,TEXT("FRONTIER_SURFACE missing plate material"));
+        auto* Clothing=Alloy ? Alloy : Plate;
         bSegmented=Role==4 || Role==5 || !Skin.IsValid();
         const auto BreacherPaint=PlateColors(Kit);
         static TWeakObjectPtr<UStaticMesh> BareBreacher[Count];
@@ -561,16 +569,17 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                     if(auto* Shader=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal")))
                     {
                         Emitter=UMaterialInstanceDynamic::Create(Shader,GetTransientPackage());
-                        Emitter->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.45f,.34f,.018f));
+                        Emitter->SetVectorParameterValue(TEXT("Color"),FLinearColor(1.37f,.225f,.012f));
                         Writer.Signal=Shell.Mesh.CreatePolygonGroup();
                         Shell.Attr.GetPolygonGroupMaterialSlotNames()[Writer.Signal]=TEXT("Signal");
                     }
                 }
-                FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,!PLATFORM_ANDROID && !PLATFORM_IOS};
+                FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,!PLATFORM_ANDROID && !PLATFORM_IOS && !FrontierMobile::Enabled()};
                 if(I==Sleeve) Suit.hand(-1.,true); else Suit.joint(I);
+                if(Alloy) FrontierPilotSurface::FinishMesh(Shell);
+                else Shell.FitEquipmentUVs();
                 Writer.Occlude(Suit.shade);
-                Shell.FitEquipmentUVs();
-                UStaticMesh* Surface=Shell.Bake(Plate,Emitter);
+                UStaticMesh* Surface=Shell.Bake(Clothing,Emitter);
                 if(Bare) BareBreacher[I]=Surface;
                 if(!Store(Surface,I)) UE_LOG(LogTemp,Error,TEXT("FRONTIER_RIG Breacher joint %d failed"),I);
                 continue;
@@ -604,15 +613,17 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                     HeavySurface(B,Heavy->Parts[I]);
                     if (Bare)
                     {
-                        BareTitan[I]=B.Bake(Material);
+                        if(Alloy) FrontierPilotSurface::FinishMesh(B);
+                        BareTitan[I]=B.Bake(Alloy ? Alloy : Material);
                         if (Store(BareTitan[I].Get(),I)) continue;
                     }
                 }
                 else if (bSegmented && I>=ThighL)
                     Limb(B,I>=ThighR ? I-SideStride:I,I>=ThighR?1:-1,false);
             }
-            if (Role!=4 || I>=Bones) B.FitEquipmentUVs();
-            if (B.Mesh.Triangles().Num()>0 && !Store(B.Bake(Plate),I))
+            if (Alloy) FrontierPilotSurface::FinishMesh(B);
+            else if (Role!=4 || I>=Bones) B.FitEquipmentUVs();
+            if (B.Mesh.Triangles().Num()>0 && !Store(B.Bake(Clothing),I))
             {
                 if (I==Rotor) bOptical=false;
                 UE_LOG(LogTemp,Warning,TEXT("FRONTIER_RIG geometry failed at joint %d"),I);
@@ -707,6 +718,27 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierRigGeometryTest,"Frontier.Data.PilotRi
 bool FFrontierRigGeometryTest::RunTest(const FString&)
 {
     using namespace FrontierRig;
+    TestNotNull(TEXT("Armor PBR shipped"),FrontierPilotSurface::Alloy());
+    auto* Packed=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Frontier/Surfaces/T_OperatorWear.T_OperatorWear"));
+    TestTrue(TEXT("Packed material data survives cook without gamma transfer"),Packed && !Packed->SRGB);
+    for (int32 Id=0;Id<4;++Id)
+    {
+        auto* Sample=NewObject<UPoseableMeshComponent>();
+        TestTrue(TEXT("Suit material and class atlas loaded"),FrontierPilotSurface::Dress(*Sample,Id));
+        TestNotNull(TEXT("Material bound to the rig"),Sample->GetMaterial(0));
+    }
+    {
+        FBuilder Probe;
+        const auto Cloth=Probe.V(FVector(0,0,1),FVector::UpVector,FrontierBreacher::Fabric);
+        const auto Panel=Probe.V(FVector(0,1,1),FVector::UpVector,FrontierBreacher::Petrol);
+        const auto SteelEdge=Probe.V(FVector(1,0,1),FVector::UpVector,FrontierBreacher::Edge);
+        Probe.Face(Cloth,Panel,SteelEdge);
+        FrontierPilotSurface::FinishMesh(Probe);
+        const auto Tints=Probe.Attr.GetVertexInstanceColors();
+        const auto UV=Probe.Attr.GetVertexInstanceUVs();
+        TestTrue(TEXT("Progressively harder finish"),Tints[Cloth].W<Tints[Panel].W && Tints[Panel].W<Tints[SteelEdge].W);
+        TestTrue(TEXT("Wear follows local coordinates"),!UV[Panel].Equals(UV[SteelEdge],.001f));
+    }
     for (const auto& Entry:FrontierArsenal::Designs)
     {
         const auto M=FrontierArms::Build(Entry.Id,Entry.Kind,Entry.Grade,true);

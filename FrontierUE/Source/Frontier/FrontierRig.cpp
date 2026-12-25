@@ -110,7 +110,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const double Collapse=!Portrait && Pilot.Life<=0?
         FrontierReaction::Smooth(Pilot.WorldFx.DownAge/(Heavy?.54f:.36f)):0.;
     const double Age=Gait.TimeSinceShot();
-    const double Brace=(1.-FrontierAvatarMotion::Ramp(Age,.16,.51))*(1.-Feed.Hold)*(1.-Tuck);
+    const double Brace=Gait.Brace*(1.-Feed.Hold)*(1.-Tuck);
     const double Plant=Brace*(1.-.62*Gait.Speed);
     const bool Calm=Age>.8 && Phase<0 && Tuck<.01 && Gait.Air<.01 && Gait.Speed<.015 &&
         FMath::Abs(Gait.Turn)<.035 && !FirstPerson && FMath::Abs(ElevationAngle)<3.;
@@ -119,6 +119,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const auto Idle=FrontierAvatarMotion::Idle(ClassId,Clock,IdleTime);
     const double Hurt=Portrait ? 0.:FrontierAvatarMotion::Pulse(.28-Pilot.Hurt,0,.044,.05,.28)*(1.-Tuck);
     const auto Act=Portrait?FrontierShowcase::Sample(ClassId,Clock):FrontierShowcase::FAct{};
+    const double Scan=IdleBlend*(1.-Act.Attention);
     const double AimPitch=Portrait ? (Breacher?-22.:-23.)+29.*Act.Check-7.*Act.Wave-5.*Act.Vest:ElevationAngle;
     const double Ground=(1.-Gait.Air)*(1.-Tuck);
     const double Walk=FFrontierGait::Smooth(Gait.Speed/.53f)*Ground;
@@ -130,16 +131,18 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const double Absorb=Kick*FrontierAvatarMotion::Ramp(Age,0,.033);
     const double Side=Gait.Side*Walk;
     const double Forward=Gait.Forward*Walk;
+    const double ContactPhase=FrontierAvatarMotion::StanceEnd(Gait.ContactEnd(),Side);
+    const auto Weight=FrontierAvatarMotion::Transfer(Gait.Phase,ContactPhase,Walk,Gait.Speed,Side,Heavy);
     // Let the receiver settle just ahead of the shoulder. This visual recoil
     // follows the accepted shot timer and never changes the damage ray.
     const double Settle=Breacher?FrontierAvatarMotion::Pulse(Age,.081,.19,.208,.352)*(1.-Feed.Hold)*(1.-Tuck):0.;
     const double Sway=Breacher?FMath::Sin(Gait.Phase*2.*PI-.61)*Walk:0.;
 
     FTransform Pose[Count];
-    const FQuat Tilt=FRotator(0,6.*Swing*Forward+10.*Side,1.8*Walk*Swing).Quaternion();
+    const FQuat Tilt=FRotator(0,6.*Swing*Forward+10.*Side,Weight.BeltRoll).Quaternion();
     FVector Hips(-2.-2.4*Gait.Landing+Stance.HipX*Plant-1.5*Absorb,
-        -2.2*Swing*Walk+Idle.Shift*IdleBlend+Stance.HipY*Plant-1.6*Sway,
-        (Breacher?108.75:110.8)+.45*Breath-(.8+3.*Swing*Swing)*Drive-7.*Gait.Landing-5.*Tuck+Stance.HipZ*Plant-.9*Absorb-2.*Hurt-21.*Collapse);
+        Weight.Across+Idle.Shift*IdleBlend+Stance.HipY*Plant-.5*Sway,
+        (Breacher?108.75:110.8)+.45*Breath-.8*Drive-3.*Weight.Compression-7.*Gait.Landing-5.*Tuck+Stance.HipZ*Plant-.9*Absorb-2.*Hurt-21.*Collapse);
     FVector Root[2],Ankle[2];
     FQuat Boot[2];
     FCollisionQueryParams GroundCheck(SCENE_QUERY_STAT(FrontierRigFeet),false,&Pilot);
@@ -147,11 +150,16 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     for (int32 I=0;I<2;++I)
     {
         const double S=I ? 1. : -1.;
-        const auto Foot=Gait.Foot(I!=0);
+        const double FootTime=FrontierAvatarMotion::FootPhase(
+            FMath::Fmod(double(Gait.Phase)+I*.5,1.),Gait.ContactEnd(),Side);
+        auto LocalTrack=Gait;
+        LocalTrack.Phase=float(FootTime);
+        const auto Foot=LocalTrack.Foot(false);
+        const auto Support=FrontierAvatarMotion::Sole(FootTime,Gait.ContactEnd(),Forward,Side,Foot.Lift);
         const double Along=Foot.Depth*Walk*(1.+.24*FMath::Min(0.,Forward));
-        const double Lateral=FMath::Max(10.3,15.4-2.9*Walk+8.4*FMath::Abs(Side)+S*Along*Side*.53);
-        const double L=Foot.Lift*Walk*(1.-.49*FMath::Abs(Side)+.36*FMath::Min(0.,Forward));
-        const double Pitch=FMath::Clamp(Along*.48*Forward,-23.,16.)*FMath::Min(1.,L/10.)
+        const double Lateral=FrontierAvatarMotion::Outward(Walk,Side,Along,S);
+        const double L=Support.Clearance*Walk*(1.-.49*FMath::Abs(Side)+.36*FMath::Min(0.,Forward));
+        const double Pitch=FMath::Clamp(Support.Roll+Along*.48*Forward*FMath::Min(1.,L/10.),-29.,19.)
             -Gait.Air*(16.+9.*Gait.Lead*S)-Tuck*34.;
         const double Yaw=S*(5.-3.*Walk)+10.*Side;
         Boot[I]=FRotator(Pitch,Yaw,0).Quaternion();
@@ -165,23 +173,24 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
             S*(Lateral+(Heavy ? 6.8-3.4*Walk : 0.)+2.8*Gait.Air),Floor+Lift
             +Gait.Air*(18.+8.*S*Gait.Lead)+36.*Tuck);
         const bool Contact=!Portrait && !Pilot.Shuttle && Seconds>0 && Ground>.6 && Pilot.GetCharacterMovement()->IsMovingOnGround();
-        const double FootTime=FMath::Fmod(double(Gait.Phase)+I*.5,1.);
-        const bool Hold=Contact && Walk>.02 && FootTime<Gait.ContactEnd() && Lift<4.5;
+        const bool Hold=Contact && Walk>.02 && Support.Anchor>0.;
         const FVector Heading=FRotator(0,Yaw,0).Vector();
         if (Hold)
         {
             // Let the ankle rock around the planted point instead of sliding
             // the whole boot as the toe lifts. Never cross the opposite boot.
-            const double Roll=-15.0485*FMath::Sin(Angle)+(Angle<0?24.2985:-10.6864)*(1.-FMath::Cos(Angle));
+            const double Roll=-16.26*FMath::Sin(Angle)+(Angle<0?Toe:-Toe)*(1.-FMath::Cos(Angle));
             const FVector Rock=Heading*Roll;
             if (!Planted[I]) FixedFoot[I]=Pilot.GetActorTransform().TransformPosition(Ankle[I]-Rock);
             else
             {
-                const double Ease=1.-FrontierAvatarMotion::Ramp(FootTime,Gait.ContactEnd()-.07,Gait.ContactEnd());
                 FVector Delta=Pilot.GetActorTransform().InverseTransformPosition(FixedFoot[I])+Rock-Ankle[I];
                 Delta.Z=0;
-                Ankle[I]+=Delta.GetClampedToMaxSize(13.)*(Walk*Ease);
-                Ankle[I].Y=S*FMath::Max(9.3,S*Ankle[I].Y);
+                // A lateral reversal can move the ideal contact point across
+                // the other leg. Bound the correction to the same side.
+                const double Pin=Walk*Support.Anchor*FrontierAvatarMotion::Ramp(Ground,.60,.97);
+                Ankle[I]+=Delta.GetClampedToMaxSize(Heavy?23.:20.)*Pin;
+                Ankle[I].Y=S*FMath::Max(Heavy?11.2:9.3,S*Ankle[I].Y);
             }
         }
         Planted[I]=Hold;
@@ -250,13 +259,13 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const FQuat Torso=FRotator(
         -4.-7.*Forward-4.*Gait.Air-10.*Gait.Landing-24.*Tuck+4.4*Absorb+.24*HeadPitch+6.*Hurt
             +1.25*Pulse+Brace*Stance.SpinePitch-2.8*Feed.Hold+Act.Bow-7.*Collapse-1.65*Settle,
-        (Heavy?8.:16.)-4.*Swing*Forward+3.*Gait.Turn+IdleBlend*Idle.ChestYaw
+        (Heavy?8.:16.)-4.*Swing*Forward+3.*Gait.Turn+Scan*Idle.ChestYaw
             +Brace*Stance.SpineYaw+3.8*Absorb-7.*Feed.Hold+Act.Twist,
-        4.*Side+3.*Gait.Turn+Swing*Drive+.82*Idle.Shift*IdleBlend
+        4.*Side+3.*Gait.Turn+Weight.ShoulderRoll+.82*Idle.Shift*IdleBlend
             +Brace*Stance.SpineRoll+2.1*Absorb+3.4*Hurt+1.4*Sway).Quaternion();
     Pose[Spine]=FTransform(Torso,Pose[Pelvis].TransformPosition(FVector(0,0,18.689322)));
-    Pose[Head]=FTransform(FRotator(.65*HeadPitch+.68*Breath-2.*Absorb-12.*Tuck+IdleBlend*Idle.HeadPitch-12.*Feed.Hold+Act.Pitch,
-        5.*Gait.Turn+IdleBlend*Idle.HeadYaw+Feed.Hold*9.+Act.Yaw,2.*Side-.45*Idle.Shift*IdleBlend),
+    Pose[Head]=FTransform(FRotator(.65*HeadPitch+.68*Breath-2.*Absorb-12.*Tuck+Scan*Idle.HeadPitch-12.*Feed.Hold+Act.Pitch,
+        5.*Gait.Turn+Scan*Idle.HeadYaw+Feed.Hold*9.+Act.Yaw,2.*Side-.45*Idle.Shift*IdleBlend+Weight.NeckRoll),
         Pose[Spine].TransformPosition(FVector(Heavy?2.4:0.,0,Heavy?43.8:40.048552)));
     const FQuat Rest=FRotator((Breacher?5.4:3.2)*Kick-2.6*Settle-10.*Tuck-4.*Gait.Air+.6*Breath-1.6*Drive*Swing,
         Gait.Turn+Act.Check*(Heavy?6.:17.)+Act.Vest*9.+1.2*Sway-(Breacher && Portrait?25.:0.),
@@ -275,7 +284,8 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
             +FVector(0,0,1.2*Feed.Pull+1.4*Feed.Latch);
         const FVector Grip=Shoulder+Elevation.RotateVector(FMath::Lerp(Carry,Pocket,Feed.Hold))
             +FVector(-4.2*Kick-14.*Tuck+.81*Settle,.82*Sway,.4*Breath);
-        const FVector Inspection=Act.Check*FVector(-5.,Heavy?-9.:0.,9.)+(Act.Wave+Act.Vest)*FVector(-2.,7.,-4.);
+        const FVector Inspection=Act.Check*FVector(-5.,Heavy?-9.:0.,9.)+(Act.Wave+Act.Vest)*FVector(-2.,7.,-4.)
+            +Act.LowReady*FVector(-6.,0.,-13.);
         ReachGun(Pose,Elevation*Aim,Grip+Inspection,Heavy,Feed);
         if (Act.Wave+Act.Vest>0.)
         {

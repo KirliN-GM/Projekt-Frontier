@@ -24,6 +24,7 @@ struct FFrontierAvatarPreview
     float PreviousYaw=0.f;
     int32 Role=INDEX_NONE;
     bool Cutout=false;
+    bool CloseUp=false;
     bool bInvalid=false;
 };
 
@@ -105,7 +106,7 @@ namespace FrontierAvatar
     USceneCaptureComponent2D* StudioCamera(AActor& Actor,int32 Role,bool Cutout,double& IdleInterval)
     {
         if (!Cutout) Booth(Actor);
-        const bool Detailed=Role==5 && !FrontierMobile::Enabled() && FrontierStudioCapture::Quality()>=2;
+        const bool Detailed=!FrontierMobile::Enabled() && FrontierStudioCapture::Quality()>=2;
         if (Detailed)
         {
             // A single shadow map for the studio key, isolated from the mission.
@@ -114,7 +115,7 @@ namespace FrontierAvatar
             Lamp->SetRelativeRotation((FVector(0,0,115)-Key).Rotation());
             Lamp->SetUseInverseSquaredFalloff(false);
             Lamp->SetLightColor(FLinearColor::FromSRGBColor(FColor(255,235,211)));
-            Lamp->SetIntensity(6.6f);
+            Lamp->SetIntensity(7.1f);
             Lamp->SetInnerConeAngle(21.f);
             Lamp->SetOuterConeAngle(33.f);
             Lamp->SetAttenuationRadius(414.f);
@@ -124,7 +125,9 @@ namespace FrontierAvatar
         }
         else Light(Actor,FVector(195,-136,265),FColor(255,235,215),5.2f);
         Light(Actor,FVector(163,154,100),FColor(144,196,255),Detailed?2.45f:3.7f);
-        Light(Actor,FVector(-110,38,235),Role==1 || Role==4 || Role==5?FColor(255,154,65):FColor(56,224,255),7.3f);
+        Light(Actor,FVector(-110,38,235),Role==1 || Role==4 || Role==5?FColor(255,154,65):FColor(56,224,255),Detailed?10.3f:7.3f);
+        if (Detailed)
+            Light(Actor,FVector(-85,-157,185),FColor(130,193,248),5.5f);
         const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
         auto* Capture=Fixed<USceneCaptureComponent2D>(Actor,FVector(Lens.Distance,0,Lens.Height));
         Capture->SetRelativeRotation(FRotator(Lens.Pitch,180,0));
@@ -219,6 +222,16 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
     auto* Capture=Studio->Camera.Get();
     const bool Dragging=!FMath::IsNearlyEqual(YawDegrees,Studio->PreviousYaw,.02f);
     const bool First=Studio->LastCapture<0.;
+    const bool CloseUp=Pilot.Deck.Page==Page::Classes && Pilot.Deck.bSuitZoom && !Pilot.Deck.bDossier;
+    const bool Reframe=Studio->CloseUp!=CloseUp;
+    if (Reframe)
+    {
+        const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
+        Studio->CloseUp=CloseUp;
+        // Give the raised elbow clearance even at the crest of the salute.
+        Capture->FOVAngle=CloseUp ? (Role==5 ? 12.35f : 11.05f) : float(Lens.HorizontalDegrees);
+        Capture->SetRelativeRotation(FRotator(CloseUp ? (Role==5 ? -4.74 : -4.04) : Lens.Pitch,180,0));
+    }
     const double Elapsed=Now-Studio->LastCapture;
     const bool Mobile=FrontierMobile::Enabled();
     // At low frame rates leave at least one frame between idle captures for UI
@@ -227,7 +240,7 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         (First || ((Dragging || GFrameCounter>Studio->LastFrame+1) &&
             FrontierStudioCapture::Ready(Elapsed,Dragging?FrontierStudioCapture::MotionInterval:Studio->IdleInterval))) :
         (Dragging || Now-Studio->Born<.12 || Elapsed>=1./30.);
-    if (Refresh)
+    if (Refresh || Reframe)
     {
         if (First || Dragging)
         {
@@ -239,12 +252,18 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         }
         double Clock=Now-Studio->Born;
 #if WITH_DEV_AUTOMATION_TESTS
-        if (Pilot.bMenuProbe && Cutout) Clock=Role==2?1.86:Role==3?5.95:Role==4?5.68:Role==5?1.34:0.;
+        if (Pilot.bMenuProbe && Cutout)
+        {
+            Clock=Role==2?1.86:Role==3?5.95:Role==4?5.68:Role==5?(CloseUp?9.25:1.34):0.;
+            float At=0.f;
+            if(Role==5 && FParse::Value(FCommandLine::Get(),TEXT("FrontierPoseTime="),At))
+                Clock=FMath::Clamp(At,0.f,18.f);
+        }
 #endif
         Studio->Dress.Solve(Pilot,FFrontierGait{},0,Clock,0,0,0,0,false,true);
         // The automated roster changes class every two frames. Capture the first
         // pose immediately so there is no stale silhouette from the previous class.
-        FrontierStudioCapture::Submit(*Capture,First);
+        FrontierStudioCapture::Submit(*Capture,First || Reframe);
         Studio->LastCapture=Now;
         Studio->LastFrame=GFrameCounter;
     }

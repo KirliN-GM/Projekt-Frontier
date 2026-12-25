@@ -237,8 +237,13 @@ void AFrontierPilot::InspectDeck()
     case 60: Click(A::Role, 2); break;
     case 61: Shot(P::Classes, TEXT("medic")); break;
     case 62: Click(A::Role, 3); break;
+    case 63: Click(A::SuitZoom); break;
+    case 64:
+        if(Check(Deck.Role==3 && Deck.bSuitZoom,TEXT("original suit close-up"))) Shot(P::Classes,TEXT("technicianDetail"));
+        break;
+    case 65: Click(A::SuitZoom); break;
     case 67:
-        if (Check(Deck.Role == 3, TEXT("pilot selection"))) Shot(P::Classes, TEXT("classes"));
+        if (Check(Deck.Role == 3 && !Deck.bSuitZoom, TEXT("pilot selection"))) Shot(P::Classes, TEXT("classes"));
         break;
     case 68: Click(A::Role,5); break;
     case 69:
@@ -254,9 +259,17 @@ void AFrontierPilot::InspectDeck()
         break;
     case 72:
         Preferences->bEnglish=false;
-        Click(A::Role,3);
+        Click(A::Dossier,0);
         break;
-    case 73: Click(A::Apply); break;
+    case 73: Click(A::SuitZoom); break;
+    case 74:
+        if(Check(Deck.Role==5 && Deck.bSuitZoom && !Deck.bDossier,TEXT("Breacher detail camera")))
+            Shot(P::Classes,TEXT("breacherDetail"));
+        break;
+    case 75: Click(A::Role,3); break;
+    case 77:
+        if(Check(!Deck.bSuitZoom && Deck.Role==3,TEXT("class change resets detail camera"))) Click(A::Apply);
+        break;
     case 79:
         if (Check(Preferences->Role == 3, TEXT("apply pilot"))) Click(A::Weapons);
         break;

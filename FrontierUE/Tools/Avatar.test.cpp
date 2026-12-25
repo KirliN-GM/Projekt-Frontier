@@ -13,6 +13,8 @@ struct BreacherMesh
     using P=FrontierBreacher::P;
     std::vector<P> points;
     std::vector<P> normals;
+    std::vector<FrontierBreacher::Paint> paint;
+    std::vector<std::size_t> indices;
     int faces=0;
     int slitFaces=0;
     bool lens=false;
@@ -24,14 +26,43 @@ struct BreacherMesh
         assert(c>0 && c<=0xffffff);
         points.push_back(p);
         normals.push_back(n);
+        paint.push_back(c);
         return points.size()-1;
     }
     void tri(std::size_t i,std::size_t j,std::size_t k)
     {
         const auto a=points.at(i),b=points.at(j),c=points.at(k);
-        assert(lengthSquared((b-a).cross(c-a))>1.e-11);
+        const P normal=(b-a).cross(c-a);
+        assert(lengthSquared(normal)>1.e-11);
+        for(const auto corner:{i,j,k})
+        {
+            assert(normal.dot(normals[corner])>0.);
+            indices.push_back(corner);
+        }
         if(lens) ++slitFaces;
         ++faces;
+    }
+    // Sample the foremost surface along the local forward axis. The
+    // backing plate or the shoulder harness must not bury the cartridges.
+    bool shellVisible(double y,double z,std::size_t begin) const
+    {
+        double depth=0.;
+        FrontierBreacher::Paint c=0;
+        const P sample{0.,y,z};
+        for(std::size_t i=begin;i<indices.size();i+=3)
+        {
+            const P a=points[indices[i]],b=points[indices[i+1]],d=points[indices[i+2]];
+            const double area=(b-a).cross(d-a).x;
+            if(area<=1.e-9) continue;
+            const double u=(b-sample).cross(d-sample).x/area;
+            const double v=(d-sample).cross(a-sample).x/area;
+            const double w=1.-u-v;
+            const double x=a.x*u+b.x*v+d.x*w;
+            if(u<0. || v<0. || w<0. || x<=depth) continue;
+            depth=x;
+            c=paint[indices[i]];
+        }
+        return (c>>16)>3*((c>>8)&255);
     }
 };
 
@@ -44,6 +75,7 @@ static void checkBreacher(bool detailed)
     for(int i=0;i<19;++i)
     {
         const auto start=mesh.points.size();
+        const auto firstIndex=mesh.indices.size();
         rig.joint(i);
         assert(rig.shade.count<FrontierBreacher::Shelter::Capacity);
         for(std::size_t j=start;j<mesh.points.size();++j)
@@ -53,9 +85,22 @@ static void checkBreacher(bool detailed)
             if(k<.9) ++ambient;
         }
         assert(mesh.points.size()>start+50);
+        if(i==1)
+            for(int j=-2;j<=2;++j)
+                assert(mesh.shellVisible(-11.5+4.05*j-.276*2.7,23.5+1.16*j+.961*2.7,firstIndex));
         if(i==5 || i==13)
+        {
+            bool heel=false,toe=false;
             for(std::size_t j=start;j<mesh.points.size();++j)
-                assert(mesh.points[j].z>=-16.26 && mesh.points[j].x>=-11.75 && mesh.points[j].x<=24.55);
+            {
+                const auto p=mesh.points[j];
+                assert(p.z>=-16.26 && p.x>=-11.75 && p.x<=24.55);
+                if(p.z> -16.1) continue;
+                heel|=std::abs(p.x-FrontierRigIK::Heel)<2.5;
+                toe|=std::abs(p.x-FrontierRigIK::Toe)<2.5;
+            }
+            assert(heel && toe);
+        }
     }
     const int body=mesh.faces;
     assert(ambient>100);
@@ -71,6 +116,7 @@ static void checkBreacher(bool detailed)
     assert(!mesh.lens && mesh.slitFaces==8);
     rig.hand(-1.,true);
     assert(body<50000 && body>7500 && mesh.faces>body+330);
+    if(!detailed) assert(body<20000);
     std::printf("Breacher %s: %d body triangles, %d first person glove triangles, 19 joints\n",
         detailed?"high":"mobile",body,mesh.faces-body);
 }

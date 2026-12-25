@@ -1,6 +1,7 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
-param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1)
+param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..16),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1,
+    [ValidateRange(0,18)][float]$PoseTime)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Package){$Package=Join-Path $root 'Builds\Windows'}
@@ -151,6 +152,9 @@ if ($Route) {
     return
 }
 $flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-FrontierShowLock','-seconds=12','-ResX=1280','-ResY=720',('-abslog="'+$log+'"'))+$common
+if($PSBoundParameters.ContainsKey('PoseTime')){
+    $flags+='-FrontierPoseTime='+$PoseTime.ToString([Globalization.CultureInfo]::InvariantCulture)
+}
 if($Armory){
     $log=Join-Path $Output $(if ($DX11){'Armory11.log'}else{'Armory.log'})
     $flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-ArmoryProbe','-seconds=6',
@@ -164,6 +168,7 @@ if($run.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Item $log).La
     throw "Windows game failed or did not log. Exit $($run.ExitCode). Check $log"
 }
 $txt=[IO.File]::ReadAllText($log)
+if ($txt -match 'FRONTIER_MENU_TEST FAIL[^\r\n]*'){throw "$($Matches[0]). Check $log"}
 if ($PilotAudio -and !$txt.Contains('FRONTIER_PILOT_AUDIO PASS')){throw "Pilot voice playback failed. Check $log"}
 if ($PilotAudio -and !$txt.Contains('FRONTIER_EVENT_AUDIO PASS map=16 cue=8')){throw "Story response missing. Check $log"}
 if ($PilotAudio) {
@@ -206,13 +211,14 @@ foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_BREACHER portrait=1024x1
     if(!$txt.Contains($token)){throw "Missing $token in $log"}
 }
 $count=[regex]::Matches($txt,'FRONTIER_MENU_SHOT frame=').Count
-if($count -ne 39){throw "Expected 39 views, got $count in $log"}
-if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 39){throw "Missing mobile views in $log"}
-foreach ($key in 'combatFx','debriefPL','debriefEmpty','debriefError') {
+if($count -ne 41){throw "Expected 41 views, got $count in $log"}
+if($MobilePreview -and [regex]::Matches($txt,'FRONTIER_MOBILE_VIEW ').Count -ne 41){throw "Missing mobile views in $log"}
+if($txt -match 'FRONTIER_SURFACE missing|Failed to compile Material|Missing cached shadermap for M_Operator'){throw "Missing character surface in $log"}
+foreach ($key in 'combatFx','debriefPL','debriefEmpty','debriefError','technicianDetail','breacherDetail') {
     if ($txt -notmatch "FRONTIER_MENU_SHOT frame=\d+ $key\b"){throw "Missing $key in $log"}
 }
 # Successful button presses alone do not catch an empty scene capture. Sample the
-# fixed 720p test poses from helmet to boots. Limits separate the current five
+# fixed 720p test poses from helmet to boots. Limits separate the current six
 # armours from their unoccupied hangars and the isolated floating weapon case.
 $frames=@([regex]::Matches($txt,'FRONTIER_MENU_SHOT frame=\d+ (\w+)') | ForEach-Object {$_.Groups[1].Value})
 $shots=@(Get-ChildItem (Join-Path $Output 'Saved\Screenshots\Windows') -Filter 'ScreenShot*.png' -File |
@@ -239,4 +245,19 @@ foreach ($key in 'home','recon','assault','medic','classes','breacher'){
         }
     } finally { $bmp.Dispose() }
 }
-Write-Output "PASS cooked Windows game, $count UI views, 6 portraits, 42 rigs, code $($run.ExitCode)"
+foreach ($pair in @(@('classes','technicianDetail'),@('breacher','breacherDetail'))){
+    $wide=[System.Drawing.Bitmap]::new($shots[[array]::IndexOf($frames,$pair[0])].FullName)
+    $near=[System.Drawing.Bitmap]::new($shots[[array]::IndexOf($frames,$pair[1])].FullName)
+    try {
+        $changed=0
+        for($y=130;$y -lt 530;$y+=8){
+            for($x=430;$x -lt 730;$x+=8){
+                $a=$wide.GetPixel($x,$y)
+                $b=$near.GetPixel($x,$y)
+                if([Math]::Abs([int]$a.R-$b.R)+[Math]::Abs([int]$a.G-$b.G)+[Math]::Abs([int]$a.B-$b.B) -gt 54){$changed++}
+            }
+        }
+        if($changed -lt 240){throw "Close-up failed to reframe $($pair[0]), $changed changed samples"}
+    } finally { $near.Dispose();$wide.Dispose() }
+}
+Write-Output "PASS cooked Windows game, $count UI views, 6 portraits, 2 detail cameras, 42 rigs, code $($run.ExitCode)"

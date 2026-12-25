@@ -1,6 +1,6 @@
 # Project Frontier w Unreal Engine 5.9
 
-**Nowa klasa w Windows i UE** · [Taran, strzelby, Wyłom i rozwój postaci](Docs/Taran.md)
+**Klasy w Windows i UE** · [Taran, zbliżenie 3D, ruch, Wyłom i rozwój postaci](Docs/Taran.md)
 
 **Windows i edytor UE** · [Profile HUD, reakcje na trafienia, raport z misji i wydajność](Docs/UE-Win64-Gameplay.md)
 

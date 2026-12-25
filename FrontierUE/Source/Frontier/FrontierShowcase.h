@@ -9,6 +9,7 @@ namespace FrontierShowcase
     {
         double Wave=0, Sweep=0, Check=0, Vest=0, Focus=0;
         double Pitch=0,Yaw=0,Twist=0,Bow=0;
+        double Attention=0,LowReady=0;
     };
     inline FAct Sample(int Role,double Seconds)
     {
@@ -24,10 +25,12 @@ namespace FrontierShowcase
             const double Fist=Pulse(T,12.21,13.07,14.01,15.09);
             const double Nod=Pulse(T,13.22,13.48,13.58,13.95);
             const double Scan=Pulse(T,15.03,16.02,16.67,17.91);
+            const double Attention=Clamp(Fist+CheckGun+Tap+Look+Scan);
             return {Fist,Nod*.24,CheckGun,Tap,Look,
                 2*Look-27*Tap-18*CheckGun-7*Nod,
                 21*Look-12*Tap+14*CheckGun+12*Fist-22*Scan,
-                5*Look-7*Tap-6*CheckGun+8*Fist-5*Scan,-6*Tap-3*CheckGun-2*Nod};
+                5*Look-7*Tap-6*CheckGun+8*Fist-5*Scan,-6*Tap-3*CheckGun-2*Nod,
+                Attention,1.-CheckGun};
         }
         const double Wave=Pulse(T,.62,1.35,2.52,3.37);
         const double Oscillate=std::sin((T-1.35)*8.55)*Pulse(T,1.19,1.58,2.26,2.7);
@@ -42,6 +45,7 @@ namespace FrontierShowcase
         return {Wave,Oscillate*Scale,Check,Vest,Focus,
             -21*Check-32*Vest+3*Focus-5*Pulse(T,1.50,1.76,1.81,2.18),
             29*Focus+Check*(Role==4?18.:6.)-13*Vest+Sweep*(Role==0?37.:23.),
-            8*Focus-8*Check-5*Vest+Sweep*6.,-7.*Vest-4.*Check};
+            8*Focus-8*Check-5*Vest+Sweep*6.,-7.*Vest-4.*Check,
+            Clamp(Focus+Check+Vest+std::abs(Sweep)),0.};
     }
 }

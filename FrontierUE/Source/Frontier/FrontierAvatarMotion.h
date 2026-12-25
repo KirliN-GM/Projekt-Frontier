@@ -50,6 +50,63 @@ namespace FrontierAvatarMotion
         return {Breath,Shift,Twist,S.Left*A+S.Right*B,-S.PitchL*A-S.PitchR*B};
     }
 
+    // At phase zero the left boot catches the deck. Carry the belt towards
+    // that leg, then lag the rib cage behind it and counter-roll the head.
+    // All tracks use distance-driven gait time, not an independent clock.
+    struct FTransfer
+    {
+        double Across, BeltRoll, ShoulderRoll, NeckRoll, Compression;
+    };
+    inline FTransfer Transfer(double Phase,double Contact,double Walk,double Speed,
+                              double Side,bool Heavy)
+    {
+        const double A=(Phase-.5*Contact)*6.283185307179586;
+        const double S=std::sin(A), C=std::cos(A);
+        const double Step=Walk*(1.-.33*std::abs(Side));
+        const double Loaded=C*Step, Delayed=(.8660254038*C+.5*S)*Step;
+        return {-(Heavy?3.48:2.86)*Loaded, (Heavy?2.45:3.12)*Loaded,
+            -1.65*Delayed, .56*Delayed, C*C*Speed*Walk};
+    }
+
+    // A lateral shuffle must release the loaded foot before it would cross
+    // the other leg. Retime both authored keys together, leaving stride
+    // length, the number of steps and the velocity at the cycle seam intact.
+    constexpr double StanceEnd(double Contact,double Side)
+    {
+        return Contact*(1.-.35*(Side<0?-Side:Side));
+    }
+    constexpr double FootPhase(double Phase,double Contact,double Side)
+    {
+        const double Release=StanceEnd(Contact,Side);
+        return Phase+(Contact-Release)*Pulse(Phase,0.,Release,Release,1.);
+    }
+    constexpr double Outward(double Walk,double Side,double Along,double Sign)
+    {
+        const double V=15.4-2.9*Walk+12.9*(Side<0?-Side:Side)+Sign*Along*Side*.59;
+        // Avoid overlapping the opposite leg, and a wide split at the back
+        // of the fastest swing. Ease both clamps over a 6 cm interval.
+        const double Gap=V<13.3 ? 13.3-V : V>46.?V-46.:0.;
+        if(V<=7.3) return 10.3;
+        if(V>=52.) return 49.;
+        return V+(V<13.3 ? 1.:-1.)*Gap*Gap/12.;
+    }
+    struct FSole
+    {
+        double Anchor,Roll,Clearance;
+    };
+    inline FSole Sole(double Phase,double Contact,double Forward,double Side,double Lift)
+    {
+        // Keep the pivot in world space through toe-off. Release the correction
+        // only after the foot begins its swing. Approach the next heel softly.
+        const double Anchor=1.-Ramp(Phase,Contact-.004,Contact+.087);
+        const double Loading=Ramp(Phase,Contact-.027,Contact+.059)*
+                             (1.-Ramp(Phase,.947,1.));
+        const double Heel=(1.-Ramp(Phase,0.,.32*Contact))+Ramp(Phase,.905,1.);
+        const double Toe=Pulse(Phase,.62*Contact,Contact+.019,Contact+.032,Contact+.145);
+        const double Roll=(9.2*Heel-14.8*Toe)*Forward*(1.-.4*std::abs(Side));
+        return {Anchor,Roll,Lift*Loading};
+    }
+
     struct FHandling
     {
         double HipX,HipY,HipZ;

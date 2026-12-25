@@ -185,21 +185,24 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     }
     // Swapping the two views keeps the live rig playing in the thumbnail.
     // Only one scene capture is sampled in either arrangement.
-    auto PaintOperator=[&](float x,float y,float w,float h)
+    auto PaintOperator=[&](float x,float y,float w,float h,float visible=1.f)
     {
         UTexture* Body=Pilot.SuitRig.Preview(Pilot,D.Role,D.PreviewYaw);
         if(!Body || !RosterMaterial) return false;
         RosterMaterial->SetTextureParameterValue(TEXT("Operator"),Body);
-        DrawMaterial(RosterMaterial,X+x*S,Y+y*S,w*S,h*S,0,0,1,1);
+        DrawMaterial(RosterMaterial,X+x*S,Y+y*S,w*S,h*S,0,0,1,visible);
         return true;
     };
     if (Roster && !Dossier)
     {
-        const float Height=bHome?547.f:622.f, Width=.75f*Height;
+        // Use the full gap between the two panels for the close-up. Trim the
+        // lower edge at the navigation bar without stretching the operator.
+        const float Height=bHome?547.f:D.bSuitZoom?632.f:622.f;
+        const float FrameHeight=D.bSuitZoom?708.f:Height, Width=.75f*FrameHeight;
         const float Mid=bHome?657.f:653.f, Left=Mid-Width*.5f, Top=bHome?91.f:83.f;
         // Soft contact shadow projected on the floor, out of the costume capture.
         const float Ground=Top+Height*(D.Role==4?.844f:(D.Role==0 || Breacher)?.866f:.878f);
-        if (FrontierMobile::Enabled())
+        if (!D.bSuitZoom && FrontierMobile::Enabled())
         {
             FMobileShade Shadow;
             const FVector2D Centre(X+(Mid-7)*S,Y+Ground*S);
@@ -215,7 +218,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             }
             Canvas->DrawItem(Shadow);
         }
-        else for(int32 I2=0;I2<23;++I2)
+        else if(!D.bSuitZoom) for(int32 I2=0;I2<23;++I2)
         {
             const float F=I2/23.f;
           for(int Layer=0;Layer<7;++Layer)
@@ -225,12 +228,17 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                   FLinearColor(.001f,.003f,.005f,.115f*(1.f-F)));
           }
         }
-        if(!PaintOperator(Left,Top,Width,Height))
+        if(!PaintOperator(Left,Top,Width,Height,Height/FrameHeight))
         {
             if(Breacher) PaintBreacher(Left,Top,Width,Height);
             else Image(Art[D.Role],Left,Top,Width,Height,D.Role==2||D.Role==3?4:1,1,D.Role==3?1:0);
         }
-        if(!bHome) Hit(A::Rotate,0,Left,Top+26,Width,Height-62);
+        if(!bHome) Hit(A::Rotate,0,Left,Top+26,Width,Height-(D.Page==P::Classes?96:62));
+        if(D.Page==P::Classes)
+        {
+            Button(A::SuitZoom,D.bSuitZoom ? L(TEXT("CAŁA POSTAĆ"),TEXT("FULL BODY")) :
+                L(TEXT("ZBLIŻENIE 3D"),TEXT("3D CLOSE-UP")),Mid-101,644,202,48,false,D.bSuitZoom);
+        }
     }
     else if (!Roster && RosterMaterial)
     {

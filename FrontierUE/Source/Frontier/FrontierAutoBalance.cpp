@@ -129,7 +129,11 @@ void AFrontierPilot::VerifyAutoBalance()
             ++Frames;
             const int32 Before=Ammo;
             const bool Locked=AutoAim(Dt,false);
+            Gait.Fired=false;
             Shoot(Dt,Locked,true);
+            // The benchmark skips UpdatePose. Verify its input for real shots
+            // and frames during cooldown/reloads without changing the route.
+            OK &= Gait.Fired==(Before>Ammo);
             Shots+=FMath::Max(0,Before-Ammo);
             if (Duel.HP<=0) break;
             // Same attack and mitigation rules as UpdateDuel. Skip cosmetic
