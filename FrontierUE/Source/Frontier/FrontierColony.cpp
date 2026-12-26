@@ -297,12 +297,10 @@ void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransf
         MapId,Limits.Num(),FixedLow,Low,Slopes,Supports);
 }
 
-bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
+bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
 {
     auto* Box=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
-    auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
-    auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
-    if(!Box||!Paint||!Glow)return false;
+    if(!Box)return false;
     const int32 Count=In.Int();
     if(Count<20||Count>4096)return false;
     TArray<FTransform> Transforms;
@@ -332,11 +330,19 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
     ProtectWalls(Site,Box,MapId,Solids,Decks);
 
     constexpr uint32 RGB[]={0,0xFF6522,0x57FFC0,0x48DFFF,0xFF53D7,0xFFCE68,0xEBF6FF};
-    auto* Grain=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail"));
-    auto* Basic=Grain?Grain:Paint;
-    UMaterialInterface* Materials[UE_ARRAY_COUNT(RGB)]={FrontierHabitat::Coating(Basic)};
-    const bool bAlloy=Materials[0]!=Basic;
-    const bool bHandheld=FrontierMobile::Enabled();
+    UMaterialInterface* Materials[UE_ARRAY_COUNT(RGB)]={};
+    UMaterialInterface* Glow=nullptr;
+    bool bAlloy=false;
+    if(View)
+    {
+        auto* Basic=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail"));
+        if(!Basic) Basic=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+        Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
+        if(!Basic||!Glow)return false;
+        Materials[0]=FrontierHabitat::Coating(Basic);
+        bAlloy=Materials[0]!=Basic;
+    }
+    const bool bHandheld=View && FrontierMobile::Enabled();
     const int32 Chunks=In.Int();
     if(Chunks<1||Chunks>512)return false;
     int32 Total=0;
@@ -348,19 +354,24 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
             Indices<3||Indices>1000000||Indices%3||!In.Available(18*Vertices+2*Indices))return false;
         Total+=Vertices;
         if(Total>1500000)return false;
-        if(!Materials[Light])
+        if(View && !Materials[Light])
         {
             auto* Signal=UMaterialInstanceDynamic::Create(Glow,&Site);
             Signal->SetVectorParameterValue(TEXT("Color"),Color(RGB[Light])*(MapId==14?1.18f:.79f));
             Materials[Light]=Signal;
         }
         FProcMeshSection Mesh;
-        Mesh.ProcVertexBuffer.Reserve(Vertices);
+        if(View) Mesh.ProcVertexBuffer.Reserve(Vertices);
         for(int32 I=0;I<Vertices;I++)
         {
+            // Validate the identical survey on both paths. Headless missions
+            // keep boxes and shields only, without allocating render buffers.
+            FVector Position;
+            Position.X=.1*In.Int();Position.Y=.1*In.Int();Position.Z=.1*In.Int();
+            if(Position.GetAbsMax()>120000.)return false;
+            if(!View) { In.Pos+=6; continue; } // packed normal and RGB, range checked above
             auto& V=Mesh.ProcVertexBuffer.AddDefaulted_GetRef();
-            V.Position.X=.1*In.Int();V.Position.Y=.1*In.Int();V.Position.Z=.1*In.Int();
-            if(V.Position.GetAbsMax()>120000.)return false;
+            V.Position=Position;
             V.Normal.X=In.Get<int8>()/127.;V.Normal.Y=In.Get<int8>()/127.;V.Normal.Z=In.Get<int8>()/127.;
             V.Normal.Normalize();
             FVector Tangent,Second;
@@ -370,13 +381,14 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
             FrontierHabitat::FinishVertex(V,Tangent,Second,Code,MapId,bAlloy&&Light==0);
             Mesh.SectionLocalBox+=V.Position;
         }
-        Mesh.ProcIndexBuffer.Reserve(Indices);
+        if(View) Mesh.ProcIndexBuffer.Reserve(Indices);
         for(int32 I=0;I<Indices;I++)
         {
             const int32 Index=In.Get<uint16>();
             if(Index>=Vertices)return false;
-            Mesh.ProcIndexBuffer.Add(Index);
+            if(View) Mesh.ProcIndexBuffer.Add(Index);
         }
+        if(!View) continue;
         auto* Part=Piece<UProceduralMeshComponent>(Site);
         Part->SetCanEverAffectNavigation(false);
         Part->SetGenerateOverlapEvents(false);
@@ -386,9 +398,11 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView& View)
         Part->SetMaterial(0,Materials[Light]);
         Part->SetProcMeshSection(0,Mesh);
         Part->RegisterComponent();
-        if(Cut>0)View.Parts.Add(FCut{Part,Cut,Sec});
+        if(Cut>0)View->Parts.Add(FCut{Part,Cut,Sec});
     }
-    if(In.Done())if(const auto* Info=Survey(MapId))FrontierHabitat::Build(Site,MapId,Info->Count,Solids);
+    if(!In.Done()) return false;
+    if(!View)FrontierHabitat::InstallShields(Site,MapId);
+    else if(const auto* Info=Survey(MapId))FrontierHabitat::Build(Site,MapId,Info->Count,Solids);
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_COLONY map=%d chunks=%d vertices=%d solids=%d"),MapId,Chunks,Total,Count);
     return In.Done();
 }
@@ -546,7 +560,7 @@ TArray<FVector> FFrontierColony::Side(int32 MapId)
     return {};
 }
 
-bool FFrontierColony::Build(UWorld& World,int32 MapId,FFrontierData& Data,FString& Error,bool bEnglish)
+bool FFrontierColony::Build(UWorld& World,int32 MapId,FFrontierData& Data,FString& Error,bool bEnglish,bool WithView)
 {
     using namespace FrontierColony;
     const FSurvey* Info=Survey(MapId);
@@ -574,7 +588,7 @@ bool FFrontierColony::Build(UWorld& World,int32 MapId,FFrontierData& Data,FStrin
     Root->RegisterComponent();
     FReader Reader{Bytes};
     FView State;
-    if(!Install(*Site,MapId,Reader,State))
+    if(!Install(*Site,MapId,Reader,WithView?&State:nullptr))
     {
         Site->Destroy();
         Error=FString::Printf(TEXT("Niepoprawna geometria mapy %02d"),MapId);
@@ -589,6 +603,7 @@ bool FFrontierColony::Build(UWorld& World,int32 MapId,FFrontierData& Data,FStrin
     Data.Gate=FVector(Gate*100.,0,0);
     Data.Boss=FVector((MapId==2?239.:Gate+25.)*100.,0,0);
     Data.Exit=Route(MapId,MapId==2?251.:Gate+61.);
+    if(!WithView)return true;
     Atmosphere(*Site,MapId,Data);
     for(auto It=Views.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
     Views.Add(TWeakObjectPtr<UWorld>(&World),MoveTemp(State));

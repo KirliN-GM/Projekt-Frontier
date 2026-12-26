@@ -1,6 +1,30 @@
         auto& Run=*TestRoute;
         const auto Here=Feet();
         const int32 Sector=SectorIndex();
+        // Exact per-frame regression trace for rendered vs bare runs on
+        // the same build. Exclude cosmetics, receipt GUIDs and wall time.
+        auto AddState=[&](auto Value)
+        {
+            Run.GameplayTrace=HashCombineFast(Run.GameplayTrace,GetTypeHash(Value));
+        };
+        auto AddPosition=[&](const FVector& Point)
+        {
+            AddState(Point.X); AddState(Point.Y); AddState(Point.Z);
+        };
+        AddPosition(Here); AddState(GetActorRotation().Yaw); AddState(AimPitch);
+        AddState(Life); AddState(Deaths); AddState(Ammo); AddState(Debrief.Shots);
+        AddState(GunDelay); AddState(Reload); AddState(PowerLeft); AddState(PowerCooldown);
+        AddState(CoopStage()); AddState(JobIndex); AddState(Defeated.Num()); AddState(WorldFx.Supplies());
+        AddState(Duel.HP); AddState(Duel.Armor);
+        for (const auto& Unit:Field.Agents) { AddState(Unit.HP); AddPosition(Unit.Feet); }
+        for (const auto& Unit:Patrol.Guards)
+        {
+            AddState(Unit.HP.Life); AddState(Unit.HP.Armor); AddPosition(Unit.Location);
+        }
+        for (int32 I=1;I<CoopSize();++I)
+        {
+            AddState(Crew.Seat[I].HP); AddState(Crew.Seat[I].Ammo); AddPosition(Crew.Seat[I].At);
+        }
         if (FrameIndex==1 && CoopSize()>0)
         {
             // Verify live starting pools separately, before the first hit or checkpoint.
@@ -100,6 +124,15 @@
                 UE_LOG(LogTemp,Error,TEXT("FRONTIER_ROUTE incomplete map=%d ready=%d mask=%u required=%d deaths=%d respawns=%d"),
                     MapId,int32(Ready),Run.Sectors,Required,Deaths,Run.Respawns);
                 return;
+            }
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_TRACE map=%d frames=%d shots=%d state=%08x"),
+                MapId,FrameIndex,Debrief.Shots,Run.GameplayTrace);
+            if (bNoLocalPlayer)
+            {
+                if (bReplayCommands && ReplayChecks<FrameIndex)
+                    UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMMAND FAIL replay coverage"));
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_HEADLESS PASS map=%d frames=%d shots=%d duplicateChecks=%d panels=%d"),
+                    MapId,FrameIndex,Debrief.Shots,ReplayChecks,ReplayPanels);
             }
             if(Run.AidTrial>=0)
                 UE_LOG(LogTemp,Display,TEXT("FRONTIER_KIT_TRIAL mode=%d role=%d deaths=%d small=%d large=%d"),

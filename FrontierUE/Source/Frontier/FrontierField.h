@@ -20,11 +20,12 @@ struct FFrontierField
 #if WITH_DEV_AUTOMATION_TESTS
     void VerifyAutoAim(AFrontierPilot& Pilot);
 #endif
-    bool Console(AFrontierPilot& P,class APlayerController& PC,float Seconds);
+    bool QueryConsole(AFrontierPilot& P,int32& Id,int32& Code) const;
     FString SideLabel(bool English) const;
     void Retry(AFrontierPilot& Pilot);
     void Tick(AFrontierPilot& Pilot,float Seconds);
-    void Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Damage,const FVector& ShotDirection);
+    void Present(AFrontierPilot& Pilot);
+    bool Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Damage,const FVector& ShotDirection);
     void Rush(AFrontierPilot& Pilot,const FVector& Start,const FVector& End,bool bWave,float Damage);
     bool Repel(AFrontierPilot& Pilot,int32 Index,const FVector& Delta);
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
@@ -60,7 +61,7 @@ private:
     FCheckpoint Lines[FrontierCoopStages::Count];
     bool PrepareCoop(AFrontierPilot& P);
     void UnlockCoop(AFrontierPilot& P);
-    void HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& Point,const FVector& Ray,float DamageValue,bool Bullet);
+    void HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& Point,const FVector& Ray,float DamageValue);
     FrontierAim::TTarget<FVector> AimTarget(const AFrontierPilot& Pilot,int32 Index) const;
     TArray<FProjectile> Shots;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches;

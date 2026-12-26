@@ -10,7 +10,7 @@ void AFrontierPilot::UseFirstAid(int32 Slot)
     // Their actions must never consume the eliminated owner's inventory.
     const bool CanSpend=CoopSize()>0?Career && !bPractice && !bCheckRun && CoopOwnerDeaths()<3 &&
         !Crew.Status && !Crew.Lost:CanRecordCareer();
-    if (!CanSpend || Life<=0 || bCleared || Deck.bOpen || Deck.bPaused || Deck.bSuppressFire ||
+    if (!CanSpend || Life<=0 || bCleared || Deck.bOpen || Deck.bPaused ||
         Shuttle || Range.Active() || Patrol.Panel!=INDEX_NONE || !Campaign.Classes.IsValidIndex(RoleIndex) ||
         Career->Kits(Slot)<=0 || Life>=Campaign.Classes[RoleIndex].HP) return;
     if (!Career->UseKit(Slot,Life,Campaign.Classes[RoleIndex].HP)) { bCareerWriteError=true; return; }

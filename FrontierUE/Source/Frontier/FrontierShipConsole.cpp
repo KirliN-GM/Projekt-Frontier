@@ -5,7 +5,7 @@
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
-#include "GameFramework/CharacterMovementComponent.h"
+#include "FrontierConsole.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "FrontierGlyphs.h"
@@ -91,130 +91,102 @@ namespace FrontierShip
     }
 }
 
-bool FFrontierPatrol::HandleConsole(AFrontierPilot& P,APlayerController& PC,float Seconds)
+bool AFrontierPilot::TickConsole(APlayerController* PC,float Seconds)
 {
-    if (P.Deck.bOpen || P.Deck.bTravel || P.bCleared || P.Life<=0) return false;
-    const int32 Near=Panel<0?Nearby(P):Panel;
-    const int32 Code=Near==0?1:Mission.Variant==0?0:Mission.Variant==1?-1:1;
-    return HandlePanel(P,PC,Seconds,Near,Code);
-}
-
-bool FFrontierPatrol::HandleGround(AFrontierPilot& P,APlayerController& PC,float Seconds,int32 Code,bool Near,int32 OverrideKey)
-{
-    Offered=INDEX_NONE;
-    if (P.Deck.bOpen || P.Deck.bTravel || P.bCleared || P.Life<=0) return false;
-    if (Panel>=0) return HandlePanel(P,PC,Seconds,Panel,PanelCode);
-    const int32 Id=OverrideKey>=0?OverrideKey:P.JobIndex;
-    if (!Near || Code==0 || Code>4 || Code< -3 || Solved(Id) || P.PilotMotion.Dodging() ||
-        !P.GetCharacterMovement()->IsMovingOnGround()) return false;
-    Offered=Id;
-    PanelCode=Code;
-    return HandlePanel(P,PC,Seconds,Offered,Code);
-}
-
-bool FFrontierPatrol::HandlePanel(AFrontierPilot& P,APlayerController& PC,float Seconds,int32 Near,int32 Code)
-{
-    using namespace FrontierShip;
+    using EAction=EFrontierConsoleAction;
     namespace S=FrontierShip::Screen;
-    if (Near<0 || (Panel<0 && P.Deck.bSuppressFire)) return false;
-    int32 W=0,H=0;
-    PC.GetViewportSize(W,H);
-    const FrontierDeck::FLayout Layout(W,H);
-    auto Press=[&](FKey Key)
+    if (bCleared || Life<=0 || (PC && (Deck.bOpen || Deck.bTravel))) return false;
+    const bool Active=Patrol.Panel>=0;
+    int32 Id=INDEX_NONE,Code=0;
+    if (!Active)
     {
-#if WITH_DEV_AUTOMATION_TESTS
-        // Route verification uses the player's open and single-step hint actions.
-        // Proximity, visibility, successful solution and close timer still apply.
-        if (P.bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute")))
-            return Key==(Panel<0?EKeys::Enter:EKeys::H);
-#endif
-        return PC.WasInputKeyJustPressed(Key);
+        Patrol.Offered=INDEX_NONE;
+        if (!QueryConsole(Id,Code)) return false;
+        Patrol.Offered=Id;
+        Patrol.PanelCode=Code;
+        if (PC && Deck.bSuppressFire) return false;
+    }
+    const auto ClearInput=[&]()
+    {
+        if (!PC) return;
+        Pads.Clear();
+        Deck.bSuppressFire=true;
     };
+    if (AdvanceConsole(Seconds))
+    {
+        if (Patrol.Panel<0) ClearInput();
+        return true;
+    }
+    const auto Request=[&](EAction Action,int32 Choice=INDEX_NONE)
+    {
+        if (!SubmitConsole(Action,Choice)) return false;
+        if (PC && HasMissionView() && Patrol.Panel>=0)
+        {
+            if (Action==EAction::Open) PlayCue(TEXT("Uplink"));
+            else PlayCue(Patrol.SolvedTime>0?TEXT("Cleared"):TEXT("Hit"));
+        }
+        return true;
+    };
+#if WITH_DEV_AUTOMATION_TESTS
+    // Route verification submits ordinary actions, with no synthetic key or viewport.
+    if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute")))
+    {
+        if (Active) Request(EAction::Hint);
+        else if (Request(EAction::Open,Id)) ClearInput();
+        else return false;
+        return true;
+    }
+#endif
+    // A remote pilot may receive explicit commands between updates. Merely
+    // standing near a console never opens a panel or consumes that pilot's turn.
+    if (!PC) return Active;
+    int32 W=0,H=0;
+    PC->GetViewportSize(W,H);
+    const auto Press=[&](FKey Key) { return PC->WasInputKeyJustPressed(Key); };
     bool Touched=false;
     FVector2D Point(-1,-1);
     float X=0,Y=0;
     if (W>0 && H>0)
     {
+        const FrontierDeck::FLayout Layout(W,H);
         for (int32 I=0;I<FrontierTouch::FSample::Fingers;++I)
         {
             bool Down=false;
-            PC.GetInputTouchState(static_cast<ETouchIndex::Type>(I),X,Y,Down);
+            PC->GetInputTouchState(static_cast<ETouchIndex::Type>(I),X,Y,Down);
             Touched|=Down;
             if (!Press(EKeys::TouchKeys[I])) continue;
             Point=Layout.ToDeck({X,Y});
             Touched=true;
-            if (Panel>=0 || S::Use.Hit(Point)) break;
+            if (Active || S::Use.Hit(Point)) break;
         }
-        if (!Touched && Press(EKeys::LeftMouseButton) && PC.GetMousePosition(X,Y))
+        if (!Touched && Press(EKeys::LeftMouseButton) && PC->GetMousePosition(X,Y))
             Point=Layout.ToDeck({X,Y});
     }
-    if (Panel<0)
+    if (!Active)
     {
         if (!Press(EKeys::Enter) && !S::Use.Hit(Point)) return false;
-        P.Pads.Clear();
-        P.Deck.bSuppressFire=true;
-        P.GetCharacterMovement()->StopMovementImmediately();
-        P.PilotMotion.Stop();
-        if (P.bShip && Code==0)
-            FinishObjective(P,true);
-        else
-        {
-            P.GetCharacterMovement()->SetComponentTickEnabled(false);
-            Panel=Near;
-            PanelCode=Code;
-            Selection=0;
-            SolvedTime=0;
-            if (Code>0) Circuit.Open(Code);
-            else Receiver.Open(-Code);
-            P.PlayCue(TEXT("Uplink"));
-        }
-        return true;
-    }
-
-    auto Close=[&](bool Success)
-    {
-        if (Success)
-        {
-            if (P.bShip) FinishObjective(P,Panel==1);
-            else Finished.Add(Panel);
-        }
-        Panel=INDEX_NONE;
-        Offered=INDEX_NONE;
-        P.Pads.Clear();
-        P.Deck.bSuppressFire=true;
-        P.GetCharacterMovement()->SetComponentTickEnabled(true);
-    };
-    if (SolvedTime>0)
-    {
-        SolvedTime-=Seconds;
-        if (SolvedTime<=0) Close(true);
+        if (!Request(EAction::Open,Id)) return false;
+        ClearInput();
         return true;
     }
     if (S::Stop.Hit(Point) || Press(EKeys::Escape) || Press(EKeys::Android_Back))
     {
-        Close(false);
+        if (Request(EAction::Cancel)) ClearInput();
         return true;
     }
-    const bool Radio=PanelCode<0;
-    const int32 Count=Radio?Receiver.Count()*2:Circuit.Count(), Stride=Radio?2:Circuit.Columns;
+    const bool Radio=Patrol.PanelCode<0;
+    const int32 Count=Radio?Patrol.Receiver.Count()*2:Patrol.Circuit.Count();
+    const int32 Stride=Radio?2:Patrol.Circuit.Columns;
+    auto& Selection=Patrol.Selection;
     if (Press(EKeys::Left)) Selection=(Selection+Count-1)%Count;
     if (Press(EKeys::Right)) Selection=(Selection+1)%Count;
     if (Press(EKeys::Down)) Selection=(Selection+Stride)%Count;
     if (Press(EKeys::Up)) Selection=(Selection+Count-Stride)%Count;
     int32 Pick=Press(EKeys::Enter)?Selection:INDEX_NONE;
     for (int32 I=0;I<Count;++I)
-        if (S::Key(I,PanelCode,Circuit).Hit(Point)) Pick=I;
-    if (S::Help.Hit(Point) || Press(EKeys::H)) Pick=Radio?Receiver.Assist():Circuit.Next;
-    if (Pick>=0)
-    {
-        Selection=Pick;
-        const bool Changed=Radio?Receiver.Step(Pick):Circuit.Turn(Pick);
-        if (Changed)
-        {
-            if ((Radio?Receiver.Error():Circuit.Optimal)==0) SolvedTime=Radio?.5f:.42f;
-            P.PlayCue(SolvedTime>0?TEXT("Cleared"):TEXT("Hit"));
-        }
-    }
+        if (S::Key(I,Patrol.PanelCode,Patrol.Circuit).Hit(Point)) Pick=I;
+    if (S::Help.Hit(Point) || Press(EKeys::H)) Request(EAction::Hint);
+    else if (Pick>=0) Request(EAction::Pick,Pick);
     return true;
 }
 

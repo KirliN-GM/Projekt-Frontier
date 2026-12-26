@@ -1,7 +1,6 @@
 #include "FrontierRoute.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierGame.h"
-#include "FrontierMenuSave.h"
 #include "Engine/World.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -189,8 +188,10 @@ namespace FrontierRoute
 
 // Steering and target selection only. This probe cannot move the capsule, deal
 // damage, grant health, mark objectives complete, or change encounter state.
-void AFrontierPilot::DriveRoute(FFrontierMotion::FInput& Controls,bool& Fire,bool& Power)
+void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
 {
+    bool& Fire=Input.Fire;
+    bool& Power=Input.Power;
     if (!TestRoute) TestRoute=MakeShared<FFrontierRoute>();
     auto& Run=*TestRoute;
     const FVector Here=Feet();
@@ -321,19 +322,18 @@ void AFrontierPilot::DriveRoute(FFrontierMotion::FInput& Controls,bool& Fire,boo
         }
     }
     // As with mouse aim in shoulder view, pitch is constrained to the game's limits.
-    Preferences->ViewMode=1;
+    Input.AllowPitch=true;
     const auto Aim=Fire?(Target-Origin):Move;
     if (Aim.SizeSquared2D()>0)
     {
         const FRotator Rotation=Aim.Rotation();
-        SetActorRotation(FRotator(0,Rotation.Yaw,0));
-        AimPitch=FMath::Clamp(float(Rotation.Pitch),-50.f,55.f);
+        Input.DirectAim=true;
+        Input.Yaw=Rotation.Yaw;
+        Input.Pitch=FMath::Clamp(float(Rotation.Pitch),-50.f,55.f);
     }
-    const FVector Forward=GetActorForwardVector();
-    Controls.FacingX=Forward.X;
-    Controls.FacingY=Forward.Y;
-    Controls.Forward=FVector::DotProduct(Forward,Move);
-    Controls.Right=FVector::DotProduct(GetActorRightVector(),Move);
+    const FVector Forward=Input.DirectAim?FRotator(0,Input.Yaw,0).Vector():GetActorForwardVector();
+    Input.Forward=FVector::DotProduct(Forward,Move);
+    Input.Right=FVector::DotProduct(FVector(-Forward.Y,Forward.X,0),Move);
     Power=RoleIndex!=4 && PowerCooldown<=0 && PowerLeft<=0 &&
           ((RoleIndex==2 && Life<Kit.HP*.88f) || (RoleIndex!=2 && Fire));
 }

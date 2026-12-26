@@ -10,7 +10,7 @@ struct FFrontierData;
 // No map package, actor in the editor or SaveGame is changed by this builder.
 struct FFrontierColony
 {
-    static bool Build(UWorld& World, int32 MapId, FFrontierData& Data, FString& Error, bool bEnglish=false);
+    static bool Build(UWorld& World, int32 MapId, FFrontierData& Data, FString& Error, bool bEnglish, bool WithView);
     static void ProtectShip(UWorld& World);
 #if WITH_DEV_AUTOMATION_TESTS
     static void VerifyTraversal(ACharacter& Pilot,int32 MapId);

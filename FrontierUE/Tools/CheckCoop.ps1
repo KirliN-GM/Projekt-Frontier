@@ -2,6 +2,9 @@
 # .\Tools\CheckCoop.ps1 -UI -MobilePreview
 # .\Tools\CheckCoop.ps1 -UI -Travel
 # .\Tools\CheckCoop.ps1 -Life
+# .\Tools\CheckCoop.ps1 -Commands
+# .\Tools\CheckCoop.ps1 -Props -Headless -Maps 1,4,6
+# .\Tools\CheckCoop.ps1 -Route -Headless -Replay -Maps 1,4,6,15
 # .\Tools\CheckCoop.ps1 -Route -Maps 1,4,15 -Size 1,2,3 -ForcePilot 1
 [CmdletBinding()]
 param(
@@ -12,6 +15,10 @@ param(
     [ValidateSet('Arrival','Pay','Forfeit','Timeout')][string]$Outcome='Arrival',
     [switch]$Life,
     [switch]$Route,
+    [switch]$Headless,
+    [switch]$Replay,
+    [switch]$Commands,
+    [switch]$Props,
     [switch]$Limited,
     [ValidateNotNullOrEmpty()][ValidateRange(1,15)][int[]]$Maps=(1..15),
     [ValidateNotNullOrEmpty()][ValidateRange(1,3)][int[]]$Size=@(3),
@@ -19,7 +26,10 @@ param(
     [switch]$MobilePreview
 )
 $ErrorActionPreference='Stop'
-if (@(@($UI,$Life,$Route) | Where-Object {$_}).Count -ne 1) {throw 'Choose exactly one of -UI, -Life or -Route.'}
+if ($Commands) {$Headless=$true}
+if ($Replay -and (!$Route -or !$Headless)) {throw '-Replay requires -Route -Headless.'}
+if ($Headless -and ($UI -or $Life)) {throw 'UI and life overlay probes require a view.'}
+if (@(@($UI,$Life,$Route,$Commands,$Props) | Where-Object {$_}).Count -ne 1) {throw 'Choose exactly one of -UI, -Life, -Route, -Commands or -Props.'}
 if ($Travel -and !$UI) {throw '-Travel requires -UI.'}
 if ($Outcome -ne 'Arrival' -and !$Travel) {throw '-Outcome requires -UI -Travel.'}
 if ($Limited -and !$Route) {throw '-Limited requires -Route.'}
@@ -43,6 +53,11 @@ $common=@('-unattended','-nosplash','-NoSound','-benchmark','-fps=30','-windowed
     '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol',
     $ini,'-dx11','-NoVSync')
 if ($MobilePreview) {$common+='-FrontierMobileQA'}
+if ($Headless) {
+    $common=@($common | Where-Object {$_ -notin '-dx11','-RenderOffscreen','-windowed'})
+    $common+=@('-nullrhi','-FrontierHeadless')
+    if ($Replay) {$common+='-FrontierReplayCommands'}
+}
 
 function Invoke-FrontierCoopCase {
     param([string]$Name,[string[]]$Options,[string]$PassPattern,[int]$MinFrames=0,[int]$Mission=0,[int]$PartySize=0)
@@ -67,6 +82,9 @@ function Invoke-FrontierCoopCase {
     if ($problem.Success) {throw "Failure $($problem.Value) in $log"}
     $pass=[regex]::Matches($report,$PassPattern)
     if ($pass.Count -ne 1) {throw "Expected one success for $Name. Check $log"}
+    if ($Headless -and $report -notmatch 'FRONTIER_HEADLESS detached map=\d+ controllers=0 players=0') {
+        throw "Local player not detached. Check $log"
+    }
     if ($PartySize -gt 0) {
         $startMap=if ($Mission -gt 0) {$Mission} else {4}
         $drill=[int]($Mission -gt 0 -and !$Limited)
@@ -93,9 +111,20 @@ function Invoke-FrontierCoopCase {
                 "FRONTIER_ROUTE arena map=$Mission ","FRONTIER_FLIGHT END map=$Mission pickup=1 skipped=0") {
             if ([regex]::Matches($report,$needle).Count -ne 1) {throw "Expected one $needle in $log"}
         }
+        if ($Headless) {
+            $proof=[regex]::Match($report,"FRONTIER_HEADLESS PASS map=$Mission frames=(\d+) shots=(\d+) duplicateChecks=(\d+) panels=(\d+)")
+            if (!$proof.Success -or [int]$proof.Groups[2].Value -le 0 -or
+                ($Replay -and [int]$proof.Groups[3].Value -lt [int]$proof.Groups[1].Value) -or
+                ($Replay -and $Mission -in 1,4,6 -and [int]$proof.Groups[4].Value -le 0) -or
+                [regex]::Matches($report,'FRONTIER_FLIGHT END [^\r\n]*view=0').Count -ne 2) {
+                throw "No proof of controllerless combat or command replay. Check $log"
+            }
+            Write-Output $proof.Value
+        }
         Write-Output "PASS $Name stages=1,2,3 $($pass[0].Value)"
     }
     else {
+        if (!$MinFrames) {Write-Output "PASS $Name $($pass[0].Value)";return}
         $screens=Join-Path $out 'Saved\Screenshots\Windows'
         $shots=@(Get-ChildItem -LiteralPath $screens -Filter '*.png' -File |
             Where-Object {$_.LastWriteTimeUtc -ge $begin -and $_.Length -gt 4096})
@@ -104,7 +133,18 @@ function Invoke-FrontierCoopCase {
     }
 }
 
-if ($UI -and $Travel) {
+if ($Commands) {
+    Invoke-FrontierCoopCase 'Commands' @('/Game/Maps/RedArsenal?Pilot=1?Mission=4?Launch',
+        '-FrontierVerify','-FrontierCommandProbe','-seconds=5') 'FRONTIER_COMMAND PASS controllers=0 shots=1 move=1 power=1 kits=1,1,1 idle=1'
+}
+elseif ($Props) {
+    foreach ($map in $Maps) {
+        $level=if ($map -eq 1) {'MapOne'} else {'RedArsenal'}
+        Invoke-FrontierCoopCase "Props-$map" @("/Game/Maps/$($level)?Pilot=$($ForcePilot)?Mission=$($map)?Launch",
+            '-FrontierVerify','-FrontierRescueTest','-seconds=2','-ResX=640','-ResY=360') "FRONTIER_RESCUE PASS map=$map role=$ForcePilot\b[^\r\n]*"
+    }
+}
+elseif ($UI -and $Travel) {
     $argsUI=@('/Game/Maps/RedArsenal','-FrontierLobbyTest','-FrontierCrewTravel','-seconds=20',
         '-ResX=1280','-ResY=720')
     if ($Outcome -ne 'Arrival') {$argsUI+="-FrontierCrew$Outcome"}
@@ -135,6 +175,7 @@ else {
             $options=@("/Game/Maps/$($level)?Pilot=$($ForcePilot)?Mission=$($map)?Launch",'-FrontierVerify',
                 '-FrontierRoute','-FrontierFlightTest','-FrontierCombat',"-FrontierCoopTest=$count",
                 '-seconds=1800','-ResX=640','-ResY=360','-ExecCmds="showflag.Rendering 0"')
+            if ($Headless) {$options=@($options | Where-Object {$_ -notlike '-ExecCmds=*'})}
             if ($Limited) {
                 Invoke-FrontierCoopCase "Limit-$count-$map-$ForcePilot" $options "FRONTIER_(?:LIMIT defeat|ROUTE PASS) map=$map\b[^\r\n]*" 0 $map $count
             }

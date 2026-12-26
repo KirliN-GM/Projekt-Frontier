@@ -9,7 +9,7 @@ struct FFrontierRoute
     FVector Destination=FVector::ZeroVector, Anchor=FVector::ZeroVector, Previous=FVector::ZeroVector;
     int32 Waypoint=0, Stalled=0, Attempts=0, Plans=0, Goal=-1, Recovery=-1;
     int32 LastJob=0, LastSector=-1, Respawns=0, DeckJobs=0, DetectedJobs=0;
-    uint32 Sectors=0;
+    uint32 Sectors=0, GameplayTrace=0;
     double Distance=0, LongestStep=0;
     bool HavePrevious=false, Crossed=false, Done=false;
     int32 AidTrial=-1,SmallUsed=0,LargeUsed=0;

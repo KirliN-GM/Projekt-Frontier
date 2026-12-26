@@ -150,6 +150,39 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
 {
     using namespace FrontierWatch;
     if (!Guards.IsEmpty()) return;
+    for (auto Entry:FrontierRangeRules::Posts)
+    {
+        const int32 Slot=Pilot.CoopSize()?FrontierCoopStages::ShipSlot(Guards.Num()):-1;
+        if (Slot>=0)
+        {
+            Entry.Id=FrontierCoopStages::SpeciesFor(1,Entry.Sector,Slot);
+            Entry.Team=10+Entry.Sector;
+        }
+        FGuard& G=Guards.AddDefaulted_GetRef();
+        G.Post=Entry;
+        G.Location=G.Goal=Post(Entry);
+        const auto& K=Kit(Entry.Id);
+        const auto& Map=Pilot.Campaign.Maps[0];
+        G.HP=K.Rank==3 ? FrontierRangeRules::FShield{Map.HP,Map.Armor}:FrontierRangeRules::Guard(K.Rank,K.Weight);
+        const float Scalar=FrontierCoopStages::Scale(Pilot.CoopSize(),Slot==0);
+        G.HP.Life*=Scalar;
+        G.HP.Armor*=Scalar;
+        G.MaxHP=FMath::Max(1.f,G.HP.Life);
+        G.Yaw=Entry.Sector ? -90.f:180.f;
+        G.Cooldown=.85f+.35f*(Guards.Num()%4);
+        G.Rest=.16f*(Guards.Num()%6);
+    }
+    BuildShip(Pilot);
+    Truce=1.65f;
+    Current=0;
+    if (Pilot.HasMissionView()) BuildPatrolView(Pilot);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_PATROL posts=%d sectors=5"),Guards.Num());
+}
+
+// Render proxies can be initialized after the first command, or never.
+void FFrontierPatrol::BuildPatrolView(AFrontierPilot& Pilot)
+{
+    using namespace FrontierWatch;
     auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
     auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     UStaticMesh* Hulls[7]={};
@@ -176,40 +209,18 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
         Piece->RegisterComponent();
         return Piece;
     };
-    for (auto Entry:FrontierRangeRules::Posts)
+    for (auto& G:Guards)
     {
-        const int32 Slot=Pilot.CoopSize()?FrontierCoopStages::ShipSlot(Guards.Num()):-1;
-        if (Slot>=0)
-        {
-            Entry.Id=FrontierCoopStages::SpeciesFor(1,Entry.Sector,Slot);
-            Entry.Team=10+Entry.Sector;
-        }
-        FGuard& G=Guards.AddDefaulted_GetRef();
-        G.Post=Entry;
-        G.Location=G.Goal=Post(Entry);
-        const auto& K=Kit(Entry.Id);
-        const auto& Map=Pilot.Campaign.Maps[0];
-        G.HP=K.Rank==3 ? FrontierRangeRules::FShield{Map.HP,Map.Armor}:FrontierRangeRules::Guard(K.Rank,K.Weight);
-        const float Scalar=FrontierCoopStages::Scale(Pilot.CoopSize(),Slot==0);
-        G.HP.Life*=Scalar;
-        G.HP.Armor*=Scalar;
-        G.MaxHP=FMath::Max(1.f,G.HP.Life);
-        G.Yaw=Entry.Sector ? -90.f:180.f;
         if (Emergency)
         {
-            G.Body=Part(Hulls[Entry.Id-19],FLinearColor(.07f,.13f,.19f));
+            G.Body=Part(Hulls[G.Post.Id-19],FLinearColor(.07f,.13f,.19f));
             G.Gun=Part(Cannon,FLinearColor(.24f,.28f,.3f));
             G.Sight=Part(nullptr,FLinearColor(1.7f,.08f,.025f));
         }
         G.Alert=Part(nullptr,FLinearColor(1.3f,.19f,.02f));
         G.Track=Part(nullptr,FLinearColor(1.85f,.48f,.05f));
-        G.Cooldown=.85f+.35f*(Guards.Num()%4);
-        G.Rest=.16f*(Guards.Num()%6);
     }
-    BuildShip(Pilot);
-    Truce=1.65f;
-    Current=0;
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_PATROL posts=%d sectors=5"),Guards.Num());
+    BuildShipView(Pilot);
 }
 
 int32 FFrontierPatrol::CoopRemaining(const AFrontierPilot& P) const
@@ -238,7 +249,7 @@ void FFrontierPatrol::Retry(AFrontierPilot& P)
     // Keep defeats and damage, especially against the Regent. Resume at the
     // current section's entry rather than invoking the Arsenal duel reset.
     const FVector Origin=Sector==0 ? P.Campaign.Spawn:FVector(800,FrontierCoopStages::ShipDepth(Sector),0);
-    P.Pads.Clear();
+    if (P.HasMissionView()) P.Pads.Clear();
     P.PilotMotion.Stop();
     P.PowerCooldown=P.Hurt=P.Hold=P.CueDelay=0;
     P.Choose(P.RoleIndex);
@@ -256,7 +267,7 @@ void FFrontierPatrol::Retry(AFrontierPilot& P)
         G.Location=G.Goal=FrontierWatch::Post(G.Post);
         G.Cooldown=1.f;
     }
-    DrawRegent(Guards.Last());
+    if (P.HasMissionView() && Drill.IsValid()) DrawRegent(Guards.Last());
 }
 
 FrontierAim::TTarget<FVector> FFrontierPatrol::AimTarget(int32 Index,int32 Sector) const
@@ -269,12 +280,12 @@ FrontierAim::TTarget<FVector> FFrontierPatrol::AimTarget(int32 Index,int32 Secto
             FrontierAim::ThreatScore(FrontierEncounters::Species[G.Post.Id].Threat,G.Tell>0 && G.Stun<=0)};
 }
 
-void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float Power,const FVector& Direction)
+bool FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float Power,const FVector& Direction)
 {
     // The pilot's TraceAim has already clipped the endpoint to the nearest
     // obstruction. Clamp again by the projection to reject an offset muzzle hit.
     double Limit=FVector::DotProduct(End-Origin,Direction);
-    if (Limit<=0 || !FVector::PointsAreNear(End,Origin+Direction*Limit,.5)) return;
+    if (Limit<=0 || !FVector::PointsAreNear(End,Origin+Direction*Limit,.5)) return false;
     FGuard* Victim=nullptr;
     for (auto& G:Guards)
     {
@@ -288,14 +299,15 @@ void FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,
             Victim=&G;
         }
     }
-    if (!Victim) return;
+    if (!Victim) return false;
     End=Origin+Direction*Limit;
     Power*=FrontierBalance::Breach(P.RoleIndex,P.PowerLeft>0,Limit);
     const float ArmorBefore=Victim->HP.Armor;
     HitGuard(P,Victim,Power);
-    Victim->Figure.Recoil(Direction,Power,ArmorBefore>0,ArmorBefore>0 && Victim->HP.Armor<=0,Time);
+    if (P.HasMissionView()) Victim->Figure.Recoil(Direction,Power,ArmorBefore>0,ArmorBefore>0 && Victim->HP.Armor<=0,Time);
     P.WorldFx.Contact(P,End,Direction,Victim->Location.Z,ArmorBefore,Victim->HP.Armor,
         !Victim->Alive(),Victim->Post.Sector==4);
+    return true;
 }
 
 bool FFrontierPatrol::SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint)
@@ -319,8 +331,8 @@ bool FFrontierPatrol::SupportFire(AFrontierPilot& P,const FVector& Origin,float 
     const auto Direction=(HitPoint-Origin).GetSafeNormal();
     const float Armor=Victim->HP.Armor;
     HitGuard(P,Victim,Power);
-    Victim->Figure.Recoil(Direction,Power,Armor>0,Armor>0 && Victim->HP.Armor<=0,Time);
-    P.WorldFx.Contact(P,HitPoint,Direction,Victim->Location.Z,Armor,Victim->HP.Armor,!Victim->Alive(),Sector==4,false);
+    if (P.HasMissionView()) Victim->Figure.Recoil(Direction,Power,Armor>0,Armor>0 && Victim->HP.Armor<=0,Time);
+    P.WorldFx.Contact(P,HitPoint,Direction,Victim->Location.Z,Armor,Victim->HP.Armor,!Victim->Alive(),Sector==4);
     return true;
 }
 
@@ -370,9 +382,9 @@ void FFrontierPatrol::Rush(AFrontierPilot& P,const FVector& Start,const FVector&
         if (!P.RushContact(Index,Start,End,G.Location,K.Radius,K.Rank,bWave)) continue;
         const float ArmorBefore=G.HP.Armor;
         HitGuard(P,&G,Power);
-        G.Figure.Recoil(G.Location-Start,Power,ArmorBefore>0,ArmorBefore>0 && G.HP.Armor<=0,Time);
+        if (P.HasMissionView()) G.Figure.Recoil(G.Location-Start,Power,ArmorBefore>0,ArmorBefore>0 && G.HP.Armor<=0,Time);
         P.WorldFx.Contact(P,G.Location+FVector(0,0,K.Height*.52),G.Location-Start,G.Location.Z,
-            ArmorBefore,G.HP.Armor,!G.Alive(),G.Post.Sector==4,false);
+            ArmorBefore,G.HP.Armor,!G.Alive(),G.Post.Sector==4);
         G.Tell=G.Burst=0;
         G.Stun=K.Rank==3?.34f:K.Weight==2?.78f:1.05f;
     }
@@ -453,6 +465,29 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
         Truce=.65f;
         for (auto& G:Guards) G.Tell=G.Burst=0;
     }
+    for (int32 I=0;I<Guards.Num();++I)
+    {
+        auto& G=Guards[I];
+        if (G.Post.Sector==Current && G.Alive() && P.Life>0)
+        {
+            if (G.Stun>0) { G.Stun-=Dt; G.Red-=Dt; }
+            else if (G.Post.Sector==4)
+            {
+                if (Mission.Sealed) P.Spot(26);
+                AdvanceRegent(P,G,Dt);
+            }
+            else Update(P,G,I,Dt);
+        }
+    }
+    AdvanceShip(P,Dt);
+}
+
+void FFrontierPatrol::Present(AFrontierPilot& P,float Seconds)
+{
+    if (!P.HasMissionView() || Guards.IsEmpty()) return;
+    if (!Drill.IsValid()) BuildPatrolView(P);
+    const bool Changed=Current!=PresentedSector;
+    PresentedSector=Current;
     const FFrontierFrustum Camera(*P.View);
     for (int32 I=0;I<Guards.Num();++I)
     {
@@ -464,20 +499,10 @@ void FFrontierPatrol::Tick(AFrontierPilot& P,float Seconds)
             G.Figure.Hide(Time,false);
             continue;
         }
-        if (G.Post.Sector==Current && G.Alive() && P.Life>0)
-        {
-            if (G.Stun>0) { G.Stun-=Dt; G.Red-=Dt; }
-            else if (G.Post.Sector==4)
-            {
-                if (Mission.Sealed) P.Spot(26);
-                AdvanceRegent(P,G,Dt);
-            }
-            else Update(P,G,I,Dt);
-        }
         Draw(P,G,I,Camera);
     }
     DrawRegent(Guards.Last());
-    AdvanceShip(P,Dt);
+    PresentShip(FMath::Clamp(Seconds,0.f,.1f));
 }
 
 void FFrontierPatrol::Damage(AFrontierPilot& P,float Power)
@@ -491,7 +516,7 @@ void FFrontierPatrol::Damage(AFrontierPilot& P,float Power)
     {
         ++P.Deaths;
         if (P.CanRecordCareer()) P.bCareerWriteError|=!P.Career->RecordDeath(P.RoleIndex);
-        P.Pads.Clear();
+        if (P.HasMissionView()) P.Pads.Clear();
         P.ClearPower();
         P.PilotMotion.Stop();
         P.GetCharacterMovement()->DisableMovement();

@@ -119,6 +119,34 @@ void FFrontierPatrol::BuildShip(AFrontierPilot& P)
 {
     using namespace FrontierShip;
     for (int32 I=0;I<P.Campaign.Classes.Num();++I) Mission.Variant=(Mission.Variant+P.Career->ForRole(I).Evacuations%3)%3;
+    // Airlock collision exists even if nobody is watching the mission.
+    for (int32 I=0; I<4; ++I)
+    {
+        auto& Door=Doors[I];
+        const FVector Center(800,Depths[I],0);
+        // The character ignores its own components in movement and visibility sweeps.
+        // Keep the solid crossbar on a separate actor, exactly between the baked jambs.
+        auto* Actor=P.GetWorld()->SpawnActor<AStaticMeshActor>(Center+FVector(0,0,220),FRotator::ZeroRotator);
+        if (!Actor)
+        {
+            P.LoadError=TEXT("Nie udało się utworzyć śluzy statku");
+            P.bReady=false;
+            return;
+        }
+        auto* Wall=Actor->GetStaticMeshComponent();
+        Wall->SetMobility(EComponentMobility::Movable);
+        Wall->SetStaticMesh(P.Cube.Get());
+        Wall->SetWorldScale3D({5.2,.32,4.4});
+        Wall->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Wall->SetVisibility(false);
+        Wall->SetCastShadow(false);
+        Door.Wall=Wall;
+    }
+}
+
+void FFrontierPatrol::BuildShipView(AFrontierPilot& P)
+{
+    using namespace FrontierShip;
     auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
     auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     auto Part=[&](UStaticMesh* Mesh,FVector Position)
@@ -149,23 +177,6 @@ void FFrontierPatrol::BuildShip(AFrontierPilot& P)
     {
         auto& Door=Doors[I];
         const FVector Center(800,Depths[I],0);
-        // The character ignores its own components in movement and visibility sweeps.
-        // Keep the solid crossbar on a separate actor, exactly between the baked jambs.
-        auto* Actor=P.GetWorld()->SpawnActor<AStaticMeshActor>(Center+FVector(0,0,220),FRotator::ZeroRotator);
-        if (!Actor)
-        {
-            P.LoadError=TEXT("Nie udało się utworzyć śluzy statku");
-            P.bReady=false;
-            return;
-        }
-        auto* Wall=Actor->GetStaticMeshComponent();
-        Wall->SetMobility(EComponentMobility::Movable);
-        Wall->SetStaticMesh(P.Cube.Get());
-        Wall->SetWorldScale3D({5.2,.32,4.4});
-        Wall->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-        Wall->SetVisibility(false);
-        Wall->SetCastShadow(false);
-        Door.Wall=Wall;
         for (int32 K=0;K<2;++K)
         {
             const double Side=K?1.:-1.;
@@ -211,10 +222,32 @@ void FFrontierPatrol::AdvanceShip(AFrontierPilot& P,float Dt)
         {
             Door.Unlocked=Open;
             Door.Wall->SetCollisionEnabled(Open?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryAndPhysics);
+            P.PlayCue(TEXT("Gate"));
+        }
+    }
+
+    if (P.Life<=0 || P.bCleared || !Mission.Cleared(4)) return;
+    if (P.CoopSize() && (P.CoopStage()<3 || P.Crew.Status || P.NetworkDesk->Directory.Grace(1))) return;
+    const bool OnPad=FVector::Dist2D(P.Feet(),Job(2))<=212. && FMath::Abs(P.Feet().Z)<60 && !P.PilotMotion.Dodging();
+    if (Mission.Extract(OnPad,Dt))
+        P.SettleMission(Mission.Down[0]+Mission.Down[1]+Mission.Down[2]+Mission.Down[3],Mission.Side);
+}
+
+// Only the animation interpolates. Collision changes on the authoritative
+// unlock step even when this visual pass is not called.
+void FFrontierPatrol::PresentShip(float Dt)
+{
+    using namespace FrontierShip;
+    for (int32 I=0; I<4; ++I)
+    {
+        auto& Door=Doors[I];
+        const bool Open=Door.Unlocked;
+        if (Door.Lit!=Open)
+        {
+            Door.Lit=Open;
             for (auto& Lamp:Door.Signal)
                 if (auto* Mat=Cast<UMaterialInstanceDynamic>(Lamp->GetMaterial(0)))
                     Mat->SetVectorParameterValue(TEXT("Color"),Open?FLinearColor(.02f,1.7f,.98f):FLinearColor(1.7f,.06f,.01f));
-            P.PlayCue(TEXT("Gate"));
         }
         const float Next=FMath::Clamp(Door.Opening+(Open?3.8f:-3.8f)*Dt,0.f,1.f);
         if (Next==Door.Opening) continue;
@@ -239,11 +272,6 @@ void FFrontierPatrol::AdvanceShip(AFrontierPilot& P,float Dt)
                 FRotator(0,90+15*FMath::Sin(Time*2.f),0));
         }
     }
-    if (P.Life<=0 || P.bCleared || !Mission.Cleared(4)) return;
-    if (P.CoopSize() && (P.CoopStage()<3 || P.Crew.Status || P.NetworkDesk->Directory.Grace(1))) return;
-    const bool OnPad=FVector::Dist2D(P.Feet(),Job(2))<=212. && FMath::Abs(P.Feet().Z)<60 && !P.PilotMotion.Dodging();
-    if (Mission.Extract(OnPad,Dt))
-        P.SettleMission(Mission.Down[0]+Mission.Down[1]+Mission.Down[2]+Mission.Down[3],Mission.Side);
 }
 
 void FFrontierPatrol::FinishObjective(AFrontierPilot& P,bool Optional)
@@ -266,7 +294,9 @@ int32 FFrontierPatrol::Nearby(AFrontierPilot& P) const
     const FVector Here=P.Feet(), Site=FrontierShip::Job(Index);
     if (FVector::DistSquared(Here,Site)>365.*365.) return INDEX_NONE;
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(ShipTerminalSight),false,&P);
-    if (P.GetWorld()->LineTraceTestByChannel(Here+FVector(0,0,100),Site+FVector(0,0,100),ECC_Visibility,Query))
+    // Use the same blocking-hit query as the mission interaction ray.
+    FHitResult Hit;
+    if (P.GetWorld()->LineTraceSingleByChannel(Hit,Here+FVector(0,0,100),Site+FVector(0,0,100),ECC_Visibility,Query))
         return INDEX_NONE;
     return Index;
 }

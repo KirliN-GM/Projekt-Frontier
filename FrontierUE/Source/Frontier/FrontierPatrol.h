@@ -20,15 +20,14 @@ struct FFrontierPatrol
     int32 CoopRemaining(const AFrontierPilot& P) const;
     void Retry(AFrontierPilot& Pilot);
     void Tick(AFrontierPilot& Pilot,float Seconds);
-    void Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Power,const FVector& ShotDirection);
+    void Present(AFrontierPilot& Pilot,float Seconds);
+    bool Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Power,const FVector& ShotDirection);
     void Rush(AFrontierPilot& Pilot,const FVector& Start,const FVector& End,bool bWave,float Power);
     bool Repel(AFrontierPilot& Pilot,int32 Index,const FVector& Delta);
     bool CanRushTo(const FVector& Start,const FVector& End) const;
     FString Order(int32 Sector,bool English) const;
     FVector Target(int32 Sector,const FVector& Feet,const FVector& Exit) const;
-    bool HandleConsole(AFrontierPilot& Pilot,APlayerController& PC,float Seconds);
     bool DrawConsole(AFrontierPilot& Pilot,AFrontierHUD& Hud,UCanvas& Canvas) const;
-    bool HandleGround(AFrontierPilot& Pilot,APlayerController& PC,float Seconds,int32 Code,bool Near,int32 OverrideKey=INDEX_NONE);
     bool DrawGround(AFrontierPilot& Pilot,AFrontierHUD& Hud,UCanvas& Canvas,bool English) const;
     bool Solved(int32 JobIndex) const { return Finished.Contains(JobIndex); }
     void DrawWarnings(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
@@ -55,23 +54,25 @@ private:
     void HitGuard(AFrontierPilot& Pilot,FGuard* Victim,float Power);
     void UnlockCoop(AFrontierPilot& Pilot);
     float Time=0,Truce=0;
-    int32 Current=-1;
+    int32 Current=-1, PresentedSector=INDEX_NONE;
+    void BuildPatrolView(AFrontierPilot& Pilot);
     void Update(AFrontierPilot& Pilot,FGuard& Guard,int32 Index,float Dt);
     void Draw(AFrontierPilot& Pilot,FGuard& Guard,int32 Index,const struct FFrontierFrustum& Camera) const;
     void Damage(AFrontierPilot& Pilot,float Power);
     void FinishObjective(AFrontierPilot& Pilot,bool Optional);
     void BuildShip(AFrontierPilot& Pilot);
+    void BuildShipView(AFrontierPilot& Pilot);
+    void PresentShip(float Dt);
     void AdvanceShip(AFrontierPilot& Pilot,float Dt);
     void AdvanceRegent(AFrontierPilot& Pilot,FGuard& Guard,float Dt);
     void DrawRegent(const FGuard& Guard) const;
     int32 Nearby(AFrontierPilot& Pilot) const;
-    bool HandlePanel(AFrontierPilot& Pilot,APlayerController& PC,float Seconds,int32 Id,int32 Code);
     bool DrawPanel(AFrontierPilot& Pilot,UCanvas& Canvas,bool English) const;
     struct FAirlock
     {
         TWeakObjectPtr<UStaticMeshComponent> Wall, Leaves[2], Signal[2];
         float Opening=0;
-        bool Unlocked=false;
+        bool Unlocked=false, Lit=false;
     };
     FAirlock Doors[4];
     TWeakObjectPtr<UStaticMeshComponent> Sites[3], Markers[3], Drill, CrownLights[3], Bolts[5];

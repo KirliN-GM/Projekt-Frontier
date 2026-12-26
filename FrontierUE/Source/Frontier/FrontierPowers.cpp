@@ -8,7 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "GameFramework/PlayerController.h"
+#include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -142,13 +142,11 @@ bool AFrontierPilot::CanSupport(const AFrontierPilot& Ally) const
 float AFrontierPilot::IncomingMultiplier() const
 {
     const bool Active=PowerLeft>0;
-    if (FrontierBalance::Defence(RoleIndex,Active,false)>.75f && HasAuthority() &&
-        GetWorld()->GetNumPlayerControllers()>1)
+    if (FrontierBalance::Defence(RoleIndex,Active,false)>.75f && HasAuthority())
     {
-        for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
+        for (TActorIterator<AFrontierPilot> It(GetWorld());It;++It)
         {
-            const auto* PC=It->Get();
-            const auto* Source=PC ? Cast<AFrontierPilot>(PC->GetPawn()) : nullptr;
+            const auto* Source=*It;
             if (Source && Source!=this && Source->RoleIndex==3 && Source->CanSupport(*this))
                 return FrontierBalance::Defence(RoleIndex,Active,true);
         }
@@ -172,7 +170,7 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
         }
         FieldAnchor = Feet();
         if (RoleIndex==1) GetCharacterMovement()->MaxWalkSpeed = Kit.Speed*135;
-        if (RoleIndex==3)
+        if (HasMissionView() && RoleIndex==3)
         {
             BuildDrone();
             for (auto& Item : Drone) Item->SetVisibility(true);
@@ -191,12 +189,11 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
     if (Life>0 && Life<Kit.HP)
     {
         float Exposure=RoleIndex==2 && CanSupport(*this) ? PowerLeft : 0.f;
-        if (Exposure<Seconds && HasAuthority() && GetWorld()->GetNumPlayerControllers()>1)
+        if (Exposure<Seconds && HasAuthority())
         {
-            for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
+            for (TActorIterator<AFrontierPilot> It(GetWorld());It;++It)
             {
-                const auto* PC=It->Get();
-                const auto* Medic=PC ? Cast<AFrontierPilot>(PC->GetPawn()) : nullptr;
+                const auto* Medic=*It;
                 if (Medic && Medic!=this && Medic->RoleIndex==2 && Medic->CanSupport(*this))
                     Exposure=FMath::Max(Exposure,Medic->PowerLeft);
             }
@@ -206,7 +203,7 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
     if (PowerLeft<=0) return;
     // Enemies already see a cloaked target from frame zero via PowerLeft.
     // Leave the suit visible only for the initial helmet activation gesture.
-    if (RoleIndex==0 && Kit.Duration-PowerLeft+Seconds>=.27f)
+    if (HasMissionView() && RoleIndex==0 && Kit.Duration-PowerLeft+Seconds>=.27f)
         if (auto* ArmorActor=Suit->GetChildActor(); ArmorActor && !ArmorActor->IsHidden())
             ArmorActor->SetActorHiddenInGame(true);
     if (RoleIndex==4)
@@ -338,7 +335,7 @@ void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& 
             !P.RushContact(Leader,Start,End,P.BossPosition(),130.f,3,bWave)) return;
         const float ArmorBefore=P.Duel.Armor;
         P.Duel.Hit(DamageValue);
-        P.WorldFx.BossHit(P,P.BossPosition()+FVector(0,0,156),P.BossPosition()-Start,DamageValue,ArmorBefore,false);
+        P.WorldFx.BossHit(P,P.BossPosition()+FVector(0,0,156),P.BossPosition()-Start,DamageValue,ArmorBefore);
         if (P.Duel.HP<=0 && P.CanRecordCareer())
             P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex,P.MapId);
         if (Agents.IsValidIndex(Leader))
@@ -356,8 +353,8 @@ void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& 
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
         if (!P.RushContact(Index,Start,End,A.Feet,130.f*(.46f+.045f*Rank),Rank,bWave)) continue;
         A.HP-=DamageValue;
-        A.Figure.Recoil(A.Feet-Start,DamageValue,false,false,Timer);
-        P.WorldFx.Contact(P,A.Feet+FVector(0,0,86),A.Feet-Start,A.Feet.Z,0,0,A.HP<=0,false,false);
+        if (P.HasMissionView()) A.Figure.Recoil(A.Feet-Start,DamageValue,false,false,Timer);
+        P.WorldFx.Contact(P,A.Feet+FVector(0,0,86),A.Feet-Start,A.Feet.Z,0,0,A.HP<=0,false);
         A.Flash=.12f;
         A.Action=false;
         A.Delay=FMath::Max(A.Delay,Rank==2?.78f:1.05f);

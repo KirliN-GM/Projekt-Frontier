@@ -1,14 +1,14 @@
 # Project Frontier · plan kooperacji
 
-Aktualizacja z 25.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
+Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
 
 ## A · Reguły i architektura
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 1 | Zasady kooperacji PvE | 90% | Działają lokalne lobby, drużyna, punkty odrodzenia, status, kary i osobiste nagrody. Sprawdzono skalę 100/140/170%. Pozostają balans trzech żyć i rzeczywista sesja. |
-| 2 | Przebudowa architektury rozgrywki | 15% | Katalog sesji przeżywa zmianę mapy. Odłączyć symulację walki od wejścia i widoku pilota. |
-| 3 | Jeden wspólny świat misji | 25% | Trzy lokalne postacie korzystają z tych samych bram, celów i bossa. Wydzielić stan świata z pilota i uruchomić bez lokalnego kontrolera. |
+| 2 | Przebudowa architektury rozgrywki | 96% | Misje 1–15 bez lokalnego kontrolera i prezentacji, kontrola powtórzeń i porównanie przebiegów. Pozostaje rozdzielenie wywołań efektów od obiektów reguł. Wyniki niżej. |
+| 3 | Jeden wspólny świat misji | 25% | Trzy lokalne postacie korzystają z tych samych bram, celów i bossa. Wydzielić stan świata z pilota i potwierdzić, że dodanie drugiego pilota nie tworzy drugiej misji. |
 | 4 | Identyfikacja wszystkich obiektów | 15% | Sesja i członkowie mają identyfikatory. Nadać trwałe identyfikatory obiektom na obu piętrach i sprawdzić odtwarzanie stanu. |
 | 5 | Walka pod kontrolą serwera | 10% | Lokalne reguły trafień i obrażeń działają. Potrzebne jest niezależne rozstrzyganie i sprawdzanie poleceń przez serwer. |
 | 6 | Zapisy kariery i ekwipunku | 35% | Wspólny lokalny zapis identyfikatora wypłaty i nagrody blokuje duplikat. Do wdrożenia trwałe konta, ponowienia i obsługa konfliktów online. |
@@ -29,6 +29,78 @@ Aktualizacja z 25.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 11 | Pełna misja kooperacyjna | 10% | Przećwiczono lokalne połączenie lobby i mapy. Potrzeba pełnego cyklu wieloosobowego, odtworzenia po awarii i rozliczenia kont. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## Punkt 2 · oddzielenie sterowania od symulacji
+
+W trybie misji człowiek i automat wysyłają te same typy poleceń. Sterowanie z klawiatury, myszy i dotyku jest odczytywane w `FrontierInput.cpp`. Za ruch i ataki odpowiada `FrontierSimulation.cpp`. Zegar pochodzi z kroku silnika. Polecenia nie narzucają czasu, pozycji, obrażeń ani stanu zapasów. Celowanie wspomagane nadal koryguje promień pocisku, a przytrzymanie spustu pozwala strzelić ręcznie.
+
+### Reguły dla kolejnego etapu
+
+1. Na wątku gry producent pobiera `NextMissionCommand()`, uzupełnia rodzaj i zamiar, po czym przekazuje kopię do `SubmitMissionCommand()`. Ponowna transmisja musi zachować identyfikator strumienia i numer polecenia. Nadanie nowego numeru oznacza nowy zamiar.
+2. Jeden pilot ma jeden strumień i jedno miejsce na próbkę ruchu w klatce. Powtórzone, stare, obce i niepoprawne polecenia są odrzucane. Pusta klatka nie powtarza ostrzału i zachowuje wysokość celowania. Zmiana prowadzonej postaci nadaje nowy strumień. Zwykłe odrodzenie zachowuje poprzedni numer.
+3. Terminale sprawdzają odległość i stan zadania w `FrontierConsole.cpp`. Okno statusu w kooperacji blokuje polecenia gracza. Zegar uniku, przeładowanie, zdolności i ataki przeciwników działają dalej. Pauza solo zachowuje swoje działanie.
+4. Sama symulacja nie odczytuje klawiszy, rozmiaru ekranu, ustawień kamery ani danych audio. Efekty opcjonalne są pomijane bez widoku. Wykrycie trafienia i uszkodzenie przeszkody nie zależą od utworzenia efektu wizualnego.
+5. Nadal obowiązuje jeden proces. Przed podłączeniem sieci potrzebne są jeden stan świata, przypisanie połączenia do gracza, walidacja żądań po stronie serwera i decyzje o obsłudze utraconych poleceń. Identyfikator strumienia nie potwierdza tożsamości.
+
+### Odtwarzanie testu
+
+Wymagana jest kompilacja Windows Development wraz z zawartością gry. Skrypt tworzy oddzielne katalogi wyników pod `Saved`. Pierwszy test wykorzystuje tymczasowy ekwipunek. W próbie bez prezentacji klient Windows tworzy gracza podczas rozruchu, po czym test usuwa go przed pierwszym krokiem misji. Każda kolejna klatka sprawdza brak kontrolera, lokalnego gracza, aktywnej kamery, modelu postaci i kanałów dźwiękowych. Tryb treningowy pozwala powtarzać odrodzenia aż do sprawdzenia ekstrakcji. Do badania przeżywalności służy osobne polecenie z opcją `-Limited`.
+
+```powershell
+.\Tools\CheckArchitecture.ps1 -Maps 1,4,6,15 -Size 3 -MobilePreview
+.\Tools\CheckArchitecture.ps1 -Maps 4 -Size 3 -ForcePilot 5 -MobilePreview
+.\Tools\CheckArchitecture.ps1 -Maps (1..15) -OnlyHeadless
+.\Tools\CheckCoop.ps1 -Route -Size 2 -Maps 1 -Limited -Headless -Replay
+```
+
+Porównanie korzysta ze stałego kroku 30 Hz i powtarzalnej pogody w testach trasy. W zwykłej grze pogoda nadal jest losowa. Każda aktywna klatka trasy wnosi do sumy kontrolnej m.in. pozycję, kierunek, HP, amunicję, liczbę strzałów, czasy oczekiwania, położenie przeciwników i stan sojuszników. Skrypt porównuje także podsumowania tras. Weryfikuje po kolei trzy checkpointy, wejście do areny, lądowanie i odlot. To kontrola wybranych danych rozgrywki w tej samej kompilacji, bez gwarancji identycznej fizyki na różnych urządzeniach.
+
+### Ocena punktu 2 z 26.12.2026
+
+**96/100** to ocena techniczna lokalnego zakresu. Testy online są poza tą oceną.
+
+| Kryterium | Punkty | Dowód |
+|---|---:|---|
+| Misja bez lokalnego kontrolera, obrazu i audio | 25/25 | Kampania 1–15 od lądowania do startu, po trzy etapy, walka z bossem i ewakuacja. |
+| Sterowanie przez polecenia | 25/25 | Wspólna ścieżka przyjmowania zamiaru, ruchu, strzału, umiejętności, apteczek i interakcji. Motor sam wyznacza kontakt z podłożem. |
+| Odporność na ponowienie | 25/25 | Odmowa podwójnego użycia, zmiany treści pod tym samym numerem, pakietu z innej sesji i spóźnionych próbek. Sprawdzono rzeczywiste HP, zapasy, licznik strzałów i rewizję profilu w pamięci. |
+| Oddzielenie prezentacji i powtarzalność | 21/25 | Cztery porównania z lokalną prezentacją. Część aktorów nadal łączy stan rozgrywki z warunkowymi wywołaniami efektów i poleceniami interfejsu. |
+
+### Przejścia kontrolne w Unreal Engine 5.9 na Windows
+
+Wariant z trzema miejscami w drużynie, Szturmowiec i dwaj lokalni sojusznicy. Każde polecenie wysłano ponownie z tym samym numerem. Zliczone duplikaty obejmują kroki walki, polecenia terminali i ponowienia po śmierci. W kolumnie „Widok” OK oznacza identyczną sumę kontrolną oraz wszystkie pola podsumowania po niezależnym uruchomieniu z kontrolerem i prezentacją, bez powtórzeń. Kreska oznacza wyłącznie próbę bez prezentacji.
+
+| Mapa | Klatki walki | Strzały | Odrzucone duplikaty | W tym terminale | Śmierci | Suma stanu | Widok |
+|---:|---:|---:|---:|---:|---:|---|---|
+| 1 | 5507 | 707 | 5514 | 5 | 2 | 126b7cc9 | OK |
+| 2 | 4868 | 666 | 4874 | 4 | 2 | 387f7c4a | - |
+| 3 | 8900 | 955 | 8904 | 0 | 4 | 347e3db6 | - |
+| 4 | 6268 | 782 | 6277 | 4 | 5 | 5a52bbb6 | OK |
+| 5 | 6148 | 766 | 6152 | 0 | 4 | 2665b3a0 | - |
+| 6 | 8415 | 972 | 8432 | 11 | 6 | 91c78c5a | OK |
+| 7 | 10210 | 1274 | 10222 | 6 | 6 | fc62d660 | - |
+| 8 | 11752 | 1335 | 11783 | 24 | 7 | d952bb0f | - |
+| 9 | 10491 | 1374 | 10513 | 18 | 4 | c6f0edf2 | - |
+| 10 | 17546 | 1664 | 17593 | 36 | 11 | 73051d2c | - |
+| 11 | 11787 | 1473 | 11836 | 42 | 7 | ce4a713a | - |
+| 12 | 13480 | 1548 | 13536 | 48 | 8 | 738a2bcd | - |
+| 13 | 11641 | 1517 | 11704 | 57 | 6 | 02b94606 | - |
+| 14 | 13995 | 1733 | 14054 | 51 | 8 | 0f48e12a | - |
+| 15 | 16176 | 1927 | 16259 | 74 | 9 | 9f7098a9 | OK |
+| **Razem** | **157184** | **18693** | **157653** | **380** | **89** | | **4/4** |
+
+Test trasy używa dodatkowych odrodzeń. W kolumnie śmierci jest wynik prowadzonej postaci treningowej, więc na tej podstawie nie można uznać, że zespół wygra z normalnym limitem. Wyniki map 1, 4 i 15 przed zmianami wynosiły odpowiednio 2, 4 i 9 śmierci. Na mapie 4 w nowej próbie odnotowano jedną śmierć więcej. Zmienione warunki pogodowe w teście oraz pojedynczy przebieg nie pozwalają przypisać różnicy samemu sterowaniu. To wymaga osobnego sprawdzenia w punkcie 7.
+
+W trakcie prób wykryto zastój przy bocznym terminalu statku. Zmiana odległości dojścia nie pomogła. Wersja końcowa sprawdza widoczność przez konkretny blokujący wynik śledzenia promienia. Przywrócono pierwotny dystans i sprawdzono przejście obu terminali oraz fizycznych śluz.
+
+### Dodatkowe kontrole
+
+- Dodatkowe porównanie poza tabelą obejmowało Tarana na Stratos. W obu trybach uzyskano 6716 klatek, 193 strzały, 4 śmierci, sumę `860d9294` i ekstrakcję. Bez widoku odrzucono 6724 duplikaty. Sprawdza to również ścieżkę strzelby.
+- Przy trzech życiach, bez treningowych odrodzeń, dwuosobowy skład na statku ukończył trzy etapy po dwóch śmierciach prowadzonej postaci. Próba objęła 5866 klatek i 5871 powtórzeń. Zastosowano 140% HP i pancerza. Dla trzech osób kontrola na każdej trasie potwierdziła 170%.
+- Na Stratos sprawdzono dwa odrodzenia, wyczerpanie żyć i przejęcie żywego sojusznika. Oddzielny test przejścia z lobby potwierdził przydział osobistych nagród i odrzucenie ponownego rozliczenia. Obrazy w testach interfejsu pochodzą z Windows w trybie podglądu mobilnego.
+- Na wszystkich 15 mapach sprawdzono wykrycie i zniszczenie 515 obiektów bez warstwy wizualnej.
+- Kompilacje Development gry Windows i modułu edytora. 75 testów skryptowych i 28 testów automatycznych UE. Profil testowy i katalog użytkownika są odseparowane od zapisów gracza.
+- Test lokalny symuluje załogę w jednym procesie. Kontrola identyczności nie obejmuje wizualnego porównania każdej klatki ani odsłuchu nagrań. Nie uruchamiano sesji online i nie tworzono APK.
 
 ## Punkt 1 · obsługa w Windows
 

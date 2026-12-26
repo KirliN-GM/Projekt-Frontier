@@ -534,7 +534,7 @@ void AFrontierPilot::InspectDeck()
         const auto Origin=Feet()+FVector(0,0,100);
         WorldFx.ArmorHit(*this,Origin+Right*660.+Fwd*460.,16.f);
         WorldFx.Explosion(*this,Origin+Fwd*415.-Right*175.,215.f,false);
-        WorldFx.Contact(*this,Origin+Fwd*380.+Right*175.,Fwd,Feet().Z,20,0,false,false,false);
+        WorldFx.Contact(*this,Origin+Fwd*380.+Right*175.,Fwd,Feet().Z,20,0,false,false);
         break;
     }
     case 261: Shot(P::Home,TEXT("combatFx"),false);break;

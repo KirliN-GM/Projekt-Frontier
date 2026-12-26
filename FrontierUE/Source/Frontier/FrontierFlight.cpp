@@ -257,6 +257,19 @@ namespace FrontierFlight
         const float S=FMath::Min(W/1280.f,H/720.f);
         return S>0 && X>=W-214*S && X<=W-18*S && Y>=H-96*S && Y<=H-16*S;
     }
+    bool SkipRequested(APlayerController& PC,int32 W,int32 H)
+    {
+        if (PC.WasInputKeyJustPressed(EKeys::Enter) || PC.WasInputKeyJustPressed(EKeys::Escape) ||
+            PC.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)) return true;
+        float X=0,Y=0;
+        bool Down=false;
+        if (PC.WasInputKeyJustPressed(EKeys::TouchKeys[0]))
+        {
+            PC.GetInputTouchState(ETouchIndex::Touch1,X,Y,Down);
+            if (Down && SkipButton(X,Y,W,H)) return true;
+        }
+        return PC.WasInputKeyJustPressed(EKeys::LeftMouseButton) && PC.GetMousePosition(X,Y) && SkipButton(X,Y,W,H);
+    }
 }
 
 struct FFrontierShuttle
@@ -270,7 +283,7 @@ struct FFrontierShuttle
     FTransform OldView,OldSuit;
     float OldFov=0,Elapsed=0,Duration=0,Depth=0;
     FFrontierGait Walk;
-    bool Pickup=false,OldEyes=false,WasMoving=false,Clear=false;
+    bool Pickup=false,OldEyes=false,WasMoving=false,Clear=false,Staged=false;
 
     UProceduralMeshComponent* Part(AFrontierPilot& Pilot,bool Shadows)
     {
@@ -473,78 +486,95 @@ void AFrontierPilot::BeginFlight(bool Pickup)
     auto& S=*Shuttle;
     S.Pickup=Pickup;
     S.Duration=FrontierFlight::Duration(Pickup);
-    if (!S.Stage(*this,MapId))
-    {
-        S.Remove();
-        Shuttle.Reset();
-        UE_LOG(LogTemp,Warning,TEXT("FRONTIER_FLIGHT missing geometry on map %d"),MapId);
-        if (Pickup) PlayCue(bChest?TEXT("open_box"):TEXT("Cleared"));
-        return;
-    }
-    S.OldView=View->GetRelativeTransform();
-    S.OldSuit=Suit->GetRelativeTransform();
-    S.OldFov=View->FieldOfView;
-    S.OldEyes=bEyes;
+    // Both flight phases hold movement and use the same timeline on a
+    // simulation-only instance. Only the local view needs Kestrel geometry.
     S.WasMoving=GetCharacterMovement()->IsComponentTickEnabled();
     GetCharacterMovement()->SetComponentTickEnabled(false);
-    Pads.Clear();
-    Deck.bSuppressFire=true;
-    bEyes=false;
-    SuitRig.SetView(*this);
-    if (!Preferences->bMuted && Preferences->EffectsLevel>0)
-        if (const auto* Sound=Audio.Find(TEXT("Arrival")))
-            S.Voice=UGameplayStatics::SpawnSound2D(this,Sound->Get(),.0055f*Preferences->EffectsLevel);
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_FLIGHT BEGIN map=%d pickup=%d class=%d"),MapId,int32(Pickup),RoleIndex);
-    if (auto* PC=UGameplayStatics::GetPlayerController(this,0)) Fly(*PC,0);
+    if (HasMissionView())
+    {
+        S.Staged=S.Stage(*this,MapId);
+        if (!S.Staged)
+        {
+            S.Remove();
+            UE_LOG(LogTemp,Warning,TEXT("FRONTIER_FLIGHT missing geometry on map %d"),MapId);
+        }
+        Pads.Clear();
+        Deck.bSuppressFire=true;
+    }
+    if (S.Staged)
+    {
+        S.OldView=View->GetRelativeTransform();
+        S.OldSuit=Suit->GetRelativeTransform();
+        S.OldFov=View->FieldOfView;
+        S.OldEyes=bEyes;
+        bEyes=false;
+        SuitRig.SetView(*this);
+        if (!Preferences->bMuted && Preferences->EffectsLevel>0)
+            if (const auto* Sound=Audio.Find(TEXT("Arrival")))
+                S.Voice=UGameplayStatics::SpawnSound2D(this,Sound->Get(),.0055f*Preferences->EffectsLevel);
+    }
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_FLIGHT BEGIN map=%d pickup=%d class=%d view=%d"),
+        MapId,int32(Pickup),RoleIndex,int32(S.Staged));
+    if (S.Staged)
+    {
+        // BeginPlay may precede possession. Present the initial pose without
+        // binding this pilot to a different player's controller.
+        int32 W=0,H=0;
+        if (auto* PC=Cast<APlayerController>(GetController())) PC->GetViewportSize(W,H);
+        PresentFlight(0,0,W,H);
+    }
 }
 
-void AFrontierPilot::Fly(APlayerController& PC,float Seconds)
+void AFrontierPilot::Fly(APlayerController* PC,float Seconds)
 {
-    using namespace FrontierFlight;
     auto& S=*Shuttle;
     const bool Pickup=S.Pickup;
+    const bool Local=PC && HasMissionView();
     int32 W=0,H=0;
-    PC.GetViewportSize(W,H);
-    bool Skip=false;
-    if (S.Elapsed>.26f && !bCheckRun)
-    {
-        Skip=PC.WasInputKeyJustPressed(EKeys::Enter) || PC.WasInputKeyJustPressed(EKeys::Escape) ||
-            PC.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom);
-        float X=0,Y=0;
-        bool Down=false;
-        if (PC.WasInputKeyJustPressed(EKeys::TouchKeys[0]))
-        {
-            PC.GetInputTouchState(ETouchIndex::Touch1,X,Y,Down);
-            Skip|=Down && SkipButton(X,Y,W,H);
-        }
-        if (PC.WasInputKeyJustPressed(EKeys::LeftMouseButton) && PC.GetMousePosition(X,Y))
-            Skip|=SkipButton(X,Y,W,H);
-    }
+    if (Local) PC->GetViewportSize(W,H);
+    const bool Skip=Local && S.Elapsed>.26f && !bCheckRun && FrontierFlight::SkipRequested(*PC,W,H);
     const float Previous=S.Elapsed;
     const float Dt=FMath::Clamp(Seconds,0.f,.0667f);
     S.Elapsed=FMath::Min(S.Duration,Previous+Dt);
     const float T=S.Elapsed;
-    if (Skip || T>=S.Duration)
+    if (!Skip && T<S.Duration)
     {
+        if (Local && S.Staged) PresentFlight(Previous,Dt,W,H);
+        return;
+    }
+    if (S.Staged)
+    {
+        // Restore a previously attached view even if possession changed mid-flight.
         S.Remove();
         bEyes=S.OldEyes;
         Suit->SetRelativeTransform(S.OldSuit);
         View->SetRelativeTransform(S.OldView);
         View->SetFieldOfView(S.OldFov);
-        GetCharacterMovement()->SetComponentTickEnabled(S.WasMoving);
+    }
+    GetCharacterMovement()->SetComponentTickEnabled(S.WasMoving);
+    Shuttle.Reset();
+    if (Local)
+    {
         Pads.Clear();
         Deck.bSuppressFire=true;
-        Shuttle.Reset();
         FollowFloor(0,W,H);
         SuitRig.Solve(*this,Gait,0,BreathPhase,0,AimPitch,BarrelAngle,Reload,bEyes,false);
         if (Pickup) PlayCue(bChest?TEXT("open_box"):TEXT("Cleared"));
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_FLIGHT END map=%d pickup=%d skipped=%d elapsed=%.3f"),MapId,int32(Pickup),int32(Skip),T);
-#if WITH_DEV_AUTOMATION_TESTS
-        if (Pickup && bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat")))
-            FPlatformMisc::RequestExit(false);
-#endif
-        return;
     }
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_FLIGHT END map=%d pickup=%d skipped=%d elapsed=%.3f view=%d"),
+        MapId,int32(Pickup),int32(Skip),T,int32(Local));
+#if WITH_DEV_AUTOMATION_TESTS
+    if (Pickup && bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat")))
+        FPlatformMisc::RequestExit(false);
+#endif
+}
+
+void AFrontierPilot::PresentFlight(float Previous,float Dt,int32 W,int32 H)
+{
+    using namespace FrontierFlight;
+    auto& S=*Shuttle;
+    const bool Pickup=S.Pickup;
+    const float T=S.Elapsed;
     if (Previous<2.96f && T>=2.96f) PlayCue(TEXT("Gate"));
     if (Pickup && Previous<Sealed && T>=Sealed && !Preferences->bMuted && Preferences->EffectsLevel>0)
     {

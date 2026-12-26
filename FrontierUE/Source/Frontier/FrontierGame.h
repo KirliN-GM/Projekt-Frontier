@@ -7,6 +7,7 @@
 #include "FrontierData.h"
 #include "FrontierDuel.h"
 #include "FrontierMotion.h"
+#include "FrontierCommand.h"
 #include "FrontierGait.h"
 #include "FrontierCommander.h"
 #include "FrontierDeck.h"
@@ -79,12 +80,38 @@ class FRONTIER_API AFrontierPilot : public ACharacter
 public:
     AFrontierPilot();
     virtual void Tick(float Seconds) override;
+    bool HasMissionView() const { return bMissionView; }
+    FFrontierCommand NextMissionCommand() const { return Commands.Next(); }
+    bool SubmitMissionCommand(const FFrontierCommand& Order);
 
 protected:
     virtual void BeginPlay() override;
 
 private:
     friend class AFrontierHUD;
+    bool bMissionView=true;
+    FFrontierCommandStream Commands;
+    bool CanAcceptInput() const;
+    bool PrepareLocalFrame(float Seconds);
+    bool ReadLocalInput(APlayerController* PC,FFrontierIntent& Input);
+    void ReadResult(APlayerController* PC,float Seconds);
+    void SimulateMission(float Seconds,const FFrontierIntent& Input,FFrontierMotion::FStep& Step,bool Passive=false);
+    void PresentMission(APlayerController& PC,float Seconds,const FFrontierMotion::FStep& Step);
+    bool SubmitConsole(EFrontierConsoleAction Action,int32 Choice=INDEX_NONE);
+    bool QueryConsole(int32& Id,int32& Code);
+    bool ApplyConsole(EFrontierConsoleAction Action,int32 Choice);
+    void CloseConsole(bool bSuccess);
+    bool AdvanceConsole(float Seconds);
+    bool TickConsole(APlayerController* PC,float Seconds);
+    bool SubmitRetry();
+    bool SendCommand(const FFrontierCommand& Order);
+#if WITH_DEV_AUTOMATION_TESTS
+    bool bNoLocalPlayer=false, bReplayCommands=false;
+    int32 ReplayChecks=0, ReplayPanels=0;
+    bool VerifyNoController();
+    void ProbeCommands();
+    void DriveArena(FFrontierIntent& Input) const;
+#endif
     friend struct FFrontierRig;
     friend struct FFrontierPatrol;
     friend struct FFrontierRange;
@@ -113,7 +140,8 @@ private:
     void EnterCrewName();
     bool InviteByName(const FString& Nick);
     void CrewExit(bool bForfeit);
-    bool CrewStep(APlayerController& PC,float Seconds);
+    bool CrewStep(APlayerController* PC,float Seconds);
+    void PresentCompanion(FCrewSeat& Seat,const FVector& Previous,float Seconds,bool Fired);
     void CrewCombat(float Seconds);
     void CrewStatus(float Seconds);
     void CrewWithdraw();
@@ -193,6 +221,7 @@ private:
     int32 AutoTarget = INDEX_NONE;
     FVector AssistRay = FVector::ForwardVector;
     bool AutoAim(float Seconds, bool bManualLook);
+    bool AcquireTarget(float Seconds,bool bManualLook,int32 Priority,bool AllowPitch);
     FrontierAim::TTarget<FVector> CurrentAutoTarget() const;
     bool AutoShotClear() const;
     void SetupDeck();
@@ -247,18 +276,22 @@ private:
     void FollowFloor(float Seconds, int32 Width, int32 Height);
     TSharedPtr<FFrontierShuttle> Shuttle;
     void BeginFlight(bool Pickup);
-    void Fly(APlayerController& PC,float Seconds);
+    void Fly(APlayerController* PC,float Seconds);
+    void PresentFlight(float Previous,float Dt,int32 Width,int32 Height);
     float RampRise(double OffsetCm) const;
 #if WITH_DEV_AUTOMATION_TESTS
     void InspectFlight(bool Pickup,float Elapsed,float Duration);
     int32 TestCaptures=0, TestBossFrames=0;
     bool bTestRetried=false;
     TSharedPtr<struct FFrontierRoute> TestRoute;
-    void DriveRoute(FFrontierMotion::FInput& Controls, bool& Fire, bool& Power);
+    void DriveRoute(FFrontierIntent& Input);
 #endif
     FVector MuzzleLocation() const;
     void UpdateDuel(float Seconds);
+    // The local output adapter consumes sound events after the gameplay step.
+    TArray<FName,TInlineAllocator<8>> PendingSounds;
     void PlayCue(FName Cue);
+    void FlushSounds();
     void Tint(UStaticMeshComponent* Part, FColor Color);
     UStaticMeshComponent* Marker(FName Label, FColor Color, FVector Size);
     FVector BossPosition() const;

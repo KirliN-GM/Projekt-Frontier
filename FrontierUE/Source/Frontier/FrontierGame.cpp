@@ -93,7 +93,17 @@ UStaticMeshComponent* AFrontierPilot::Marker(FName Label, FColor Color, FVector 
 void AFrontierPilot::BeginPlay()
 {
     Super::BeginPlay();
-    if (!Cube || !Surface || !Campaign.Load(LoadError))
+    Commands.Begin();
+    bMissionView=GetNetMode()!=NM_DedicatedServer && FApp::CanEverRender();
+#if WITH_DEV_AUTOMATION_TESTS
+    bNoLocalPlayer=FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierHeadless"));
+    bReplayCommands=bNoLocalPlayer && FParse::Param(FCommandLine::Get(),TEXT("FrontierReplayCommands"));
+    if (bNoLocalPlayer) bMissionView=false;
+#endif
+    GetCharacterMovement()->bRunPhysicsWithNoController=true;
+    if (!HasMissionView()) View->Deactivate();
+    if (!Cube || (HasMissionView() && !Surface) || !Campaign.Load(LoadError))
     {
         if (LoadError.IsEmpty()) LoadError = TEXT("Brak siatki lub materiału podstawowego");
         UE_LOG(LogTemp, Error, TEXT("Frontier: %s"), *LoadError);
@@ -108,7 +118,7 @@ void AFrontierPilot::BeginPlay()
     bCheckRun = FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify"));
 #endif
     MapId=FrontierMissions::Resolve(bShip,FCString::Atoi(*RequestedMap),bCheckRun);
-    bool FreshSettings = bCheckRun;
+    bool FreshSettings = bCheckRun || !HasMissionView();
 #if WITH_DEV_AUTOMATION_TESTS
     bMenuProbe = !bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest"))
         && FParse::Param(FCommandLine::Get(),TEXT("DeckFlow"));
@@ -116,13 +126,13 @@ void AFrontierPilot::BeginPlay()
     FreshSettings |= bMenuProbe || bStickProbe || FParse::Param(FCommandLine::Get(),TEXT("FrontierLobbyTest"));
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
-    if (MapId>1 && MapId<=FrontierMissions::Last && !FFrontierColony::Build(*GetWorld(),MapId,Campaign,LoadError,Preferences->bEnglish))
+    if (MapId>1 && MapId<=FrontierMissions::Last && !FFrontierColony::Build(*GetWorld(),MapId,Campaign,LoadError,Preferences->bEnglish,HasMissionView()))
     {
         if (LoadError.IsEmpty()) LoadError=TEXT("Nie udało się odtworzyć sektora");
         UE_LOG(LogTemp,Error,TEXT("Frontier: %s"),*LoadError);
         return;
     }
-    Career = UFrontierCareer::Read();
+    Career = HasMissionView() ? UFrontierCareer::Read() : UFrontierCareer::NewSimulatedProfile();
     BaseClasses = Campaign.Classes;
     RefreshLoadouts();
     RoleIndex = Preferences->Role;
@@ -131,7 +141,7 @@ void AFrontierPilot::BeginPlay()
     const FString Requested = FString(GetWorld()->URL.GetOption(TEXT("Pilot="),TEXT("")));
     if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,Campaign.Classes.Num()-1);
     SetupCoop();
-    for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
+    if (HasMissionView()) for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
                               TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
                               TEXT("Warning"), TEXT("Wave"), TEXT("OrbBurst"), TEXT("Medic"), TEXT("Surge"), TEXT("Vent")})
     {
@@ -197,11 +207,11 @@ void AFrontierPilot::BeginPlay()
             else { UE_LOG(LogTemp,Error,TEXT("FRONTIER_AUTO_AIM FAIL map=1 role=%d visible=%d"),RoleIndex,int32(Found)); }
         }
 #endif
-        SetupDeck();
+        if (HasMissionView()) SetupDeck();
 #if WITH_DEV_AUTOMATION_TESTS
         if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRescueTest"))) WorldFx.VerifyRescue(*this);
 #endif
-        if (bCheckRun) BeginFlight(false);
+        if (bCheckRun || !HasMissionView()) BeginFlight(false);
         return;
     }
     // Character movement ignores components owned by its own pawn.
@@ -212,10 +222,10 @@ void AFrontierPilot::BeginPlay()
     Gate->SetMobility(EComponentMobility::Movable);
     Gate->SetStaticMesh(Cube);
     Gate->SetWorldScale3D(FVector(.48,48,5));
-    Tint(Gate, FColor(173,32,35));
+    if (HasMissionView()) Tint(Gate,FColor(173,32,35));
     Gate->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-    Objective = Marker(TEXT("JobBeacon"), FColor(43,255,194), FVector(.44,.44,1.3));
-    if (MapId==16) Commander.Build(*this,Cube.Get(),Surface.Get());
+    if (HasMissionView()) Objective = Marker(TEXT("JobBeacon"), FColor(43,255,194), FVector(.44,.44,1.3));
+    if (HasMissionView() && MapId==16) Commander.Build(*this,Cube.Get(),Surface.Get());
     Field.Start(*this);
     if(!LoadError.IsEmpty()) return;
     bReady = true;
@@ -226,18 +236,26 @@ void AFrontierPilot::BeginPlay()
     if (bReady && bCheckRun && MapId==16 && FParse::Param(FCommandLine::Get(),TEXT("FrontierAutoBalance")))
         VerifyAutoBalance();
 #endif
-    SetupDeck();
+    if (HasMissionView()) SetupDeck();
 #if WITH_DEV_AUTOMATION_TESTS
     if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRescueTest"))) WorldFx.VerifyRescue(*this);
 #endif
-    if (bCheckRun) BeginFlight(false);
+    if (bCheckRun || !HasMissionView()) BeginFlight(false);
 }
 
 void AFrontierPilot::PlayCue(FName Cue)
 {
-    if (!Preferences || Preferences->bMuted || Preferences->EffectsLevel<=0) return;
-    if (const auto* Sound = Audio.Find(Cue))
-        UGameplayStatics::PlaySound2D(this, Sound->Get(), .0055f*Preferences->EffectsLevel);
+    if (HasMissionView()) PendingSounds.Add(Cue);
+}
+
+void AFrontierPilot::FlushSounds()
+{
+    if (PendingSounds.IsEmpty()) return;
+    if (HasMissionView() && Preferences && !Preferences->bMuted && Preferences->EffectsLevel>0)
+        for (const FName Cue:PendingSounds)
+            if (const auto* Sound=Audio.Find(Cue))
+                UGameplayStatics::PlaySound2D(this,Sound->Get(),.0055f*Preferences->EffectsLevel);
+    PendingSounds.Reset();
 }
 
 FVector AFrontierPilot::Feet() const
@@ -265,8 +283,11 @@ void AFrontierPilot::SwitchWeapon()
     Swap(Holstered,Campaign.Classes[RoleIndex]);
     GunDelay=.32f;
     Flash=0;
-    SuitRig.ClosePreview();
-    SuitRig.Build(*this);
+    if (HasMissionView())
+    {
+        SuitRig.ClosePreview();
+        SuitRig.Build(*this);
+    }
     PlayCue(TEXT("Uplink"));
 }
 
@@ -290,6 +311,7 @@ void AFrontierPilot::Choose(int32 Index)
     Life = Pilot.HP;
     Ammo = Pilot.Capacity;
     GetCharacterMovement()->MaxWalkSpeed = Pilot.Speed * 100;
+    if (!HasMissionView()) return;
     UClass* Rig = FFrontierRig::ModelClass(Index);
     const AActor* PreviousModel = Suit->GetChildActor();
     Joints.Reset();
@@ -347,7 +369,7 @@ void AFrontierPilot::Retry()
     }
     Duel.X = Campaign.Boss.Y * .01f;
     Duel.Z = Campaign.Boss.X * .01f;
-    if (MapId==16) Commander.Update(BossPosition(),FVector(-100,0,0),Duel);
+    if (HasMissionView() && MapId==16) Commander.Update(BossPosition(),FVector(-100,0,0),Duel);
     Field.Retry(*this);
     PowerCooldown = 0;
     PilotMotion.Stop();
@@ -386,7 +408,7 @@ void AFrontierPilot::Advance(float Seconds)
         if (JobIndex < Campaign.Jobs.Num()) return;
         Gate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Gate->SetVisibility(false);
-        Objective->SetVisibility(false);
+        if (Objective) Objective->SetVisibility(false);
         PlayCue(TEXT("Gate"));
     }
     if (CoopSize() && CoopStage()<3) return;
@@ -402,7 +424,7 @@ void AFrontierPilot::Advance(float Seconds)
 
 FVector AFrontierPilot::FiringDirection() const
 {
-    if (AutoTarget!=INDEX_NONE && Preferences && Preferences->bAutoAim) return AssistRay;
+    if (AutoTarget!=INDEX_NONE) return AssistRay;
     return FRotator(AimPitch,GetActorRotation().Yaw,0).Vector();
 }
 
@@ -429,15 +451,21 @@ FVector AFrontierPilot::TraceShot(const FVector& Ray,UPrimitiveComponent** First
 
 bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
 {
-    FrontierAim::FSelection Pick(AutoTarget,Preferences ? Preferences->AimPriority : FrontierAim::Balanced);
-    AutoTarget=INDEX_NONE;
     if (!Preferences || !Preferences->bAutoAim || !bReady || bCheckRun ||
         Deck.bOpen || Deck.bPaused || Deck.bSuppressFire || Shuttle || Range.Active() ||
         Patrol.Panel!=INDEX_NONE || Life<=0 || bCleared || IsRushing() || PilotMotion.Dodging() ||
-        Seconds<=0 || !Campaign.Classes.IsValidIndex(RoleIndex)) return false;
+        Seconds<=0 || !Campaign.Classes.IsValidIndex(RoleIndex)) { AutoTarget=INDEX_NONE; return false; }
 #if WITH_DEV_AUTOMATION_TESTS
     if (bStickProbe || (bMenuProbe && !FParse::Param(FCommandLine::Get(),TEXT("FrontierShowLock")))) return false;
 #endif
+    return AcquireTarget(Seconds,bManualLook,Preferences->AimPriority,Preferences->ViewMode!=0);
+}
+
+bool AFrontierPilot::AcquireTarget(float Seconds,bool bManualLook,int32 Priority,bool AllowPitch)
+{
+    FrontierAim::FSelection Pick(AutoTarget,Priority);
+    AutoTarget=INDEX_NONE;
+    if (Life<=0 || bCleared || IsRushing() || PilotMotion.Dodging()) return false;
     const auto& Kit=Campaign.Classes[RoleIndex];
     const double Reach=Kit.Range*100.;
     const FVector Origin=GetActorLocation()+FVector(0,0,25);
@@ -461,7 +489,7 @@ bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
         FRotator Look=Delta.Rotation();
         // Top-down has no pitch input. Other views assist only as far as
         // the pitch window allows, with the hit volume deciding contact.
-        if (Preferences->ViewMode!=0)
+        if (AllowPitch)
             Look.Pitch=FMath::Clamp(Look.Pitch,AimPitch-Elevation,AimPitch+Elevation);
         Look.Pitch=FMath::Clamp(Look.Pitch,-50.,55.);
         const FVector Ray=Look.Vector();
@@ -524,8 +552,7 @@ bool AFrontierPilot::AutoShotClear() const
 {
     // Re-read health and mission state for every round. A long frame can
     // contain several shots, or a checkpoint can close between aim and fire.
-    if (AutoTarget==INDEX_NONE || !Preferences->bAutoAim || Life<=0 || bCleared ||
-        Deck.bOpen || Deck.bPaused || Deck.bSuppressFire || Shuttle || Range.Active() ||
+    if (AutoTarget==INDEX_NONE || Life<=0 || bCleared || Shuttle || Range.Active() ||
         Patrol.Panel!=INDEX_NONE || IsRushing() || PilotMotion.Dodging()) return false;
     const auto Target=CurrentAutoTarget();
     if (Target.Height<=0.) return false;
@@ -589,14 +616,16 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
                 continue;
             }
             float Part=Scatter ? Damage*FrontierBalance::Payload(N) : Damage;
-            if (bShip) Patrol.Fire(*this,Origin,End,Part,Ray);
-            else if (!bCheckpoint) Field.Fire(*this,Origin,End,Part,Ray);
+            bool CombatHit=false;
+            if (bShip) CombatHit=Patrol.Fire(*this,Origin,End,Part,Ray);
+            else if (!bCheckpoint) CombatHit=Field.Fire(*this,Origin,End,Part,Ray);
             else if (Duel.bActive && Duel.HP>0)
             {
                 const FVector Relative=Origin-BossPosition();
                 const double HitAt=FrontierFlight::BossHit(Relative.X,Relative.Y,Relative.Z,Ray.X,Ray.Y,Ray.Z,Limit);
                 if(HitAt>=0.)
                 {
+                    CombatHit=true;
                     End=Origin+Ray*HitAt;
                     const float ArmorBefore=Duel.Armor;
                     Part*=FrontierBalance::Breach(RoleIndex,PowerLeft>0,HitAt);
@@ -606,7 +635,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
                 }
             }
             if (!N) ShotEnd=End;
-            WorldFx.Impact(*this,End,Part,End.Equals(Solid,.001)?First:nullptr);
+            WorldFx.Impact(*this,End,Part,!CombatHit && End.Equals(Solid,.001)?First:nullptr,CombatHit);
             if (Life<=0) return;
         }
         Flash = .052f;
@@ -618,8 +647,8 @@ void AFrontierPilot::UpdateDuel(float Seconds)
 {
     if (Duel.HP <= 0)
     {
-        if (MapId==16) Commander.Hide(Seconds);
-        Objective->SetVisibility(true);
+        if (HasMissionView() && MapId==16) Commander.Hide(Seconds);
+        if (Objective) Objective->SetVisibility(true);
         Field.PresentObjective(*this,Campaign.Exit,true);
         if (FVector::Dist2D(Feet(),Campaign.Exit) <= FrontierInteractionRange)
         {
@@ -646,7 +675,7 @@ void AFrontierPilot::UpdateDuel(float Seconds)
             if(Cell.Z>=550 && Cell.Z<620 && FMath::Abs(Cell.X)<21)
                 WorldFx.Explosion(*this,FVector(Cell.Z*100.,Cell.X*100.,92),Cell.Radius*100.f,EchoBefore);
         }
-    Commander.Update(BossPosition(),Here-BossPosition(),Duel,Seconds);
+    if (HasMissionView()) Commander.Update(BossPosition(),Here-BossPosition(),Duel,Seconds);
     if (Duel.DamageDue > 0 && !WorldFx.Shielded() && !PilotMotion.Dodging() && !IsRushing())
     {
         const float Defence=IncomingMultiplier();

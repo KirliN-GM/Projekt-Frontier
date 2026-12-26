@@ -252,10 +252,28 @@ struct FFrontierEnvironment
         if(Blast.IsValid())Blast->SetIntensity(440*FrontierWeather::Ease(1-BurstAge/.42f));
     }
     void Chamber(FrontierWeather::FWorkshop& W);
+    void ChamberView(FrontierWeather::FWorkshop& W);
     void Atmosphere(FVector Hero,int32 Quality);
 };
 
 void FFrontierEnvironment::Chamber(FrontierWeather::FWorkshop& W)
+{
+    const auto Yaw=Room.Rotator();
+    auto At=[&](FVector V){return Room.TransformPosition(V);};
+    W.Solid(At({235,0,148}),{22,488,296},Yaw);
+    for(double S:{-1.,1.})
+    {
+        W.Solid(At({0,S*236,148}),{470,24,296},Yaw);
+        W.Solid(At({-222,S*193,148}),{20,86,296},Yaw);
+    }
+    W.Solid(At({116,0,45}),{88,150,90},Yaw);
+    Lock=W.Solid(At({-222,0,143}),{17,300,286},Yaw,&LockGuard);
+    Ceiling=W.Solid(At({0,0,301}),{480,489,12},Yaw);
+    HasVault=true;
+    if(W.Metal) ChamberView(W);
+}
+
+void FFrontierEnvironment::ChamberView(FrontierWeather::FWorkshop& W)
 {
     using namespace FrontierWeather;
     FArt Body,Panel,Cover,Cargo,Canopy;
@@ -323,17 +341,7 @@ void FFrontierEnvironment::Chamber(FrontierWeather::FWorkshop& W)
     Lid=W.Model(Cover.Bake(W.Metal),At({165,0,79}),Yaw);
     Cores=W.Model(Cargo.Bake(W.Metal),At({115,0,69}),Yaw);
     if(Cores.IsValid()) Cores->SetVisibility(false);
-    if(!W.Model(Body.Bake(W.Metal),Room.GetLocation(),Yaw) || !Door.IsValid())return;
-    W.Solid(At({235,0,148}),{22,488,296},Yaw);
-    for(double S:{-1.,1.})
-    {
-        W.Solid(At({0,S*236,148}),{470,24,296},Yaw);
-        W.Solid(At({-222,S*193,148}),{20,86,296},Yaw);
-    }
-    W.Solid(At({116,0,45}),{88,150,90},Yaw);
-    Lock=W.Solid(At({-222,0,143}),{17,300,286},Yaw,&LockGuard);
-    if(Roof.IsValid())Ceiling=W.Solid(At({0,0,301}),{480,489,12},Yaw);
-    HasVault=true;
+    W.Model(Body.Bake(W.Metal),Room.GetLocation(),Yaw);
 }
 
 void FFrontierWorld::Begin(AFrontierPilot& P)
@@ -345,7 +353,8 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     uint32 WeatherSeed=FPlatformTime::Cycles();
 #if WITH_DEV_AUTOMATION_TESTS
     int32 PairMode=INDEX_NONE;
-    if(P.bCheckRun && FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),PairMode))
+    if(P.bCheckRun && (FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute")) ||
+        FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),PairMode)))
         WeatherSeed=20261225u+S.Map;
 #endif
     S.Clock.Init(S.Map,WeatherSeed);
@@ -355,12 +364,13 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     auto* Root=NewObject<USceneComponent>(Site);
     Site->SetRootComponent(Root);
     Root->RegisterComponent();
-    FWorkshop W{Site,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"))};
-    if(S.Map==1)FrontierHabitat::Build(*Site,1,5,{});
+    const bool WithView=P.HasMissionView();
+    FWorkshop W{Site,WithView?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")):nullptr};
+    if(!WithView && S.Map==1)FrontierHabitat::InstallShields(*Site,1);
+    else if(S.Map==1)FrontierHabitat::Build(*Site,1,5,{});
 #if WITH_DEV_AUTOMATION_TESTS
     if(P.bCheckRun && S.Map<=15) FFrontierColony::VerifyTraversal(P,S.Map);
 #endif
-    if(!W.Metal)return;
     UStaticMesh* Library[5]={};
     for(const FSite& Entry:Sites)
     {
@@ -374,9 +384,8 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
             S.Chamber(W);
             continue;
         }
-        if(!Library[Kind])Library[Kind]=ContainerMesh(W.Metal,Kind);
+        if(W.Metal && !Library[Kind])Library[Kind]=ContainerMesh(W.Metal,Kind);
         auto* Skin=W.Model(Library[Kind],Base,Yaw);
-        if(!Skin)continue;
         const auto& Spec=Specs[Kind];
         TWeakObjectPtr<UBoxComponent> Guard;
         auto* Hull=W.Solid(Base+FVector(0,0,Spec.Height*.5),FVector(Spec.Length,Spec.Width,Spec.Height),Yaw,&Guard);
@@ -384,24 +393,29 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     }
     if(S.Map>=6 && S.Map<=10)
     {
-        FArt Art;
-        Art.Box({0,0,1},{205,891,2},Frame);
-        for(double X:{-93.,93.})Art.Box({X,0,3},{11,888,3},Amber);
-        for(int32 I=-7;I<=7;++I)
+        UStaticMesh* Mesh=nullptr;
+        if(W.Metal)
         {
-            Art.Box({0,I*58.,2},{163,39,2},Rim);
-            Art.Box({0,I*58.,4},{45,19,3},Frame);
-            Art.Box({0,I*58.,6},{26,6,2},Ice);
+            FArt Art;
+            Art.Box({0,0,1},{205,891,2},Frame);
+            for(double X:{-93.,93.})Art.Box({X,0,3},{11,888,3},Amber);
+            for(int32 I=-7;I<=7;++I)
+            {
+                Art.Box({0,I*58.,2},{163,39,2},Rim);
+                Art.Box({0,I*58.,4},{45,19,3},Frame);
+                Art.Box({0,I*58.,6},{26,6,2},Ice);
+            }
+            Mesh=Art.Bake(W.Metal);
         }
-        UStaticMesh* Mesh=Art.Bake(W.Metal);
         const int32 A=S.Map==7?3:S.Map==9?5:4;
         const int32 B=S.Map==6?7:S.Map==7?6:S.Map;
         for(int32 Sector:{A,B})
         {
             const FVector At=FFrontierColony::Route(S.Map,(Sector-1)*50+6,((S.Map%2)==0)==(Sector==A)?-.44:.44);
-            if(auto* Grid=W.Model(Mesh,At))S.Plates.Add(FSurge{{},At,Grid});
+            S.Plates.Add(FSurge{{},At,W.Model(Mesh,At)});
         }
     }
+    if(!W.Metal)return;
     for(TActorIterator<AActor> It(World);It;++It)
     {
         if(auto* Sun=It->FindComponentByClass<UDirectionalLightComponent>())
@@ -462,6 +476,11 @@ void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
     }
     P.Life=Max;
     int32 Seen=0,Removed=0,Types=0;
+    // Both variants must have the same gates and hazards. A viewless run
+    // must not accidentally build a visual proxy to satisfy a physics test.
+    OK &= S.HasVault && S.Lock.IsValid() && S.Ceiling.IsValid() && S.Door.IsValid()==P.HasMissionView();
+    OK &= S.Plates.Num()==((S.Map>=6 && S.Map<=10)?2:0);
+    for (const auto& Plate:S.Plates) OK &= Plate.Grid.IsValid()==P.HasMissionView();
     const FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierBeltQA),false,&P);
     // Trace an actual surface, not the box centre. First try all sides to
     // account for adjacent walls. Break non-explosives before testing blasts.
@@ -481,12 +500,13 @@ void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
         if(!Found) continue;
         ++Seen;
         const float Before=Obj.HP;
-        Impact(P,Hit.ImpactPoint,1,nullptr);
+        Impact(P,Hit.ImpactPoint,1,nullptr,false);
+        Impact(P,Hit.ImpactPoint,1,Hit.GetComponent(),true);
         OK &= Obj.HP==Before;
-        Impact(P,Hit.ImpactPoint,1,Hit.GetComponent());
-        OK &= Obj.HP==Before-1 && Obj.Skin.IsValid() && Obj.Skin->IsVisible();
-        Impact(P,Hit.ImpactPoint,Before,Hit.GetComponent());
-        if(Obj.HP<=0 && Obj.Skin.IsValid() && !Obj.Skin->IsVisible() &&
+        Impact(P,Hit.ImpactPoint,1,Hit.GetComponent(),false);
+        OK &= Obj.HP==Before-1 && (P.HasMissionView() ? Obj.Skin.IsValid() && Obj.Skin->IsVisible() : !Obj.Skin.IsValid());
+        Impact(P,Hit.ImpactPoint,Before,Hit.GetComponent(),false);
+        if(Obj.HP<=0 && (!Obj.Skin.IsValid() || !Obj.Skin->IsVisible()) &&
            Obj.Hull->GetCollisionEnabled()==ECollisionEnabled::NoCollision &&
            (!Obj.Guard.IsValid() || Obj.Guard->GetCollisionEnabled()==ECollisionEnabled::NoCollision))
         {
@@ -571,21 +591,15 @@ bool FFrontierWorld::Shielded() const
     return State && State->Clock.Shield>0;
 }
 
-void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
+void FFrontierWorld::AdvanceEffects(AFrontierPilot& P,float Seconds,int32 Before,float Previous)
 {
     using namespace FrontierWeather;
-    if(Seconds<=0 || P.Life<=0 || P.bCleared || !P.Preferences)return;
-    if(!State)Begin(P);
     auto& S=*State;
-    auto& C=S.Clock;
+    const auto& C=S.Clock;
     const FVector Here=P.Feet();
     const bool En=P.Preferences->bEnglish;
     S.Notice-=Seconds;
     auto Say=[&](FString Msg){S.Message=MoveTemp(Msg); S.Notice=3.8f; P.PlayCue(TEXT("Uplink"));};
-    const int Before=C.Index;
-    const float Previous=C.Deadline;
-    const float Aid=C.Tick(Seconds,P.Defeated.Num());
-    if(Aid>0)P.Life=FMath::Min(P.Life+Aid,P.Campaign.Classes[P.RoleIndex].HP);
     if(C.Index!=Before)
     {
         if(C.Heal>0)P.PlayCue(TEXT("Medic"));
@@ -616,18 +630,44 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
         if(S.Bursts[I].Age>.67f)S.Bursts.RemoveAtSwap(I);
     }
 
+}
+
+void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
+{
+    using namespace FrontierWeather;
+    if(Seconds<=0 || P.Life<=0 || P.bCleared)return;
+    if(!State)Begin(P);
+    auto& S=*State;
+    auto& C=S.Clock;
+    const FVector Here=P.Feet();
+    const int32 Before=C.Index;
+    const float Previous=C.Deadline;
+    const float Aid=C.Tick(Seconds,P.Defeated.Num());
+    if(Aid>0)P.Life=FMath::Min(P.Life+Aid,P.Campaign.Classes[P.RoleIndex].HP);
+    const bool WithView=P.HasMissionView() && P.Preferences;
+    if(WithView)AdvanceEffects(P,Seconds,Before,Previous);
     if(S.HasVault)
     {
         FVault& V=S.Vault;
         const FVector D=S.Room.InverseTransformPosition(Here);
         const float Last=V.Door;
         const float Loot=V.Loot;
-        if(V.Tick(Seconds,D.X,D.Y,D.Z))
+        const bool Claimed=V.Tick(Seconds,D.X,D.Y,D.Z);
+        if(Last<1 && V.Door>=1)
         {
-            Say(FString::Printf(TEXT("%s   +%d %s"),En?TEXT("Hidden cache"):TEXT("Ukryty schowek"),V.Award(S.Map),En?TEXT("supplies"):TEXT("materiałów")));
+            if(S.Lock.IsValid())S.Lock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(S.LockGuard.IsValid())S.LockGuard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(S.Ceiling.IsValid())S.Ceiling->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        }
+        if(Claimed && WithView)
+        {
+            const bool En=P.Preferences->bEnglish;
+            S.Message=FString::Printf(TEXT("%s   +%d %s"),En?TEXT("Hidden cache"):TEXT("Ukryty schowek"),V.Award(S.Map),En?TEXT("supplies"):TEXT("materiałów"));
+            S.Notice=3.8f;
+            P.PlayCue(TEXT("Uplink"));
             P.PlayCue(TEXT("open_box"));
         }
-        if(V.Door>Last && S.Door.IsValid())
+        if(WithView && V.Door>Last && S.Door.IsValid())
         {
             if(Last==0)P.PlayCue(TEXT("Gate"));
             const double Progress=Ease(V.Door);
@@ -638,14 +678,8 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
                 S.Roof->SetWorldScale3D({1-.938*Progress,1,1});
                 S.Roof->SetWorldLocation(S.Room.TransformPosition({240*.938*Progress,0,301}));
             }
-            if(V.Door>=1)
-            {
-                if(S.Lock.IsValid())S.Lock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-                if(S.LockGuard.IsValid())S.LockGuard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-                if(S.Ceiling.IsValid())S.Ceiling->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            }
         }
-        if(V.Loot>Loot)
+        if(WithView && V.Loot>Loot)
         {
             if(S.Lid.IsValid())S.Lid->SetWorldRotation(S.Room.GetRotation()*FRotator(-106*Ease(V.Loot*2.35f),0,0).Quaternion());
             if(S.Cores.IsValid())
@@ -658,7 +692,7 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
 
     for(auto& Grid:S.Plates)
     {
-        if(!Grid.Grid.IsValid() || P.Life<=0)continue;
+        if(P.Life<=0)break;
         const FVector D=Here-Grid.Centre;
         if(FMath::Abs(D.X)>6900){Grid.Pad={};continue;}
         const auto Old=Grid.Pad.Phase;
@@ -682,7 +716,7 @@ bool FFrontierWorld::Traces3D() const
 
 void FFrontierWorld::Present(AFrontierPilot& P)
 {
-    if(!State || !P.View || !State->Impacts.Ready())return;
+    if(!P.HasMissionView() || !State || !P.View || !State->Impacts.Ready())return;
     auto& Stage=State->Impacts.Weapon;
     const FVector Feet=P.Feet(), Muzzle=P.VisualMuzzle();
     // Shot traces are resolved before the current animation. Re-read the gun
@@ -730,12 +764,11 @@ void FFrontierWorld::Present(AFrontierPilot& P)
 }
 
 void FFrontierWorld::Contact(AFrontierPilot& P,const FVector& Point,const FVector& Direction,
-                             double Floor,float ArmorBefore,float ArmorAfter,bool Defeated,bool Boss,bool Bullet)
+                             double Floor,float ArmorBefore,float ArmorAfter,bool Defeated,bool Boss)
 {
     if(!State)return;
+    if(!P.HasMissionView() || !P.View || FFrontierFrustum(*P.View).Outside(Point))return;
     auto& Fx=State->Impacts;
-    if(Bullet)Fx.Contact=true;
-    if(!P.View || FFrontierFrustum(*P.View).Outside(Point))return;
     const bool Broken=ArmorBefore>0 && ArmorAfter<=0;
     const bool Plated=ArmorBefore>0;
     using FrontierCombatFX::EConfirm;
@@ -753,20 +786,21 @@ void FFrontierWorld::Contact(AFrontierPilot& P,const FVector& Point,const FVecto
 }
 
 void FFrontierWorld::BossHit(AFrontierPilot& P,const FVector& Point,const FVector& Direction,
-                            float Damage,float ArmorBefore,bool Bullet)
+                            float Damage,float ArmorBefore)
 {
+    if(!P.HasMissionView())return;
     const bool Plated=ArmorBefore>0;
     const bool Broken=Plated && P.Duel.Armor<=0;
     if(P.MapId==16)
         P.Commander.RecoilFrom(Direction,Damage,Plated,Broken);
     else if(P.Field.Agents.IsValidIndex(P.Field.Leader))
         P.Field.Agents[P.Field.Leader].Figure.Recoil(Direction,Damage,Plated,Broken,P.Field.Timer);
-    Contact(P,Point,Direction,P.BossPosition().Z,ArmorBefore,P.Duel.Armor,P.Duel.HP<=0,true,Bullet);
+    Contact(P,Point,Direction,P.BossPosition().Z,ArmorBefore,P.Duel.Armor,P.Duel.HP<=0,true);
 }
 
 void FFrontierWorld::ArmorHit(AFrontierPilot& P,const FVector& From,float Damage)
 {
-    if(Damage<=0)return;
+    if(!P.HasMissionView() || Damage<=0)return;
     const FVector Origin=P.Feet()+FVector(0,0,108);
     if(State)State->Incoming.Hit(From-Origin,Damage);
     const FVector Normal=(From-Origin).GetSafeNormal();
@@ -798,7 +832,7 @@ void FFrontierWorld::Fall(AFrontierPilot& P,float Seconds)
 {
     // Damage and the world simulation are frozen. Only the rig and transient
     // effects finish playing, and a retry is accepted from the very first frame.
-    if(DownAge>=FrontierRagdoll::Duration)return;
+    if(!P.HasMissionView() || DownAge>=FrontierRagdoll::Duration)return;
     const float Previous=DownAge;
     DownAge+=Seconds;
     P.Hurt=FMath::Max(0.f,P.Hurt-Seconds);
@@ -818,6 +852,7 @@ void FFrontierWorld::ResetFeedback(AFrontierPilot& P)
     DownNormal=FVector::UpVector;
     DownDistance=0;
     if(!State)return;
+    if(!P.HasMissionView())return;
     State->Incoming={};
     State->Marker={};
     State->Bursts.Reset();
@@ -828,13 +863,12 @@ void FFrontierWorld::ResetFeedback(AFrontierPilot& P)
     Fx.Weapon.Reset(P.Debrief.Shots);
     Fx.Sparks.Reset();
     Fx.Traces.Reset();
-    Fx.Contact=false;
     Present(P);
 }
 
 void FFrontierWorld::Explosion(AFrontierPilot& P,const FVector& Centre,float Radius,bool Cold)
 {
-    if(!State || !P.View || FFrontierFrustum(*P.View).Outside(Centre))return;
+    if(!P.HasMissionView() || !State || !P.View || FFrontierFrustum(*P.View).Outside(Centre))return;
     auto& S=*State;
     const FLinearColor Hue=Cold?FLinearColor(.07f,.69f,1):FLinearColor(1,.31f,.04f);
     // A volley may resolve nine cells at the same instant. Give the first
@@ -858,17 +892,14 @@ void FFrontierWorld::Explosion(AFrontierPilot& P,const FVector& Centre,float Rad
     }
 }
 
-void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,const UPrimitiveComponent* First)
+void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,const UPrimitiveComponent* First,bool ActorHit)
 {
     using namespace FrontierWeather;
     if(!State || Damage<=0)return;
     auto& S=*State;
     auto& Fx=S.Impacts;
-    const bool ActorHit=Fx.Contact;
-    Fx.Contact=false;
-    const FVector Muzzle=P.VisualMuzzle();
-    const FVector Ray=P.FiringDirection();
-    Fx.Shot(Muzzle,Point,P.RoleIndex);
+    const bool WithView=P.HasMissionView() && P.View;
+    if(WithView)Fx.Shot(P.VisualMuzzle(),Point,P.RoleIndex);
     if(First && !ActorHit) for(auto& Obj:S.Props)
     {
         // A coincident face or a nearer enemy must not damage the prop behind it.
@@ -877,8 +908,8 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
         P.PlayCue(TEXT("Hit"));
         if(Obj.HP>0)
         {
-            if(P.View && !FFrontierFrustum(*P.View).Outside(Point))
-                Fx.Spray(Point,-Ray,Obj.Hull->GetComponentLocation().Z-Specs[Obj.Kind].Height*.5,Obj.Kind==1,false,false);
+            if(WithView && !FFrontierFrustum(*P.View).Outside(Point))
+                Fx.Spray(Point,-P.FiringDirection(),Obj.Hull->GetComponentLocation().Z-Specs[Obj.Kind].Height*.5,Obj.Kind==1,false,false);
             return;
         }
         const FVector Centre=Obj.Hull->GetComponentLocation();
@@ -886,8 +917,8 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
         Obj.Clear();
         if(!Radius)
         {
-            if(P.View && !FFrontierFrustum(*P.View).Outside(Centre))
-                Fx.Spray(Centre,Ray,Centre.Z-Specs[Obj.Kind].Height*.5,Obj.Kind==4,true,false,1.3f);
+            if(WithView && !FFrontierFrustum(*P.View).Outside(Centre))
+                Fx.Spray(Centre,P.FiringDirection(),Centre.Z-Specs[Obj.Kind].Height*.5,Obj.Kind==4,true,false,1.3f);
             return;
         }
         Explosion(P,Centre,float(Radius),Obj.Kind==1);
@@ -906,7 +937,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
             if(Other.HP<=0)
             {
                 Other.Clear();
-                if(P.View && !FFrontierFrustum(*P.View).Outside(At))
+                if(WithView && !FFrontierFrustum(*P.View).Outside(At))
                     Fx.Spray(At,At-Centre,At.Z-Specs[Other.Kind].Height*.5,Obj.Kind==1,true,false,1.3f);
             }
         }
@@ -924,11 +955,11 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
                 if(Guard.Alive() && Guard.Post.Sector==P.SectorIndex() && Guard.Post.Sector!=4 && Near(Guard.Location))
                 {
                     const float PlateBefore=Guard.HP.Armor;
-                    Guard.Figure.Recoil(Guard.Location-Centre,250,Guard.HP.Armor>0,
+                    if(WithView) Guard.Figure.Recoil(Guard.Location-Centre,250,Guard.HP.Armor>0,
                         Guard.HP.Armor>0 && Guard.HP.Armor<=250,P.Patrol.Time);
                     P.Patrol.HitGuard(P,&Guard,250);
                     Contact(P,Guard.Location+FVector(0,0,100),Guard.Location-Centre,
-                        Guard.Location.Z,PlateBefore,Guard.HP.Armor,!Guard.Alive(),false,false);
+                        Guard.Location.Z,PlateBefore,Guard.HP.Armor,!Guard.Alive(),false);
                 }
             if(Near(P.Feet()))P.Patrol.Damage(P,250);
         }
@@ -938,10 +969,10 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
             {
                 if(Foe.Boss || Foe.HP<=0 || !Near(Foe.Feet))continue;
                 Foe.HP-=250;
-                Foe.Figure.Recoil(Foe.Feet-Centre,250,false,false,P.Field.Timer);
+                if(WithView) Foe.Figure.Recoil(Foe.Feet-Centre,250,false,false,P.Field.Timer);
                 Foe.Notice=5;
                 Foe.Flash=.1f;
-                Contact(P,Foe.Feet+FVector(0,0,100),Foe.Feet-Centre,Foe.Feet.Z,0,0,Foe.HP<=0,false,false);
+                Contact(P,Foe.Feet+FVector(0,0,100),Foe.Feet-Centre,Foe.Feet.Z,0,0,Foe.HP<=0,false);
                 if(Foe.HP<=0){P.NoteKill(Foe.Id); P.Field.Refresh=0;}
             }
             if(Near(P.Feet()))P.Field.Damage(P,250);
@@ -949,7 +980,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
         if(P.Life<LifeBefore)ArmorHit(P,Centre,LifeBefore-P.Life);
         return;
     }
-    if(ActorHit || !P.View || !Fx.Ready() || FFrontierFrustum(*P.View).Outside(Point))return;
+    if(ActorHit || !WithView || !Fx.Ready() || FFrontierFrustum(*P.View).Outside(Point))return;
     // Range endpoints are not hits. Probe only the short, already clipped
     // segment at the end of the actual ray for a solid and its surface normal.
     const FVector Origin=P.GetActorLocation()+FVector(0,0,25);

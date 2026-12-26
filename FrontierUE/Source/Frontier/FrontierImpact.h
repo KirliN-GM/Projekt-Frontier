@@ -91,7 +91,6 @@ namespace FrontierImpact
         // Never consume the RNG of a mission, AI, reward roll or weapon.
         FRandomStream Stream{0x17ACA42};
         int32 Detail=0;
-        bool Contact=false;
 
         void Init(AActor& Owner,UMaterialInterface* Metal,UMaterialInterface* Glow,int32 Role,int32 Shots)
         {

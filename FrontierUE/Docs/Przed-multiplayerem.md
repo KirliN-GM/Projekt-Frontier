@@ -1,6 +1,6 @@
 # Project Frontier · gotowość do kooperacji
 
-Stan z 25 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
+Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
 
 **Rekomendacja.** Najpierw wydzielić wspólną symulację jednej misji. Potem zacząć od dwóch graczy na Stratos i osobno sprawdzić statek z jego odrębnymi regułami. Przy obecnej architekturze drugie uruchomienie logiki pilota może stworzyć drugiego bossa, zdublować łup i rozjechać kolizje. Finalne modele, skórki, gildie i sklep mogą poczekać.
 
@@ -10,7 +10,7 @@ Stan z 25 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Pl
 - Dwie ścieżki misji. Na statku za sektory i strażników odpowiada `FFrontierPatrol`. Na powierzchni działają `FFrontierField` i `FFrontierDuel`. Są cele, terminale, boss, ekstrakcja, dwa poziomy i ewakuacja.
 - `FrontierPowers.cpp` zawiera reguły wsparcia i lokalne sprawdzenia uprawnień dla Medyka i Technika. Nie ma jeszcze pełnego przesyłania stanu drużyny między procesami.
 - `FrontierCareer.cpp` wykrywa nieaktualną rewizję oraz uszkodzenia lokalnego zapisu. Dane są przypisane do lokalnych slotów. Nie stanowią tożsamości gracza na serwerze.
-- `FrontierInput.cpp` wraca z funkcji, gdy kontroler nie jest lokalny. Ten sam przebieg aktualizuje strzały, przeciwników i cele. `FrontierGame.h` trzyma na pilocie stan misji, zasoby, AI i stan widoku. `FrontierWorld.cpp` przechowuje obiekty i pogodę osobno dla każdego pilota. Własne pola rozgrywki nie mają jeszcze konfiguracji replikacji.
+- W misji odczyt urządzeń w `FrontierInput.cpp` tworzy zamiar. Wariant testowy używa tego samego wejścia z `FrontierRoute.cpp`. `FrontierMissionTick.cpp` prowadzi przebieg klatki także bez lokalnego kontrolera. `FrontierSimulation.cpp` rozstrzyga ruch, strzał, leczenie i zdolności. Stan mapy i obiektów nadal należy do pilota. Wydzielenie jednego świata dla wielu graczy należy do punktu 3.
 - Testy lokalne sprawdzają logikę, interfejs i przejście kampanii. Nie obejmują opóźnień sieciowych ani współbieżności dwóch klientów.
 
 ## Przed podłączeniem drugiego gracza

@@ -52,22 +52,6 @@ namespace FrontierArena
     }
 }
 
-bool FFrontierField::Console(AFrontierPilot& P,APlayerController& PC,float Seconds)
-{
-    if (P.bCheckpoint) return false;
-    const auto Here=P.Feet();
-    const auto Nearby=[&](FVector Point)
-        {return FVector::Dist2D(Here,Point)<=250. && FMath::Abs(Here.Z-Point.Z)<=115.;};
-    const int32 Code=P.Campaign.Jobs.IsValidIndex(P.JobIndex)?FrontierEncounters::Circuits[P.MapId-1][P.JobIndex]:0;
-    const bool Close=Code && Nearby(P.Campaign.Jobs[P.JobIndex].Point);
-    if (!Close && Optional.IsValidIndex(Progress) && Progress<8 && Nearby(Optional[Progress]))
-    {
-        const auto Other=FrontierEncounters::SideCodes[P.MapId-1][Progress];
-        return P.Patrol.HandleGround(P,PC,Seconds,Other,true,100+Progress);
-    }
-    return P.Patrol.HandleGround(P,PC,Seconds,Code,Close);
-}
-
 FString FFrontierField::SideLabel(bool English) const
 {
     if (Progress==1) return English?TEXT("Repair the drive"):TEXT("Napraw napęd");
@@ -139,6 +123,7 @@ void FFrontierField::Escort(AFrontierPilot& P,float Dt)
 
 void FFrontierField::PresentObjective(AFrontierPilot& P,const FVector& Site,bool bExtraction)
 {
+    if(!P.HasMissionView() || !P.Objective)return;
     const int32 Stage=bExtraction?MAX_int32:P.JobIndex;
     if(MainEquipment==Stage)return;
     MainEquipment=Stage;
@@ -176,7 +161,7 @@ void FFrontierField::PresentSide(AFrontierPilot& P)
 bool FFrontierField::PrepareCoop(AFrontierPilot& P)
 {
     using namespace FrontierCoopStages;
-    auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
+    auto* Signal=P.HasMissionView()?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal")):nullptr;
     for (int32 Stage=1; Stage<=Count; ++Stage)
     {
         auto& Line=Lines[Stage-1];
@@ -207,6 +192,23 @@ bool FFrontierField::PrepareCoop(AFrontierPilot& P)
         Wall->SetCastShadow(false);
         Wall->SetVisibility(false);
         Line.Wall=Wall;
+#if WITH_DEV_AUTOMATION_TESTS
+        if (P.bCheckRun)
+        {
+            const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierCoopGate),false,&P);
+            const FVector Offset(130,0,0);
+            bool Closed=Wall->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block &&
+                Wall->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block;
+            for (double Height : {100.,100.+FFrontierMotion::JumpHeightCm,770.})
+            {
+                FHitResult Hit;
+                const auto Centre=Line.Centre+FVector(0,0,Height);
+                Closed &= Wall->LineTraceComponent(Hit,Centre-Offset,Centre+Offset,Query);
+            }
+            if (!Closed) return false;
+        }
+#endif
+        if (!P.HasMissionView()) continue;
         // One instanced draw per gate. These strips participate in depth tests
         // so the barrier disappears behind walls and never covers HUD text.
         auto* Beams=NewObject<UInstancedStaticMeshComponent>(Door,NAME_None,RF_Transient);
@@ -230,22 +232,6 @@ bool FFrontierField::PrepareCoop(AFrontierPilot& P)
                 Strips.Emplace(FRotator(0,0,Side*45.).Quaternion(),FVector(0,I*360+Side*16,165),FVector(.065,.48,.06));
         }
         Beams->AddInstances(Strips,false,false,false);
-#if WITH_DEV_AUTOMATION_TESTS
-        if (P.bCheckRun)
-        {
-            const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierCoopGate),false,&P);
-            const FVector Offset(130,0,0);
-            bool Closed=Wall->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block &&
-                Wall->GetCollisionResponseToChannel(ECC_Visibility)==ECR_Block;
-            for (double Height : {100.,100.+FFrontierMotion::JumpHeightCm,770.})
-            {
-                FHitResult Hit;
-                const auto Centre=Line.Centre+FVector(0,0,Height);
-                Closed &= Wall->LineTraceComponent(Hit,Centre-Offset,Centre+Offset,Query);
-            }
-            if (!Closed) return false;
-        }
-#endif
     }
     return true;
 }
@@ -366,14 +352,12 @@ void FFrontierField::Start(AFrontierPilot& P)
     }
     Optional=FFrontierColony::Side(P.MapId);
     if (P.MapId==2) Optional.Init(FrontierArena::Road(47),5);
+    if (P.MapId<=3) Breakable=P.MapId==2?390.f:840.f;
+    if (!P.HasMissionView()) return;
     if (!Optional.IsEmpty())
     {
         Cache=P.Marker(TEXT("SideSignal"),FColor(255,174,42),FVector(.52,.52,.9));
         PresentSide(P);
-    }
-    if (P.MapId<=3)
-    {
-        Breakable=P.MapId==2?390.f:840.f;
     }
 #if PLATFORM_ANDROID
     // Outside the convoy mission these components are only a fallback for
@@ -564,10 +548,10 @@ FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,
             FrontierAim::ThreatScore(Kind.Threat,A.Action && A.Wind>0)};
 }
 
-void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float DamageValue,const FVector& Ray)
+bool FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float DamageValue,const FVector& Ray)
 {
     double Nearest=FVector::DotProduct(Ray,End-Origin);
-    if (Nearest<=0) return;
+    if (Nearest<=0) return false;
     FAgent* Victim=nullptr;
     auto Intersect=[&](const FVector& Base,double Scale)
     {
@@ -583,7 +567,7 @@ void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
         if (A.Boss || A.HP<=0 || FVector::DistSquared2D(A.Feet,Origin)>FMath::Square(Nearest+100.)) continue;
         if (Intersect(A.Feet,.46+.045*FrontierEncounters::Species[A.Id].Rank)) Victim=&A;
     }
-    if (!Victim && !Device) return;
+    if (!Victim && !Device) return false;
     End=Origin+Ray*Nearest;
     DamageValue*=FrontierBalance::Breach(P.RoleIndex,P.PowerLeft>0,Nearest);
     if (!Victim)
@@ -591,9 +575,10 @@ void FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
         Breakable=FMath::Max(0.f,Breakable-DamageValue);
         P.WorldFx.Contact(P,End,Ray,P.Campaign.Jobs[0].Point.Z,0,0,Breakable<=0,false);
         P.PlayCue(TEXT("Hit"));
-        return;
+        return true;
     }
-    HitAgent(P,*Victim,End,Ray,DamageValue,true);
+    HitAgent(P,*Victim,End,Ray,DamageValue);
+    return true;
 }
 
 bool FFrontierField::SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint)
@@ -606,7 +591,7 @@ bool FFrontierField::SupportFire(AFrontierPilot& P,const FVector& Origin,float P
         if (FVector::DistSquared(Origin,HitPoint)>RangeCm*RangeCm || FrontierArena::Blocked(P,Origin,HitPoint)) return false;
         const float Armor=P.Duel.Armor;
         P.Duel.Hit(Power);
-        P.WorldFx.BossHit(P,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,Armor,false);
+        P.WorldFx.BossHit(P,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,Armor);
         return true;
     }
     FAgent* Victim=nullptr;
@@ -622,16 +607,16 @@ bool FFrontierField::SupportFire(AFrontierPilot& P,const FVector& Origin,float P
         Victim=&A;
     }
     if (!Victim) return false;
-    HitAgent(P,*Victim,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,false);
+    HitAgent(P,*Victim,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power);
     UnlockCoop(P);
     return true;
 }
 
-void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& End,const FVector& Ray,float DamageValue,bool Bullet)
+void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& End,const FVector& Ray,float DamageValue)
 {
     Target.HP-=DamageValue;
-    Target.Figure.Recoil(Ray,DamageValue,false,false,Timer);
-    P.WorldFx.Contact(P,End,Ray,Target.Feet.Z,0,0,Target.HP<=0,false,Bullet);
+    if (P.HasMissionView()) Target.Figure.Recoil(Ray,DamageValue,false,false,Timer);
+    P.WorldFx.Contact(P,End,Ray,Target.Feet.Z,0,0,Target.HP<=0,false);
     Target.Notice=5;
     Target.LastContact=P.Feet();
     Target.Memory=2.2f;
@@ -654,7 +639,7 @@ void FFrontierField::Damage(AFrontierPilot& P,float Amount)
     if (P.Life<=0)
     {
         ++P.Deaths;
-        P.Pads.Clear();
+        if (P.HasMissionView()) P.Pads.Clear();
         if (P.CanRecordCareer()) P.bCareerWriteError|=!P.Career->RecordDeath(P.RoleIndex);
         P.ClearPower();
         P.PilotMotion.Stop();
@@ -682,7 +667,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
             Shots.Add(FProjectile{From,Rotation.Vector()*Speed,M.Reach*100.f/Speed,M.Power});
         }
     }
-    else if (M.Kind==Blast)
+    else if (M.Kind==Blast && P.HasMissionView())
     {
         const FFrontierFrustum Camera(*P.View);
         for (const FVector& Mark:A.Pattern)
@@ -936,7 +921,6 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
             P.PlayCue(TEXT("Uplink"));
         }
     }
-    PresentSide(P);
     // Keep references only for this tick, after Escort can add the ambush.
     // Preserve sequential visibility changes: later agents retain last tick's
     // state until their own turn. Never use the camera to filter attackers.
@@ -1002,6 +986,12 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         }
         else S.Position=End;
     }
+}
+
+void FFrontierField::Present(AFrontierPilot& P)
+{
+    if (!P.HasMissionView()) return;
+    PresentSide(P);
     if (Refresh<=0) { Render(P); Refresh=P.Preferences->Quality==0?.055f:.03f; }
 }
 
