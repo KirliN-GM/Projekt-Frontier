@@ -1,5 +1,7 @@
 #include "FrontierGame.h"
 #include "FrontierScatter.h"
+#include "FrontierWeaponClock.h"
+#include "FrontierHit.h"
 #include "FrontierGate.h"
 #include "FrontierAim.h"
 #include "FrontierReticle.h"
@@ -147,6 +149,7 @@ void AFrontierPilot::BeginPlay()
     if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,Campaign.Classes.Num()-1);
     SetupCoop();
     if (!RegisterTeam()) { LoadError=TEXT("Cannot bind squad to mission"); return; }
+    PrepareGunAudio();
     if (HasMissionView()) for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
                               TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
                               TEXT("Warning"), TEXT("Wave"), TEXT("OrbBurst"), TEXT("Medic"), TEXT("Surge"), TEXT("Vent")})
@@ -259,6 +262,7 @@ void AFrontierPilot::PlayCue(FName Cue)
 
 void AFrontierPilot::FlushSounds()
 {
+    FlushReports();
     if (PendingSounds.IsEmpty()) return;
     if (HasMissionView() && Preferences && !Preferences->bMuted && Preferences->EffectsLevel>0)
         for (const FName Cue:PendingSounds)
@@ -287,7 +291,11 @@ void AFrontierPilot::RefreshLoadouts()
 
 void AFrontierPilot::SwitchWeapon()
 {
-    if (PilotGear->SecondaryIndex==INDEX_NONE || !PilotGear->Magazines.Switch(PilotGear->Ammo,PilotGear->Life<=0 || Shared->bCleared || Deck.bOpen ||
+    if (!IsWeaponReady() || PilotGear->SecondaryIndex==INDEX_NONE ||
+        !FrontierWeaponClock::Valid(RoleIndex,PilotGear->Holstered) ||
+        !FrontierWeaponClock::Matches(PilotGear->Holstered,PilotGear->Magazines.Second?PilotGear->Primary:PilotGear->Secondary) ||
+        PilotGear->Magazines.Other<=0 || PilotGear->Magazines.Other>PilotGear->Holstered.Capacity ||
+        !PilotGear->Magazines.Switch(PilotGear->Ammo,PilotGear->Life<=0 || Shared->bCleared || Deck.bOpen ||
         PilotGear->PilotMotion.Dodging() || IsRushing() || PilotGear->GunDelay>0 || PilotGear->Reload>0)) return;
     Swap(PilotGear->Holstered,Campaign.Classes[RoleIndex]);
     PilotGear->GunDelay=.32f;
@@ -302,19 +310,32 @@ void AFrontierPilot::SwitchWeapon()
 
 void AFrontierPilot::Choose(int32 Index)
 {
+    if (!Campaign.Classes.IsValidIndex(Index) || !BaseClasses.IsValidIndex(Index) || !Career) return;
     AutoTarget=INDEX_NONE;
     ClearPower();
     // In-mission weapon switches never alter the saved primary or recharge a magazine.
     if (PilotGear->Magazines.Second) Swap(PilotGear->Holstered,Campaign.Classes[RoleIndex]);
     PilotGear->Magazines={};
+    // Both mounts are sealed from the server's own career at deployment.
+    // Input can only request a swap, without selecting an item or its stats.
+    PilotGear->Primary=BaseClasses[Index];
+    Career->ApplyLoadout(Index,PilotGear->Primary);
+    Campaign.Classes[Index]=PilotGear->Primary;
+    PilotGear->Secondary={};
     PilotGear->SecondaryIndex=Career->SecondaryAt(Index);
     if (PilotGear->SecondaryIndex!=INDEX_NONE)
     {
         PilotGear->Holstered=BaseClasses[Index];
-        if (Career->PreviewLoadout(Index,PilotGear->SecondaryIndex,PilotGear->Holstered)) PilotGear->Magazines.Other=PilotGear->Holstered.Capacity;
+        if (Career->PreviewLoadout(Index,PilotGear->SecondaryIndex,PilotGear->Holstered) &&
+            FrontierWeaponClock::Valid(Index,PilotGear->Holstered))
+        {
+            PilotGear->Secondary=PilotGear->Holstered;
+            PilotGear->Magazines.Other=PilotGear->Holstered.Capacity;
+        }
         else PilotGear->SecondaryIndex=INDEX_NONE;
     }
     RoleIndex = Index;
+    if (!CoopSize()) Shared->Crew.Seat[0].Role=Index;
     if (auto* Member=Shared->Member(ActiveAccount())) Member->ClassIndex=Index;
     PilotGear->Reload = PilotGear->GunDelay = Flash = 0;
     const auto& Pilot = Campaign.Classes[Index];
@@ -451,18 +472,9 @@ FVector AFrontierPilot::TraceAim() const
 
 FVector AFrontierPilot::TraceShot(const FVector& Ray,UPrimitiveComponent** First) const
 {
-    if(First) *First=nullptr;
-    const FVector Origin=GetActorLocation()+FVector(0,0,25);
-    const FVector End=Origin+Ray*(100.f*Campaign.Classes[RoleIndex].Range);
-    FHitResult Result;
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierFire),false,this);
-    if (GetWorld()->LineTraceSingleByChannel(Result,Origin,MuzzleLocation(),ECC_Visibility,Params)
-        || GetWorld()->LineTraceSingleByChannel(Result,Origin,End,ECC_Visibility,Params))
-    {
-        if(First) *First=Result.GetComponent();
-        return Result.ImpactPoint;
-    }
-    return End;
+    const auto Result=FFrontierHit::Trace(*this,*this,Ray,false);
+    if (First) *First=Result.Surface;
+    return Result.Point;
 }
 
 bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
@@ -580,85 +592,48 @@ bool AFrontierPilot::AutoShotClear() const
 
 void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
 {
-    const FFrontierClass& Kit = Campaign.Classes[RoleIndex];
+    if (!IsWeaponReady() || Shared->Debrief.Shots<0 || Shared->Debrief.Shots>MAX_int32-128 ||
+        !FMath::IsFinite(PilotGear->PowerLeft)) return;
+    const auto& Kit=Campaign.Classes[RoleIndex];
     const float Rate=Kit.Rate*FrontierBalance::WeaponSpeed(RoleIndex,PilotGear->PowerLeft>0);
     const float Damage=Kit.Hit*FrontierBalance::WeaponDamage(RoleIndex,PilotGear->PowerLeft>0);
-    PilotGear->GunDelay = bFire && PilotGear->GunDelay == 0 ? 0.f : PilotGear->GunDelay - Seconds;
-    if (PilotGear->Reload > 0)
+    if (!bAutomatic) AutoTarget=INDEX_NONE;
+    FVector Axis=FVector::ZeroVector;
+    const auto Ready=[&]()
     {
-        PilotGear->GunDelay = 0;
-        PilotGear->Reload = FMath::Max(0.f, PilotGear->Reload - Seconds);
-        if (PilotGear->Reload <= 0) PilotGear->Ammo = Kit.Capacity;
-        return;
-    }
-    if (!bFire || PilotGear->PilotMotion.Dodging())
+        if (!CanAcceptInput() || Shared->Patrol.Panel!=INDEX_NONE ||
+            PilotGear->Life<=0 || IsRushing() || PilotGear->PilotMotion.Dodging() ||
+            !(AimPitch>=-50.f && AimPitch<=55.f) || (bAutomatic && AutoTarget==INDEX_NONE)) return false;
+        // The only possible directions come from the server pose or the
+        // server's own assisted target. A client cannot supply an impact.
+        Axis=FiringDirection();
+        if (Axis.ContainsNaN() || !Axis.IsNormalized()) return false;
+        if (!bAutomatic) return true;
+        AimEnd=TraceAim();
+        return AutoShotClear();
+    };
+    const auto Dispatch=[&]()
     {
-        PilotGear->GunDelay = FMath::Max(0.f,PilotGear->GunDelay);
-        return;
-    }
-    PilotGear->GunDelay = FMath::Max(-.125f,PilotGear->GunDelay);
-    while (PilotGear->GunDelay <= 0 && PilotGear->Ammo > 0)
-    {
-        if (bAutomatic)
-        {
-            AimEnd=TraceAim();
-            if (!AutoShotClear()) { PilotGear->GunDelay=0; break; }
-        }
-        PilotGear->GunDelay += 1.f / Rate;
+        // Ammo was debited once. Each pellet then takes its own cover test.
         ++Shared->Debrief.Shots;
-        // The entire shell is one accepted trigger. The rig consumes this
-        // event once in UpdatePose even when the centre pellet hits cover.
-        Gait.Fired = true;
-        --PilotGear->Ammo;
-        if (PilotGear->Ammo <= 0) PilotGear->Reload = FMath::Max(.01f,Kit.Reload);
-        // Keep the aim aligned to the centre line and check the short path to the muzzle.
-        const FVector Origin = GetActorLocation() + FVector(0,0,25);
-        const FVector Axis=FiringDirection();
+        Gait.Fired=true;
+        Flash=.052f;
+        QueueReport(RoleIndex,Kit,0);
         const bool Scatter=RoleIndex==5;
         const FFrontierScatter Pattern(Axis,Shared->Debrief.Shots,Scatter);
-        // Keep a central pellet on the reticle. Six outer rays test cover independently.
-        // Debit a shell and kick the weapon just once. The full pattern sums to one hit.
         const int32 Count=Scatter?FrontierBalance::Pellets:1;
-        for(int32 N=0;N<Count;++N)
+        for (int32 N=0;N<Count;++N)
         {
             const FVector Ray=Pattern.Ray(N);
-            UPrimitiveComponent* First=nullptr;
-            const FVector Solid=TraceShot(Ray,&First);
-            FVector End=Solid;
-            const double Limit=FVector::DotProduct(End-Origin,Ray);
-            if (Scatter && (Limit<=0. || !FVector::PointsAreNear(End,Origin+Ray*Limit,.5)))
-            {
-                if(!N) ShotEnd=End;
-                continue;
-            }
-            float Part=Scatter ? Damage*FrontierBalance::Payload(N) : Damage;
-            bool CombatHit=false;
-            if (Shared->bShip) CombatHit=Shared->Patrol.Fire(*this,Origin,End,Part,Ray);
-            else if (!Shared->bCheckpoint) CombatHit=Shared->Field.Fire(*this,Origin,End,Part,Ray);
-            else if (Shared->Duel.bActive && Shared->Duel.HP>0)
-            {
-                const FVector Relative=Origin-BossPosition();
-                const double HitAt=FrontierFlight::BossHit(Relative.X,Relative.Y,Relative.Z,Ray.X,Ray.Y,Ray.Z,Limit);
-                if(HitAt>=0.)
-                {
-                    CombatHit=true;
-                    End=Origin+Ray*HitAt;
-                    const float ArmorBefore=Shared->Duel.Armor;
-                    Part*=FrontierBalance::Breach(RoleIndex,PilotGear->PowerLeft>0,HitAt);
-                    const float Pool=Shared->Duel.HP+Shared->Duel.Armor;
-                    Shared->Duel.Hit(Part);
-                    CreditDamage(Pool,Shared->Duel.HP+Shared->Duel.Armor,Shared->BossId);
-                    Shared->WorldFx.BossHit(*this,End,Ray,Part,ArmorBefore);
-                    if (Shared->Duel.HP<=0 && CanRecordCareer()) bCareerWriteError |= !Career->RecordBoss(RoleIndex,Shared->MapId);
-                }
-            }
+            const float Part=Scatter ? Damage*FrontierBalance::Payload(N) : Damage;
+            const FVector End=FFrontierHit::Resolve(*this,*this,Ray,Part);
             if (!N) ShotEnd=End;
-            Shared->WorldFx.Impact(*this,End,Part,!CombatHit && End.Equals(Solid,.001)?First:nullptr,CombatHit);
-            if (PilotGear->Life<=0) return;
+            if (PilotGear->Life<=0 || Shared->bFinal || Shared->bCleared) return false;
         }
-        Flash = .052f;
-        if (CueDelay <= 0) { PlayCue(TEXT("Pulse")); CueDelay = .085f; }
-    }
+        return true;
+    };
+    FrontierWeaponClock::Advance(Seconds,Kit.Capacity,Rate,Kit.Reload,bFire,
+        PilotGear->Ammo,PilotGear->GunDelay,PilotGear->Reload,Ready,Dispatch);
 }
 
 void AFrontierPilot::UpdateDuel(float Seconds)

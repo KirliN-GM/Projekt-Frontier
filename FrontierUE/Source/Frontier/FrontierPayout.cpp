@@ -1,20 +1,23 @@
 #include "FrontierGame.h"
 #include "Engine/World.h"
 #include "FrontierCareer.h"
+#include "FrontierFirstAid.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierMenuSave.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 void AFrontierPilot::UseFirstAid(int32 Slot)
 {
+    if (!CanAcceptInput() || !Career ||
+        Shared->Patrol.Panel!=INDEX_NONE || Slot<0 || Slot>2 || bPractice || bCheckRun) return;
     // A surviving squad mate can be piloted after losing the last life.
     // Their actions must never consume the eliminated owner's inventory.
-    const bool CanSpend=CoopSize()>0?Career && !bPractice && !bCheckRun && CoopOwnerDeaths()<3 &&
-        !Shared->Crew.Status && !Shared->Crew.Lost:CanRecordCareer();
-    if (!CanSpend || PilotGear->Life<=0 || Shared->bCleared || Deck.bOpen || Deck.bPaused ||
-        Shared->Shuttle || Range.Active() || Shared->Patrol.Panel!=INDEX_NONE || !Campaign.Classes.IsValidIndex(RoleIndex) ||
-        Career->Kits(Slot)<=0 || PilotGear->Life>=Campaign.Classes[RoleIndex].HP) return;
-    if (!Career->UseKit(Slot,PilotGear->Life,Campaign.Classes[RoleIndex].HP)) { bCareerWriteError=true; return; }
+    if (CoopSize() ? ActiveAccount()!=1 : !CanRecordCareer()) return;
+    const float MaxHP=Campaign.Classes[RoleIndex].HP;
+    const int32 Count=Career->Kits(Slot);
+    if (Count<=0 || Count>FrontierFirstAid::Capacity ||
+        !(FrontierFirstAid::After(Slot,PilotGear->Life,MaxHP)>PilotGear->Life)) return;
+    if (!Career->UseKit(Slot,PilotGear->Life,MaxHP)) { bCareerWriteError=true; return; }
     AidSlot=Slot;
     AidFeedback=.44f;
     PlayCue(TEXT("Medic"));

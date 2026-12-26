@@ -10,7 +10,7 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 2 | Przebudowa architektury rozgrywki | 96% | Misje 1–15 bez lokalnego kontrolera i prezentacji, kontrola powtórzeń i porównanie przebiegów. Pozostaje rozdzielenie wywołań efektów od obiektów reguł. Wyniki niżej. |
 | 3 | Jeden wspólny świat misji | 96% | Jeden GameState, wspólny wynik, tożsamość każdego pilota i jeden MVP. Pełne przejścia 1–15. Pozostaje zależność wykonania kroku od prowadzącego. |
 | 4 | Identyfikacja wszystkich obiektów | 97% | Klucze, zapis i odczyt, typy przeszkód oraz testy kolizji na 15 mapach. Do rozszerzenia o zgodność po zmianie wersji danych i kontrolę regresji po kolejnych eksportach. |
-| 5 | Walka pod kontrolą serwera | 10% | Lokalne reguły trafień i obrażeń działają. Potrzebne jest niezależne rozstrzyganie i sprawdzanie poleceń przez serwer. |
+| 5 | Walka pod kontrolą serwera | 96% | Tryb gry sprawdza właściciela, broń i polecenia. Wspólna symulacja rozstrzyga trafienia, ruch, zdolności, leczenie i wybuchy. Testy lokalne 1–15. Do sprawdzenia niezależne wejścia klientów i opóźnienia. |
 | 6 | Zapisy kariery i ekwipunku | 35% | Wspólny lokalny zapis identyfikatora wypłaty i nagrody blokuje duplikat. Do wdrożenia trwałe konta, ponowienia i obsługa konfliktów online. |
 
 ## B · Balans i urządzenia
@@ -29,6 +29,68 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 11 | Pełna misja kooperacyjna | 10% | Przećwiczono lokalne połączenie lobby i mapy. Potrzeba pełnego cyklu wieloosobowego, odtworzenia po awarii i rozliczenia kont. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## Punkt 5 · rozstrzyganie walki w Unreal Engine
+
+W lokalnej misji tryb gry sprawdza właściciela miejsca, rolę, stan misji oraz strumień i numer polecenia. Ponownie sprawdza uprawnienia przed jego wykonaniem. Polecenie oznacza zamiar gracza. Gra wyznacza pozycję, tor, zasięg, przeszkodę, cel i obrażenia. Źródłem czasu pozostaje krok świata. Seria poleceń nie przyspiesza przeładowania. Przy chwilowym zastoju symulacja ogranicza krok do 100 ms dla obu stron.
+
+Obie bronie są sprawdzane względem zaakceptowanego zestawu pilota. Każdy wystrzał ze strzelby wyznacza siedem osobnych torów. Przeszkoda na linii od postaci do wylotu lufy może zablokować strzał. Przy pokrywających się celach rozstrzyga stały identyfikator obiektu. Upadek modelu pozostaje efektem wizualnym. Wybuch sprawdza osłony przed zniszczeniem kolejnych obiektów. Otwarty status drużyny blokuje nowe działania pilota i pozwala dokończyć rozpoczęty unik lub szarżę. Utrata połączenia blokuje też ewakuację sterowanej postaci.
+
+Weryfikacja obejmuje samodzielny proces UE na Windows, w tym misje bez renderowania i lokalnego kontrolera. Pozostaje zależność od pilota prowadzącego symulację. Pozostali piloci w tym teście są sterowani lokalnie. Punkty 9–12 obejmą powiązanie połączenia z kontem, równoległe wejścia klientów, synchronizację i pracę przy opóźnieniach. Nie zakładamy odporności na oszustwa na podstawie prób lokalnych.
+
+### Dźwięki broni
+
+Bank `Content/FrontierData/Gunshots.bin` zawiera 267 wariantów dla 89 modeli. Wtyczka Sound wygenerowała dziewięć zestawów po trzy wystrzały. Z tych 27 nagrań przygotowano odmiany dla poszczególnych modeli, zmieniając m.in. rezonans, mechanikę, barwę i wygaszenie. Wersje energetyczne mają celowo syntetyczny charakter. Skrypt `Tools/MasterReports.cjs` służy wyłącznie do ponownego przygotowania banku z prywatnych nagrań źródłowych. Do gry i testów wystarczy gotowy bank.
+
+| Rodzaj | Modele | Warianty | Dostępność |
+|---|---:|---:|---|
+| Pistolet maszynowy | 12 | 36 | Medyk |
+| Karabin szturmowy | 14 | 42 | Szturmowiec |
+| Karabin wyborowy | 10 | 30 | Zwiadowca |
+| Strzelba | 7 | 21 | Taran |
+| Broń ciężka | 8 | 24 | Tytan |
+| Laser | 9 | 27 | Technik |
+| Pistolet | 13 | 39 | Rezerwa katalogu |
+| Wyrzutnia | 7 | 21 | Rezerwa katalogu |
+| Broń plazmowa | 9 | 27 | Rezerwa katalogu |
+
+Wariant zmienia się po każdym przyjętym strzale. Mikser rezerwuje 10 głosów dla gracza oraz po 5 dla pozostałych miejsc. Dodatkowe wygaszenie trwa do 4 ms. Strzały sojuszników są cichsze i rozdzielone w stereo. Działa suwak efektów i wyciszenie. Próbki mają 24 kHz, 16 bitów i jeden kanał. Testy miksera uwzględniają wyjście 24, 44,1 i 48 kHz. W tej aktualizacji Windows gotowy bank jest również dostępny jako plik w `Builds/Windows/Frontier/Content/FrontierData`. Kolejne pełne paczki pobierają katalog FrontierData zgodnie z konfiguracją UFS.
+
+### Próby lokalne A5 · 26.12.2026
+
+| Co sprawdzono | Wynik | Warunek zaliczenia |
+|---|---:|---|
+| Polecenia i walka | 114/114 | 90 kombinacji 15 map i 6 klas z dwoma towarzyszami, 12 solo, 12 w duecie. Razem 5232 sprawdzenia na poziomie scenariusza, w tym 114 prób po 128 dodatkowych poleceń. |
+| Pełne misje szkoleniowe | 15/15 | Szturmowiec i dwaj lokalni sojusznicy. Łącznie 176 625 klatek symulacji, 20 280 strzałów, 177 110 kontroli powtórzonych poleceń, 45 zapisanych etapów i 15 pojedynczych rozstrzygnięć MVP. |
+| Normalny limit żyć | 4/4 | Wynik i liczba nagród zgodne z regułami. Jedna wygrana i trzy porażki. |
+| Niszczenie obiektów | 3/3 | Mapy 1, 4 i 6. Łącznie 66 widocznych obiektów usuniętych przez mechanikę zniszczenia. |
+| Sterowanie, życia i wypłata | 3/3 | Osobne próby poleceń, przejęcia ocalałego i powrotu do gry oraz przejścia przez lobby z wypłatą i MVP. |
+| Mikser Windows | 6/6 | Wszystkie klasy, 6 odtworzeń na proces, załadowany pełny bank, niezerowe bufory, wyjście stereo 48 kHz. |
+| Automatyczne testy UE | 35/35 | W tym zegary broni, zdolności, tor pocisku i bank audio. Pominięto opcjonalny import prywatnej kariery. |
+
+Łącznie **180/180** przypadków w końcowej serii lokalnej UE oraz **92/92** odrębnych testów Node. Liczymy raz każdy scenariusz, bez dodawania jego sprawdzeń wewnętrznych ani prób diagnostycznych. Ocena zakresu A5 wynosi **96/100**. Brakuje niezależnego sterowania pozostałymi pilotami z oddzielnych połączeń i weryfikacji spóźnionych poleceń. To szacunek zakresu prac, a nie odsetek zwycięstw.
+
+W iteracjach przy 15, 30, 60 i 120 Hz porównano liczbę wystrzałów, stan magazynka i oba zegary po 10 sekundach ciągłego ognia rozpoczynającego się od ostatniego naboju. Osobno sprawdzono 534 pary klasy i broni oraz 240 przebiegów zegara dla dopuszczonych kombinacji. Te próby porównują działanie logiki. Nie są pomiarem wydajności renderowania na telefonie.
+
+**Wniosek do B7.** W próbie z trzema życiami na osobę automatyczna drużyna wygrała na mapie 1. Na mapach 4, 10 i 15 przegrała po odpowiednio 3, 1 i 2 punktach kontrolnych, bez wypłaty. W wariancie z dodatkowymi odrodzeniami najwięcej śmierci odnotowano na mapie 10 (18). To pojedyncza trasa i skład. Przed zmianami trudności powtórzyć próby B7 z różnymi zestawami, leczeniem i poziomami rozwoju.
+
+W trakcie prób wykryto błąd zaokrągleń przy dwóch pokrywających się celach. Skorygowano wstępną selekcję. Ostateczny zasięg nadal wyznacza dokładny test trafienia. Scenariusz utraty żyć otwierał punkt kontrolny przy żywych strażnikach. Teraz najpierw pokonuje strażników i wymaga poprawnego zapisu obiektów. Współczynniki obrażeń i przeżywalności klas pozostały zróżnicowane.
+
+Polecenia odtwarzające próby z folderu FrontierUE w PowerShell na wersji Windows Development. Każde uruchomienie ma odizolowany profil.
+
+```powershell
+.\Tools\CheckAuthority.ps1
+.\Tools\CheckAuthority.ps1 -Maps 1,4 -Pilots (0..5) -Seats 0 -Hz 60
+.\Tools\CheckAuthority.ps1 -Maps 2,12 -Pilots (0..5) -Seats 2 -Hz 15
+.\Tools\CheckAuthority.ps1 -Mode Suite
+.\Tools\CheckAuthority.ps1 -Mode Audio
+.\Tools\CheckCoop.ps1 -Commands
+.\Tools\CheckCoop.ps1 -Life
+.\Tools\CheckCoop.ps1 -UI -Travel -Outcome Pay -MobilePreview
+.\Tools\CheckCoop.ps1 -Route -Size 3 -Headless -MobilePreview -Replay -Maps (1..15)
+.\Tools\CheckCoop.ps1 -Route -Limited -Size 3 -Headless -MobilePreview -Replay -Maps 1,4,10,15
+.\Tools\CheckCoop.ps1 -Props -Headless -Maps 1,4,6
+```
 
 ## Punkt 4 · obiekty i przeszkody
 

@@ -29,7 +29,7 @@ private:
     float LifeBefore=0.f;
     int32 AmmoBefore=0;
 #endif
-    struct FSpecimen { FString Name; float Power,Interval,Reach,Reload; int32 Capacity; };
+    struct FSpecimen { FString Name; float Power,Interval,Reach,Reload; int32 Capacity; FString WeaponId; };
     struct FDisc
     {
         FVector Point=FVector::ZeroVector;

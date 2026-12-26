@@ -18,6 +18,7 @@
 #include "FrontierMissionState.generated.h"
 
 class AFrontierPilot;
+class AFrontierMemberState;
 
 // Physical state follows this body, not the global mission clock or account.
 UCLASS()
@@ -26,11 +27,14 @@ class FRONTIER_API UFrontierPilotKit final : public UActorComponent
     GENERATED_BODY()
 public:
     FFrontierCommandStream Commands;
+    TWeakObjectPtr<AFrontierMemberState> AdmittedMember;
+    int32 AdmittedRole=INDEX_NONE;
     FFrontierMotion PilotMotion;
     float Life=0, GunDelay=0, Reload=0, PowerLeft=0, PowerCooldown=0;
     int32 Ammo=0, SecondaryIndex=INDEX_NONE;
     FrontierStash::FMagazines Magazines;
     FFrontierClass Holstered;
+    FFrontierClass Primary, Secondary;
 };
 
 // One entry per identity, independent of order in the local control roster.

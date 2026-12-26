@@ -1,7 +1,11 @@
 #include "FrontierMissionState.h"
+#include "FrontierHit.h"
+#include "FrontierScatter.h"
+#include "FrontierWeaponClock.h"
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
 #include "FrontierBalance.h"
+#include "FrontierAbility.h"
 #include "Engine/World.h"
 #include "Components/CapsuleComponent.h"
 #include "Camera/CameraComponent.h"
@@ -16,7 +20,8 @@ AFrontierMemberState* AFrontierMissionState::Member(int32 Account) const
 
 bool AFrontierMissionState::BeginFrame(AFrontierPilot& Pilot,uint64 Serial)
 {
-    if (Director.Get()!=&Pilot || LastFrame==Serial || !HasAuthority()) return false;
+    if (Director.Get()!=&Pilot || Pilots[0].Get()!=&Pilot || LastFrame==Serial ||
+        !HasAuthority() || GetNetMode()==NM_Client || !Pilot.HasAuthority()) return false;
     LastFrame=Serial;
     ++Updates;
     return true;
@@ -103,7 +108,8 @@ bool AFrontierMode::Resolve(AFrontierPilot& Pilot,bool Victory)
     if (Victory)
     {
         if (Pilot.PilotGear->Life<=0 || (Squad.Count && (Squad.Stage!=3 || Squad.Status ||
-            Squad.Lost || Desk->Directory.Grace(1) || Desk->Directory.Room(Squad.Room).bFinished))) return false;
+            Squad.Lost || Desk->Directory.Grace(1) || !Desk->Directory.CanAct(Pilot.ActiveAccount()) ||
+            Desk->Directory.Room(Squad.Room).bFinished))) return false;
         if (State->bShip)
         {
             const auto& Ship=State->Patrol.Mission;
@@ -190,6 +196,7 @@ bool AFrontierPilot::RegisterTeam()
         Proxy->SetActorEnableCollision(false);
         Proxy->FinishSpawning(Spawn);
         if (Shared->Pilots[I].Get()!=Proxy || Proxy->Shared!=Shared) return false;
+        Proxy->PilotGear->Primary=Campaign.Classes[Seat.Role];
         SyncEscort(I);
     }
     return true;
@@ -216,7 +223,16 @@ void AFrontierPilot::CreditTeam(float Points)
 
 bool AFrontierPilot::SupportInRange(const FCrewSeat& Seat) const
 {
-    if (PilotGear->Life<=0 || PilotGear->PowerLeft<=0 || Seat.Id==ActiveAccount() || Seat.HP<=0) return false;
+    if (!HasMissionAuthority() || !IsMissionRoleValid() || (RoleIndex!=2 && RoleIndex!=3) ||
+        !NetworkDesk || PilotGear->PowerLeft<=0 || Shared->Shuttle || Range.Active() ||
+        !FrontierAbility::Valid(RoleIndex,Campaign.Classes[RoleIndex],*PilotGear) ||
+        CoopSize()<2 || CoopSize()>FFrontierSquad::Capacity) return false;
+    // Only the authoritative seat object is eligible. A stale copy (or a
+    // position supplied by a caller) cannot redirect a pulse or earn MVP.
+    int32 Target=INDEX_NONE;
+    for (int32 I=1;I<CoopSize();++I)
+        if (&Seat==&Shared->Crew.Seat[I]) { Target=I; break; }
+    if (!CoopAllyAlive(Target)) return false;
     const FVector Origin=RoleIndex==2 ? FieldAnchor : Feet();
     if (!FrontierBalance::InsideField(RoleIndex,FVector::DistSquared(Origin,Seat.At),Seat.At.Z-Origin.Z)) return false;
     const FVector Up(0,0,85);
@@ -236,12 +252,44 @@ void AFrontierPilot::SyncEscort(int32 Slot)
     Proxy->SetActorLocation(Seat.At+FVector(0,0,98),false,nullptr,ETeleportType::TeleportPhysics);
 }
 
-bool AFrontierPilot::EscortFire(AFrontierPilot& Lead,const FVector& Start,float Damage,double Reach,FVector& End)
+bool AFrontierPilot::EscortFire(AFrontierPilot& Lead,float Seconds)
 {
-    if (!IsCrewProxy() || !Shared || !bReady || Shared->Director.Get()!=&Lead || Shared->bFinal ||
+    if (!IsCrewProxy() || !Shared || !bReady || !HasAuthority() || !Lead.HasMissionAuthority() ||
+        Shared!=Lead.Shared || !Lead.NetworkDesk || CrewSlot>=3 || CrewSlot>=Shared->Crew.Count ||
         Shared->Pilots[CrewSlot].Get()!=this || !Lead.CoopAllyAlive(CrewSlot) ||
         !Lead.NetworkDesk->Directory.CanAct(ActiveAccount())) return false;
+    auto& Seat=Shared->Crew.Seat[CrewSlot];
+    const auto* Person=Shared->Member(Seat.Id);
+    if (!Person || Person->ClassIndex!=Seat.Role || !Lead.Campaign.Classes.IsValidIndex(Seat.Role) ||
+        Seat.Role!=RoleIndex || Lead.NetworkDesk->Directory.Member(Seat.Id).Role!=Seat.Role ||
+        Seat.At.ContainsNaN() || Seat.Shots<0 || Seat.Shots>MAX_int32-128) return false;
+    const auto& Kit=Lead.CrewLoadout(Seat.Role);
+    if (!FrontierWeaponClock::Valid(Seat.Role,Kit) || !FrontierWeaponClock::Matches(Kit,PilotGear->Primary)) return false;
     TGuardValue<int32> Source(Shared->AttackAccount,ActiveAccount());
-    return Shared->bShip ? Shared->Patrol.SupportFire(Lead,Start,Damage,Reach,End) :
-        Shared->Field.SupportFire(Lead,Start,Damage,Reach,End);
+    // The local companion supplies a direction only. Its proxy uses the
+    // same timing, capsule origin, muzzle test and pellet resolver as a pilot.
+    float Delay=Seat.Ammo>0?Seat.Wait:0.f;
+    float Loading=Seat.Ammo>0?0.f:Seat.Wait;
+    FVector Axis=FVector::ZeroVector;
+    bool NoTarget=false;
+    const int32 Count=FrontierWeaponClock::Advance(Seconds,Kit.Capacity,Kit.Rate,Kit.Reload,true,
+        Seat.Ammo,Delay,Loading,
+        [&](){ NoTarget=!FFrontierHit::Select(Lead,*this,Axis); return Seat.HP>0 && !NoTarget; },
+        [&]()
+        {
+            const bool Scatter=Seat.Role==5;
+            const FFrontierScatter Pattern(Axis,++Seat.Shots,Scatter);
+            Lead.QueueReport(Seat.Role,Kit,CrewSlot);
+            for(int32 I=0;I<(Scatter?FrontierBalance::Pellets:1);++I)
+            {
+                const FVector End=FFrontierHit::Resolve(Lead,*this,Pattern.Ray(I),
+                    Scatter?Kit.Hit*FrontierBalance::Payload(I):Kit.Hit);
+                if (!I) Seat.End=End;
+                if (Seat.HP<=0 || Shared->bFinal || Shared->bCleared) return false;
+            }
+            return true;
+        });
+    Seat.Wait=Seat.Ammo>0?Delay:Loading;
+    if (NoTarget) Seat.Wait=.14f;
+    return Count>0;
 }

@@ -1,6 +1,7 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
 #include "FrontierBalance.h"
+#include "FrontierAbility.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -43,7 +44,9 @@ namespace
 
 void AFrontierPilot::OnCoopCheckpoint(int32 Stage,const FVector& Location)
 {
-    if(!CoopSize() || !NetworkDesk->Directory.Checkpoint(Shared->Crew.Room,Stage)) return;
+    if(!HasMissionAuthority() || !CoopSize() || !NetworkDesk || Location.ContainsNaN() ||
+       NetworkDesk->Directory.RoomOf(1)!=Shared->Crew.Room ||
+       !NetworkDesk->Directory.Checkpoint(Shared->Crew.Room,Stage)) return;
     Shared->Crew.Stage=Stage;
     Shared->Crew.Checkpoint=Location;
     Shared->Crew.Message=3.f;
@@ -93,10 +96,17 @@ FString AFrontierPilot::CoopRunId() const { return NetworkDesk->Run; }
 
 bool AFrontierPilot::CoopAllyAlive(int32 Slot) const
 {
-    if(Slot<=0 || Slot>=Shared->Crew.Count || Shared->Crew.Seat[Slot].HP<=0) return false;
+    if(!Shared || !NetworkDesk || Slot<=0 || Slot>=Shared->Crew.Count || Slot>=FFrontierSquad::Capacity ||
+       !Shared->Pilots[Slot].IsValid()) return false;
+    const auto& Seat=Shared->Crew.Seat[Slot];
+    if(Seat.HP<=0 || Seat.Id==ActiveAccount() || Seat.At.ContainsNaN() ||
+       !Campaign.Classes.IsValidIndex(Seat.Role) || !FrontierAbility::Living(Seat.HP,CrewLoadout(Seat.Role).HP)) return false;
+    const auto* Person=Shared->Member(Seat.Id);
+    if(!Person || Person->ClassIndex!=Seat.Role) return false;
     const auto& Rules=NetworkDesk->Directory;
-    const int32 Id=Shared->Crew.Seat[Slot].Id;
-    return Rules.RoomOf(Id)==Shared->Crew.Room && (Rules.CanAct(Id) || (Rules.Grace(Id)>0 && Rules.Member(Id).Lives>0));
+    // Disconnected bodies remain valid targets, but cannot spend or fire.
+    return Rules.RoomOf(Seat.Id)==Shared->Crew.Room &&
+        (Rules.CanAct(Seat.Id) || (Rules.Grace(Seat.Id)>0 && Rules.Member(Seat.Id).Lives>0));
 }
 
 FVector AFrontierPilot::CoopAllyFeet(int32 Slot) const
@@ -125,13 +135,15 @@ int32 AFrontierPilot::CoopTargetSlot(const FVector& Attacker) const
 
 void AFrontierPilot::CoopAllyDamage(int32 Slot,float RawDamage)
 {
-    if(!CoopAllyAlive(Slot) || RawDamage<=0) return;
+    if(!HasMissionAuthority() || !CoopAllyAlive(Slot) || !FMath::IsFinite(RawDamage) || RawDamage<=0) return;
     auto& Seat=Shared->Crew.Seat[Slot];
-    const auto& Kit=Campaign.Classes[Seat.Role];
+    const auto& Kit=CrewLoadout(Seat.Role);
+    if(Kit.Id!=Seat.Role || !FMath::IsFinite(Kit.Armor)) return;
     const float Incoming=RawDamage*(1.f-FMath::Clamp(Kit.Armor*.01f,0.f,1.f));
     const bool Guarded=RoleIndex==3 && SupportInRange(Seat);
-    if(Guarded) CreditTeam((FMath::Min(Seat.HP,Incoming)-FMath::Min(Seat.HP,Incoming*.75f))/FMath::Max(1.f,Kit.HP));
-    Seat.HP=FMath::Max(0.f,Seat.HP-(Guarded?Incoming*.75f:Incoming));
+    const float Loss=Incoming*FrontierBalance::Defence(Seat.Role,false,Guarded);
+    if(Guarded) CreditTeam((FMath::Min(Seat.HP,Incoming)-FMath::Min(Seat.HP,Loss))/Kit.HP);
+    Seat.HP=FMath::Max(0.f,Seat.HP-Loss);
     SyncEscort(Slot);
     if(Seat.HP>0) return;
     auto& Rules=NetworkDesk->Directory;
@@ -144,12 +156,16 @@ void AFrontierPilot::CoopAllyDamage(int32 Slot,float RawDamage)
 
 void AFrontierPilot::CrewCombat(float Seconds)
 {
+    if (!HasMissionAuthority() || !(Seconds>0 && Seconds<=.5f) || !NetworkDesk ||
+        Shared->Crew.Count<2 || Shared->Crew.Count>3) return;
     const FVector Centre(0,0,94);
     const FCollisionQueryParams Probe(SCENE_QUERY_STAT(FrontierEscort),false,this);
     for(int32 I=1;I<Shared->Crew.Count && !Shared->bCleared;++I)
     {
         auto& Seat=Shared->Crew.Seat[I];
-        const auto& Kit=Campaign.Classes[Seat.Role];
+        const auto* Person=Shared->Member(Seat.Id);
+        if (!Person || Person->ClassIndex!=Seat.Role || !Campaign.Classes.IsValidIndex(Seat.Role)) continue;
+        const auto& Kit=CrewLoadout(Seat.Role);
         Seat.Flash=FMath::Max(0.f,Seat.Flash-Seconds);
         if(Seat.HP<=0)
         {
@@ -164,12 +180,6 @@ void AFrontierPilot::CrewCombat(float Seconds)
         }
         if(!CoopAllyAlive(I) || !NetworkDesk->Directory.CanAct(Seat.Id)) continue;
         if(!Seat.Age) Seat.At=Feet();
-        if(RoleIndex==2 && SupportInRange(Seat))
-        {
-            const float Before=Seat.HP;
-            Seat.HP=FrontierBalance::Heal(Before,Kit.HP,FMath::Min(Seconds,PilotGear->PowerLeft));
-            CreditTeam((Seat.HP-Before)/FMath::Max(1.f,Kit.HP));
-        }
         Seat.Age+=Seconds;
         const FVector Old=Seat.At;
         const FVector Aim=Feet()-GetActorForwardVector()*96.+GetActorRightVector()*(I==1?-122.:122.);
@@ -192,23 +202,9 @@ void AFrontierPilot::CrewCombat(float Seconds)
             Seat.At=Feet(); // regroup after lifts and locked gates close behind the squad
             Seat.Wait=FMath::Max(.45f,Seat.Wait);
         }
-        bool Fired=false;
-        Seat.Wait-=Seconds;
-        if(Seat.Wait<=0)
-        {
-            if(Seat.Ammo<=0) Seat.Ammo=Kit.Capacity;
-            const FVector Start=Seat.At+FVector(0,0,122);
-            const float Power=Kit.Hit;
-            const double Reach=100.*Kit.Range;
-            if(auto* Escort=Shared->Pilots[I].Get())
-                Fired=Escort->EscortFire(*this,Start,Power,Reach,Seat.End);
-            if(Fired)
-            {
-                Seat.Flash=.072f;
-                Seat.Wait=--Seat.Ammo>0 ? 1.f/FMath::Max(Kit.Rate,.1f) : Kit.Reload;
-            }
-            else Seat.Wait=.14f;
-        }
+        auto* Escort=Shared->Pilots[I].Get();
+        const bool Fired=Escort && Escort->EscortFire(*this,Seconds);
+        if (Fired && Seat.HP>0) Seat.Flash=.072f;
         SyncEscort(I);
         if(HasMissionView()) PresentCompanion(Seat,Old,Seconds,Fired);
     }
@@ -243,7 +239,7 @@ void AFrontierPilot::PresentCompanion(FCrewSeat& Seat,const FVector& Previous,fl
     }
     if(auto* Actor=Seat.Avatar.Get())
     {
-        const auto& Kit=Campaign.Classes[Seat.Role];
+        const auto& Kit=CrewLoadout(Seat.Role);
         if(Fired) Seat.Gait.Fired=true;
         const FVector Heading=Seat.Flash>0 || Seat.Wait>.15f?Seat.End-Seat.At:GetActorForwardVector();
         const FRotator Facing=FMath::RInterpTo(Actor->GetActorRotation(),FRotator(0,Heading.Rotation().Yaw,0),Seconds,16.f);
@@ -317,24 +313,40 @@ void AFrontierPilot::CrewStatus(float Seconds)
 
 bool AFrontierPilot::CrewStep(APlayerController* PC,float Seconds)
 {
-    if(Deck.bTravel) return true;
+    // The local defeat overlay still needs to accept its exit button.
+    if(!Shared || !NetworkDesk || Deck.bTravel || (!HasMissionAuthority() && !Shared->Crew.Lost) ||
+       !(Seconds>0.f && FMath::IsFinite(Seconds)) || CoopSize()<1 || CoopSize()>FFrontierSquad::Capacity) return true;
     const bool Local=PC && HasMissionView();
     Shared->Crew.Age+=Seconds;
     Shared->Crew.Message=FMath::Max(0.f,Shared->Crew.Message-Seconds);
     auto& Rules=NetworkDesk->Directory;
     if(Rules.RoomOf(1)!=Shared->Crew.Room) { CrewExit(true); return true; }
-    if(!Shared->Crew.Lost) CrewCombat(Seconds);
-    if(Shared->Crew.Drill && PilotGear->Life<=0) return false;
     auto& Active=Shared->Crew.Seat[0];
+    // After a local handover the controlled pilot and the original owner can
+    // disconnect independently. A timed-out guest cannot spend another life
+    // in this room (or a new room) or resume firing from the abandoned body.
+    const bool InRoom=Rules.RoomOf(Active.Id)==Shared->Crew.Room;
+    if(!InRoom && !Shared->Crew.Lost)
+    {
+        PilotGear->Life=0.f;
+        if(Shared->Crew.Down>0.f) Shared->Crew.Down=Seconds;
+    }
+    if(!Shared->Crew.Lost) CrewCombat(Seconds);
+    if(Shared->Crew.Drill && InRoom && PilotGear->Life<=0)
+    {
+        if(Rules.CanAct(Active.Id) && !Rules.Grace(1)) return false;
+        CrewStatus(Seconds);
+        return true;
+    }
     Active.At=Feet();
     Active.HP=FMath::Max(0.f,PilotGear->Life);
     if(!Shared->Crew.Lost && PilotGear->Life<=0)
     {
         if(Shared->Crew.Down<=0)
         {
-            if(Rules.Die(Active.Id))
+            if(InRoom && Rules.Die(Active.Id))
                 if(auto* Member=Shared->Member(Active.Id)) Member->LivesRemaining=Rules.Member(Active.Id).Lives;
-            Shared->Crew.Down=2.f;
+            Shared->Crew.Down=InRoom?2.f:0.f;
             if(Local) Pads.Clear();
             ClearPower();
             PilotGear->PilotMotion.Stop();
@@ -367,7 +379,7 @@ bool AFrontierPilot::CrewStep(APlayerController* PC,float Seconds)
         }
         else if(Shared->Crew.Down<=0)
         {
-            if(Rules.Member(Active.Id).Lives>0)
+            if(InRoom && Rules.Member(Active.Id).Lives>0)
             {
                 Retry();
                 Shared->Crew.Down=0.f;
@@ -425,7 +437,14 @@ bool AFrontierPilot::CrewStep(APlayerController* PC,float Seconds)
     // A disconnected account stays idle until its grace window closes.
     // A missing screen by itself must never hold a reconnected pilot idle.
     if(!Local && !Rules.Grace(1)) Shared->Crew.Status=Shared->Crew.Confirm=false;
-    if(!Shared->Crew.Status && !Shared->Crew.Lost && !Rules.Grace(1)) return false;
+    if(!Shared->Crew.Status && !Shared->Crew.Lost && !Rules.Grace(1))
+    {
+        if(Rules.CanAct(Active.Id)) return false;
+        // The guest is idle, not the owner. Keep simulation ticking without
+        // opening an owner reconnect overlay that cannot resume this guest.
+        CrewStatus(Seconds);
+        return true;
+    }
     Shared->Crew.Status=!Shared->Crew.Lost;
     const auto Action=Local?ReadCrewOverlay(*PC,Shared->Crew.Lost,Shared->Crew.Confirm):ECrewOverlayInput::Idle;
     if(Shared->Crew.Lost)

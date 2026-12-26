@@ -17,9 +17,28 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 
 namespace FrontierArena
 {
+    // Fraction of this segment at which a projectile enters the existing
+    // 67 cm hit sphere. Centre distance alone favours glancing contacts.
+    static double Entry(const FVector& Start,const FVector& Step,const FVector& Centre)
+    {
+        const auto Gap=Centre-Start;
+        const double C=Gap.SizeSquared()-67.*67.;
+        if (C<=0.) return 0.;
+        const double Along=FVector::DotProduct(Gap,Step);
+        const double A=Step.SizeSquared();
+        if (Along<=0. || A<=1.e-12) return -1.;
+        const double D=Along*Along-A*C;
+        if (D<0.) return -1.;
+        const double Fraction=C/(Along+FMath::Sqrt(D));
+        return Fraction<=1.?Fraction:-1.;
+    }
+
     static bool Blocked(AFrontierPilot& P,const FVector& A,const FVector& B)
     {
         return P.GetWorld()->LineTraceTestByChannel(A,B,ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(Encounter),false,&P));
@@ -573,76 +592,12 @@ FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,
             FrontierAim::ThreatScore(Kind.Threat,A.Action && A.Wind>0)};
 }
 
-bool FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float DamageValue,const FVector& Ray)
-{
-    double Nearest=FVector::DotProduct(Ray,End-Origin);
-    if (Nearest<=0) return false;
-    FAgent* Victim=nullptr;
-    auto Intersect=[&](const FVector& Base,double Scale)
-    {
-        const FVector R=(Origin-Base)/Scale;
-        const double T=FrontierFlight::BossHit(R.X,R.Y,R.Z,Ray.X,Ray.Y,Ray.Z,Nearest/Scale)*Scale;
-        if (T<0 || T>Nearest) return false;
-        Nearest=T;
-        return true;
-    };
-    const bool Device=Breakable>0 && !P.Shared->JobIndex && P.Campaign.Jobs.Num() && Intersect(P.Campaign.Jobs[0].Point,.56);
-    for (auto& A:Agents)
-    {
-        if (A.Boss || A.HP<=0 || FVector::DistSquared2D(A.Feet,Origin)>FMath::Square(Nearest+100.)) continue;
-        if (Intersect(A.Feet,.46+.045*FrontierEncounters::Species[A.Id].Rank)) Victim=&A;
-    }
-    if (!Victim && !Device) return false;
-    End=Origin+Ray*Nearest;
-    DamageValue*=FrontierBalance::Breach(P.RoleIndex,P.PilotGear->PowerLeft>0,Nearest);
-    if (!Victim)
-    {
-        Breakable=FMath::Max(0.f,Breakable-DamageValue);
-        P.Shared->WorldFx.Contact(P,End,Ray,P.Campaign.Jobs[0].Point.Z,0,0,Breakable<=0,false);
-        P.PlayCue(TEXT("Hit"));
-        return true;
-    }
-    HitAgent(P,*Victim,End,Ray,DamageValue);
-    return true;
-}
-
-bool FFrontierField::SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint)
-{
-    if (P.CoopSize()<2 || Power<=0 || RangeCm<=0) return false;
-    if (P.Shared->bCheckpoint)
-    {
-        if (!P.Shared->Duel.bActive || P.Shared->Duel.HP<=0) return false;
-        HitPoint=P.BossPosition()+FVector(0,0,165);
-        if (FVector::DistSquared(Origin,HitPoint)>RangeCm*RangeCm || FrontierArena::Blocked(P,Origin,HitPoint)) return false;
-        const float Armor=P.Shared->Duel.Armor;
-        const float PreviousPool=P.Shared->Duel.HP+Armor;
-        P.Shared->Duel.Hit(Power);
-        P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,P.Shared->BossId);
-        P.Shared->WorldFx.BossHit(P,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,Armor);
-        return true;
-    }
-    FAgent* Victim=nullptr;
-    double Best=RangeCm*RangeCm;
-    for (auto& A:Agents)
-    {
-        if (A.Boss || !A.Visible || A.HP<=0) continue;
-        const auto Point=A.Feet+FVector(0,0,102);
-        const double D=FVector::DistSquared(Origin,Point);
-        if (D>Best || FrontierArena::Blocked(P,Origin,Point)) continue;
-        Best=D;
-        HitPoint=Point;
-        Victim=&A;
-    }
-    if (!Victim) return false;
-    HitAgent(P,*Victim,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power);
-    UnlockCoop(P);
-    return true;
-}
-
 void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& End,const FVector& Ray,float DamageValue)
 {
+    if (!P.HasMissionAuthority() || &P.Shared->Field!=this || Target.Boss || !(Target.HP>0) ||
+        !FMath::IsFinite(DamageValue) || DamageValue<=0 || End.ContainsNaN() || Ray.ContainsNaN()) return;
     const float PreviousPool=Target.HP;
-    Target.HP-=DamageValue;
+    Target.HP=FMath::Max(0.f,PreviousPool-DamageValue);
     P.CreditDamage(PreviousPool,Target.HP,Target.ObjectId);
     if (P.HasMissionView()) Target.Figure.Recoil(Ray,DamageValue,false,false,Timer);
     P.Shared->WorldFx.Contact(P,End,Ray,Target.Feet.Z,0,0,Target.HP<=0,false);
@@ -660,6 +615,7 @@ void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& En
 
 void FFrontierField::Damage(AFrontierPilot& P,float Amount)
 {
+    if (!P.HasMissionAuthority() || !P.IsMissionRoleValid() || &P.Shared->Field!=this || !FMath::IsFinite(Amount)) return;
     if (P.PilotGear->Life<=0 || P.Shared->WorldFx.Shielded() || P.PilotGear->PilotMotion.Dodging() || P.IsRushing() || Amount<=0) return;
     const float Incoming=Amount*(1.f-.01f*P.Campaign.Classes[P.RoleIndex].Armor);
     const float Defence=P.IncomingMultiplier(Incoming);
@@ -727,8 +683,10 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
         if (M.Kind==Shot) return false;
         if (M.Kind==Blast)
         {
+            const FVector Offset(0,0,100);
             for (const FVector& Mark:A.Pattern)
-                if (FVector::Dist2D(Mark,Feet)<Radius+36 && FMath::Abs(Feet.Z-Mark.Z)<145) return true;
+                if (FVector::Dist2D(Mark,Feet)<Radius+36 && FMath::Abs(Feet.Z-Mark.Z)<145 &&
+                    !FrontierArena::Blocked(P,Mark+Offset,Feet+Offset)) return true;
             return false;
         }
         if (M.Kind==Dash)
@@ -988,18 +946,23 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
     for (int32 I=Shots.Num()-1;I>=0;--I)
     {
         auto& S=Shots[I];
-        const FVector End=S.Position+S.Velocity*Dt;
-        S.Left-=Dt;
-        if (S.Left<=0 || FrontierArena::Blocked(P,S.Position,End)) { Shots.RemoveAtSwap(I); continue; }
+        // Check the final partial step before expiry. Even if a backstop is
+        // crossed on the same frame, an earlier victim intercepts the bolt.
+        const float Travel=FMath::Min(Dt,S.Left);
+        const FVector Step=S.Velocity*Travel;
+        const FVector End=S.Position+Step;
+        S.Left-=Travel;
+        FHitResult Cover;
+        const bool Wall=P.GetWorld()->LineTraceSingleByChannel(Cover,S.Position,End,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(EncounterProjectile),false,&P));
         int32 Victim=INDEX_NONE;
-        double First=TNumericLimits<double>::Max();
+        double First=Wall?Cover.Time:2.;
         for (int32 Slot=0; Slot<FMath::Max(1,P.CoopSize()); ++Slot)
         {
             if (Slot ? !P.CoopAllyAlive(Slot) : P.PilotGear->Life<=0) continue;
             const FVector Centre=(Slot?P.CoopAllyFeet(Slot):Here)+FVector(0,0,106);
-            const auto Closest=FMath::ClosestPointOnSegment(Centre,S.Position,End);
-            const double Along=FVector::DistSquared(S.Position,Closest);
-            if (Along>=First || FVector::DistSquared(Centre,Closest)>=FMath::Square(67.)) continue;
+            const double Along=FrontierArena::Entry(S.Position,Step,Centre);
+            if (Along<0. || Along>=First || FrontierArena::Blocked(P,S.Position,Centre)) continue;
             First=Along;
             Victim=Slot;
         }
@@ -1016,9 +979,40 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
             Shots.RemoveAtSwap(I);
             if (P.PilotGear->Life<=0 && P.CoopSize()<2) return;
         }
+        else if (Wall || S.Left<=0.f) Shots.RemoveAtSwap(I);
         else S.Position=End;
     }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierProjectileSweep,"Frontier.Data.ProjectileSweep",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
+bool FFrontierProjectileSweep::RunTest(const FString&)
+{
+    using FrontierArena::Entry;
+    const FVector Origin=FVector::ZeroVector, Step(200,0,0);
+    TestEqual(TEXT("Spawn inside"),Entry(Origin,Step,Origin),0.);
+    TestEqual(TEXT("Wrong direction"),Entry(Origin,Step,FVector(-100,0,0)),-1.);
+    TestEqual(TEXT("Near miss"),Entry(Origin,Step,FVector(100,67.1,0)),-1.);
+    TestEqual(TEXT("Tangent"),Entry(Origin,Step,FVector(100,67,0)),.5);
+    TestEqual(TEXT("End included"),Entry(Origin,Step,FVector(267,0,0)),1.);
+    TestTrue(TEXT("Direct before glancing"),Entry(Origin,Step,FVector(120,0,0))<Entry(Origin,Step,FVector(100,66,0)));
+    for (const int32 FPS:{10,15,30,60,90,120,144})
+    {
+        // The last 4 cm of flight contain the first contact.
+        double Distance=0.,Hit=-1.;
+        while (Distance<500.)
+        {
+            const double N=FMath::Min(500.-Distance,1300./FPS);
+            const double T=Entry(FVector(Distance,0,0),FVector(N,0,0),FVector(563,0,0));
+            if (T>=0.) { Hit=Distance+T*N; break; }
+            Distance+=N;
+        }
+        TestTrue(TEXT("Same impact regardless of FPS"),FMath::IsNearlyEqual(Hit,496.,.0001));
+    }
+    return !HasAnyErrors();
+}
+#endif
 
 void FFrontierField::Present(AFrontierPilot& P)
 {

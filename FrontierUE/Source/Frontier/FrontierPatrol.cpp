@@ -278,70 +278,17 @@ FrontierAim::TTarget<FVector> FFrontierPatrol::AimTarget(int32 Index,int32 Secto
 {
     if (!Guards.IsValidIndex(Index)) return {};
     const auto& G=Guards[Index];
-    if (!G.Alive() || G.Post.Sector!=Sector || (Sector==4 && !Mission.Sealed)) return {};
+    if (!G.Alive() || G.Post.Sector!=Sector ||
+        (Sector==4 ? !Mission.Sealed : Mission.Sealed || (Sector>0 && !Mission.Open(Sector-1)))) return {};
     const auto& K=FrontierWatch::Kit(G.Post.Id);
     return {G.Location,K.Radius,K.Height,G.HP.Life/G.MaxHP,
             FrontierAim::ThreatScore(FrontierEncounters::Species[G.Post.Id].Threat,G.Tell>0 && G.Stun<=0)};
 }
 
-bool FFrontierPatrol::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,float Power,const FVector& Direction)
-{
-    // The pilot's TraceAim has already clipped the endpoint to the nearest
-    // obstruction. Clamp again by the projection to reject an offset muzzle hit.
-    double Limit=FVector::DotProduct(End-Origin,Direction);
-    if (Limit<=0 || !FVector::PointsAreNear(End,Origin+Direction*Limit,.5)) return false;
-    FGuard* Victim=nullptr;
-    for (auto& G:Guards)
-    {
-        if (!G.Alive() || G.Post.Sector!=P.SectorIndex() || (G.Post.Sector==4 && !Mission.Sealed)) continue;
-        const auto& K=FrontierWatch::Kit(G.Post.Id);
-        const double T=FrontierRangeRules::Intersect(Origin,Direction,Limit,G.Location,K.Radius,K.Height,
-            [](double X){ return FMath::Sqrt(X); });
-        if (T>=0 && T<Limit)
-        {
-            Limit=T;
-            Victim=&G;
-        }
-    }
-    if (!Victim) return false;
-    End=Origin+Direction*Limit;
-    Power*=FrontierBalance::Breach(P.RoleIndex,P.PilotGear->PowerLeft>0,Limit);
-    const float ArmorBefore=Victim->HP.Armor;
-    HitGuard(P,Victim,Power);
-    if (P.HasMissionView()) Victim->Figure.Recoil(Direction,Power,ArmorBefore>0,ArmorBefore>0 && Victim->HP.Armor<=0,Time);
-    P.Shared->WorldFx.Contact(P,End,Direction,Victim->Location.Z,ArmorBefore,Victim->HP.Armor,
-        !Victim->Alive(),Victim->Post.Sector==4);
-    return true;
-}
-
-bool FFrontierPatrol::SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint)
-{
-    if (P.CoopSize()<2 || Power<=0 || RangeCm<=0) return false;
-    const int32 Sector=P.SectorIndex();
-    if (Sector==4 ? !Mission.Sealed : Mission.Sealed || (Sector>0 && !Mission.Open(Sector-1))) return false;
-    FGuard* Victim=nullptr;
-    double Best=RangeCm*RangeCm;
-    for (auto& G:Guards)
-    {
-        if (!G.Alive() || G.Post.Sector!=Sector) continue;
-        const auto Point=G.Location+FVector(0,0,FrontierWatch::Kit(G.Post.Id).Height*.52);
-        const double D=FVector::DistSquared(Origin,Point);
-        if (D>Best || !FrontierWatch::Sees(P,Origin,Point)) continue;
-        HitPoint=Point;
-        Best=D;
-        Victim=&G;
-    }
-    if (!Victim) return false;
-    const auto Direction=(HitPoint-Origin).GetSafeNormal();
-    const float Armor=Victim->HP.Armor;
-    HitGuard(P,Victim,Power);
-    if (P.HasMissionView()) Victim->Figure.Recoil(Direction,Power,Armor>0,Armor>0 && Victim->HP.Armor<=0,Time);
-    P.Shared->WorldFx.Contact(P,HitPoint,Direction,Victim->Location.Z,Armor,Victim->HP.Armor,!Victim->Alive(),Sector==4);
-    return true;
-}
-
 void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
 {
+    if (!P.HasMissionAuthority() || &P.Shared->Patrol!=this || !Victim || !Victim->Alive() ||
+        !FMath::IsFinite(Power) || Power<=0) return;
     // Player pellets, companion fire, Titan rush and exploding tanks converge here.
     const float PreviousPool=Victim->HP.Life+Victim->HP.Armor;
     Victim->HP.Hit(Power);
@@ -379,6 +326,8 @@ bool FFrontierPatrol::CanRushTo(const FVector& Start,const FVector& End) const
 
 void FFrontierPatrol::Rush(AFrontierPilot& P,const FVector& Start,const FVector& End,bool bWave,float Power)
 {
+    if (!P.HasMissionAuthority() || !P.IsMissionRoleValid() || &P.Shared->Patrol!=this || P.RoleIndex!=4 || !P.IsRushing() ||
+        !FMath::IsFinite(Power) || Power<=0 || Start.ContainsNaN() || End.ContainsNaN()) return;
     const int32 Sector=P.SectorIndex();
     if (Sector==4 ? !Mission.Sealed : Mission.Sealed || (Sector>0 && !Mission.Open(Sector-1))) return;
     for (int32 Index=0;Index<Guards.Num();++Index)
@@ -514,6 +463,7 @@ void FFrontierPatrol::Present(AFrontierPilot& P,float Seconds)
 
 void FFrontierPatrol::Damage(AFrontierPilot& P,float Power)
 {
+    if (!P.HasMissionAuthority() || !P.IsMissionRoleValid() || &P.Shared->Patrol!=this || !FMath::IsFinite(Power) || Power<=0) return;
     if (P.PilotGear->Life<=0 || P.Shared->WorldFx.Shielded() || Truce>0 || P.IsRushing() || P.PilotGear->PilotMotion.Dodging() || (P.RoleIndex==0 && P.PilotGear->PowerLeft>0)) return;
     const float ArmorFactor=1.f-P.Campaign.Classes[P.RoleIndex].Armor*.01f;
     const float Resist=P.IncomingMultiplier(Power*ArmorFactor);

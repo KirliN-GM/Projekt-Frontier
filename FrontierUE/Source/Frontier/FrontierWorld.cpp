@@ -665,6 +665,56 @@ bool FFrontierWorld::VerifyRestore(AFrontierPilot& P)
     return OK;
 }
 
+bool FFrontierWorld::VerifyBlast(AFrontierPilot& P)
+{
+    using namespace FrontierWeather;
+    if(!P.bCheckRun || !P.HasMissionAuthority()) return false;
+    // Test both tank types, the same cover in either order, and a delayed
+    // second impact. The original state and mission geometry are untouched.
+    TGuardValue<TSharedPtr<FFrontierEnvironment>> Local(State,MakeShared<FFrontierEnvironment>());
+    TGuardValue<bool> NoPresentation(P.bMissionView,false);
+    auto& Items=State->Props;
+    const FVector Centre=P.GetActorLocation()+FVector(0,0,30000);
+    for (double X:{0.,160.,325.,-420.})
+    {
+        auto* Hull=NewObject<UBoxComponent>(P.Shared.Get());
+        Hull->SetGenerateOverlapEvents(false);
+        Hull->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Hull->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+        Hull->InitBoxExtent(FVector(60));
+        Hull->SetWorldLocation(Centre+FVector(X,0,0));
+        Hull->RegisterComponent();
+        Items.AddDefaulted_GetRef().Hull=Hull;
+    }
+    bool OK=true;
+    for (int32 Kind:{0,1})
+    for (int32 Pass:{0,1})
+    {
+        const int32 Wall=Pass?2:1,Behind=Pass?1:2;
+        if(Pass) Items.Swap(1,2);
+        for(int32 I=0;I<Items.Num();++I)
+        {
+            auto& Obj=Items[I];
+            Obj.Kind=I==0?Kind:2;
+            Obj.SetHealth(float(Specs[Obj.Kind].Health));
+        }
+        const auto* Barrel=Items[0].Hull.Get();
+        Impact(P,Centre,50.f,Barrel,true);
+        OK &= Items[0].HP==50.f;
+        Impact(P,Centre,50.f,Barrel,false);
+        OK &= Items[0].HP==0.f && !Barrel->IsQueryCollisionEnabled() && Items[Wall].HP==0.f &&
+              Items[Behind].HP==65.f && Items[3].HP==(Kind==0?65.f:0.f);
+        // Removing the cover exposed the rear crate. A second explosion
+        // from the already destroyed tank would now destroy this crate.
+        Impact(P,Centre,50.f,Barrel,false);
+        OK &= Items[Behind].HP==65.f;
+        if(Pass) Items.Swap(1,2);
+    }
+    for(auto& Obj:Items) Obj.Hull->DestroyComponent();
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_BLAST %s map=%d cases=4"),OK?TEXT("PASS"):TEXT("FAIL"),P.Shared->MapId);
+    return OK;
+}
+
 bool FFrontierWorld::DamageProbe(AFrontierPilot& P)
 {
     using namespace FrontierWeather;
@@ -1135,11 +1185,12 @@ void FFrontierWorld::Explosion(AFrontierPilot& P,const FVector& Centre,float Rad
 void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,const UPrimitiveComponent* First,bool ActorHit)
 {
     using namespace FrontierWeather;
-    if(!State || Damage<=0)return;
+    if(!P.HasMissionAuthority() || &P.Shared->WorldFx!=this || !State || Point.ContainsNaN() ||
+       !FMath::IsFinite(Damage) || Damage<=0)return;
     auto& S=*State;
     auto& Fx=S.Impacts;
     const bool WithView=P.HasMissionView() && P.View;
-    if(WithView)Fx.Shot(P.VisualMuzzle(),Point,P.RoleIndex);
+    if(WithView && !P.Shared->AttackAccount)Fx.Shot(P.VisualMuzzle(),Point,P.RoleIndex);
     if(First && !ActorHit) for(auto& Obj:S.Props)
     {
         // A coincident face or a nearer enemy must not damage the prop behind it.
@@ -1163,7 +1214,10 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
         }
         Explosion(P,Centre,float(Radius),Obj.Kind==1);
         P.PlayCue(Obj.Kind==1?TEXT("OrbBurst"):TEXT("Wave"));
-        // Eight metres separate tanks. Other scenery takes exactly one hit.
+        // Snapshot who is exposed before dismantling any cover. Destruction
+        // within this blast must not expose another target in the same blast
+        // merely because an array was rebuilt in a different order.
+        TArray<FContainer*,TInlineAllocator<8>> Exposed;
         for(auto& Other:S.Props)
         {
             if(Other.HP<=0 || !Other.Hull.IsValid() || Specs[Other.Kind].Radius)continue;
@@ -1173,13 +1227,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
             if(P.GetWorld()->LineTraceSingleByChannel(Cover,Centre,At,ECC_Visibility,
                     FCollisionQueryParams(SCENE_QUERY_STAT(FrontierBlastProp),false,&P)) &&
                 Cover.GetComponent()!=Other.Hull.Get()) continue;
-            Other.HP-=250;
-            if(Other.HP<=0)
-            {
-                Other.SetHealth(0);
-                if(WithView && !FFrontierFrustum(*P.View).Outside(At))
-                    Fx.Spray(At,At-Centre,At.Z-Specs[Other.Kind].Height*.5,Obj.Kind==1,true,false,1.3f);
-            }
+            Exposed.Add(&Other);
         }
         const FCollisionQueryParams BlastPath(SCENE_QUERY_STAT(FrontierBlastPath),false,&P);
         auto Near=[&](FVector Feet)
@@ -1189,35 +1237,46 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
                 !P.GetWorld()->LineTraceTestByChannel(Centre,At,ECC_Visibility,BlastPath);
         };
         const float LifeBefore=P.PilotGear->Life;
+        const bool HitLead=Near(P.Feet());
+        bool HitCrew[3]={};
+        for (int32 I=1;I<P.CoopSize() && I<3;++I)
+            HitCrew[I]=P.CoopAllyAlive(I) && Near(P.CoopAllyFeet(I));
         if(P.Shared->bShip)
         {
+            TArray<FFrontierPatrol::FGuard*,TInlineAllocator<8>> Guards;
             for(auto& Guard:P.Shared->Patrol.Guards)
                 if(Guard.Alive() && Guard.Post.Sector==P.SectorIndex() && Guard.Post.Sector!=4 && Near(Guard.Location))
-                {
-                    const float PlateBefore=Guard.HP.Armor;
-                    if(WithView) Guard.Figure.Recoil(Guard.Location-Centre,250,Guard.HP.Armor>0,
-                        Guard.HP.Armor>0 && Guard.HP.Armor<=250,P.Shared->Patrol.Time);
-                    P.Shared->Patrol.HitGuard(P,&Guard,250);
-                    Contact(P,Guard.Location+FVector(0,0,100),Guard.Location-Centre,
-                        Guard.Location.Z,PlateBefore,Guard.HP.Armor,!Guard.Alive(),false);
-                }
-            if(Near(P.Feet()))P.Shared->Patrol.Damage(P,250);
+                    Guards.Add(&Guard);
+            for(auto* Target:Guards)
+            {
+                auto& Guard=*Target;
+                const float PlateBefore=Guard.HP.Armor;
+                if(WithView) Guard.Figure.Recoil(Guard.Location-Centre,250,Guard.HP.Armor>0,
+                    Guard.HP.Armor>0 && Guard.HP.Armor<=250,P.Shared->Patrol.Time);
+                P.Shared->Patrol.HitGuard(P,&Guard,250);
+                Contact(P,Guard.Location+FVector(0,0,100),Guard.Location-Centre,
+                    Guard.Location.Z,PlateBefore,Guard.HP.Armor,!Guard.Alive(),false);
+            }
+            if(HitLead)P.Shared->Patrol.Damage(P,250);
         }
         else
         {
             for(auto& Foe:P.Shared->Field.Agents)
             {
-                if(Foe.Boss || Foe.HP<=0 || !Near(Foe.Feet))continue;
-                const float PreviousPool=Foe.HP;
-                Foe.HP-=250;
-                P.CreditDamage(PreviousPool,Foe.HP,Foe.ObjectId);
-                if(WithView) Foe.Figure.Recoil(Foe.Feet-Centre,250,false,false,P.Shared->Field.Timer);
-                Foe.Notice=5;
-                Foe.Flash=.1f;
-                Contact(P,Foe.Feet+FVector(0,0,100),Foe.Feet-Centre,Foe.Feet.Z,0,0,Foe.HP<=0,false);
-                if(Foe.HP<=0){P.NoteKill(Foe.Id); P.Shared->Field.Refresh=0;}
+                if(Foe.Boss || !Foe.Visible || Foe.HP<=0 || !Near(Foe.Feet))continue;
+                P.Shared->Field.HitAgent(P,Foe,Foe.Feet+FVector(0,0,100),Foe.Feet-Centre,250);
             }
-            if(Near(P.Feet()))P.Shared->Field.Damage(P,250);
+            if(HitLead)P.Shared->Field.Damage(P,250);
+        }
+        for (int32 I=1;I<3;++I)
+            if (HitCrew[I]) P.CoopAllyDamage(I,250);
+        for(auto* Other:Exposed)
+        {
+            Other->SetHealth(Other->HP-250.f);
+            if(Other->HP>0 || !WithView)continue;
+            const FVector At=Other->Hull->GetComponentLocation();
+            if(!FFrontierFrustum(*P.View).Outside(At))
+                Fx.Spray(At,At-Centre,At.Z-Specs[Other->Kind].Height*.5,Obj.Kind==1,true,false,1.3f);
         }
         if(P.PilotGear->Life<LifeBefore)ArmorHit(P,Centre,LifeBefore-P.PilotGear->Life);
         return;

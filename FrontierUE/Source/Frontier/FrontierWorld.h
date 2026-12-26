@@ -12,7 +12,6 @@ struct FFrontierWorld
     void Tick(AFrontierPilot& Pilot,float Seconds);
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
     void Feedback(const AFrontierPilot& Pilot,AFrontierHUD& Hud,float Scale) const;
-    void Impact(AFrontierPilot& Pilot,const FVector& Point,float Damage,const class UPrimitiveComponent* First,bool ActorHit);
     void PrepareObjects(AFrontierPilot& Pilot);
     bool CaptureObjects(FFrontierObjects& Out) const;
     bool RestoreObjects(AFrontierPilot& Pilot,const FFrontierObjects& In,bool Apply);
@@ -40,6 +39,11 @@ struct FFrontierWorld
     int32 Supplies() const;
 
 private:
+    friend struct FFrontierHit;
+#if WITH_DEV_AUTOMATION_TESTS
+    bool VerifyBlast(AFrontierPilot& Pilot);
+#endif
+    void Impact(AFrontierPilot& Pilot,const FVector& Point,float Damage,const class UPrimitiveComponent* First,bool ActorHit);
     // The state belongs to the shared mission. All scene objects live on
     // actors in its world, and are referenced weakly by the runtime.
     TSharedPtr<FFrontierEnvironment> State;

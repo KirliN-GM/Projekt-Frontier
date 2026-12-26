@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 // Campaign inventory, shared by every class. Keep the two small pockets
 // separate so the counter the player tapped is the one that decreases.
@@ -28,7 +29,7 @@ namespace FrontierFirstAid
     }
     inline float After(int Slot,float HP,float MaxHP)
     {
-        if(Slot<0 || Slot>2 || !(HP>0 && MaxHP>HP)) return HP;
+        if(Slot<0 || Slot>2 || !std::isfinite(MaxHP) || !(HP>0 && MaxHP>HP)) return HP;
         const float Next=HP+MaxHP*(Slot==2?.8f:.5f);
         return Next<MaxHP?Next:MaxHP;
     }

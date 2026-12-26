@@ -13,6 +13,8 @@ void AFrontierPilot::Tick(float Seconds)
     // Expire even an unconsumed input on pause, travel, takeover or death.
     ON_SCOPE_EXIT { PilotGear->Commands.Discard(); FlushSounds(); };
     if (!bReady || !HasAuthority() || !FMath::IsFinite(Seconds) || Seconds<=0.f) return;
+    // Never let one long suspended frame dispatch a backlog of combat.
+    Seconds=FMath::Min(Seconds,.1f); // Same simulation budget as field and patrol.
 #if WITH_DEV_AUTOMATION_TESTS
     if (bNoLocalPlayer && !VerifyNoController()) return;
     if (bCheckRun && !VerifyMissionWorld()) return;
@@ -65,6 +67,16 @@ void AFrontierPilot::Tick(float Seconds)
     if (PilotGear->Life<=0 || Shared->bCleared) { ReadResult(PC,Seconds); return; }
     if (!CanAcceptInput()) return;
 #if WITH_DEV_AUTOMATION_TESTS
+    if (bCheckRun && HasMissionView() && FParse::Param(FCommandLine::Get(),TEXT("FrontierAudioTest")))
+    {
+        ProbeGunAudio();
+        return;
+    }
+    if (bNoLocalPlayer && FParse::Param(FCommandLine::Get(),TEXT("FrontierAuthorityTest")))
+    {
+        ProbeAuthority();
+        return;
+    }
     if (bNoLocalPlayer && FParse::Param(FCommandLine::Get(),TEXT("FrontierCommandProbe")))
     {
         ProbeCommands();
@@ -101,9 +113,7 @@ void AFrontierPilot::Tick(float Seconds)
     }
     if (PC) UpdateRadio(Seconds);
     FFrontierMotion::FStep Step;
-    FFrontierIntent Sample;
-    if (PilotGear->Commands.Waiting()) Sample=PilotGear->Commands.Take();
-    else Sample.AllowPitch=true; // No sample does not mean "look horizontally".
+    const FFrontierIntent Sample=ConsumeOrder();
     SimulateMission(Seconds,Sample,Step);
     if (PC) PresentMission(*PC,Seconds,Step);
 #if WITH_DEV_AUTOMATION_TESTS

@@ -252,7 +252,7 @@ void FFrontierRange::Start(AFrontierPilot& Pilot)
     {
         FString Name=Kit.Weapon;
         if (Stars>0) Name+=FString::Printf(TEXT(" +%d"),Stars);
-        Choices.Add(FSpecimen{Name,Kit.Hit,1.f/FMath::Max(.01f,Kit.Rate),100.f*Kit.Range,Kit.Reload,Kit.Capacity});
+        Choices.Add(FSpecimen{Name,Kit.Hit,1.f/FMath::Max(.01f,Kit.Rate),100.f*Kit.Range,Kit.Reload,Kit.Capacity,Kit.Weapon});
     };
     // The mission may be paused on the secondary weapon. Always offer the
     // equipped primary once, then the eligible alternatives (including slot II).
@@ -507,7 +507,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
             Sweep(P,Spec.Reach);
             P.Left=.044f;
         }
-        if (bRunning && Time>=SoundAt) { Pilot.PlayCue(TEXT("Pulse")); SoundAt=Time+.082f; }
+        if (bRunning) Pilot.QueueReport(Spec.WeaponId,0,Spec.Interval);
     }
 }
 

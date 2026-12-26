@@ -56,7 +56,11 @@ void AFrontierPilot::VerifyAutoBalance()
     {
         RoleIndex=Id;
         const auto& Kit=Campaign.Classes[Id];
+        TGuardValue<FFrontierClass> Approved(PilotGear->Primary,Kit);
         const float Dt=1.f/Hz;
+        PilotGear->Life=Kit.HP;
+        TGuardValue<int32> TestSeat(Shared->Crew.Seat[0].Role,Id);
+        TGuardValue<int32> TestRole(Shared->Member(ActiveAccount())->ClassIndex,Id);
         // The shotgun range is 9 m. Put the pilot 7 m from the boss.
         if (Id==5)
         {
@@ -127,7 +131,7 @@ void AFrontierPilot::VerifyAutoBalance()
         while (Shared->Duel.HP>0 && Frames<Hz*400)
         {
             ++Frames;
-            const int32 Before=PilotGear->Ammo;
+            const int32 Before=Shared->Debrief.Shots;
             // A 1.82 m sidestep at the shotgun bench (7 m) exceeds 12 degrees.
             // Supply a bounded player turn to follow it. The assist must leave
             // the resulting view untouched, even during a moving acquisition.
@@ -149,8 +153,9 @@ void AFrontierPilot::VerifyAutoBalance()
             Shoot(Dt,Locked,true);
             // The benchmark skips UpdatePose. Verify its input for real shots
             // and frames during cooldown/reloads without changing the route.
-            OK &= Gait.Fired==(Before>PilotGear->Ammo);
-            Shots+=FMath::Max(0,Before-PilotGear->Ammo);
+            // A frame completing a reload can fire its first cartridge too.
+            OK &= Gait.Fired==(Shared->Debrief.Shots>Before);
+            Shots+=Shared->Debrief.Shots-Before;
             if (Shared->Duel.HP<=0) break;
             // Same attack and mitigation rules as UpdateDuel. Skip cosmetic
             // effects, disable movement, and charge no time for a restart.

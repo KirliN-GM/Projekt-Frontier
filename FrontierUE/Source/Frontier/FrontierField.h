@@ -15,7 +15,6 @@ struct FFrontierField
     void Start(AFrontierPilot& Pilot);
     bool CoopTarget(const AFrontierPilot& P,FVector& Out) const;
     int32 CoopRemaining(const AFrontierPilot& P) const;
-    bool SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint);
     void PresentObjective(AFrontierPilot& P,const FVector& Site,bool bExtraction);
 #if WITH_DEV_AUTOMATION_TESTS
     void VerifyAutoAim(AFrontierPilot& Pilot);
@@ -25,7 +24,6 @@ struct FFrontierField
     void Retry(AFrontierPilot& Pilot);
     void Tick(AFrontierPilot& Pilot,float Seconds);
     void Present(AFrontierPilot& Pilot);
-    bool Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Damage,const FVector& ShotDirection);
     void Rush(AFrontierPilot& Pilot,const FVector& Start,const FVector& End,bool bWave,float Damage);
     bool Repel(AFrontierPilot& Pilot,int32 Index,const FVector& Delta);
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
@@ -37,6 +35,7 @@ private:
     friend class AFrontierPilot;
     friend class AFrontierMissionState;
     friend struct FFrontierWorld;
+    friend struct FFrontierHit;
     struct FAgent
     {
         FString ObjectId;

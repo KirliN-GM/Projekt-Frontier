@@ -5,7 +5,7 @@ public class Frontier : ModuleRules
     public Frontier(ReadOnlyTargetRules Target) : base(Target)
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-        PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
+        PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "AudioMixer" });
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "Json", "MeshDescription", "StaticMeshDescription", "ProceduralMeshComponent" });
     }
 }

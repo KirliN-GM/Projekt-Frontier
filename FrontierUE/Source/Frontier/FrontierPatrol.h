@@ -16,12 +16,10 @@ class UStaticMeshComponent;
 struct FFrontierPatrol
 {
     void Start(AFrontierPilot& Pilot);
-    bool SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint);
     int32 CoopRemaining(const AFrontierPilot& P) const;
     void Retry(AFrontierPilot& Pilot);
     void Tick(AFrontierPilot& Pilot,float Seconds);
     void Present(AFrontierPilot& Pilot,float Seconds);
-    bool Fire(AFrontierPilot& Pilot,const FVector& Origin,FVector& End,float Power,const FVector& ShotDirection);
     void Rush(AFrontierPilot& Pilot,const FVector& Start,const FVector& End,bool bWave,float Power);
     bool Repel(AFrontierPilot& Pilot,int32 Index,const FVector& Delta);
     bool CanRushTo(const FVector& Start,const FVector& End) const;
@@ -37,6 +35,7 @@ private:
     friend class AFrontierMissionState;
     friend class AFrontierMode;
     friend struct FFrontierWorld;
+    friend struct FFrontierHit;
     struct FGuard
     {
         FFrontierCreature Figure;

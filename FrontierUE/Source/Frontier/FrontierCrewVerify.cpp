@@ -3,7 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierCareer.h"
 #include "FrontierMenuSave.h"
-#include "FrontierColony.h"
+#include "FrontierField.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
@@ -87,6 +87,8 @@ void AFrontierPilot::VerifyCrew()
             const int32 Remaining=3-(CrewFrame-36)/85;
             if (!Check(!Shared->Crew.Status && PilotGear->Life>0 && Shared->Crew.Down<=0 && Rules.Member(1).Lives==Remaining &&
                 Shared->Crew.Seat[0].Id==1,TEXT("unexpected life before hit"))) return;
+            if (CrewFrame==121 && !Check(Shared->CapturedStage==1 && !Shared->CheckpointObjects.IsEmpty(),
+                TEXT("missing validated checkpoint snapshot"))) return;
             // Supply a lethal hit. The ordinary crew step must handle the
             // entire down timer, checkpoint retry and final controller change.
             PilotGear->Life=0.f;
@@ -113,12 +115,23 @@ void AFrontierPilot::VerifyCrew()
             break;
         }
         case 115:
-            // Inject a checkpoint event 2 m ahead of spawn to make the two
-            // retry paths distinguishable. -Route exercises the actual guards.
-            OnCoopCheckpoint(1,FFrontierColony::Route(Shared->MapId,8.));
+        {
+            // Resolve the first squad through the normal damage and gate paths.
+            // Assigning a stage while its guards live would invalidate the snapshot.
+            auto& Field=Shared->Field;
+            if (!Check(CoopStage()==0 && Shared->CapturedStage==0 && Shared->CheckpointObjects.IsEmpty(),
+                TEXT("unexpected checkpoint before first squad"))) return;
+            for (int32 Id:Field.Lines[0].Squad.Post)
+            {
+                if (!Check(Field.Agents.IsValidIndex(Id),TEXT("missing checkpoint guard"))) return;
+                auto& Guard=Field.Agents[Id];
+                if (Guard.HP>0.f) Field.HitAgent(*this,Guard,Guard.Feet,FVector::ForwardVector,Guard.HP+10.f);
+            }
+            Field.UnlockCoop(*this);
             Check(Shared->Crew.Stage==1 && Rules.Room(Shared->Crew.Room).Stage==1 &&
                 (Shared->Crew.Checkpoint-Campaign.Spawn).Size2D()>=200.,TEXT("checkpoint event"));
             break;
+        }
         case 294:
         {
             const int32 Survivor=Shared->Crew.Seat[0].Id;
@@ -135,7 +148,32 @@ void AFrontierPilot::VerifyCrew()
             if(!Check(Original->Contribution.Damage==OwnerDamage && Successor->Contribution.Damage==GuestDamage+20.,
                 TEXT("handover changed owner score"))) return;
             Shot(TEXT("survivor"));
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW_LIFE PASS lives=0 retries=2 guest_idle_hit=1 checkpoint=1 survivor=%d"),Survivor);
+            CrewVerifyAge=float(Shared->Debrief.ActiveSeconds);
+            if(!Check(CanAcceptInput() && Rules.Disconnect(Survivor) && !CanAcceptInput() && !Rules.Grace(1),
+                TEXT("guest disconnect after handover"))) return;
+            break;
+        }
+        case 295:
+        {
+            const int32 Survivor=ActiveAccount();
+            if(!Check(Shared->Debrief.ActiveSeconds>CrewVerifyAge && Rules.Grace(Survivor)>0 &&
+                !Shared->Crew.Status && !CanAcceptInput() && Rules.Reconnect(Survivor) && CanAcceptInput(),
+                TEXT("idle guest stalled mission or reconnected with wrong permissions"))) return;
+            if(!Check(Rules.Disconnect(Survivor),TEXT("second guest disconnect"))) return;
+            Rules.Tick(FFrontierSquad::GraceSeconds);
+            if(!Check(!Rules.RoomOf(Survivor) && Rules.Ban(Survivor)==FFrontierSquad::PenaltySeconds &&
+                !Rules.Room(Shared->Crew.Room).bFinished,TEXT("guest expiry before handover"))) return;
+            break;
+        }
+        case 296:
+        {
+            const int32 Survivor=ActiveAccount();
+            const int32 Expired=5-Survivor; // Guest IDs in this fixture are 2 and 3.
+            if(!Check((Survivor==2 || Survivor==3) && Rules.Ban(Expired)>0 && !Rules.RoomOf(Expired) &&
+                Rules.Member(1).Lives==0 && !Rules.Ban(1) && PilotGear->Life>0 && Shared->Crew.Down==0 &&
+                Rules.CanAct(Survivor) && IsMissionRoleValid() && CanAcceptInput(),
+                TEXT("timeout failed to transfer control to last survivor"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW_LIFE PASS lives=0 retries=2 guest_idle_hit=1 checkpoint=1 survivor=%d guest_rejoin=1 guest_timeout=1 successor=%d"),Expired,Survivor);
             CrewFrame=-1;
             break;
         }

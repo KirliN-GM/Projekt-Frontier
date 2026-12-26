@@ -229,7 +229,8 @@ void FFrontierPatrol::AdvanceShip(AFrontierPilot& P,float Dt)
     }
 
     if (P.PilotGear->Life<=0 || P.Shared->bCleared || !Mission.Cleared(4)) return;
-    if (P.CoopSize() && (P.CoopStage()<3 || P.Shared->Crew.Status || P.NetworkDesk->Directory.Grace(1))) return;
+    if (P.CoopSize() && (P.CoopStage()<3 || P.Shared->Crew.Status || !P.NetworkDesk ||
+        P.NetworkDesk->Directory.Grace(1) || !P.NetworkDesk->Directory.CanAct(P.ActiveAccount()))) return;
     const bool OnPad=FVector::Dist2D(P.Feet(),Job(2))<=212. && FMath::Abs(P.Feet().Z)<60 && !P.PilotGear->PilotMotion.Dodging();
     if (Mission.Extract(OnPad,Dt))
         P.SettleMission(Mission.Down[0]+Mission.Down[1]+Mission.Down[2]+Mission.Down[3],Mission.Side);

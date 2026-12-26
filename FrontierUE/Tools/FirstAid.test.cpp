@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <random>
 #include <cmath>
+#include <limits>
 
 int main()
 {
@@ -20,6 +21,13 @@ int main()
         assert(After(slot,450,500)==500 && After(slot,50,500)==(slot==2?450:300));
     }
     assert(After(-1,20,500)==20 && After(3,10,500)==10);
+    for (int slot=0;slot<3;slot++)
+    {
+        const float inf=std::numeric_limits<float>::infinity(),nan=std::numeric_limits<float>::quiet_NaN();
+        assert(After(slot,10,inf)==10 && After(slot,10,nan)==10);
+        assert(!(After(slot,inf,500)>inf) && std::isnan(After(slot,nan,500)));
+        assert(After(slot,10,-500)==10);
+    }
     int exact[4]={};
     for(int small=1;small<=100;++small) for(int large=1;large<=100;++large)
     {

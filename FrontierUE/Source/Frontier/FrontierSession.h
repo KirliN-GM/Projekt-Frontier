@@ -39,7 +39,7 @@ struct FCrewSeat
     FFrontierGait Gait;
     TWeakObjectPtr<AActor> Avatar;
     FVector At=FVector::ZeroVector,End=FVector::ZeroVector;
-    int32 Id=0,Role=0,Ammo=0;
+    int32 Id=0,Role=0,Ammo=0,Shots=0;
     float HP=0,Respawn=0,Wait=0,Age=0,Flash=0;
 };
 struct FCrewMission

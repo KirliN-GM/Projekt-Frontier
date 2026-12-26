@@ -2,13 +2,15 @@
 
 Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
 
-**Następnym krokiem jest punkt A5.** Należy przenieść ostateczną ocenę strzału, ruchu i użycia przedmiotów do wspólnej symulacji po stronie serwera. Podstawą są klucze obiektów i lokalne odtwarzanie stanu z A4. Pełne wznowienie sesji i przywrócenie graczy pozostają w punkcie 11.
+**Następnym krokiem jest punkt A6.** Trzeba powiązać zapis z kontem, zabezpieczyć jednorazowe wypłaty i zużycie przedmiotów przy ponowieniu operacji, sprawdzić konflikty rewizji, awarie między zapisami oraz migrację starszych profili. Pełne wznowienie sesji pozostaje w punkcie 11.
 
 ## Co już mamy
 
 - Sześć klas, ruch, trzy kamery, celowanie ręczne i wspomagane, zestawy uzbrojenia, postęp klas i wspólne zasoby. Model obrażeń rozróżnia życie i pancerz.
 - Dwie ścieżki misji. Na statku za sektory i strażników odpowiada `FFrontierPatrol`. Na powierzchni działają `FFrontierField` i `FFrontierDuel`. Są cele, terminale, boss, ekstrakcja, dwa poziomy i ewakuacja.
 - `FrontierPowers.cpp` zawiera reguły wsparcia i lokalne sprawdzenia uprawnień dla Medyka i Technika. Nie ma jeszcze pełnego przesyłania stanu drużyny między procesami.
+- W A5 tryb gry sprawdza właściciela, klasę i kolejność poleceń, a symulacja wyznacza trafienie z kierunku, sprawdza osłony i oblicza skutek. Test bez kontrolera działa w jednym procesie UE. Dla niezależnych klientów pozostaje powiązanie połączenia z miejscem w drużynie, transport poleceń oraz replikacja.
+- `Tools/CheckAuthority.ps1` sprawdza klasy i mapy. Parametr `-Mode Suite` uruchamia testy automatyczne, a `-Mode Audio` sprawdza mikser na Windows. Dane wystrzałów są w `Content/FrontierData/Gunshots.bin`. Parametry odtworzenia prób zawiera plan kooperacji.
 - `FrontierCareer.cpp` wykrywa nieaktualną rewizję oraz uszkodzenia lokalnego zapisu. Dane są przypisane do lokalnych slotów. Nie stanowią tożsamości gracza na serwerze.
 - W misji odczyt urządzeń w `FrontierInput.cpp` tworzy zamiar. Wariant testowy używa tego samego wejścia z `FrontierRoute.cpp`. `FrontierMissionTick.cpp` prowadzi przebieg klatki także bez lokalnego kontrolera. `FrontierSimulation.cpp` rozstrzyga ruch, strzał, leczenie i zdolności. Stan świata należy do `AFrontierMissionState`. Pierwszy pilot wykonuje wspólny krok symulacji. Kolejni używają tego samego stanu.
 - `AFrontierMode` sprawdza wynik dla obu typów map. Tożsamość, pozostałe życia i statystyki MVP trafiają do `AFrontierMemberState`. Komponent `UFrontierPilotKit` zawiera stan ciała, broni, ruchu i kolejki poleceń. W lokalnym składzie sojusznikami nadal kieruje automat.

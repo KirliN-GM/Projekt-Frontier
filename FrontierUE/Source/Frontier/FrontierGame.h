@@ -43,6 +43,7 @@ class FRONTIER_API AFrontierMode : public AGameModeBase
     GENERATED_BODY()
 public:
     AFrontierMode();
+    bool AdmitOrder(AFrontierMemberState& Sender,AFrontierPilot& Pilot,const FFrontierCommand& Order);
     bool Resolve(AFrontierPilot& Pilot,bool Victory);
 };
 
@@ -87,6 +88,9 @@ public:
     int32 MVPRole() const { return Shared->WinnerRole; }
     bool IsCrewProxy() const { return CrewSlot>0; }
     bool HasMissionView() const { return bMissionView; }
+    bool HasMissionAuthority() const;
+    bool IsMissionRoleValid() const;
+    bool IsWeaponReady() const;
     FFrontierCommand NextMissionCommand() const { return PilotGear->Commands.Next(); }
     bool SubmitMissionCommand(const FFrontierCommand& Order);
 
@@ -97,6 +101,7 @@ private:
     friend class AFrontierHUD;
     friend class AFrontierMode;
     friend class AFrontierMissionState;
+    friend struct FFrontierHit;
     UPROPERTY(Transient) TObjectPtr<AFrontierMissionState> Shared;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UFrontierPilotKit> PilotGear;
     int32 CrewSlot=0;
@@ -107,7 +112,11 @@ private:
     void CreditTeam(float Points);
     bool SupportInRange(const FCrewSeat& Seat) const;
     void SyncEscort(int32 Slot);
-    bool EscortFire(AFrontierPilot& Lead,const FVector& Start,float Damage,double Reach,FVector& End);
+    bool EscortFire(AFrontierPilot& Lead,float Seconds);
+    const FFrontierClass& CrewLoadout(int32 CrewClass) const
+    {
+        return CrewClass==RoleIndex && PilotGear->Magazines.Second ? PilotGear->Holstered : Campaign.Classes[CrewClass];
+    }
 #if WITH_DEV_AUTOMATION_TESTS
     bool VerifyMissionWorld();
     void VerifyObjectState();
@@ -115,6 +124,8 @@ private:
 #endif
     bool bMissionView=true;
     bool CanAcceptInput() const;
+    bool AdmitValidatedOrder(const FFrontierCommand& Order);
+    FFrontierIntent ConsumeOrder();
     bool PrepareLocalFrame(float Seconds);
     bool ReadLocalInput(APlayerController* PC,FFrontierIntent& Input);
     void ReadResult(APlayerController* PC,float Seconds);
@@ -133,6 +144,9 @@ private:
     int32 ReplayChecks=0, ReplayPanels=0;
     bool VerifyNoController();
     void ProbeCommands();
+    void ProbeAuthority();
+    void ProbeGunAudio();
+    bool ProbeSupportAuthority();
     void DriveArena(FFrontierIntent& Input) const;
 #endif
     friend struct FFrontierRig;
@@ -255,6 +269,7 @@ private:
     bool HandleDeck(APlayerController& PC);
     void SaveChoices();
     void Choose(int32 Index);
+    bool CanActivatePower() const;
     void UpdatePower(float Seconds, bool bPressed, const FVector& Heading, bool bGroundRush);
     bool IsRushing() const { return RushTime >= 0; }
     void AdvanceRush(float Seconds);
@@ -306,6 +321,11 @@ private:
     TArray<FName,TInlineAllocator<8>> PendingSounds;
     void PlayCue(FName Cue);
     void FlushSounds();
+    void QueueReport(int32 ClassId,const FFrontierClass& Weapon,int32 Seat);
+    void QueueReport(const FString& Weapon,int32 Seat,float Interval=0.f);
+    void PrepareGunAudio();
+    void FlushReports();
+    TSharedPtr<struct FFrontierGunAudio> GunAudio;
     void Tint(UStaticMeshComponent* Part, FColor Color);
     UStaticMeshComponent* Marker(FName Label, FColor Color, FVector Size);
     FVector BossPosition() const;
