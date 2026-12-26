@@ -223,6 +223,9 @@ bool FFrontierSquad::Depart(int32 Id,bool Forfeit,double When)
     if (!Lobby) return false;
     FAccount& User=Accounts.FindChecked(Id);
     FFrontierRoom& View=Lobby->View;
+    // Exhausted seats retain their personal result in this room. Clearing
+    // Current below lets them queue elsewhere without carrying a penalty.
+    if (Forfeit && View.bStarted && Lobby->Find(Id)->Lives==0) Forfeit=false;
     User.Current=0;
     User.ReconnectBy=0;
     if (Forfeit) User.BannedUntil=When+PenaltySeconds;
@@ -265,6 +268,26 @@ bool FFrontierSquad::Depart(int32 Id,bool Forfeit,double When)
         if (Successor!=0) View.Members.Swap(0,Successor);
         View.Host=View.Members[0].Id;
     }
+    return true;
+}
+
+bool FFrontierSquad::DetachBots(int32 RoomId,int32 EliminatedOwner)
+{
+    FLobby* Lobby=Rooms.Find(RoomId);
+    if (!Lobby || !Lobby->View.bStarted || Lobby->View.bFinished || Lobby->View.Members.Num()<2 ||
+        (RoomOf(EliminatedOwner) && RoomOf(EliminatedOwner)!=RoomId) || Grace(EliminatedOwner)) return false;
+    const auto* Original=Lobby->Find(EliminatedOwner);
+    if(!Original || Original->Lives || Original->bLeft || Original->bIdle) return false;
+    // The local session has already been transferred to the game instance.
+    // Release only seats of this offline room, including its reusable bots.
+    for (const FFrontierMember& M:Lobby->View.Members)
+        if (RoomOf(M.Id)==RoomId)
+        {
+            auto& User=Accounts.FindChecked(M.Id);
+            User.Current=0;
+            User.ReconnectBy=0;
+        }
+    Rooms.Remove(RoomId);
     return true;
 }
 
@@ -484,6 +507,25 @@ bool FFrontierCoopPolicyTest::RunTest(const FString&)
             S.Tick(175);
         }
         TestTrue(TEXT("Last exit frees room"),S.Leave(1) && !S.Room(Id).Id);
+        TestTrue(TEXT("New mission"),S.Create(1,Map,0));
+        const int32 Later=S.RoomOf(1);
+        TestTrue(TEXT("Two deaths cannot release players without a forfeit"),
+            S.Join(2,Later,3) && S.Start(1) && S.Die(1) && S.Die(1) && !S.DetachBots(Later,1));
+        TestTrue(TEXT("Third death releases seat immediately and preserves eligibility"),
+            S.Die(1) && S.Leave(1) && !S.Ban(1) && !S.Eligible(Later,1) && !S.CanAct(1) &&
+            S.Create(1,Map,2) && S.RoomOf(1)!=Later &&
+            S.Checkpoint(Later,1) && S.Checkpoint(Later,2) && S.Checkpoint(Later,3) &&
+            S.Finish(Later,true) && S.Eligible(Later,1) && S.Member(1).Lives==3 &&
+            S.Leave(2) && S.Leave(1));
+        TestTrue(TEXT("Offline observer loses the link after death"),S.Create(1,Map,0));
+        const int32 Unattended=S.RoomOf(1);
+        TestTrue(TEXT("Only the eliminated observer can hand off"),
+            S.Join(2,Unattended,2) && S.Start(1) && S.Die(1) && S.Die(1) && S.Die(1) &&
+            S.Disconnect(1) && !S.DetachBots(Unattended,1));
+        S.Tick(FFrontierSquad::GraceSeconds);
+        TestTrue(TEXT("Observer timeout retains result and allows offline hand-off"),
+            !S.Ban(1) && !S.RoomOf(1) && !S.DetachBots(Unattended,2) &&
+            S.DetachBots(Unattended,1) && !S.RoomOf(2) && !S.Room(Unattended).Id);
     }
     return true;
 }

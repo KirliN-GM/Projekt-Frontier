@@ -1,4 +1,7 @@
 #include "FrontierGame.h"
+#include "FrontierLink.h"
+#include "FrontierBotRuns.h"
+#include "Engine/GameInstance.h"
 #include "FrontierPlayerController.h"
 #include "FrontierScatter.h"
 #include "FrontierWeaponClock.h"
@@ -155,8 +158,10 @@ void AFrontierPilot::BeginPlay()
         return;
     }
     // Future network worlds must never open the local campaign as their account store.
-    Career = HasMissionView() && GetNetMode()==NM_Standalone ?
+    Career = (HasMissionView() || FFrontierLink::TestClient(*this)) && GetNetMode()==NM_Standalone ?
         UFrontierCareer::Read() : UFrontierCareer::NewSimulatedProfile();
+    if (HasMissionView() && GetNetMode()==NM_Standalone && Career && !Career->IsTransientCareer() && GetGameInstance())
+        if (auto* ActiveBots=GetGameInstance()->GetSubsystem<UFrontierBotRuns>()) ActiveBots->Resume(*Career);
     BaseClasses = Campaign.Classes;
     RefreshLoadouts();
     RoleIndex = Preferences->Role;
@@ -247,6 +252,7 @@ void AFrontierPilot::BeginPlay()
             else { UE_LOG(LogTemp,Error,TEXT("FRONTIER_AUTO_AIM FAIL map=1 role=%d visible=%d"),RoleIndex,int32(Found)); }
         }
 #endif
+        if (FFrontierLink::Boot(*this)) return;
         if (HasMissionView()) SetupDeck();
 #if WITH_DEV_AUTOMATION_TESTS
         if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRescueTest"))) Shared->WorldFx.VerifyRescue(*this);
@@ -278,6 +284,7 @@ void AFrontierPilot::BeginPlay()
     if (bReady && bCheckRun && Shared->MapId==16 && FParse::Param(FCommandLine::Get(),TEXT("FrontierAutoBalance")))
         VerifyAutoBalance();
 #endif
+    if (FFrontierLink::Boot(*this)) return;
     if (HasMissionView()) SetupDeck();
 #if WITH_DEV_AUTOMATION_TESTS
     if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRescueTest"))) Shared->WorldFx.VerifyRescue(*this);

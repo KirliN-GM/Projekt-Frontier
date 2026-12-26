@@ -1,4 +1,5 @@
 #include "FrontierSession.h"
+#include "FrontierLink.h"
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
 #include "Engine/GameInstance.h"
@@ -153,8 +154,52 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
             Mode=V::Create; Lobby.Locked=false; Lobby.Pin.Reset(); OK=true;
         }
         break;
+#if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
+    case A::CrewNet:
+        if(Mode==V::Board && !Current.Id && !Rules.Ban(Who))
+        {
+            Mode=V::Network;
+            Lobby.Map=FrontierMissions::Playable(Lobby.Map)?Lobby.Map:1;
+            Lobby.Pin.Reset();
+            OK=true;
+        }
+        break;
+    case A::CrewSize:
+        if(Mode==V::Network && (N==2 || N==3 || N==6 || N==10))
+        {
+            LinkParty=N;
+            OK=true;
+        }
+        break;
+    case A::CrewChannel:
+        if(Mode==V::Network && N>=1 && N<=8)
+        {
+            Channel=N;
+            OK=true;
+        }
+        break;
+    case A::CrewConnect:
+        if(Mode!=V::Network || Current.Id || Rules.Ban(Who) || (N!=0 && N!=1) ||
+           Channel<1 || Channel>8 || !FrontierMissions::Playable(Lobby.Map) ||
+           !Campaign.Classes.IsValidIndex(Deck.Role) ||
+           (LinkParty!=2 && LinkParty!=3 && LinkParty!=6 && LinkParty!=10)) break;
+        if(GIsEditor)
+        {
+            Lobby.Notice=EN?TEXT("Use the Windows Development build outside the editor."):
+                TEXT("Uruchom wersję Windows Development poza edytorem.");
+            break;
+        }
+        if(FFrontierLink::Open(*this,N==1)) return;
+        Lobby.Notice=EN?TEXT("Could not start. Check the channel and player profile."):
+            TEXT("Nie udało się rozpocząć. Sprawdź kanał i profil gracza.");
+        break;
+#endif
     case A::CrewMap:
-        if(Mode==V::Create) { Lobby.Map=(Lobby.Map-1+15+FMath::Clamp(N,-1,1))%15+1; OK=true; }
+        if(Mode==V::Create || Mode==V::Network)
+        {
+            Lobby.Map=(Lobby.Map-1+FrontierMissions::Last+FMath::Clamp(N,-1,1))%FrontierMissions::Last+1;
+            OK=true;
+        }
         break;
     case A::CrewLock:
         Lobby.Locked=N==1; Lobby.Pin.Reset(); OK=true; break;

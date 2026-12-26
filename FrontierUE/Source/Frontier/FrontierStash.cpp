@@ -4,6 +4,7 @@
 #include "FrontierArmory.h"
 #include "FrontierArsenal.h"
 #include "FrontierEncounterRules.h"
+#include "FrontierFirstAid.h"
 #include "FrontierData.h"
 #include "FrontierUnity.h"
 #include "Dom/JsonObject.h"
@@ -613,24 +614,22 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     return true;
 }
 
-bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
+bool UFrontierCareer::RollLoot(int32 Role,int32 Level,int32 MapId,const TArray<int32>* Defeated,
+    int32 Supplies,FFrontierMapReward& Reward) const
 {
     using namespace FrontierStash;
-    // Each successful extraction yields salvage, a fragment and a guaranteed chest.
-    if (Materials.Num() != 6 || !Tracks.IsValidIndex(Role)) return false;
+    if (!Tracks.IsValidIndex(Role) || Supplies<0 || Supplies>46) return false;
+    Reward.Materials.Init(0,6);
     int32 Threat=8;
     const auto Salvage=[&]()
     {
         const int32 Roll=FMath::RandRange(0,9999);
         const int32 Material=Roll<5400?0:Roll<7900?1:Roll<8900?2:Roll<9600?3:Roll<9890?4:5;
-        if (Materials[Material]==MAX_int32) return false;
-        ++Materials[Material];
-        return true;
+        ++Reward.Materials[Material];
     };
-    if (Supplies<0 || Supplies>46) return false;
     // Each player already receives a separate chest. One unit per successful roll.
-    for (int32 N=0;N<Supplies;++N) if (!Salvage()) return false;
-    if (!Salvage()) return false; // Guaranteed boss salvage.
+    for (int32 N=0;N<Supplies;++N) Salvage();
+    Salvage(); // Guaranteed boss salvage.
     if (Defeated)
     {
         if (Defeated->Num()>1024) return false;
@@ -640,40 +639,21 @@ bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArra
             const auto& Unit=FrontierEncounters::Species[Id];
             if (Unit.Rank==3) return false;
             Threat+=Unit.Threat;
-            if ((MapId==1 || FMath::RandRange(0,99)<Unit.Material) && !Salvage()) return false;
+            if (MapId==1 || FMath::RandRange(0,99)<Unit.Material) Salvage();
         }
     }
-    if (++Fragments == 5)
-    {
-        if (Materials[5] == MAX_int32) return false;
-        ++Materials[5];
-        Fragments = 0;
-    }
     const int32 Extra = FMath::RandRange(100,1000);
-    const int32 Tokens = FMath::RandRange(0,99) < 5 ? FMath::RandRange(1,5) : 0;
-    if (Credits > MAX_int32 - Extra || Premium > MAX_int32 - Tokens) return false;
-    Credits += Extra;
-    Premium += Tokens;
+    if (Reward.Credits>MAX_int32-Extra) return false;
+    Reward.Credits+=Extra;
+    Reward.Premium=FMath::RandRange(0,99)<5?FMath::RandRange(1,5):0;
 
-    const int32 Grade = Tier(FMath::RandRange(0,9999),MapId,Level,Threat);
+    Reward.Grade=Tier(FMath::RandRange(0,9999),MapId,Level,Threat);
     const int32 Chance = Bonus(15,Threat);
-    const auto Add = [&](const FString& Id, int32 ArmorType = -1, int32 Weight = 0)
-    {
-        auto& Item = Items.AddDefaulted_GetRef();
-        Item.bPending=true;
-        Item.InstanceId = FGuid::NewGuid().ToString(EGuidFormats::Digits);
-        Item.Id = Id;
-        Item.ArmorType = ArmorType;
-        Item.Weight = Weight;
-        Item.Grade = Grade;
-        Item.Stars = Grade >= 3 ? 1 : 0;
-        Item.RequiredLevel = Requirement(Item);
-    };
     if (FMath::RandRange(0,99) < 40 + Chance)
     {
         const int32 Type = FMath::RandRange(0,5);
         const int32 Weight = Focused(FMath::RandRange(0,99)) ? ArmorWeights[Role] : FMath::RandRange(0,2);
-        Add(FString::Printf(TEXT("armor-%d-%d"),Type,Weight),Type,Weight);
+        Reward.Models.Add(FString::Printf(TEXT("armor-%d-%d"),Type,Weight));
     }
     const auto Draw = [&](bool bModule, int32 Percent)
     {
@@ -686,11 +666,124 @@ bool UFrontierCareer::AwardLoot(int32 Role,int32 Level, int32 MapId, const TArra
             if (D.Level<=Level && (bModule ? D.Kind==Module : D.bPlayable && (!Targeted || Fits(Role,D.Kind))))
                 Pool.Add(&D);
         }
-        if (!Pool.IsEmpty()) Add(Pool[FMath::RandRange(0,Pool.Num()-1)]->Id);
+        if (!Pool.IsEmpty()) Reward.Models.Add(Pool[FMath::RandRange(0,Pool.Num()-1)]->Id);
     };
     Draw(false,30 + Chance);
     if (MapId >= 2) Draw(true,8 + (Chance*7+7)/15);
+    const auto Aid=FrontierFirstAid::Open([](int A,int B){return FMath::RandRange(A,B);});
+    Reward.Small=Aid.Small;
+    Reward.Large=Aid.Large;
     return true;
+}
+
+namespace
+{
+    const FFrontierItem* RewardModel(int32 Grade,const FString& Id)
+    {
+        if (Grade<0 || Grade>5 || Id.IsEmpty() || Id.Len()>64) return nullptr;
+        // Library has stable read-only entries after the initial sort.
+        static TMap<FString,const FFrontierItem*> ByGrade[6];
+        auto& Index=ByGrade[Grade];
+        if (Index.IsEmpty())
+            for (const auto& Entry:UFrontierCareer::Library(Grade)) Index.Add(Entry.Id,&Entry);
+        const auto* Found=Index.FindRef(Id);
+        return Found && Id.Equals(Found->Id,ESearchCase::CaseSensitive)?Found:nullptr;
+    }
+}
+
+bool UFrontierCareer::ValidRewards() const
+{
+    if (FirstRewards.Num()>4*FrontierMissions::Last) return false;
+    for (const auto& Entry:FirstRewards)
+    {
+        const int32 Map=Entry.Key/4;
+        if (!FrontierMissions::Playable(Map)) return false;
+        const bool PvP=Entry.Key%4>=int32(ERewardMode::PvP3);
+        const auto& R=Entry.Value;
+        if (PvP)
+        {
+            if (R.Models.Num()!=1 || R.Grade!=FrontierPersonalLoot::PvPGrade || R.XP || R.Credits ||
+                R.Premium || R.Small || R.Large || !R.Materials.IsEmpty()) return false;
+        }
+        else
+        {
+            if (R.Grade<0 || R.Grade>5 || R.XP<0 || R.Credits<100 || R.Premium<0 || R.Premium>5 ||
+                (R.Small && (R.Small<3 || R.Small>5)) || R.Large<0 || R.Large>2 ||
+                R.Materials.Num()!=6 || R.Models.Num()>3) return false;
+            int64 Total=0;
+            for (int32 Amount:R.Materials)
+            {
+                if (Amount<0) return false;
+                Total+=Amount;
+            }
+            if (Total<1 || Total>1024+46+1) return false;
+        }
+        bool Armor=false,Weapon=false,Module=false;
+        for (const FString& Id:R.Models)
+        {
+            const auto* Model=RewardModel(R.Grade,Id);
+            if (!Model || Id.StartsWith(TEXT("PVP-"))!=PvP) return false;
+            if (Model->ArmorType>=0)
+            {
+                if (Armor) return false;
+                Armor=true;
+                continue;
+            }
+            const auto* D=FrontierStash::Catalog().Find(Id);
+            if (!D) return false;
+            if (D->Kind==FrontierStash::Module)
+            {
+                if (Module || Map==1) return false;
+                Module=true;
+            }
+            else
+            {
+                if (Weapon || !D->bPlayable) return false;
+                Weapon=true;
+            }
+        }
+    }
+    return true;
+}
+
+bool UFrontierCareer::GrantModels(const FFrontierMapReward& Reward)
+{
+    if (Reward.Models.Num()>3 || Items.Num()>32768-Reward.Models.Num()) return false;
+    for (const FString& Id:Reward.Models)
+    {
+        const auto* Model=RewardModel(Reward.Grade,Id);
+        if (!Model) return false;
+        auto& Item=Items.Emplace_GetRef(*Model);
+        Item.bPending=true;
+        Item.Stars=Reward.Grade>=3 ? 1 : 0;
+        Item.InstanceId=FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    }
+    return true;
+}
+
+bool UFrontierCareer::ApplyLoot(const FFrontierMapReward& Reward)
+{
+    if (Reward.Credits<0 || Credits>MAX_int32-Reward.Credits ||
+        Reward.Premium<0 || Premium>MAX_int32-Reward.Premium ||
+        Materials.Num()!=6 || Reward.Materials.Num()!=6) return false;
+    Credits+=Reward.Credits;
+    Premium+=Reward.Premium;
+    for (int32 I=0;I<6;++I)
+    {
+        const int32 Amount=Reward.Materials[I];
+        if (Amount<0 || Materials[I]>MAX_int32-Amount) return false;
+        Materials[I]+=Amount;
+    }
+    // Every chest includes one fragment. The automatic exchange happens on
+    // the profile, never inside a reward that can be replayed.
+    if (++Fragments==5)
+    {
+        if (Materials[5]==MAX_int32) return false;
+        ++Materials[5];
+        Fragments=0;
+    }
+    return FrontierFirstAid::Add(SmallLeft,SmallRight,LargeKits,{Reward.Small,Reward.Large}) &&
+        GrantModels(Reward);
 }
 
 TArray<int32> UFrontierCareer::SortedItems(int32 Role, int32 Filter, int32 Sort, bool bFit, bool bEnglish, int32 Rarity, int32 CatalogGrade, int32 SlotFilter) const

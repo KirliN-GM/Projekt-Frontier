@@ -269,7 +269,11 @@ void AFrontierPilot::ObserverView(float Seconds)
     if (!PC || !View || !Shared->Crew.Spectating) return;
     int32 Width=0,Height=0;
     PC->GetViewportSize(Width,Height);
-    const FVector Focus=CoopAllyFeet(Shared->Crew.Watching);
+    // A disconnected pilot can still be hit, but is never a camera target.
+    const int32 Watched=Shared->Crew.Watching;
+    const bool Available=Watched>0 && Watched<Shared->Crew.Count && NetworkDesk && CoopAllyAlive(Watched) &&
+        NetworkDesk->Directory.CanAct(Shared->Crew.Seat[Watched].Id);
+    const FVector Focus=Available ? CoopAllyFeet(Watched) : Feet();
     const FVector Desired=Focus+FVector(-FFrontierMotion::CameraBackCm,0,FFrontierMotion::CameraHeightCm);
     const FVector Current=View->GetComponentLocation();
     const FVector Eye=(Current.Z<Focus.Z+600. || FVector::DistSquared(Current,Desired)>FMath::Square(2000.))?

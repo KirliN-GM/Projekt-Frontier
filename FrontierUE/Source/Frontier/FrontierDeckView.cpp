@@ -361,6 +361,13 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Icon(I::Classes,499,640,30,Aqua);
         Text(RoleName,536,640,249,20,White);
         Icon(I::Arrow,839,640,23,Hot?Aqua:Ice);
+        if(Pilot.CollectionNotice>0 && !D.bPaused)
+        {
+            Box(404,107,525,53,Night);
+            Box(404,107,4,53,Aqua);
+            Text(FString::Printf(TEXT("%s   × %d"),EN?TEXT("Squad rewards received"):TEXT("Odebrano nagrody drużyny"),
+                Pilot.CollectionCount),415,134,502,18,Aqua,.5f);
+        }
         return;
     }
     if (bModal)

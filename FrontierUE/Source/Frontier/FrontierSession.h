@@ -23,7 +23,7 @@ public:
     void Retire();
 };
 
-enum class ECrewUI : uint8 { Board, Create, Pin, Lobby, Invite, Loot };
+enum class ECrewUI : uint8 { Board, Create, Pin, Lobby, Invite, Loot, Network };
 struct FCrewDesk
 {
     ECrewUI Mode=ECrewUI::Board;
@@ -48,6 +48,8 @@ struct FCrewMission
     FCrewSeat Seat[3]; // The local owner stays in slot zero, even after elimination.
     bool Spectating=false;
     int32 Watching=INDEX_NONE; // camera only
+    int32 WatchStep=0;
+    bool CanCycle=false,WatchSaveFailed=false;
     FVector Checkpoint=FVector::ZeroVector;
     float Age=0,Down=0,Message=0;
     bool Status=false,Confirm=false,Lost=false,Drill=false,Returned=false;

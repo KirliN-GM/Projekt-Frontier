@@ -1,6 +1,7 @@
 #include "FrontierGame.h"
 #include "Engine/World.h"
 #include "FrontierCareer.h"
+#include "FrontierDeferred.h"
 #include "FrontierFirstAid.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierMenuSave.h"
@@ -63,6 +64,9 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
     if (ActiveAccount()==1 && LocalMember && Career && LocalMember->Recipient==Career &&
         LocalMember->BoundProfile==Career->OwnerId() && !bPractice && !bCheckRun && (Squad>0 || CanRecordCareer()))
     {
+        // A previous instance may have finished while this mission was in
+        // progress. Settle its chest before freezing a new reward on this map.
+        if (!Career->IsTransientCareer()) FrontierDeferred::Collect(*Career);
         const auto& Map=Campaign.Maps[Shared->MapId-1];
         int32 Budget=Shared->Field.Weight, Earned=0;
         if (Shared->bShip)
@@ -90,8 +94,7 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
         Result.Deaths=CoopOwnerDeaths();
         Result.bEligible=!Squad || CanClaimCoop();
         EClaim Claim=EClaim::Failed;
-        int32 Credits=0,Premium=0,Count=0,SmallBefore=0,LargeBefore=0;
-        TArray<int32> Materials;
+        int32 Count=0;
         for (int32 Attempt=0;Attempt<2;++Attempt)
         {
             if (Attempt && Career->IsTransientCareer()) break;
@@ -104,14 +107,10 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
                     Latest->CurrentRevision()<=Career->CurrentRevision()) break;
                 Career=Latest;
                 LocalMember->Recipient=Latest;
+                if (!Career->IsTransientCareer()) FrontierDeferred::Collect(*Career);
             }
             Shared->Debrief.LevelBefore=Career->ForRole(OwnerRole).Level;
-            Credits=Career->GetCredits();
-            Premium=Career->GetPremium();
             Count=Career->GetItems().Num();
-            SmallBefore=Career->Kits(0)+Career->Kits(1);
-            LargeBefore=Career->Kits(2);
-            Materials=Career->GetMaterials();
             Claim=Career->Settle(LocalMember->BoundProfile,Result,Shared->Defeated,!Squad);
             if (Claim!=EClaim::Failed) break;
         }
@@ -137,12 +136,18 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
         if (Claim==EClaim::Granted)
         {
             bChest=true;
-            SumXP=XP;
-            SumSmall=Career->Kits(0)+Career->Kits(1)-SmallBefore;
-            SumLarge=Career->Kits(2)-LargeBefore;
-            SumCredits=Career->GetCredits()-Credits;
-            SumPremium=Career->GetPremium()-Premium;
-            for (int32 I=0;I<Materials.Num();++I) SumMats+=Career->GetMaterials()[I]-Materials[I];
+            // Report the committed chest, not this run's proposed XP or a
+            // separate automatic exchange of five fragments in the wallet.
+            if (const auto* Reward=Career->MapReward(Shared->MapId,!Squad))
+            {
+                SumXP=Reward->XP;
+                SumSmall=Reward->Small;
+                SumLarge=Reward->Large;
+                SumCredits=Reward->Credits;
+                SumPremium=Reward->Premium;
+                SumMats=0;
+                for (int32 Amount:Reward->Materials) SumMats+=Amount;
+            }
             OutcomeFirst=Count;
             Shared->Debrief.Snapshot(Career->GetItems(),Count);
         }

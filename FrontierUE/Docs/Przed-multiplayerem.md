@@ -2,7 +2,7 @@
 
 Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
 
-**Następny jest punkt B7.** Zmierzyć przeżywalność sześciu klas z trzema życiami na gracza, z apteczkami i bez nich. Raportować ukończenie, zgony, obrażenia, wykonanie celów, leczenie i wsparcie. Zachować asymetrię ról. Starsze próby z przejmowaniem sterowania nie opisują obecnej trudności.
+**Kolejny krok sieciowy to C10.** Przenieść do wspólnej symulacji walkę z kampanii i umiejętności sześciu klas. B7 i B8 pozostają otwarte. W B7 zmierzyć przeżywalność sześciu klas z trzema życiami na gracza, z apteczkami i bez nich. Zachować asymetrię ról.
 
 ## Co już mamy
 
@@ -35,7 +35,7 @@ Punkty 1–6 blokują miarodajny prototyp ze wspólnym stanem. Pomiary 7–8 war
 
 ## Pierwszy etap sieciowy i warunki rozszerzenia testów
 
-9. **Dwa niezależne procesy.** Uruchomić najpierw lokalną sesję gospodarza z klientem na Stratos oraz osobny test serwera bez renderowania. Od początku przewidzieć serwer dedykowany do trwałej progresji. Sprawdzić ruch, obroty i korekty pozycji, a następnie ograniczyć częstość przesyłania odległych obiektów.
+9. **Oddzielne procesy na mapach 1–15.** Sprawdzić lokalnego gospodarza z klientem oraz oddzielny proces serwera bez renderowania z 3, 6 i 10 klientami. Mierzyć ruch, obroty, korektę pozycji i pomijanie aktualizacji odległych przeciwników. Po trzech śmierciach pozwolić wyłącznie na obserwowanie żywych sojuszników. Wyjście zwalnia gracza do następnej sesji. Przyznawać jego nagrodę po wyniku, dokładnie raz. Na tej samej mapie w tym samym trybie powtarzać pierwszą zawartość. Zapis online będzie wymagał autorytatywnego serwera kont.
 10. **Wspólna walka.** Dwie osoby strzelają jednocześnie do tej samej beczki i bossa. Wszyscy widzą ten sam wynik, eksplozja występuje raz. Medyk i Technik wspierają właściwych sojuszników. Pauza jednego gracza otwiera jego menu, bez zatrzymania pozostałych.
 11. **Pełna misja i odzyskiwanie sesji.** Połączyć lobby, wybór klasy, gotowość, lądowanie, rozdzielenie drużyny między piętrami, terminale, śmierć, ponowne dołączenie, nagrody i powrót. Przerwać sesję przy otwieraniu skrzyni. Sprawdzić odtworzenie stanu po wznowieniu i po wyjściu gospodarza.
 12. **Próby z opóźnieniami.** Porównać 0, 60, 120 i 200 ms RTT oraz 0, 1 i 5% strat pakietów, zmienne opóźnienia, przejście Wi-Fi–LTE i uśpienie aplikacji. Mierzyć korekty pozycji, liczbę rozbieżności, użycie łącza, czas wznowienia i piki pamięci. Powtórzyć scenariusz na wszystkich 15 mapach.

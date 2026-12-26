@@ -14,8 +14,10 @@ namespace
 
 bool UFrontierCareer::ValidLedger() const
 {
-    // Old profiles may already contain pre-A6 co-op receipts.
-    if (!ProfileId.IsValid() && KitActions.Num()) return false;
+    // Older saves have receipts but no way to recover the actual draws. Keep
+    // those receipts closed and establish the first snapshot on the next win.
+    if (!ProfileId.IsValid() && (KitActions.Num() || FirstRewards.Num())) return false;
+    if (FirstRewards.Num()>PaidMatches.Num() || !ValidRewards()) return false;
     int64 Remaining=Revision;
     for (const auto& Entry:KitActions)
     {
@@ -52,7 +54,8 @@ EClaim UFrontierCareer::Settle(const FGuid& Owner,const FExtraction& Result,
     FExtraction Canonical=Result;
     Canonical.Match=ReceiptKey(Run);
     if (PaidMatches.Contains(Canonical.Match)) return EClaim::AlreadyClaimed;
-    if (bReadOnly || Result.XP<0 || Result.Credits<0 || Result.Supplies<0 || Result.Supplies>46)
+    if (bReadOnly || !FrontierMissions::Playable(Result.Map) || Result.XP<0 || Result.Credits<0 ||
+        Result.Supplies<0 || Result.Supplies>46)
         return EClaim::Failed;
     if (!bSolo) return ClaimCoop(Canonical,Defeated);
 
@@ -62,7 +65,8 @@ EClaim UFrontierCareer::Settle(const FGuid& Owner,const FExtraction& Result,
     for (int32 Id:Defeated)
         if (Id<0 || Id>=26 || FrontierEncounters::Species[Id].Rank==3) return EClaim::Failed;
     PaidMatches.Add(Canonical.Match);
-    if (RecordEvacuation(Result.Role,Result.XP,Result.Credits,Result.Map,&Defeated,Result.Supplies))
+    if (Record(Result.Role,EEvent::Evacuation,Result.XP,Result.Credits,Result.Map,&Defeated,
+        Result.Supplies,RewardSlot(Result.Map,ERewardMode::Solo)))
         return EClaim::Granted;
     PaidMatches.Remove(Canonical.Match);
     return EClaim::Failed;
@@ -72,6 +76,21 @@ EClaim UFrontierCareer::SettlePvP(const FGuid& Owner,const FGuid& Run,int32 Role
 {
     if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid()) return EClaim::Failed;
     return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible);
+}
+
+EClaim UFrontierCareer::SettlePvPMap(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,
+    bool bEligible,int32 Map,int32 TeamSize)
+{
+    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || !FrontierMissions::Playable(Map) ||
+        (TeamSize!=3 && TeamSize!=5)) return EClaim::Failed;
+    return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible,
+        RewardSlot(Map,TeamSize==3?ERewardMode::PvP3:ERewardMode::PvP5));
+}
+
+const FFrontierMapReward* UFrontierCareer::MapReward(int32 Map,bool bSolo) const
+{
+    if (!FrontierMissions::Playable(Map)) return nullptr;
+    return FirstRewards.Find(RewardSlot(Map,bSolo?ERewardMode::Solo:ERewardMode::Coop));
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

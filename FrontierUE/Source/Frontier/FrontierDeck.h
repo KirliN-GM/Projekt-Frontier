@@ -16,7 +16,8 @@ namespace FrontierDeck
         InspectWeapon, InspectKind, InspectGrade, InspectStep, InspectZoom, InspectReset, InspectPan, InspectOrbit,
         Sticks, PilotVoice, VoiceSample, AimPriority, Dialogue, CrewReplies, Battery, Adaptive, Dossier, SuitZoom,
         CrewOpen, CrewBack, CrewBoard, CrewSeat, CrewNew, CrewLock, CrewDigit, CrewCreate, CrewJoin, CrewPin,
-        CrewLeave, CrewChoose, CrewKick, CrewInvite, CrewOffer, CrewNick, CrewMap, CrewStart, CrewLoot };
+        CrewLeave, CrewChoose, CrewKick, CrewInvite, CrewOffer, CrewNick, CrewMap, CrewStart, CrewLoot,
+        CrewNet, CrewSize, CrewChannel, CrewConnect };
 
     struct FTarget
     {

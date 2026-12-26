@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierLink.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/ScopeExit.h"
@@ -21,6 +22,8 @@ void AFrontierPilot::Tick(float Seconds)
 #endif
     auto* PC=HasMissionView()?Cast<APlayerController>(GetController()):nullptr;
     if (PC && !PC->IsLocalController()) PC=nullptr;
+    if (Link) { Link->Step(*this,PC,Seconds); return; }
+    if (PC && Deck.bOpen && !Deck.bPaused) FFrontierLink::Poll(*this,Seconds);
     if (NetworkDesk) NetworkDesk->Pump();
     if (PC && !PrepareLocalFrame(Seconds)) return;
     if (Shared->Shuttle) { Fly(PC,Seconds); return; }

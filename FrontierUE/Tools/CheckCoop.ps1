@@ -104,9 +104,10 @@ function Invoke-FrontierCoopCase {
         $awards=[regex]::Matches($report,"FRONTIER_MVP map=$Mission id=(\d+) role=\d+ score=[0-9.]+ players=$PartySize win=$win\b")
         $members=[regex]::Matches($report,'FRONTIER_CONTRIBUTION id=(\d+) [^\r\n]*eligible=1')
         $ids=@($members | ForEach-Object {$_.Groups[1].Value} | Sort-Object -Unique)
-        if ($awards.Count -ne 1 -or $ids.Count -ne $PartySize -or $members.Count -ne $PartySize -or
-            $awards[0].Groups[1].Value -notin $ids -or
-            [regex]::Matches($report,"FRONTIER_SHARED map=$Mission pilots=$PartySize builds=1 separateKits=1 duplicateFrame=0").Count -ne 1) {
+        $observer=$Limited -and $pass[0].Value.StartsWith('FRONTIER_LIMIT observer')
+        if ([regex]::Matches($report,"FRONTIER_SHARED map=$Mission pilots=$PartySize builds=1 separateKits=1 duplicateFrame=0").Count -ne 1 -or
+            (!$observer -and ($awards.Count -ne 1 -or $ids.Count -ne $PartySize -or $members.Count -ne $PartySize -or
+            $awards[0].Groups[1].Value -notin $ids))) {
             throw "Expected a single world, distinct pilots and exactly one eligible MVP in $log"
         }
         if ($win -and [regex]::Matches($report,"FRONTIER_SHARED PASS map=$Mission pilots=$PartySize worlds=1 landings=1 exits=1 mvp=$($awards[0].Groups[1].Value)\b").Count -ne 1) {
@@ -118,8 +119,9 @@ function Invoke-FrontierCoopCase {
         }
         $stages=[regex]::Matches($report,"FRONTIER_COOP_STAGE map=$Mission stage=(\d+)\b") |
             ForEach-Object {$_.Groups[1].Value}
-        if ($Limited -and $pass[0].Value.StartsWith('FRONTIER_LIMIT observer')) {
+        if ($observer) {
             if ($PartySize -lt 2 -or $pass[0].Value -notmatch "size=$PartySize stage=$(@($stages).Count) ownerLives=0 rewards=0" -or
+                $report.Contains('FRONTIER_MVP ') -or $report -notmatch "FRONTIER_BOT_PROBE map=$Mission won=[01] ticks=[1-9][0-9]*" -or
                 $report.Contains('FRONTIER_COOP_PAYOUT')) {throw "Invalid local spectator exit in $log"}
             Write-Output "OBSERVER EXIT $Name $($pass[0].Value)"
             return
@@ -221,6 +223,9 @@ elseif ($UI -and $Travel) {
 elseif ($UI) {
     Invoke-FrontierCoopCase 'UI' @('/Game/Maps/RedArsenal','-FrontierLobbyTest','-seconds=6',
         '-ResX=1280','-ResY=720') 'FRONTIER_LOBBY PASS\b[^\r\n]*' 6
+    if (![IO.File]::ReadAllText((Join-Path $Output 'UI\Test.log')).Contains('FRONTIER_WATCH lobby=1 channels=8 formats=4')) {
+        throw 'Missing coverage for the Windows local match screen.'
+    }
 }
 elseif ($Life) {
     $lifeArgs=@('/Game/Maps/RedArsenal?Pilot=1?Mission=4?Launch','-FrontierVerify',
@@ -230,10 +235,23 @@ elseif ($Life) {
     Invoke-FrontierCoopCase 'ObserverExit' ($lifeArgs+'-FrontierCrewObserverExit') ($proof+'guest_timeout=1 exit=1 rewards=0\b') 6 0 3
     foreach($case in 'Life','ObserverExit') {
         $report=[IO.File]::ReadAllText((Join-Path $Output "$case\Test.log"))
+        $exitTest=$case -eq 'ObserverExit'
         if ($report.Contains('FRONTIER_COOP_PAYOUT') -or
-            [regex]::Matches($report,'FRONTIER_MVP map=4 [^\r\n]*players=3 win=0\b').Count -ne 1 -or
+            !$report.Contains('FRONTIER_WATCH cycle=1 persistent=1 control=0') -or
+            ($exitTest -and (!$report.Contains('FRONTIER_WATCH deferred=1 requeue=1 premature=0') -or $report.Contains('FRONTIER_MVP '))) -or
+            (!$exitTest -and [regex]::Matches($report,'FRONTIER_MVP map=4 [^\r\n]*players=3 win=0\b').Count -ne 1) -or
             $report -notmatch 'FRONTIER_CREW_SHOT frame=294 observer\b' -or
             $report -notmatch 'FRONTIER_CREW_SHOT frame=300 observer-status\b') {throw "Invalid spectator result in $case."}
+    }
+    $probeProfile=Join-Path $Output ('C9Bots-'+[guid]::NewGuid().ToString('N'))
+    $probeArgs=@('/Game/Maps/RedArsenal?Pilot=1?Mission=6?Launch','-FrontierVerify',
+        '-FrontierBotPersistence','-seconds=16','-ResX=640','-ResY=360')
+    Invoke-FrontierCoopCase 'BotSaved' $probeArgs 'FRONTIER_BOT_SAVED PASS waiting=2 rewards=0\b' -Profile $probeProfile
+    Invoke-FrontierCoopCase 'BotResume' ($probeArgs+'-FrontierBotResume') 'FRONTIER_BOT_RESUME PASS won=1 lost=1 chests=1 duplicate=0 deaths=3\b' -Profile $probeProfile
+    $resumed=[IO.File]::ReadAllText((Join-Path $Output 'BotResume\Test.log'))
+    if ([regex]::Matches($resumed,'FRONTIER_BOT_RESULT map=1 won=1\b').Count -ne 1 -or
+        [regex]::Matches($resumed,'FRONTIER_BOT_RESULT map=15 won=0\b').Count -ne 1) {
+        throw 'Expected one real victory and one defeat in restored bot battles.'
     }
 }
 else {

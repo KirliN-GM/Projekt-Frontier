@@ -326,10 +326,13 @@ void UFrontierCareer::Observe(int32 Id,bool bKill)
     bLogDirty=true;
 }
 
-bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 CreditsEarned, int32 MapId, const TArray<int32>* Defeated,int32 Supplies)
+bool UFrontierCareer::Record(int32 ClassId,EEvent Event,int32 XP,int32 CreditsEarned,int32 MapId,
+    const TArray<int32>* Defeated,int32 Supplies,int32 RewardKey)
 {
-    if (bReadOnly || !Tracks.IsValidIndex(ClassId) || XP < 0 || CreditsEarned < 0
-        || CreditsEarned > MAX_int32 - Credits) return false;
+    if (bReadOnly || !Tracks.IsValidIndex(ClassId) || XP<0 || CreditsEarned<0 ||
+        Supplies<0 || Supplies>46) return false;
+    const auto* SavedReward=FirstRewards.Find(RewardKey);
+    if (SavedReward) XP=SavedReward->XP;
     auto& T = Tracks[ClassId];
     const FFrontierCareerStats Before = T;
     const int32 OldCount = Items.Num(), OldCredits = Credits, OldPremium = Premium;
@@ -347,7 +350,6 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 Credit
     if (!Count || *Count == MAX_int32 || (Event==EEvent::Evacuation && T.Chests==MAX_int32)) return false;
     ++(*Count);
     if (Event==EEvent::Evacuation) ++T.Chests;
-    Credits += CreditsEarned;
     int64 Total = int64(T.Experience) + XP;
     while (T.Level < T.MaxLevel && Total >= T.Threshold())
     {
@@ -355,11 +357,28 @@ bool UFrontierCareer::Record(int32 ClassId, EEvent Event, int32 XP, int32 Credit
         ++T.Level;
     }
     T.Experience = T.Level == T.MaxLevel ? 0 : int32(Total);
-    const bool Granted=Event!=EEvent::Evacuation ||
-        (AwardLoot(ClassId,T.Level,MapId,Defeated,Supplies) &&
-         FrontierFirstAid::Add(SmallLeft,SmallRight,LargeKits,
-            FrontierFirstAid::Open([](int A,int B){return FMath::RandRange(A,B);})));
+    bool Granted=true;
+    bool Created=false;
+    if (Event==EEvent::Evacuation)
+    {
+        // Freeze the first *committed* payout, independent of the current
+        // loadout, kills and team size. An aborted first draw is rolled back.
+        if (SavedReward) Granted=ApplyLoot(*SavedReward);
+        else
+        {
+            FFrontierMapReward First;
+            First.XP=XP;
+            First.Credits=CreditsEarned;
+            Granted=RollLoot(ClassId,T.Level,MapId,Defeated,Supplies,First) && ApplyLoot(First);
+            if (Granted && RewardKey!=INDEX_NONE)
+            {
+                FirstRewards.Add(RewardKey,MoveTemp(First));
+                Created=true;
+            }
+        }
+    }
     if (Granted && Store()) return true;
+    if (Created) FirstRewards.Remove(RewardKey);
     SmallLeft=OldLeft; SmallRight=OldRight; LargeKits=OldLarge;
     Items.SetNum(OldCount);
     Credits = OldCredits;
@@ -437,7 +456,7 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimCoop(const FrontierPersonalLo
     Observe(25+Result.Map,true);
     PaidMatches.Add(Result.Match);
     if (Record(Result.Role,EEvent::Evacuation,Result.XP,Result.Credits,Result.Map,&Defeated,
-        Result.Supplies)) return EClaim::Granted;
+        Result.Supplies,RewardSlot(Result.Map,ERewardMode::Coop))) return EClaim::Granted;
     PaidMatches.Remove(Result.Match);
     Track=Before;
     Encounters=Journal;
@@ -445,7 +464,8 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimCoop(const FrontierPersonalLo
     return EClaim::Failed;
 }
 
-FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int32 Role,int32 Variant,bool bEligible)
+FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int32 Role,int32 Variant,bool bEligible,
+    int32 RewardKey)
 {
     using namespace FrontierPersonalLoot;
     if (!bEligible) return EClaim::Ineligible;
@@ -455,17 +475,22 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int3
     if (bReadOnly || Track.Chests==MAX_int32 || Items.Num()>=32768) return EClaim::Failed;
     // This is a match-owner entry point. Browsing the gallery, solo and PvE
     // cannot grant an exclusive item or progress a PvP chest counter.
-    const FString Model=PvPId(Variant,FrontierStash::ArmorWeights[Role]);
-    const auto* Template=Library(PvPGrade).FindByPredicate(
-        [&Model](const FFrontierItem& Pick){ return Pick.Id==Model; });
-    if (!Template) return EClaim::Failed;
-    auto& Item=Items.Emplace_GetRef(*Template);
-    Item.bPending=true;
-    Item.InstanceId=FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const auto* Previous=FirstRewards.Find(RewardKey);
+    FFrontierMapReward First;
+    if (!Previous)
+    {
+        First.Grade=PvPGrade;
+        First.Models.Add(PvPId(Variant,FrontierStash::ArmorWeights[Role]));
+    }
+    const auto& Reward=Previous?*Previous:First;
+    if (Reward.Models.Num()!=1 || !GrantModels(Reward)) return EClaim::Failed;
+    const bool Created=!Previous && RewardKey!=INDEX_NONE;
+    if (Created) FirstRewards.Add(RewardKey,MoveTemp(First));
     ++Track.Chests;
     ++Track.PvPChests;
     PaidMatches.Add(Match);
     if (Store()) return EClaim::Granted;
+    if (Created) FirstRewards.Remove(RewardKey);
     PaidMatches.Remove(Match);
     --Track.PvPChests;
     --Track.Chests;

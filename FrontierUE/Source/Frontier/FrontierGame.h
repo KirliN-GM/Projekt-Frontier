@@ -25,6 +25,7 @@
 #include "FrontierGame.generated.h"
 
 class AFrontierPilot;
+struct FFrontierLink;
 class UFrontierMenuSave;
 class UFrontierCareer;
 class UTexture2D;
@@ -58,6 +59,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTexture2D> ClassPortrait;
     int32 PortraitOwner=INDEX_NONE;
     friend struct FFrontierPatrol;
+    friend struct FFrontierLink;
     friend struct FFrontierField;
     friend struct FFrontierWorld;
     UPROPERTY() TObjectPtr<UTexture2D> GuideAtlas;
@@ -99,6 +101,10 @@ protected:
 
 private:
     friend class AFrontierHUD;
+    friend struct FFrontierLink;
+    TSharedPtr<FFrontierLink> Link;
+    float CollectionDelay=0,CollectionNotice=0;
+    int32 CollectionCount=0,Channel=1,LinkParty=3;
     friend class AFrontierMode;
     friend class AFrontierMissionState;
     friend struct FFrontierHit;

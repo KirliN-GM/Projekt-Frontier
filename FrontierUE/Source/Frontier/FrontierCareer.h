@@ -44,6 +44,23 @@ struct FRONTIER_API FFrontierItem
     FString Type(bool bEnglish) const;
 };
 
+// One immutable reward per map and mode. Never save a copy's mutable equipment
+// state, owner or serial here. The catalog supplies a fresh instance on replay.
+USTRUCT()
+struct FRONTIER_API FFrontierMapReward
+{
+    GENERATED_BODY()
+
+    UPROPERTY(SaveGame) int32 XP=0;
+    UPROPERTY(SaveGame) int32 Credits=0;
+    UPROPERTY(SaveGame) int32 Premium=0;
+    UPROPERTY(SaveGame) int32 Small=0;
+    UPROPERTY(SaveGame) int32 Large=0;
+    UPROPERTY(SaveGame) TArray<int32> Materials;
+    UPROPERTY(SaveGame) int32 Grade=0;
+    UPROPERTY(SaveGame) TArray<FString> Models;
+};
+
 // Builds reference the exact owned copy. An empty string is an intentionally empty mount.
 USTRUCT()
 struct FRONTIER_API FFrontierBuild
@@ -96,12 +113,15 @@ public:
     // name, class, roster index or session host. Never derived from a URL.
     FGuid OwnerId() const { return ProfileId; }
     bool HasSavedOwner() const { return Revision>0 && !bLegacyOwner && ProfileId.IsValid(); }
+    bool EnsureSavedOwner() { return !bReadOnly && (HasSavedOwner() || Store()); }
     bool IsTransientCareer() const;
     FrontierPersonalLoot::EClaim SpendKit(const FGuid& Owner,const FGuid& Run,int64 Action,int32 Slot,
         float& HP,float MaxHP);
     FrontierPersonalLoot::EClaim Settle(const FGuid& Owner,const FrontierPersonalLoot::FExtraction& Result,
         const TArray<int32>& Defeated,bool bSolo=false);
-    FrontierPersonalLoot::EClaim SettlePvP(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,bool bEligible);
+    FrontierPersonalLoot::EClaim SettlePvPMap(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,
+        bool bEligible,int32 Map,int32 TeamSize);
+    const FFrontierMapReward* MapReward(int32 Map,bool bSolo) const;
     const FFrontierCareerStats& ForRole(int32 RoleIndex) const;
     int32 GetCredits() const { return Credits; }
     int32 GetPremium() const { return Premium; }
@@ -156,6 +176,9 @@ public:
     bool RecordObjective(int32 RoleIndex);
     bool RecordBoss(int32 RoleIndex,int32 Mission=0);
 private:
+    // Legacy, mapless probes only. Playable runs go through the public
+    // Settle / SettlePvPMap transactions with a map and a unique receipt.
+    FrontierPersonalLoot::EClaim SettlePvP(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,bool bEligible);
     bool RecordEvacuation(int32 RoleIndex, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last,
         const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
     friend struct FFrontierWorld;
@@ -163,8 +186,11 @@ private:
     bool UseKit(int32 Slot,float& HP,float MaxHP);
     // Low-level grant paths are accessible only to the per-owner transaction.
     FrontierPersonalLoot::EClaim ClaimCoop(const FrontierPersonalLoot::FExtraction& Result,const TArray<int32>& Defeated);
-    FrontierPersonalLoot::EClaim ClaimPvP(const FString& Match,int32 Role,int32 Variant,bool bEligible);
+    FrontierPersonalLoot::EClaim ClaimPvP(const FString& Match,int32 Role,int32 Variant,bool bEligible,
+        int32 RewardKey=INDEX_NONE);
 
+    friend class FFrontierDeferredTest;
+    friend class FFrontierRecurringTest;
     friend class FFrontierDurabilityTest;
     friend class FFrontierRestartTest;
     friend class FFrontierLedgerTest;
@@ -172,6 +198,11 @@ private:
     bool bLegacyOwner=false;
     UPROPERTY(SaveGame) FGuid ProfileId;
     UPROPERTY(SaveGame) TMap<FGuid,int64> KitActions;
+    // Frozen room-independent keys, four modes per authored campaign map.
+    enum class ERewardMode : uint8 { Solo=0, Coop=1, PvP3=2, PvP5=3 };
+    static int32 RewardSlot(int32 Map,ERewardMode Mode) { return Map*4+int32(Mode); }
+    UPROPERTY(SaveGame) TMap<int32,FFrontierMapReward> FirstRewards;
+    bool ValidRewards() const;
     bool ValidLedger() const;
     friend class FFrontierForgeTest;
     friend class FFrontierBuildTest;
@@ -210,7 +241,9 @@ private:
 
     bool Valid() const;
     enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
-    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last, const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
+    bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0,
+        int32 MapId = FrontierMissions::Last,const TArray<int32>* Defeated = nullptr,int32 Supplies=0,
+        int32 RewardKey=INDEX_NONE);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;
@@ -228,7 +261,9 @@ private:
     void GrantBreacherStarter();
     bool MigrateWeapons();
     bool ValidStash() const;
-    bool AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies);
+    bool RollLoot(int32 Role,int32 Level,int32 MapId,const TArray<int32>* Defeated,int32 Supplies,FFrontierMapReward& Reward) const;
+    bool ApplyLoot(const FFrontierMapReward& Reward);
+    bool GrantModels(const FFrontierMapReward& Reward);
     static UFrontierCareer* ReadSlot(const FString& Base,TArray<uint8>* RepairImage=nullptr);
     bool Store();
 };

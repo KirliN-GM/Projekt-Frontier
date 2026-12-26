@@ -4,7 +4,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
     using V=ECrewUI;
     auto& Desk=Pilot.Lobby;
     auto& Rules=Pilot.NetworkDesk->Directory;
-    const int32 Who=Pilot.NetworkDesk->Acting;
+    constexpr int32 Who=1;
     const auto Current=Rules.Room(Rules.RoomOf(Who));
     const auto Rooms=Rules.List();
     auto SectorName=[&](int32 Id)
@@ -17,16 +17,15 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
     Box(0,0,1440,83,Night);
     Box(0,80,1440,2,Edge);
     Box(0,80,286,2,Aqua);
-    Text(L(TEXT("KOOPERACJA"),TEXT("CO-OP")),38,29,270,24,White);
-    Text(L(TEXT("PvE    /    LOKALNIE  +  SI"),TEXT("PvE    /    LOCAL  +  AI")),40,59,260,14,Aqua);
-    Text(L(TEXT("PROFIL"),TEXT("SEAT")),312,39,89,14,Ice);
-    for(int32 Id=1;Id<=4;++Id)
-    {
-        const bool Pending=Rooms.ContainsByPredicate([&](const auto& R){return Rules.Invited(R.Id,Id);});
-        const float x=405+(Id-1)*192;
-        Button(A::CrewSeat,Callsign(Id),x,14,182,52,false,Id==Who,Id);
-        if(Pending) { Box(x+2,61,178,4,Gold); Icon(I::Mail,x+165,26,18,Gold); }
-    }
+    const bool Prototype=Desk.Mode==V::Network;
+    Text(Prototype?L(TEXT("GRA LOKALNA"),TEXT("LOCAL MATCH")):
+        L(TEXT("KOOPERACJA"),TEXT("CO-OP")),38,29,270,24,White);
+    Text(Prototype?L(TEXT("PROTOTYP   /   WINDOWS"),TEXT("PROTOTYPE   /   WINDOWS")):
+        L(TEXT("PvE    /    LOKALNIE  +  SI"),TEXT("PvE    /    LOCAL  +  AI")),40,59,260,14,Aqua);
+    Text(L(TEXT("TWÓJ PILOT"),TEXT("YOUR PILOT")),326,39,140,14,Ice);
+    Text(Callsign(Who),479,39,350,20,White);
+    if(Current.Id) Text(RoleLabel(Rules.Member(Who).Role),855,39,303,18,Aqua,1);
+    else if(Prototype && Data.Classes.IsValidIndex(D.Role)) Text(RoleLabel(D.Role),855,39,303,18,Aqua,1);
     Button(A::CrewBack,L(TEXT("WRÓĆ"),TEXT("BACK")),1210,14,192,52);
     const auto Page=Desk.Mode;
     const bool Host=Current.Host==Who;
@@ -58,11 +57,11 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
                 L(TEXT("DOŁĄCZ"),TEXT("JOIN")),598,y+19,198,58,Inv && Enabled,Mine,R.Id);
         }
         Box(873,111,530,570,Panel); EdgeBox(873,111,530,570,Edge);
-        Text(L(TEXT("JEDEN EKRAN  /  3 MIEJSCA"),TEXT("ONE SCREEN  /  3 SEATS")),905,157,460,20,Gold);
-        Text(L(TEXT("Przełączaj profile u góry, aby dołączyć"),TEXT("Switch seats above to join the squad")),905,218,460,18,White,0,false);
-        Text(L(TEXT("do zespołu lub odebrać zaproszenie."),TEXT("or accept an invitation.")),905,253,460,18,White,0,false);
-        Text(L(TEXT("W misji gracz steruje pierwszym profilem."),TEXT("You control the first profile in combat.")),905,314,460,18,White,0,false);
-        Text(L(TEXT("Pozostałymi pilotami kieruje gra."),TEXT("AI controls the other pilots.")),905,349,460,18,White,0,false);
+        Text(L(TEXT("TY   +   DWÓCH PILOTÓW SI"),TEXT("YOU   +   TWO AI PILOTS")),905,157,460,20,Gold);
+        Text(L(TEXT("Zaproś pilotów SI z lobby."),TEXT("Invite AI pilots from the lobby.")),905,218,460,18,White,0,false);
+        Text(L(TEXT("Dołączą automatycznie."),TEXT("They join automatically.")),905,253,460,18,White,0,false);
+        Text(L(TEXT("Sterujesz tylko swoim pilotem."),TEXT("You control only your pilot.")),905,314,460,18,White,0,false);
+        Text(L(TEXT("Po utracie żyć obserwujesz drużynę."),TEXT("Watch your squad when you run out of lives.")),905,349,460,18,White,0,false);
         Box(905,392,456,1,Edge);
         const TCHAR* LinesPL[]={TEXT("3 życia na pilota"),TEXT("3 etapy i punkty odrodzenia"),TEXT("Osobna skrzynia dla każdego"),TEXT("Status nie zatrzymuje walki")};
         const TCHAR* LinesEN[]={TEXT("3 lives per pilot"),TEXT("3 stages and checkpoints"),TEXT("A personal chest for each pilot"),TEXT("Status keeps combat running")};
@@ -72,9 +71,54 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
             Text(EN?LinesEN[IRow]:LinesPL[IRow],939,443+IRow*56,425,17,Ice);
         }
         Button(A::CrewLoot,L(TEXT("NAGRODY  /  PVP"),TEXT("REWARDS  /  PVP")),36,728,284,60);
+#if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
+        if(!Current.Id && !Rules.Ban(Who))
+            Button(A::CrewNet,L(TEXT("PvE  /  PvP     ·     PROTOTYP NA JEDNYM PC"),
+                TEXT("PvE  /  PvP     ·     SINGLE-PC PROTOTYPE")),340,728,502,60);
+#endif
         if(Rules.Ban(Who)) Text(L(TEXT("Blokada dołączenia   "),TEXT("Rejoin in "))+FString::FromInt(Rules.Ban(Who))+TEXT(" s"),930,758,465,22,Gold,1);
         else if(!Current.Id) Button(A::CrewNew,L(TEXT("UTWÓRZ LOBBY"),TEXT("CREATE LOBBY")),1062,723,340,64,true);
     }
+#if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
+    else if(Page==V::Network)
+    {
+        Box(36,111,806,570,Panel); EdgeBox(36,111,806,570,Edge);
+        Box(873,111,530,570,Panel); EdgeBox(873,111,530,570,Edge);
+        Text(L(TEXT("TRYB WALKI"),TEXT("MATCH TYPE")),68,158,710,23,White);
+        const int32 Counts[]={2,3,6,10};
+        const TCHAR* Labels[]={TEXT("PvE   /   2"),TEXT("PvE   /   3"),TEXT("PvP   /   3v3"),TEXT("PvP   /   5v5")};
+        for(int32 N=0;N<4;++N)
+            Button(A::CrewSize,Labels[N],68+N*189,197,174,64,false,Pilot.LinkParty==Counts[N],Counts[N]);
+        Text(L(TEXT("MAPA"),TEXT("MAP")),68,313,694,17,Ice);
+        Box(68,344,741,67,Glass);
+        Button(A::CrewMap,TEXT("<"),68,344,76,67,false,false,-1);
+        Text(SectorName(Desk.Map),158,377,560,20,Aqua,.5f);
+        Button(A::CrewMap,TEXT(">"),733,344,76,67,false,false,1);
+        Text(L(TEXT("KANAŁ"),TEXT("CHANNEL")),68,466,694,17,Ice);
+        for(int32 N=1;N<=8;++N)
+            Button(A::CrewChannel,FString::FromInt(N),68+(N-1)*94,500,83,60,false,Pilot.Channel==N,N);
+        Text(L(TEXT("Każdy gracz wybiera ten sam tryb, mapę i kanał."),
+            TEXT("All players must select the same match type, map and channel.")),68,618,741,18,White,0,false);
+        Text(L(TEXT("JEDEN KOMPUTER"),TEXT("ONE COMPUTER")),905,158,460,22,Gold);
+        Text(L(TEXT("Krótka walka na wybranej mapie."),TEXT("A skirmish on the selected map.")),905,210,460,18,White,0,false);
+        Text(L(TEXT("Uruchom grę osobno dla każdego gracza."),TEXT("Launch one game process per player.")),905,250,460,17,White,0,false);
+        Text(L(TEXT("Każdy potrzebuje własnego profilu."),TEXT("Each player needs a separate profile.")),905,284,460,17,White,0,false);
+        Text(L(TEXT("Założyciel uruchamia serwer w tle."),TEXT("The host starts a background server.")),905,318,460,17,White,0,false);
+        Box(905,360,464,1,Edge);
+        Text(L(TEXT("STEROWANIE"),TEXT("CONTROLS")),905,406,460,17,Ice);
+        const TCHAR* Keys[]={TEXT("WASD"),TEXT("Q  /  E"),EN?TEXT("SPACE"):TEXT("SPACJA"),TEXT("ESC")};
+        const TCHAR* PLControls[]={TEXT("Ruch"),TEXT("Obrót / zmiana obserwowanego"),TEXT("Strzał"),TEXT("Wyjście")};
+        const TCHAR* ENControls[]={TEXT("Move"),TEXT("Turn / switch teammate"),TEXT("Fire"),TEXT("Leave")};
+        for(int32 N=0;N<4;++N)
+        {
+            Text(Keys[N],905,458+N*53,108,16,Aqua);
+            Text(EN?ENControls[N]:PLControls[N],1022,458+N*53,347,16,White,0,false);
+        }
+        const bool Ready=!Current.Id && !Rules.Ban(Who) && Data.Classes.IsValidIndex(D.Role);
+        Button(Ready?A::CrewConnect:A::None,L(TEXT("UTWÓRZ MECZ"),TEXT("CREATE MATCH")),36,728,385,60,Ready,false,1);
+        Button(Ready?A::CrewConnect:A::None,L(TEXT("DOŁĄCZ"),TEXT("JOIN MATCH")),441,728,401,60,false,false,0);
+    }
+#endif
     else if(Page==V::Create || Page==V::Pin)
     {
         const bool Join=Page==V::Pin;
@@ -133,9 +177,9 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
                     DrawTexture(Body,X+x*S,Y+y*S,364*S,(h-68)*S,0,0,1,(h-68)*.75f/364,FLinearColor::White,BLEND_Opaque);
                 Box(x,y,364,4,Tint);
                 Box(x,y+4,364,36,Glass);
-                Text(Slot==0?L(TEXT("ZAŁOŻYCIEL"),TEXT("HOST")):L(TEXT("PILOT"),TEXT("PILOT")),x+13,y+22,158,14,Tint);
+                Text(Slot==0?L(TEXT("ZAŁOŻYCIEL"),TEXT("HOST")):L(TEXT("PILOT SI"),TEXT("AI PILOT")),x+13,y+22,158,14,Tint);
                 if(Host && Slot>0) Button(A::CrewKick,L(TEXT("USUŃ"),TEXT("KICK")),x+244,y+4,120,43,false,false,Member.Id);
-                if(Member.Id==Who) Text(L(TEXT("WYBRANO"),TEXT("SELECTED")),x+174,y+22,175,14,White,1);
+                if(Member.Id==Who) Text(L(TEXT("TY"),TEXT("YOU")),x+174,y+22,175,14,White,1);
                 Text(Member.Name,x+12,y+h-45,340,19,White,.5f);
                 Text(RoleLabel(Member.Role),x+12,y+h-17,340,15,Tint,.5f);
             }
@@ -154,21 +198,23 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         Button(A::CrewLeave,L(TEXT("OPUŚĆ LOBBY"),TEXT("LEAVE LOBBY")),36,729,237,58);
         Button(A::CrewBoard,L(TEXT("LISTA"),TEXT("LIST")),288,729,164,58);
         if(Host && Rules.RoomOf(1)==Current.Id) Button(A::CrewStart,L(TEXT("START MISJI"),TEXT("DEPLOY")),1093,722,310,65,true);
-        else Text(Host?L(TEXT("Zaproś pierwszy profil"),TEXT("Invite the first profile")):L(TEXT("Czekasz na założyciela"),TEXT("Waiting for host")),985,758,410,17,Gold,1);
+        else Text(L(TEXT("Czekasz na założyciela"),TEXT("Waiting for host")),985,758,410,17,Gold,1);
     }
     else if(Page==V::Invite)
     {
         Box(290,162,860,485,Panel); EdgeBox(290,162,860,485,Edge);
-        Text(L(TEXT("ZAPROŚ DO DRUŻYNY"),TEXT("INVITE TO SQUAD")),337,230,769,28,White);
+        Text(L(TEXT("ZAPROŚ PILOTA SI"),TEXT("INVITE AN AI PILOT")),337,230,769,28,White);
         for(int32 Row=0;Row<2;++Row)
         {
-            const int32 Id=Row==0?((Who-1)^1)+1:((Who-1)^2)+1;
+            const int32 Id=Row==0?2:3;
             const float y=303+Row*101;
             Text(Row==0?L(TEXT("ZNAJOMI"),TEXT("FRIENDS")):L(TEXT("GILDIA"),TEXT("GUILD")),337,y+28,190,17,Ice);
             Text(Callsign(Id),531,y+28,257,19,White);
-            Button(A::CrewOffer,Rules.Invited(Current.Id,Id)?L(TEXT("ZAPROSZONO"),TEXT("INVITED")):L(TEXT("ZAPROŚ"),TEXT("INVITE")),817,y,281,57,false,Rules.Invited(Current.Id,Id),Row==0?Id:-Id);
+            const bool Joined=Rules.RoomOf(Id)==Current.Id;
+            Button(Joined || Current.Members.Num()>=3?A::None:A::CrewOffer,Joined?L(TEXT("W DRUŻYNIE"),TEXT("IN SQUAD")):L(TEXT("ZAPROŚ"),TEXT("INVITE")),817,y,281,57,false,Joined,Row==0?Id:-Id);
         }
-        Button(A::CrewNick,L(TEXT("ZAPROŚ PO NICKU"),TEXT("INVITE BY NAME")),337,539,761,62,true);
+        if(Current.Members.Num()>=3) Button(A::CrewBack,L(TEXT("WRÓĆ DO LOBBY"),TEXT("BACK TO LOBBY")),337,539,761,62,true);
+        else Button(A::CrewNick,L(TEXT("ZAPROŚ PO NICKU"),TEXT("INVITE BY NAME"))+FString(TEXT("   /   "))+Callsign(4),337,539,761,62,true);
     }
     else if(Page==V::Loot)
     {
@@ -182,7 +228,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
             Text(FrontierPersonalLoot::PvPChest(N,EN),x+131,y+67,261,21,White);
             Text(FrontierPersonalLoot::PvPItem(N,EN),x+131,y+112,261,16,Aqua);
         }
-        Text(L(TEXT("Podgląd kolekcji. Te przedmioty będą dostępne wyłącznie w trybie PVP."),TEXT("Collection preview. These items will only drop in PVP.")),81,671,1281,18,Ice,.5f);
+        Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,671,1281,18,Ice,.5f);
     }
     if(!Desk.Notice.IsEmpty())
     {

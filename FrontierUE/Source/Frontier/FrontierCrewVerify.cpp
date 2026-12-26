@@ -1,6 +1,11 @@
 #include "FrontierGame.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "FrontierWatch.h"
+#include "FrontierBotRuns.h"
+#include "Engine/GameInstance.h"
+#include "Misc/Paths.h"
+#include "FrontierDeferred.h"
 #include "FrontierCareer.h"
 #include "FrontierMenuSave.h"
 #include "FrontierField.h"
@@ -22,7 +27,8 @@ void AFrontierPilot::VerifyCrew()
     const TCHAR* Args=FCommandLine::Get();
     const bool TestUI=FParse::Param(Args,TEXT("FrontierLobbyTest"));
     const bool TestLife=bCheckRun && FParse::Param(Args,TEXT("FrontierCrewLife"));
-    if (!TestUI && !TestLife) { CrewFrame=-1; return; }
+    const bool TestBots=bCheckRun && FParse::Param(Args,TEXT("FrontierBotPersistence"));
+    if (!TestUI && !TestLife && !TestBots) { CrewFrame=-1; return; }
     auto Check=[&](bool OK,const TCHAR* Reason)
     {
         if (!OK && CrewFrame>=0)
@@ -36,8 +42,75 @@ void AFrontierPilot::VerifyCrew()
     if (CrewFrame==0)
     {
         FString SaveRoot;
-        if (!Check(TestUI!=TestLife && FParse::Value(Args,TEXT("UserDir="),SaveRoot)
+        if (!Check(int32(TestUI)+int32(TestLife)+int32(TestBots)==1 && FParse::Value(Args,TEXT("UserDir="),SaveRoot)
             && !SaveRoot.IsEmpty() && !GIsEditor,TEXT("use CheckCoop.ps1 with a dedicated UserDir"))) return;
+        if(TestBots)
+        {
+            FPaths::NormalizeDirectoryName(SaveRoot);
+            if(!Check(!FPaths::IsRelative(SaveRoot) && FPaths::GetCleanFilename(SaveRoot).StartsWith(TEXT("C9Bots-")) &&
+                FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),SaveRoot) &&
+                !CoopSize() && Career && !Career->IsTransientCareer(),TEXT("invalid bot persistence profile"))) return;
+        }
+    }
+    if(TestBots)
+    {
+        // Two deterministic late-room fixtures, one survivor and one wipe.
+        // The first process closes before either battle reaches its outcome.
+        ++CrewFrame;
+        if(CrewFrame==1)
+        {
+            const bool Read=FParse::Param(Args,TEXT("FrontierBotResume"));
+            if(!Read)
+            {
+                auto* Jobs=GetGameInstance()->GetSubsystem<UFrontierBotRuns>();
+                if(!Check(Jobs && !Career->HasSavedOwner(),TEXT("expected a fresh bot test profile"))) return;
+                for(int32 I=0;I<2;++I)
+                {
+                    FFrontierBotRun Job;
+                    Job.Ticket={Career->OwnerId(),FGuid::NewGuid(),I?15:1,I?2:5,2,0,false};
+                    Job.Transit=5.f;
+                    Job.Reward.XP=35;
+                    Job.Reward.Credits=55;
+                    Job.Reward.Objectives=1;
+                    Job.Enemies.Add({1,1,I?120.f:5.f,0.f});
+                    auto& Fighter=Job.Bots.AddDefaulted_GetRef();
+                    Fighter.HP=Fighter.MaxHP=I?1.f:100.f;
+                    Fighter.Lives=1;
+                    Fighter.Hit=20;
+                    Fighter.Rate=5;
+                    Fighter.Delay=I?10.f:0.f;
+                    Fighter.Capacity=Fighter.Ammo=3;
+                    Fighter.Reload=1.f;
+                    if(!Check(Jobs->Detach(*Career,MoveTemp(Job)),TEXT("could not queue bot battle"))) return;
+                }
+            }
+            const auto Pending=FrontierDeferred::Collect(*Career);
+            if(!Check(Pending.Waiting==2 && !Pending.Granted && !Pending.Lost && !Pending.Failed &&
+                !Career->ForRole(5).Chests && !Career->ForRole(2).Chests,TEXT("premature bot settlement"))) return;
+            if(!Read)
+            {
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_BOT_SAVED PASS waiting=2 rewards=0"));
+                CrewFrame=-1;
+                FPlatformMisc::RequestExit(false);
+            }
+        }
+        else if(CrewFrame==300)
+        {
+            const auto End=FrontierDeferred::Collect(*Career);
+            auto* Reloaded=UFrontierCareer::Read();
+            if(!Check(End.Granted==1 && End.Lost==1 && !End.Waiting && !End.Failed && Reloaded &&
+                Reloaded->OwnerId()==Career->OwnerId() && Reloaded->ForRole(5).Chests==1 &&
+                Reloaded->ForRole(5).Deaths==3 && !Reloaded->ForRole(2).Chests &&
+                Reloaded->MapReward(1,false) && !Reloaded->MapReward(15,false),
+                TEXT("restarted battles did not settle to original role"))) return;
+            const auto Repeat=FrontierDeferred::Collect(*Reloaded);
+            if(!Check(!Repeat.Granted && !Repeat.Lost && !Repeat.Already && !Repeat.Waiting && !Repeat.Failed,
+                TEXT("duplicate settlement after save reload"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_BOT_RESUME PASS won=1 lost=1 chests=1 duplicate=0 deaths=3"));
+            CrewFrame=-1;
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
     }
     if (!Check(NetworkDesk && !bCareerWriteError && !Deck.bSaveError,TEXT("session or save failure")) || Shared->Shuttle) return;
     auto& Service=*NetworkDesk;
@@ -169,6 +242,23 @@ void AFrontierPilot::VerifyCrew()
                 (Shared->Crew.Checkpoint-Campaign.Spawn).Size2D()>=200.,TEXT("checkpoint event"));
             break;
         }
+        case 287:
+            if(!Check(Shared->Crew.CanCycle && Shared->Crew.Watching==1 && CanEndObservation() &&
+                !CanAcceptInput(),TEXT("observer controls not ready"))) return;
+            Shared->Crew.WatchStep=FrontierWatch::TapDirection(FrontierWatch::ButtonOffset,FrontierWatch::ButtonY);
+            break;
+        case 288:
+        case 290:
+            if(!Check(Shared->Crew.Watching==2 && !CanAcceptInput() && ActiveAccount()==1 &&
+                !Shared->Pilots[2]->GetController(),TEXT("observer next or persistent selection"))) return;
+            if(CrewFrame==290) Shared->Crew.WatchStep=FrontierWatch::TapDirection(
+                -FrontierWatch::ButtonOffset,FrontierWatch::ButtonY);
+            break;
+        case 292:
+            if(!Check(Shared->Crew.Watching==1 && ActiveAccount()==1 && !CanAcceptInput(),
+                TEXT("previous camera changed owner"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_WATCH cycle=1 persistent=1 control=0"));
+            break;
         case 294:
         {
             auto* Original=Shared->Member(1);
@@ -230,12 +320,12 @@ void AFrontierPilot::VerifyCrew()
                 !CanAcceptInput() && !Rules.Grace(1),TEXT("guest disconnect while observing"))) return;
             break;
         case 297:
-            if(!Check(Shared->Crew.Watching==2 && !Shared->Crew.Status && ActiveAccount()==1 &&
+            if(!Check(Shared->Crew.Watching==2 && !Shared->Crew.CanCycle && !Shared->Crew.Status && ActiveAccount()==1 &&
                 !CanAcceptInput() && Rules.Reconnect(2) && !CanAcceptInput() &&
                 Rules.Disconnect(1) && !CanEndObservation(),TEXT("guest reconnect transferred authority"))) return;
             break;
         case 300:
-            if(!Check(Shared->Crew.Status && Rules.Grace(1) && !CanAcceptInput() && Rules.Reconnect(1) &&
+            if(!Check(Shared->Crew.Status && Shared->Crew.Watching==2 && Rules.Grace(1) && !CanAcceptInput() && Rules.Reconnect(1) &&
                 !CanAcceptInput() && !Rules.Member(1).Lives && CanEndObservation(),TEXT("observer rejoin"))) return;
             Shot(TEXT("observer-status"));
             break;
@@ -257,10 +347,18 @@ void AFrontierPilot::VerifyCrew()
         case 305:
             if(ExitTest)
             {
+                FGuid Run;
+                if(!Check(FGuid::Parse(CoopRunId(),Run),TEXT("missing spectator ticket id"))) return;
+                const FrontierDeferred::FTicket Ticket{Career->OwnerId(),Run,Shared->MapId,RoleIndex,3,0,false};
                 if(!Check(!Rules.RoomOf(2) && Rules.Ban(2)>0 && !CoopAllyAlive(1) && Shared->Crew.Seat[1].HP<=0 &&
                     Shared->Crew.Watching==2 && Rules.CanAct(3) && ActiveAccount()==1 && !CanAcceptInput() &&
-                    EndLocalObservation() && !EndLocalObservation() && Shared->bFinal && Shared->Settlements==1 &&
-                    !bChest && !CanClaimCoop() && !Rules.Ban(1),TEXT("local observation exit or guest timeout"))) return;
+                    EndLocalObservation() && !EndLocalObservation() && !Shared->bFinal && !Shared->Settlements &&
+                    !bChest && !CanClaimCoop() && !Rules.Ban(1) && !Rules.RoomOf(1) && !Rules.RoomOf(3) &&
+                    FrontierDeferred::Pending(Ticket) && Rules.Create(1,Shared->MapId,1) &&
+                    Rules.Join(3,Rules.RoomOf(1),0) && Rules.Leave(3) && Rules.Leave(1),
+                    TEXT("local observation exit, pending payout or instant matchmaking"))) return;
+                Deck.bTravel=true;
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_WATCH deferred=1 requeue=1 premature=0"));
                 UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW_LIFE PASS lives=0 retries=2 guest_idle_hit=1 checkpoint=1 observer=1 control=1 guest_rejoin=1 guest_timeout=1 exit=1 rewards=0"));
                 CrewFrame=-1;
             }
@@ -408,6 +506,31 @@ void AFrontierPilot::VerifyCrew()
     switch (CrewFrame)
     {
     case 5: Click(A::CrewOpen); break;
+#if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
+    case 6: Click(A::CrewNet); break;
+    case 7:
+        if(!Check(Lobby.Mode==V::Network && Target(A::CrewSize,2)!=INDEX_NONE &&
+            Target(A::CrewSize,3)!=INDEX_NONE && Target(A::CrewSize,6)!=INDEX_NONE &&
+            Target(A::CrewSize,10)!=INDEX_NONE && Target(A::CrewMap,1)!=INDEX_NONE &&
+            Target(A::CrewConnect,0)!=INDEX_NONE && Target(A::CrewConnect,1)!=INDEX_NONE,
+            TEXT("C9 local match controls"))) return;
+        for(int32 N=1;N<=8;++N) if(Target(A::CrewChannel,N)==INDEX_NONE) return;
+        Click(A::CrewSize,10);
+        CoopAction(A::CrewChannel,8);
+        CoopAction(A::CrewMap,-1);
+        CoopAction(A::CrewChannel,9);
+        CoopAction(A::CrewSize,4);
+        if(!Check(LinkParty==10 && Channel==8 && Lobby.Map==15 && !Deck.bTravel,
+            TEXT("C9 channel, team size or map bounds"))) return;
+        CoopAction(A::CrewMap,1);
+        Shot(TEXT("local-link"));
+        break;
+    case 8:
+        if(!Check(Lobby.Map==1 && !RoomId,TEXT("C9 map wrap or accidental room creation"))) return;
+        Click(A::CrewBack);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_WATCH lobby=1 channels=8 formats=4"));
+        break;
+#endif
     case 9:
         if (!Check(Lobby.Mode==V::Board && !RoomId && Rules.List().IsEmpty(),TEXT("board not empty"))) return;
         Shot(TEXT("board")); break;
@@ -432,7 +555,8 @@ void AFrontierPilot::VerifyCrew()
         if(!Check(ActiveAccount()==1 && Rules.Member(1).Role==5 && Lobby.Mode==V::Lobby,TEXT("account switch"))) return;
         Click(A::CrewBoard); break;
     case 29:
-        if (!Check(Lobby.Mode==V::Board && Rules.List().Num()==1 && Rules.List()[0].bPrivate,
+        if (!Check(Lobby.Mode==V::Board && Rules.List().Num()==1 && Rules.List()[0].bPrivate &&
+            !Deck.Targets.ContainsByPredicate([](const FrontierDeck::FTarget& T){return T.Action==A::CrewNet;}),
             TEXT("private listing hidden"))) return;
         Shot(TEXT("locked-list")); break;
     case 30: Click(A::CrewJoin,RoomId); break;

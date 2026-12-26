@@ -1,4 +1,6 @@
 #include "FrontierGame.h"
+#include "FrontierLink.h"
+#include "FrontierWatch.h"
 #include "FrontierBalance.h"
 #include "FrontierStory.h"
 #include "FrontierReactions.h"
@@ -246,6 +248,16 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
             Block(Mid-221,18,4,54,HudSignalTint);
             Text(FString::Printf(TEXT("%s   /   %s"),L(TEXT("OBSERWACJA"),TEXT("SPECTATING")),*Focus),
                 Mid-210,45,420,17,HudPaperTint,.5f);
+            if (Crew.CanCycle)
+            {
+                for (int32 Step:{-1,1})
+                {
+                    const float Left=Mid+Step*FrontierWatch::ButtonOffset-FrontierWatch::HalfWidth;
+                    Block(Left,FrontierWatch::ButtonY-FrontierWatch::HalfHeight,FrontierWatch::HalfWidth*2,
+                        FrontierWatch::HalfHeight*2,HudSignalTint);
+                    Text(Step<0?TEXT("<  Q"):TEXT("E  >"),Left,FrontierWatch::ButtonY,FrontierWatch::HalfWidth*2,17,Ink,.5f);
+                }
+            }
             Block(W-214,18,196,54,HudSignalTint);
             Text(L(TEXT("STATUS  /  WYJŚCIE"),TEXT("STATUS  /  EXIT")),W-205,45,178,14,Ink,.5f);
         }
@@ -281,13 +293,15 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
         Button(0,L(TEXT("WRÓĆ DO MENU"),TEXT("BACK TO MENU")),HudSignalTint,Ink);
         return;
     }
-    const bool EndLocal=Pilot.CanEndObservation();
-    const FString Notice=Crew.Confirm && EndLocal?
-        L(TEXT("Zakończysz misję z botami bez nagród i bez kary."),TEXT("End this bot mission without rewards or a penalty.")):
+    const bool EndLocal=Pilot.CanEndObservation() || (Grace && !Directory.Member(1).Lives);
+    const FString Notice=Crew.WatchSaveFailed && EndLocal?
+        L(TEXT("Nie udało się zapisać misji. Spróbuj ponownie."),TEXT("Could not save your mission. Please retry.")):
+        Crew.Confirm && EndLocal?
+        L(TEXT("SI dokończy misję. Nagroda po zwycięstwie, bez kary za wyjście."),TEXT("AI will finish the mission. Reward on victory, no exit penalty.")):
         Crew.Confirm?
         L(TEXT("Stracisz nagrody i przez 3 minuty nie dołączysz do innej misji."),TEXT("You lose all rewards and cannot join another mission for 3 minutes.")):
         Grace?FString::Printf(TEXT("%s   %d s"),L(TEXT("Rozłączono. Czas na powrót"),TEXT("Disconnected. Time to rejoin")),Grace):
-        Crew.Spectating?L(TEXT("Brak żyć. Obserwujesz drużynę."),TEXT("Out of lives. You are watching your squad.")):
+        Crew.Spectating?L(TEXT("Obserwuj walkę lub wróć do menu, aby SI przejęła cele."),TEXT("Watch the fight or return to the menu to let AI handle objectives.")):
         L(TEXT("Misja trwa. Twoja postać nadal może otrzymać obrażenia."),TEXT("Mission in progress. Your character can still take damage."));
     Text(Notice,Mid-308,CY+85,616,14,Accent,.5f);
     const FLinearColor Disabled(.26f,.34f,.39f);
@@ -297,7 +311,7 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
     Button(0,Grace?L(TEXT("POŁĄCZ PONOWNIE"),TEXT("RECONNECT")):L(TEXT("ROZŁĄCZ (TEST)"),TEXT("TEST DISCONNECT")),
         Crew.Confirm?Row:Grace?Gold:Track,Crew.Confirm?Disabled:Grace?Ink:HudPaperTint);
     Button(1,Crew.Confirm?L(TEXT("POTWIERDŹ WYJŚCIE"),TEXT("CONFIRM LEAVE")):
-        EndLocal?L(TEXT("ZAKOŃCZ MISJĘ"),TEXT("END MISSION")):L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")),
+        EndLocal?L(TEXT("WRÓĆ DO MENU"),TEXT("BACK TO MENU")):L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")),
         Crew.Confirm?Danger:FLinearColor(.13f,.032f,.024f),Crew.Confirm?Ink:Danger);
 }
 
@@ -318,6 +332,7 @@ void AFrontierHUD::DrawHUD()
         Label(P->LoadError,20,20,Danger);
         return;
     }
+    if (FFrontierLink::Draw(*this,*P)) return;
     TrimMobileDeck(*P);
     if (P->Shared->Shuttle) { DrawFlight(*P); return; }
     if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }

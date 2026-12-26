@@ -52,6 +52,7 @@ public:
     bool Choose(int32 Id,int32 Role);
     bool Start(int32 Host);
     bool Leave(int32 Id);
+    bool DetachBots(int32 RoomId,int32 EliminatedOwner);
     bool Disconnect(int32 Id);
     bool Reconnect(int32 Id);
     bool Checkpoint(int32 RoomId,int32 Stage);

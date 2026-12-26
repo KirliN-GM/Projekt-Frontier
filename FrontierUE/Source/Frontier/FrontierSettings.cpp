@@ -304,6 +304,7 @@ void AFrontierPilot::MixMusic()
 
 void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
 {
+    Link.Reset();
     SetMenuBackdropHidden(false);
     CloseAccountEditor();
     if (MusicPlayer) MusicPlayer->Stop();

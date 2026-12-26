@@ -24,11 +24,64 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 9 | Prototyp sieci na Stratos | 0% | Uruchomić oddzielne procesy, najpierw dwóch klientów w jednej sesji, następnie trzech klientów i osobny serwer. |
-| 10 | Wspólna walka i umiejętności drużynowe | 10% | Towarzysze lokalni walczą ze wspólnymi celami. Zweryfikować sieciowo wsparcie Medyka i Technika, wybuchy, równoczesne trafienia i śmierć. |
-| 11 | Pełna misja kooperacyjna | 10% | Przećwiczono lokalne połączenie lobby i mapy. Potrzeba pełnego cyklu wieloosobowego, odtworzenia po awarii i rozliczenia kont. |
+| 9 | Prototyp sieci na mapach 1–15 | 95% | Windows na jednym PC. Gospodarz i klient oraz oddzielny serwer z trzema, sześcioma lub dziesięcioma klientami. Ruch, korekty, obserwacja i osobiste rozliczenia. Brakuje długiej sesji z ręcznym sterowaniem i testu przerwania procesu serwera. |
+| 10 | Wspólna walka i umiejętności drużynowe | 20% | Krótkie starcia rozstrzygają trafienia i eliminację na serwerze. Do integracji walka z kampanii, bossowie, zdolności, efekty, wsparcie Medyka i Technika oraz wybuchy. |
+| 11 | Pełna misja kooperacyjna | 15% | Działają przejścia między mapami i trwałe rozliczenia lokalne. Do wykonania pełna misja przez sieć, powrót po awarii i przenoszenie całego stanu świata. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## Punkt 9 · lokalne sesje na mapach 1–15
+
+Stan z 26 grudnia 2026 r. Wersja Windows Development. Wybierz **Kooperacja → PvE / PvP · Prototyp na jednym PC**. Wybierz mapę, skład i kanał, następnie **Utwórz mecz**. Proces serwera działa bez renderowania oraz bez miejsca gracza. Mecz zaczyna się po dołączeniu całego składu. Gospodarz może zakończyć obserwację bez zatrzymywania serwera. Wcześniejsze rozdziały opisują stan z czasu danego etapu.
+
+### Drugi gracz na tym samym komputerze
+
+Zwykłe uruchomienie drugiego okna na tym samym profilu nie tworzy drugiego gracza. Dołączając do gry utworzonej z głównego profilu, użyj odrębnego lokalnego profilu z numerem 2 lub wyższym. Numery profili nie przydzielają drużyn. Przykład dla mapy 4, składu PvE na 3 osoby i kanału 1, uruchamiany z folderu FrontierUE w PowerShell.
+
+```powershell
+.\Tools\StartLocalPilot.ps1 -Seat 2 -Map 4 -Party 3 -Channel 1 -Class 2
+.\Tools\StartLocalPilot.ps1 -Seat 3 -Map 4 -Party 3 -Channel 1 -Class 5
+```
+
+Warianty liczby graczy to 2 i 3 dla PvE oraz 6 i 10 dla PvP. Klasy mają indeksy 0–5. Opcja `-Menu` otwiera dany profil w menu. Sterowanie odbywa się w aktywnym oknie. Ruch obsługują WASD, obrót Q/E lub prawy przycisk myszy, a strzał spacja albo lewy przycisk. W prototypie używane są podstawowe statystyki klas. PvE to trzy fale na obszarze lądowania. W PvP gracze są przypisywani naprzemiennie do drużyn i walczą do utraty żyć przez drużynę lub do końca limitu 15 minut. W tym wariancie nie ma jeszcze terminali, pełnych celów kampanii, całej oprawy walki ani wyposażenia z kariery. Do gry z SI nadal służy **Utwórz lobby**.
+
+### Obserwacja i nagrody
+
+- Po trzeciej śmierci Q/E i strzałki na ekranie wybierają tylko podłączonych, żywych sojuszników. Kamera nie zmienia właściciela poleceń, konta ani klasy. Gdy nie ma odpowiedniego celu, kamera czeka na odrodzenie. Wyjście przez menu przy zerze żyć zapisuje żądanie nagrody i pozwala od razu zagrać w innej instancji, także na innym kanale. Dopóki gracz ma życie, potwierdzone opuszczenie trwającej walki odbiera nagrodę i nakłada blokadę 180 sekund.
+- Skrzynia PvE wymaga zwycięstwa. W PvP przyjęto nagrodę za udział do zakończenia meczu dla obu stron, także po wcześniejszym wyczerpaniu żyć. Wynik jest przypisany do pary profil–mecz. Serwer publikuje go po finale. Odbiór następuje w menu, po powrocie do gry lub podczas następnego rozliczenia. Powtórzenie komunikatu tylko potwierdza istniejący wpis. W profilu z SI dokończenie po wyjściu jest uproszczoną symulacją ocalałych, ich broni, życia i pozostałych sił przeciwnika. Po zamknięciu gry symulacja SI zostaje wznowiona przy kolejnym uruchomieniu profilu.
+- Wzorzec jest oddzielny dla każdego profilu, mapy i czterech trybów (solo, kooperacja, PvP 3 na 3, PvP 5 na 5). Pierwsza wypłata po aktualizacji ustala zawartość, ponieważ w starszym zapisie nie było historii losowań. Zmiana klasy nie zmienia skrzyni. Powtarzają się również brak przedmiotu lub apteczki oraz ograniczenia klasowe. Nowy egzemplarz ma własny numer. Wymiana każdego piątego fragmentu jest osobną operacją profilu. Ponowny odbiór tego samego wyniku nie daje drugiej nagrody.
+
+### Wyniki kontroli C9
+
+Ostatnia seria na tej samej wersji Windows zakończyła się wynikiem 60/60 scenariuszy na mapach 1–15. Wymuszono łącznie 180 śmierci, sprawdzono 315 korekt pozycji i 60 rozstrzygnięć. W tych próbach wymuszenie wyniku służy do sprawdzania komunikacji, widoku i nagród. Pełne misje kampanii przez sieć pozostają w C11.
+
+| Próba | Co sprawdzono |
+|---|---|
+| Gospodarz i drugi gracz z obrazem | 15/15 scenariuszy, w tym 30 korekt pozycji. Pierwsza próba podczas kompilacji modułu edytora przekroczyła limit na mapie 14. Po kompilacji powtórzono wszystkie 15 scenariuszy z tym samym limitem. |
+| Oddzielny serwer i klienci | Po 15/15 scenariuszy dla składów 3, 6 i 10. W każdej próbie wyeliminowany uczestnik wychodził przed finałem. Zapisano 45 żądań oczekujących. Wszystkie 45 rozliczono po wynikach, bez drugiej wypłaty. |
+| Sterowanie i kamera | Na 15 mapach w każdym z tych trzech składów skorygowano błąd przewidywanej pozycji we wszystkich 285 wystąpieniach gracza. W 5 na 5 sprawdzono czterech sojuszników i zawinięcie listy. Osobny test obu drużyn obejmuje wszystkie kombinacje żywych, martwych i odłączonych celów. |
+| Ponawianie | Przy pierwszym podejściu po zmianie formatu pakietów brakowało potwierdzenia na mapie 9. Po poprawce klient czeka na odpowiedź serwera i ponawia samo potwierdzenie. Kontrolne pominięcie pierwszej wiadomości po zapisie nie powoduje ponownego przyznania łupu. |
+| Rzeczywiste trafienia w prototypie | Dodatkowe automatyczne próby ze strzałami w Windows. Na mapie 4 serwer rozliczył 283 trafienia, jedną śmierć i trzy fale. Na mapie 1 w 3 na 3 rozliczył 49 trafień i dziewięć zgonów. W tej próbie dla powtarzalności strzelała tylko drużyna A. Te liczby nie służą ocenie balansu. |
+| Trwałość i zgodność | Test powtórek na 15 mapach i w czterech trybach. Dwa wyniki z SI po zamknięciu i wznowieniu gry dały jedno zwycięstwo, jedną porażkę i jedną skrzynię. Odzyskanie zapisu oraz dziennika po kontrolowanym uszkodzeniu przeszło sześć uruchomień. Sprawdzono cztery warianty i osiem kanałów w menu Windows. |
+| Zakres testów | 92/92 testy narzędzi projektu. W UE 41 wykonanych testów automatycznych zakończyło się pomyślnie. Pominięto opcjonalny import zewnętrznego zapisu. Nie testowano połączeń między komputerami, telefonu, internetu ani opóźnień operatora. |
+
+### Ograniczenia i odtwarzanie prób
+
+Procesy wymieniają dane wyłącznie przez UDP na 127.0.0.1. Lokalne pliki wyników wymagają wspólnego dysku. To prototyp z osobnym procesem Win64 bez obrazu, bez zdalnego uwierzytelniania, kont online czy dedykowanego pakietu UE Server. Nie należy wystawiać tego protokołu do sieci zewnętrznej. Gdy proces serwera zostanie przerwany przed publikacją, brakuje wyniku do odebrania. Przerwanie i odtworzenie całego żywego meczu pozostaje w C11. Symulowane rozłączenie z A1 i testy plików z A6 nie zastępują tej próby.
+
+Wszystkie próby używają osobnych profili. Wariant `-Travel` przechodzi przez kolejne mapy w tych samych procesach, `-Replay` wznawia klienta po zakończeniu meczu, a `-Combat` rozstrzyga wynik trafieniami. Test kontrolny bez tej ostatniej opcji wymusza trzy zgony oraz wynik. Włącza celowy błąd przewidywanej pozycji, powtórzenia poleceń, pominięcie pierwszego potwierdzenia wyniku oraz skrócony próg odległości do kontroli rzadszych aktualizacji. Dla realnej gry wynosi on 16 metrów. Co szósta aktualizacja przesyła również odległych aktywnych przeciwników. Zmiany życia i obecności sojuszników przechodzą bez tej redukcji.
+
+```powershell
+.\Tools\CheckLink.ps1 -Travel -Listen -Render
+.\Tools\CheckLink.ps1 -Travel -Party 3,6,10
+.\Tools\CheckLink.ps1 -Replay -Party 3 -Maps 4
+.\Tools\CheckLink.ps1 -Combat -Party 3 -Maps 4
+.\Tools\CheckLink.ps1 -Combat -Party 6 -Maps 1
+.\Tools\CheckCoop.ps1 -Life
+.\Tools\CheckCoop.ps1 -UI -MobilePreview
+.\Tools\CheckAuthority.ps1 -Mode Suite
+.\Tools\CheckCareer.ps1
+```
 
 ## Punkt 6 · kariera, przedmioty i wyłączne sterowanie własnym pilotem
 
@@ -245,7 +298,7 @@ W trybie misji człowiek i automat wysyłają te same typy poleceń. Sterowanie 
 2. Jeden pilot ma jeden strumień i jedno miejsce na próbkę ruchu w klatce. Powtórzone, stare, obce i niepoprawne polecenia są odrzucane. Pusta klatka nie powtarza ostrzału i zachowuje wysokość celowania. Zmiana prowadzonej postaci nadaje nowy strumień. Zwykłe odrodzenie zachowuje poprzedni numer.
 3. Terminale sprawdzają odległość i stan zadania w `FrontierConsole.cpp`. Okno statusu w kooperacji blokuje polecenia gracza. Zegar uniku, przeładowanie, zdolności i ataki przeciwników działają dalej. Pauza solo zachowuje swoje działanie.
 4. Sama symulacja nie odczytuje klawiszy, rozmiaru ekranu, ustawień kamery ani danych audio. Efekty opcjonalne są pomijane bez widoku. Wykrycie trafienia i uszkodzenie przeszkody nie zależą od utworzenia efektu wizualnego.
-5. Nadal obowiązuje jeden proces. Przed podłączeniem sieci potrzebne są jeden stan świata, przypisanie połączenia do gracza, walidacja żądań po stronie serwera i decyzje o obsłudze utraconych poleceń. Identyfikator strumienia nie potwierdza tożsamości.
+5. Testy A2 obejmowały jeden proces. C9 dodaje oddzielne klienty i serwer lokalny. Identyfikator strumienia nie potwierdza tożsamości.
 
 ### Odtwarzanie testu
 
@@ -309,7 +362,7 @@ W trakcie prób wykryto zastój przy bocznym terminalu statku. Zmiana odległoś
 
 ## Punkt 1 · obsługa w Windows
 
-W głównym menu wybierz **Kooperacja** albo klawisz **L**. Nagłówek pokazuje Twojego pilota. W obecnym prototypie możesz zaprosić do dwóch pilotów SI. Po wejściu do pokoju nie można przełączać profili.
+W głównym menu wybierz **Kooperacja** albo klawisz **L**. Nagłówek pokazuje Twojego pilota. W wariancie z SI możesz zaprosić do dwóch pilotów komputerowych. Po wejściu do pokoju nie można przełączać profili. Osobny przycisk otwiera prototyp opisany w C9.
 
 1. Utwórz pokój, wybierz mapę i ustaw dostęp. Dla prywatnego pokoju podaj trzy cyfry PIN.
 2. Wybierz własną klasę. Zaproś Mirę ze znajomych, Atlasa z gildii lub wpisz nick. Lokalny pilot SI przyjmie zaproszenie automatycznie.
@@ -320,12 +373,12 @@ W głównym menu wybierz **Kooperacja** albo klawisz **L**. Nagłówek pokazuje 
 ## Reguły przyjęte do prototypu
 
 - Wszystkie oczekujące lobby są widoczne. PIN dopuszcza zera wiodące. Indywidualne zaproszenie uprawnia do wejścia bez podawania kodu. Wyszukiwanie ignoruje wielkość liter, także polskich. Tylko gospodarz zaprasza, usuwa członków i rozpoczyna misję. Usunięty gracz może wrócić po kolejnym zaproszeniu. Po starcie skład jest zamknięty dla nowych osób.
-- Trzy życia oznaczają pierwsze wejście i dwa odrodzenia. Do pokonania pierwszej trójki obowiązuje punkt początkowy. Wskrzeszanie i przejmowanie innego pilota są wyłączone. Po ostatniej śmierci kamera śledzi ocalałego. Po wyczerpaniu żyć wszystkich uczestników następuje porażka. Prawo zakończenia obserwacji bez kary dotyczy tylko lokalnej gry z SI po utracie wszystkich własnych żyć.
+- Trzy życia oznaczają pierwsze wejście i dwa odrodzenia. Po trzeciej śmierci wolno zmieniać cel kamery wśród żywych i połączonych sojuszników lub od razu wyjść bez kary. Wskrzeszanie i przejmowanie innego pilota pozostają wyłączone. W PvE po wyczerpaniu żyć całej drużyny następuje porażka.
 - Kampania kooperacyjna obejmuje mapy 1–15. W każdym etapie na istniejących pozycjach przeciwników walczy jeden wzmocniony epicki dowódca i dwóch elitarnych strażników. Trzy kolejne komplety zabezpieczają przejścia i punkty odrodzenia. Po trzecim pozostaje dotychczasowy finał mapy. Wariant solo poza lobby zachowuje swoją trasę.
 - Liczba graczy przy starcie ustala wytrzymałość przeciwników na całą misję. Dla jednego gracza HP i pancerz wynoszą 100% wartości bazowej, dla dwóch 140%, dla trzech 170%. Dotyczy to również bossów i połączonej puli wytrzymałości zwykłych wrogów na powierzchni. Dowódca etapu zachowuje dodatkowe 25% wytrzymałości. Obrażenia ataków pozostają takie same.
-- Każdy uprawniony gracz otrzymuje własne losowanie ekwipunku. Skład drużyny nie mnoży nagród. Udane losowanie materiału daje jedną sztukę, pokonanie bossa zapewnia jedną sztukę. Liczba i rodzaj pokonanych przeciwników nadal mają znaczenie. Szanse na wyposażenie i jego rzadkość, zasady apteczek i waluty pozostają bez zmian.
-- Uczestnik zwycięskiej drużyny ma własną skrzynię. Na urządzeniu zapisywany jest profil użytkownika. Rozliczenia symulowanych gości są ulotne. Przedwczesne opuszczenie aktywnej misji oznacza utratę nagród oraz 180 sekund zakazu tworzenia i dołączania do lobby. Wyjście z poczekalni i porażka nie karzą. Brak połączenia pozwala powrócić przez 30 sekund. Postać pozostaje bezczynna i podatna na ataki. Gdy termin minie, zaczyna się taka sama kara. W lokalnym prototypie działa zegar sesji i zapis terminu kary po wyjściu. Zamknięcie procesu nie zachowuje aktywnego świata.
-- Sześć skrzyń PVP to sześć wariantów osobistej nagrody. Argus daje hełm, Citadel napierśnik, Drift buty, Torque rękawice, Stride spodnie i Relay plecak. Kolekcja jest oznaczona PVP, wyłączona z PvE i nie podnosi parametrów względem odpowiedników tej samej rzadkości. Dostępny jest podgląd oraz mechanizm rozliczania wyniku. Gra nie ma jeszcze meczów PvP.
+- Każdy uprawniony gracz otrzymuje własne pierwsze losowanie dla danej mapy i trybu. Ponowne ukończenie powtarza ten wynik. Skład drużyny nie mnoży nagród. Szanse na wyposażenie i jego rzadkość, zasady apteczek i waluty dotyczą pierwszego losowania.
+- Wyjście z trwającej misji z pozostałymi życiami oznacza utratę nagrody i blokadę na 180 sekund. Wyjście z poczekalni, wyczerpanie żyć i porażka nie karzą. W trybie z SI kontrolowane rozłączenie przed ostatnią śmiercią daje 30 sekund na powrót. Zamknięcie serwera C9 nie zachowuje aktywnego świata.
+- Sześć skrzyń PVP to sześć wariantów osobistej nagrody. Argus daje hełm, Citadel napierśnik, Drift buty, Torque rękawice, Stride spodnie i Relay plecak. Kolekcja jest oznaczona PVP, wyłączona z PvE i nie podnosi parametrów względem odpowiedników tej samej rzadkości. Mecze 3 na 3 i 5 na 5 działają w lokalnym prototypie C9.
 - Katalog pokoi, znajomi i gildie działają w obrębie jednego uruchomienia gry. Utrata połączenia w teście jest zdarzeniem kontrolowanym. Połączenia między urządzeniami, awarie procesu, migracja gospodarza między komputerami oraz weryfikacja uprawnień online wymagają serwera.
 
 ## Wyniki lokalne z 25.12.2026
