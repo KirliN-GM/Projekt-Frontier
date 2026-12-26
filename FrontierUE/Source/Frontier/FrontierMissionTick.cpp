@@ -10,7 +10,7 @@ void AFrontierPilot::Tick(float Seconds)
 {
     Super::Tick(Seconds);
     if (!Shared || !Shared->BeginFrame(*this,GFrameCounter)) return;
-    // Expire even an unconsumed input on pause, travel, takeover or death.
+    // Expire even an unconsumed input on pause, travel, observation or death.
     ON_SCOPE_EXIT { PilotGear->Commands.Discard(); FlushSounds(); };
     if (!bReady || !HasAuthority() || !FMath::IsFinite(Seconds) || Seconds<=0.f) return;
     // Never let one long suspended frame dispatch a backlog of combat.

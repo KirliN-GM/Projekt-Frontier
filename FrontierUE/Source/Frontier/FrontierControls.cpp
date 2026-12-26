@@ -563,8 +563,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
             Timer>0?Amber:White,1.28f*Factor,false);
     };
     const bool InCrew=!Editing && Pilot.CoopSize()>0;
-    // A surviving squad mate has no access to the owner's quick slots.
-    const bool PersonalKits=!InCrew || Pilot.Shared->Crew.Seat[0].Id==1;
+    const bool PersonalKits=!InCrew || (Pilot.ActiveAccount()==1 && !Pilot.Shared->Crew.Spectating);
     if(Editing || (Pilot.PilotGear->Life>0 && !Pilot.Shared->bCleared))
     for (int32 I=0;I<3;++I)
     {

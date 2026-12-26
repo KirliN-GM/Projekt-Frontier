@@ -193,8 +193,6 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
         if (!Pilot.Campaign.Classes.IsValidIndex(Seat.Role)) continue;
         const auto& Kit=Pilot.Campaign.Classes[Seat.Role];
         const auto* Found=Room.Members.FindByPredicate([&](const FFrontierMember& M){return M.Id==Seat.Id;});
-        // Membership stays keyed by account when control passes to another
-        // survivor. The original owner keeps their own name and portrait.
         const auto Member=Found?*Found:Directory.Member(Seat.Id);
         const bool Away=Member.bLeft || !Found;
         const float Current=Away || !Member.Lives?0.f:FMath::Max(0.f,I?Seat.HP:Pilot.PilotGear->Life);
@@ -217,7 +215,7 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
             (EN?Kit.NameEN:Kit.Name);
         const FString Life=FString::Printf(TEXT("%s %d/3"),L(TEXT("ŻYCIA"),TEXT("LIVES")),Away?0:Member.Lives);
         const float Center=Top+Height*.5f;
-        const FString Name=I==0 && Seat.Id!=1?Member.Name+L(TEXT("  ·  STERUJESZ"),TEXT("  ·  CONTROL")):Member.Name;
+        const FString& Name=Member.Name;
         if (Expanded)
         {
             Text(Name,Start,Center,163,14,HudPaperTint);
@@ -240,12 +238,23 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
     }
     if (!Expanded)
     {
-        if (Crew.Down>0)
+        if (Crew.Spectating)
+        {
+            const FString Focus=Crew.Watching>0 && Crew.Watching<Crew.Count?
+                Directory.Member(Crew.Seat[Crew.Watching].Id).Name:L(TEXT("Oczekiwanie na odrodzenie"),TEXT("Waiting for respawn"));
+            Block(Mid-221,18,442,54,HudPanelTint);
+            Block(Mid-221,18,4,54,HudSignalTint);
+            Text(FString::Printf(TEXT("%s   /   %s"),L(TEXT("OBSERWACJA"),TEXT("SPECTATING")),*Focus),
+                Mid-210,45,420,17,HudPaperTint,.5f);
+            Block(W-214,18,196,54,HudSignalTint);
+            Text(L(TEXT("STATUS  /  WYJŚCIE"),TEXT("STATUS  /  EXIT")),W-205,45,178,14,Ink,.5f);
+        }
+        else if (Crew.Down>0)
         {
             Block(Mid-218,CY+82,436,58,HudPanelTint);
             Block(Mid-218,CY+82,436*FMath::Clamp(1.f-Crew.Down*.5f,0.f,1.f),4,Gold);
             const bool Out=Directory.Member(Crew.Seat[0].Id).Lives<=0;
-            Text(FString::Printf(TEXT("%s    %.1f s"),Out?L(TEXT("Zmiana operatora za"),TEXT("Switching operator in")):
+            Text(FString::Printf(TEXT("%s    %.1f s"),Out?L(TEXT("Obserwacja za"),TEXT("Spectating in")):
                 L(TEXT("Odrodzenie za"),TEXT("Respawning in")),Crew.Down),Mid-205,CY+112,410,17,Gold,.5f);
         }
         else if (Crew.Message>0 && Crew.Stage>0)
@@ -272,18 +281,23 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
         Button(0,L(TEXT("WRÓĆ DO MENU"),TEXT("BACK TO MENU")),HudSignalTint,Ink);
         return;
     }
-    const FString Notice=Crew.Confirm?
+    const bool EndLocal=Pilot.CanEndObservation();
+    const FString Notice=Crew.Confirm && EndLocal?
+        L(TEXT("Zakończysz misję z botami bez nagród i bez kary."),TEXT("End this bot mission without rewards or a penalty.")):
+        Crew.Confirm?
         L(TEXT("Stracisz nagrody i przez 3 minuty nie dołączysz do innej misji."),TEXT("You lose all rewards and cannot join another mission for 3 minutes.")):
         Grace?FString::Printf(TEXT("%s   %d s"),L(TEXT("Rozłączono. Czas na powrót"),TEXT("Disconnected. Time to rejoin")),Grace):
+        Crew.Spectating?L(TEXT("Brak żyć. Obserwujesz drużynę."),TEXT("Out of lives. You are watching your squad.")):
         L(TEXT("Misja trwa. Twoja postać nadal może otrzymać obrażenia."),TEXT("Mission in progress. Your character can still take damage."));
     Text(Notice,Mid-308,CY+85,616,14,Accent,.5f);
     const FLinearColor Disabled(.26f,.34f,.39f);
     const bool CanResume=!Grace || Crew.Confirm;
-    Button(-1,Crew.Confirm?L(TEXT("ANULUJ"),TEXT("CANCEL")):L(TEXT("WRÓĆ DO GRY"),TEXT("RESUME")),
+    Button(-1,Crew.Confirm?L(TEXT("ANULUJ"),TEXT("CANCEL")):Crew.Spectating?L(TEXT("OBSERWUJ"),TEXT("SPECTATE")):L(TEXT("WRÓĆ DO GRY"),TEXT("RESUME")),
         CanResume?HudSignalTint:Row,CanResume?Ink:Disabled);
     Button(0,Grace?L(TEXT("POŁĄCZ PONOWNIE"),TEXT("RECONNECT")):L(TEXT("ROZŁĄCZ (TEST)"),TEXT("TEST DISCONNECT")),
         Crew.Confirm?Row:Grace?Gold:Track,Crew.Confirm?Disabled:Grace?Ink:HudPaperTint);
-    Button(1,Crew.Confirm?L(TEXT("POTWIERDŹ WYJŚCIE"),TEXT("CONFIRM LEAVE")):L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")),
+    Button(1,Crew.Confirm?L(TEXT("POTWIERDŹ WYJŚCIE"),TEXT("CONFIRM LEAVE")):
+        EndLocal?L(TEXT("ZAKOŃCZ MISJĘ"),TEXT("END MISSION")):L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")),
         Crew.Confirm?Danger:FLinearColor(.13f,.032f,.024f),Crew.Confirm?Ink:Danger);
 }
 
@@ -399,6 +413,7 @@ void AFrontierHUD::DrawHUD()
         const auto& S = Duel.Shots[I];
         Arc(Yard(S.X,S.Z)+FVector(0,0,80),S.Radius*100,0,2*PI,Danger);
     }
+    if (InCrew && P->Shared->Crew.Spectating) { DrawCrew(*P,Scale); return; }
     const FVector Relative = P->GetActorTransform().InverseTransformPosition(Target);
     const FVector2D Dir = FVector2D(Relative.Y,-Relative.X).GetSafeNormal();
     const bool CloseView=P->Preferences->ViewMode!=0;

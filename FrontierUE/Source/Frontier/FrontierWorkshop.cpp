@@ -54,7 +54,9 @@ bool FFrontierForgeTest::RunTest(const FString&)
 {
     const FString Root=FString(TEXT("ForgeQA_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString A=Root+TEXT("_A"),B=Root+TEXT("_B");
-    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0)) return false;
+    const FString JournalSlot=Root+TEXT("_Journal");
+    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0) ||
+        UGameplayStatics::DoesSaveGameExist(JournalSlot,0)) return false;
     auto* C=UFrontierCareer::ReadSlot(Root);
     if (!TestTrue(TEXT("Isolated workshop"),C && C->Items.Num()==6 && !C->IsReadOnly())) return false;
     C->SiteLevels={1,0,1,0,0,0};
@@ -77,7 +79,7 @@ bool FFrontierForgeTest::RunTest(const FString&)
     TestEqual(TEXT("No phantom chest"),C->ForRole(0).Chests,0);
     TestTrue(TEXT("Evacuation"),C->RecordEvacuation(0,20,20,15,nullptr,46) && C->GetColony().Total()==54 &&
         C->ForRole(0).Chests==1 && C->ForRole(0).Evacuations==1);
-    for (const auto& Slot:{A,B}) if (UGameplayStatics::DoesSaveGameExist(Slot,0)) UGameplayStatics::DeleteGameInSlot(Slot,0);
+    for (const auto& Slot:{A,B,JournalSlot}) if (UGameplayStatics::DoesSaveGameExist(Slot,0)) UGameplayStatics::DeleteGameInSlot(Slot,0);
     return true;
 }
 #endif

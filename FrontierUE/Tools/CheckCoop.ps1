@@ -100,7 +100,7 @@ function Invoke-FrontierCoopCase {
         }
     }
     if ($Mission -gt 0) {
-        $win=[int](!$pass[0].Value.StartsWith('FRONTIER_LIMIT defeat'))
+        $win=[int](!$pass[0].Value.StartsWith('FRONTIER_LIMIT '))
         $awards=[regex]::Matches($report,"FRONTIER_MVP map=$Mission id=(\d+) role=\d+ score=[0-9.]+ players=$PartySize win=$win\b")
         $members=[regex]::Matches($report,'FRONTIER_CONTRIBUTION id=(\d+) [^\r\n]*eligible=1')
         $ids=@($members | ForEach-Object {$_.Groups[1].Value} | Sort-Object -Unique)
@@ -118,6 +118,12 @@ function Invoke-FrontierCoopCase {
         }
         $stages=[regex]::Matches($report,"FRONTIER_COOP_STAGE map=$Mission stage=(\d+)\b") |
             ForEach-Object {$_.Groups[1].Value}
+        if ($Limited -and $pass[0].Value.StartsWith('FRONTIER_LIMIT observer')) {
+            if ($PartySize -lt 2 -or $pass[0].Value -notmatch "size=$PartySize stage=$(@($stages).Count) ownerLives=0 rewards=0" -or
+                $report.Contains('FRONTIER_COOP_PAYOUT')) {throw "Invalid local spectator exit in $log"}
+            Write-Output "OBSERVER EXIT $Name $($pass[0].Value)"
+            return
+        }
         if ($Limited -and $pass[0].Value.StartsWith('FRONTIER_LIMIT defeat')) {
             if ($pass[0].Value -notmatch "size=$PartySize stage=$(@($stages).Count) lives=0 rewards=0") {
                 throw "Inconsistent team defeat in $log"
@@ -201,7 +207,7 @@ elseif ($UI -and $Travel) {
     $case="Travel-$Outcome"
     Invoke-FrontierCoopCase $case $argsUI 'FRONTIER_LOBBY PASS transfer=1\b[^\r\n]*' 9 0 3
     $logUI=[IO.File]::ReadAllText((Join-Path $Output "$case\Test.log"))
-    if ($Outcome -eq 'Pay' -and ($logUI -notmatch 'FRONTIER_SETTLEMENT PASS owner=1 duplicate=0 mvp=2' -or
+    if ($Outcome -eq 'Pay' -and ($logUI -notmatch 'FRONTIER_SETTLEMENT PASS owner=1 duplicate=0 mvp=2 profiles=3 chests=3 conflict=1' -or
         $logUI -notmatch 'FRONTIER_CREW_SHOT frame=\d+ mvp' -or
         [regex]::Matches($logUI,'FRONTIER_MVP map=4 id=2 ').Count -ne 1 -or
         $logUI -notmatch 'FRONTIER_COOP_PAYOUT size=3 owner=5 saved=1 guests=2')) {throw 'Expected three distinct payouts.'}
@@ -217,8 +223,18 @@ elseif ($UI) {
         '-ResX=1280','-ResY=720') 'FRONTIER_LOBBY PASS\b[^\r\n]*' 6
 }
 elseif ($Life) {
-    Invoke-FrontierCoopCase 'Life' @('/Game/Maps/RedArsenal?Pilot=1?Mission=4?Launch','-FrontierVerify',
-        '-FrontierCoopTest=3','-FrontierCrewLife','-seconds=12','-ResX=1280','-ResY=720') 'FRONTIER_CREW_LIFE PASS\b[^\r\n]*' 2 0 3
+    $lifeArgs=@('/Game/Maps/RedArsenal?Pilot=1?Mission=4?Launch','-FrontierVerify',
+        '-FrontierCoopTest=3','-FrontierCrewLife','-seconds=21','-ResX=1280','-ResY=720')
+    $proof='FRONTIER_CREW_LIFE PASS lives=0 retries=2 guest_idle_hit=1 checkpoint=1 observer=1 control=1 guest_rejoin=1 '
+    Invoke-FrontierCoopCase 'Life' $lifeArgs ($proof+'wipe=3 rewards=0\b') 7 0 3
+    Invoke-FrontierCoopCase 'ObserverExit' ($lifeArgs+'-FrontierCrewObserverExit') ($proof+'guest_timeout=1 exit=1 rewards=0\b') 6 0 3
+    foreach($case in 'Life','ObserverExit') {
+        $report=[IO.File]::ReadAllText((Join-Path $Output "$case\Test.log"))
+        if ($report.Contains('FRONTIER_COOP_PAYOUT') -or
+            [regex]::Matches($report,'FRONTIER_MVP map=4 [^\r\n]*players=3 win=0\b').Count -ne 1 -or
+            $report -notmatch 'FRONTIER_CREW_SHOT frame=294 observer\b' -or
+            $report -notmatch 'FRONTIER_CREW_SHOT frame=300 observer-status\b') {throw "Invalid spectator result in $case."}
+    }
 }
 else {
     foreach ($count in $Size) {
@@ -229,7 +245,7 @@ else {
                 '-seconds=1800','-ResX=640','-ResY=360','-ExecCmds="showflag.Rendering 0"')
             if ($Headless) {$options=@($options | Where-Object {$_ -notlike '-ExecCmds=*'})}
             if ($Limited) {
-                Invoke-FrontierCoopCase "Limit-$count-$map-$ForcePilot" $options "FRONTIER_(?:LIMIT defeat|ROUTE PASS) map=$map\b[^\r\n]*" 0 $map $count
+                Invoke-FrontierCoopCase "Limit-$count-$map-$ForcePilot" $options "FRONTIER_(?:LIMIT (?:defeat|observer)|ROUTE PASS) map=$map\b[^\r\n]*" 0 $map $count
             }
             else {
                 $options+='-FrontierCoopDrill'

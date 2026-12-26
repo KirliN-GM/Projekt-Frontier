@@ -56,6 +56,8 @@ if ($Mode -eq 'Suite') {
     Invoke-FrontierAuthorityCase 'Suite' @('/Game/Maps/RedArsenal?Launch','-dx11','-windowed','-RenderOffscreen','-benchmark','-fps=30','-NoSound',
         '-FrontierMobileQA','-ExecCmds="Automation RunTests Frontier.Data+Frontier.Audio;Quit"','-TestExit="Automation Test Queue Empty"') @(
         'FRONTIER_GUNBANK models=89 clips=267 distinct=267 rates=3',
+        'Result=\{Success\} Name=\{CareerRecovery\}','Result=\{Success\} Name=\{CareerLedger\}',
+        'FRONTIER_LEDGER PASS cases=270 maps=15 roles=6 sizes=3',
         'Result=\{Success\} Name=\{WeaponClock\}','Result=\{Success\} Name=\{GunReports\}',
         'Result=\{Success\} Name=\{ProjectileSweep\}','Result=\{Success\} Name=\{AbilityClock\}')
     return

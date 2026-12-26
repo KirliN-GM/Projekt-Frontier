@@ -357,7 +357,7 @@ void AFrontierPilot::EditAccount(bool bName)
             if (bInvite)
             {
                 if (!Pawn->InviteByName(Value)) { Status->SetText(Invalid); return FReply::Handled(); }
-                Pawn->Lobby.Notice=EN?TEXT("Invitation ready. Switch seats to accept."):TEXT("Zaproszono. Przełącz profil, by przyjąć zaproszenie.");
+                Pawn->Lobby.Notice=EN?TEXT("AI pilot joined your squad."):TEXT("Pilot SI dołączył do drużyny.");
             }
             else if (bName)
             {

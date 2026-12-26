@@ -92,6 +92,16 @@ class FRONTIER_API UFrontierCareer : public USaveGame
 public:
     static UFrontierCareer* Read();
     static UFrontierCareer* NewSimulatedProfile();
+    // The local profile has a stable opaque owner, independent of display
+    // name, class, roster index or session host. Never derived from a URL.
+    FGuid OwnerId() const { return ProfileId; }
+    bool HasSavedOwner() const { return Revision>0 && !bLegacyOwner && ProfileId.IsValid(); }
+    bool IsTransientCareer() const;
+    FrontierPersonalLoot::EClaim SpendKit(const FGuid& Owner,const FGuid& Run,int64 Action,int32 Slot,
+        float& HP,float MaxHP);
+    FrontierPersonalLoot::EClaim Settle(const FGuid& Owner,const FrontierPersonalLoot::FExtraction& Result,
+        const TArray<int32>& Defeated,bool bSolo=false);
+    FrontierPersonalLoot::EClaim SettlePvP(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,bool bEligible);
     const FFrontierCareerStats& ForRole(int32 RoleIndex) const;
     int32 GetCredits() const { return Credits; }
     int32 GetPremium() const { return Premium; }
@@ -143,16 +153,26 @@ public:
     {
         return Slot==0?SmallLeft:Slot==1?SmallRight:Slot==2?LargeKits:0;
     }
-    bool UseKit(int32 Slot,float& HP,float MaxHP);
     bool RecordObjective(int32 RoleIndex);
     bool RecordBoss(int32 RoleIndex,int32 Mission=0);
+private:
     bool RecordEvacuation(int32 RoleIndex, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last,
         const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
-    // Called by the match result owner, never by a chest animation or button.
+    friend struct FFrontierWorld;
+    friend class AFrontierPilot;
+    bool UseKit(int32 Slot,float& HP,float MaxHP);
+    // Low-level grant paths are accessible only to the per-owner transaction.
     FrontierPersonalLoot::EClaim ClaimCoop(const FrontierPersonalLoot::FExtraction& Result,const TArray<int32>& Defeated);
     FrontierPersonalLoot::EClaim ClaimPvP(const FString& Match,int32 Role,int32 Variant,bool bEligible);
 
-private:
+    friend class FFrontierDurabilityTest;
+    friend class FFrontierRestartTest;
+    friend class FFrontierLedgerTest;
+    uint32 LoadedChecksum=0;
+    bool bLegacyOwner=false;
+    UPROPERTY(SaveGame) FGuid ProfileId;
+    UPROPERTY(SaveGame) TMap<FGuid,int64> KitActions;
+    bool ValidLedger() const;
     friend class FFrontierForgeTest;
     friend class FFrontierBuildTest;
     bool CommitBase(const FrontierBase::FState& State);
@@ -209,6 +229,6 @@ private:
     bool MigrateWeapons();
     bool ValidStash() const;
     bool AwardLoot(int32 Role,int32 Level, int32 MapId, const TArray<int32>* Defeated,int32 Supplies);
-    static UFrontierCareer* ReadSlot(const FString& Base);
+    static UFrontierCareer* ReadSlot(const FString& Base,TArray<uint8>* RepairImage=nullptr);
     bool Store();
 };

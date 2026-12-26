@@ -105,6 +105,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<AFrontierMissionState> Shared;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UFrontierPilotKit> PilotGear;
     int32 CrewSlot=0;
+    int32 BoundAccount=1; // assigned once when an offline escort is spawned
     bool RegisterTeam();
     bool JoinWorld();
     int32 ActiveAccount() const;
@@ -175,6 +176,9 @@ private:
     bool InviteByName(const FString& Nick);
     void CrewExit(bool bForfeit);
     bool CrewStep(APlayerController* PC,float Seconds);
+    bool CanEndObservation() const;
+    bool EndLocalObservation();
+    void ObserverView(float Seconds);
     void PresentCompanion(FCrewSeat& Seat,const FVector& Previous,float Seconds,bool Fired);
     void CrewCombat(float Seconds);
     void CrewStatus(float Seconds);
@@ -201,6 +205,8 @@ private:
     float AidFeedback=0;
     int32 AidSlot=INDEX_NONE;
     void UseFirstAid(int32 Slot);
+    FGuid SoloRunId;
+    int64 NextKitOperation=0;
     int32 OutcomeFirst = INDEX_NONE;
     void NoteKill(int32 Species);
     void SettleMission(int32 Kills, bool bSide);

@@ -7,9 +7,13 @@
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
 #include "Misc/Guid.h"
+#include "HAL/CriticalSection.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeLock.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #endif
 
 namespace
@@ -40,31 +44,91 @@ namespace
         return TEXT("FrontierCareer");
     }
 
-    // Reject torn writes before passing variable-length fields to the engine's save reader.
-    bool StoreCareerCopy(UFrontierCareer* Career, const FString& Slot)
+    // Both the compare and the write are protected. A Windows process that
+    // acquires an abandoned mutex always validates all copies from scratch.
+    FCriticalSection CareerStorageLock;
+    struct FCareerFileLock
     {
-        TArray<uint8> Bytes;
+#if PLATFORM_WINDOWS
+        TUniquePtr<FSystemWideCriticalSection> Gate;
+#endif
+        bool Acquired=true;
+        FCareerFileLock(const FString& Base,bool Needed)
+        {
+#if PLATFORM_WINDOWS
+            if (Needed)
+            {
+                const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/Base).ToLower();
+                const FString Name=FString::Printf(TEXT("Frontier_Career_%08x"),FCrc::StrCrc32(*Path));
+                Gate=MakeUnique<FSystemWideCriticalSection>(Name,FTimespan::FromMilliseconds(1000));
+                Acquired=Gate->IsValid();
+            }
+#endif
+        }
+    };
+
+    bool EncodeCareer(UFrontierCareer* Career,TArray<uint8>& Bytes,uint32& Checksum)
+    {
         if (!UGameplayStatics::SaveGameToMemory(Career, Bytes) || Bytes.IsEmpty()
             || Bytes.Num() > MaxCareerBytes - int32(sizeof(uint32))) return false;
-        const uint32 Checksum = FCrc::MemCrc32(Bytes.GetData(), Bytes.Num());
+        Checksum = FCrc::MemCrc32(Bytes.GetData(), Bytes.Num());
         Bytes.Append(reinterpret_cast<const uint8*>(&Checksum), sizeof(Checksum));
-        if (!UGameplayStatics::SaveDataToSlot(Bytes, Slot, 0)) return false;
+        return true;
+    }
+
+#if WITH_DEV_AUTOMATION_TESTS
+    // Faults can only affect the specific disposable slot selected by the test.
+    thread_local FString SkipCareerWrite;
+    thread_local FString DropCareerAck;
+    thread_local FString BlockCareerRead;
+#endif
+
+    bool WriteCareerImage(const TArray<uint8>& Bytes,const FString& Slot)
+    {
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Slot==SkipCareerWrite) return false;
+#endif
+        bool Reported=UGameplayStatics::SaveDataToSlot(Bytes,Slot,0);
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Slot==DropCareerAck) Reported=false;
+#endif
+        // A missing acknowledgement can still mean the write succeeded.
+        // Retrying the read is safe; repeating the reward calculation is not.
         TArray<uint8> Check;
-        return UGameplayStatics::LoadDataFromSlot(Check, Slot, 0) && Check == Bytes;
+        if (UGameplayStatics::LoadDataFromSlot(Check,Slot,0) && Check==Bytes) return true;
+        if (!Reported) return false;
+        Check.Reset();
+        return UGameplayStatics::LoadDataFromSlot(Check,Slot,0) && Check==Bytes;
+    }
+
+    // Reject torn writes before passing variable-length fields to the engine's save reader.
+    UFrontierCareer* DecodeCareer(TArray<uint8>& Bytes,uint32& Stored)
+    {
+        if (Bytes.Num()<12 || Bytes.Num()>MaxCareerBytes) return nullptr;
+        const int32 Size = Bytes.Num() - int32(sizeof(uint32));
+        FMemory::Memcpy(&Stored, Bytes.GetData() + Size, sizeof(Stored));
+        if (FCrc::MemCrc32(Bytes.GetData(), Size) != Stored) return nullptr;
+        Bytes.SetNum(Size,EAllowShrinking::No);
+        auto* Career=Cast<UFrontierCareer>(UGameplayStatics::LoadGameFromMemory(Bytes));
+        Bytes.Append(reinterpret_cast<const uint8*>(&Stored),sizeof(Stored));
+        return Career;
+    }
+
+#if WITH_DEV_AUTOMATION_TESTS
+    bool StoreCareerCopy(UFrontierCareer* Career,const FString& Slot)
+    {
+        uint32 Checksum=0;
+        TArray<uint8> Bytes;
+        return EncodeCareer(Career,Bytes,Checksum) && WriteCareerImage(Bytes,Slot);
     }
 
     UFrontierCareer* LoadCareerCopy(const FString& Slot)
     {
+        uint32 Checksum=0;
         TArray<uint8> Bytes;
-        if (!UGameplayStatics::LoadDataFromSlot(Bytes, Slot, 0) || Bytes.Num() < 12 || Bytes.Num() > MaxCareerBytes)
-            return nullptr;
-        const int32 Size = Bytes.Num() - int32(sizeof(uint32));
-        uint32 Stored = 0;
-        FMemory::Memcpy(&Stored, Bytes.GetData() + Size, sizeof(Stored));
-        if (FCrc::MemCrc32(Bytes.GetData(), Size) != Stored) return nullptr;
-        Bytes.SetNum(Size);
-        return Cast<UFrontierCareer>(UGameplayStatics::LoadGameFromMemory(Bytes));
+        return UGameplayStatics::LoadDataFromSlot(Bytes,Slot,0)?DecodeCareer(Bytes,Checksum):nullptr;
     }
+#endif
 }
 
 int32 FFrontierCareerStats::Threshold() const
@@ -75,6 +139,7 @@ int32 FFrontierCareerStats::Threshold() const
 
 bool UFrontierCareer::Valid() const
 {
+    if (!ValidLedger()) return false;
     if (!FrontierFirstAid::Valid(SmallLeft,SmallRight,LargeKits)) return false;
     if (Version != CurrentVersion || Revision <= 0 || Credits < 0 || Tracks.Num() != ClassCount) return false;
     for (int32 I = 0; I < ClassCount; ++I)
@@ -92,22 +157,65 @@ bool UFrontierCareer::Valid() const
     return ValidStash() && ValidBase() && ValidBuilds();
 }
 
-UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
+UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base,TArray<uint8>* RepairImage)
 {
+    // The writer passes RepairImage while already holding both locks.
+    FScopeLock Serial(&CareerStorageLock);
+    const bool Memory=IsMemoryCareer(Base);
+    FCareerFileLock Lock(Base,!Memory && !RepairImage);
+    if (RepairImage) RepairImage->Reset();
     UFrontierCareer* Best = nullptr;
-    bool Damaged = false, Newer = false;
-    for (const TCHAR* Suffix : { TEXT("_A"), TEXT("_B") })
+    bool Damaged=false, Newer=false, Conflict=false, FromJournal=false, Unavailable=false;
+    FGuid Owner;
+    int64 HighestLegacy=0;
+    TArray<uint8> Latest;
+    int64 FirstRevision=0;
+    TArray<uint8> FirstImage;
+    for (const TCHAR* Suffix : { TEXT("_A"), TEXT("_B"), TEXT("_Journal") })
     {
-        if (IsMemoryCareer(Base)) break;
+        if (Memory || !Lock.Acquired) break;
         const FString Name = Base + Suffix;
         if (!UGameplayStatics::DoesSaveGameExist(Name, 0)) continue;
-        auto* Copy = LoadCareerCopy(Name);
-        if (Copy && Copy->Version > CurrentVersion) Newer = true;
-        else if (!Copy || !Copy->PrepareStash() || !Copy->Valid()) Damaged = true;
-        else if (!Best || Copy->Revision > Best->Revision) Best = Copy;
+        TArray<uint8> Bytes;
+        // A locked file might be the sole copy of a committed transaction.
+        // A readable image with a broken checksum is a different failure.
+#if WITH_DEV_AUTOMATION_TESTS
+        if (Name==BlockCareerRead)
+        {
+            Unavailable=true;
+            continue;
+        }
+#endif
+        if (!UGameplayStatics::LoadDataFromSlot(Bytes,Name,0)) { Unavailable=true; continue; }
+        // Most reads find a journal identical to the validated latest slot.
+        if (Best && Bytes==Latest) continue;
+        uint32 Checksum=0;
+        auto* Copy=DecodeCareer(Bytes,Checksum);
+        if (Copy && Copy->Version>CurrentVersion) { Newer=true; continue; }
+        if (!Copy || !Copy->PrepareStash() || !Copy->Valid()) { Damaged=true; continue; }
+        if (Copy->ProfileId.IsValid())
+        {
+            if (Owner.IsValid() && Owner!=Copy->ProfileId) Conflict=true;
+            Owner=Copy->ProfileId;
+        }
+        else HighestLegacy=FMath::Max(HighestLegacy,Copy->Revision);
+        // Never decide a split-brain tie by file order, timestamp or CRC alone.
+        if (Best && (Copy->Revision==Best->Revision ||
+            (Copy->Revision==FirstRevision && Bytes!=FirstImage))) Conflict=true;
+        if (!Best || Copy->Revision>Best->Revision)
+        {
+            if (Best) { FirstRevision=Best->Revision; FirstImage=MoveTemp(Latest); }
+            Latest=MoveTemp(Bytes);
+            Copy->LoadedChecksum=Checksum;
+            Best=Copy;
+            FromJournal=FCString::Strcmp(Suffix,TEXT("_Journal"))==0;
+        }
+        else { FirstRevision=Copy->Revision; FirstImage=MoveTemp(Bytes); }
     }
-    const bool Recovered = Best && Damaged;
-    bool ReadOnly = Newer || (!Best && Damaged);
+    const bool Recovered=Best && (Damaged || FromJournal);
+    bool ReadOnly=!Lock.Acquired || Unavailable || Conflict || Newer || (!Best && Damaged) ||
+        (Best && Owner.IsValid() && HighestLegacy>=Best->Revision);
+    if (Best && FromJournal && RepairImage && !ReadOnly) *RepairImage=MoveTemp(Latest);
     if (!Best)
     {
         Best = NewObject<UFrontierCareer>();
@@ -115,6 +223,8 @@ UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
         for (int32 I = 0; I < ClassCount; ++I) Best->Tracks[I].ClassId = I;
         if (!Best->PrepareStash()) ReadOnly = true;
     }
+    Best->bLegacyOwner=Best->Revision>0 && !Best->ProfileId.IsValid();
+    if (!Best->ProfileId.IsValid()) Best->ProfileId=FGuid::NewGuid();
     Best->SlotBase = Base;
     Best->bReadOnly = ReadOnly;
     Best->bRecovered = Recovered;
@@ -124,6 +234,11 @@ UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base)
 UFrontierCareer* UFrontierCareer::Read()
 {
     return ReadSlot(CareerSlotBase());
+}
+
+bool UFrontierCareer::IsTransientCareer() const
+{
+    return IsMemoryCareer(SlotBase);
 }
 
 UFrontierCareer* UFrontierCareer::NewSimulatedProfile()
@@ -142,13 +257,24 @@ bool UFrontierCareer::Store()
 {
     if (bReadOnly || SlotBase.IsEmpty() || Revision == MAX_int64) return false;
     // Never let an old instance replace a newer snapshot after travel or another PIE session.
+    FScopeLock Serial(&CareerStorageLock);
     const bool Memory=IsMemoryCareer(SlotBase);
-    const auto* OnDisk = Memory?nullptr:ReadSlot(SlotBase);
-    if (OnDisk && (OnDisk->IsReadOnly() || OnDisk->Revision != Revision))
+    FCareerFileLock Lock(SlotBase,!Memory);
+    if (!Lock.Acquired) return false;
+    TArray<uint8> RepairImage;
+    const auto* OnDisk=Memory?nullptr:ReadSlot(SlotBase,&RepairImage);
+    if (OnDisk && (OnDisk->IsReadOnly() || OnDisk->Revision!=Revision ||
+        (Revision && (OnDisk->LoadedChecksum!=LoadedChecksum || OnDisk->bLegacyOwner!=bLegacyOwner ||
+                      (!bLegacyOwner && OnDisk->ProfileId!=ProfileId)))))
     {
         bReadOnly = true;
         return false;
     }
+    if (!ProfileId.IsValid()) return false;
+    // Do not replace the only complete image if the previous promotion was
+    // interrupted. Validate it in its normal generation slot before reuse.
+    if (!RepairImage.IsEmpty() && !WriteCareerImage(RepairImage,
+        SlotBase+((Revision%2)?TEXT("_A"):TEXT("_B")))) return false;
     if (Materials.Num()!=6 || (!Shelves.IsEmpty() && Shelves.Num()!=6)) return false;
     const auto Before=Shelves;
     const bool Next=bArmorNext;
@@ -157,12 +283,22 @@ bool UFrontierCareer::Store()
     FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),
         [&](int32 Pick){Released.Add(Pick);});
     ++Revision;
-    // A and B alternate. The previous good generation is untouched even on a failed write.
+    // The journal is the commit point. If promotion is interrupted the next
+    // read recovers that exact revision, including receipts and item serials.
     const FString Target = SlotBase + ((Revision % 2) ? TEXT("_A") : TEXT("_B"));
     const auto Persist=[&]()
     {
-        if (!Memory) return StoreCareerCopy(this,Target);
         TArray<uint8> Bytes;
+        if (!Memory)
+        {
+            uint32 Checksum=0;
+            if (!EncodeCareer(this,Bytes,Checksum) ||
+                !WriteCareerImage(Bytes,SlotBase+TEXT("_Journal"))) return false;
+            LoadedChecksum=Checksum;
+            bLegacyOwner=false;
+            bRecovered=!WriteCareerImage(Bytes,Target);
+            return true;
+        }
         if (!UGameplayStatics::SaveGameToMemory(this,Bytes) || Bytes.Num()>MaxCareerBytes-int32(sizeof(uint32))) return false;
         auto* Loaded=Cast<UFrontierCareer>(UGameplayStatics::LoadGameFromMemory(Bytes));
         return Loaded && Loaded->Revision==Revision && Loaded->PrepareStash() && Loaded->Valid();
@@ -428,10 +564,12 @@ bool FFrontierPersonalLootTest::RunTest(const FString&)
             BossOnly->ClaimCoop(BossResult,{})==EClaim::Granted && Salvage(BossOnly)==1);
     }
 
-    // Exercise UE serialization and stale writers in two disposable slots.
+    // Exercise UE serialization and stale writers in disposable slots.
     const FString Base=FString(TEXT("FrontierLootQA_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString A=Base+TEXT("_A"),B=Base+TEXT("_B");
-    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0))
+    const FString JournalSlot=Base+TEXT("_Journal");
+    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0) ||
+        UGameplayStatics::DoesSaveGameExist(JournalSlot,0))
     {
         AddError(TEXT("Temporary loot career already exists"));
         return false;
@@ -488,7 +626,7 @@ bool FFrontierPersonalLootTest::RunTest(const FString&)
     TestTrue(TEXT("Stale PvP writer keeps no item or receipt"),
         Stale->ClaimPvP(TEXT("pvp-stale"),0,0,true)==EClaim::Failed && Stale->GetItems().Num()==Before &&
         Stale->ForRole(0).PvPChests==0 && !Stale->PaidMatches.Contains(TEXT("pvp-stale")));
-    for (const FString& Slot:{A,B})
+    for (const FString& Slot:{A,B,JournalSlot})
         if (UGameplayStatics::DoesSaveGameExist(Slot,0))
             TestTrue(TEXT("Remove isolated loot test slot"),UGameplayStatics::DeleteGameInSlot(Slot,0));
     return !HasAnyErrors();
@@ -502,7 +640,9 @@ bool FFrontierCareerTest::RunTest(const FString&)
 {
     const FString Base = FString(TEXT("FrontierCareerQA_")) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString Primary = Base + TEXT("_A"), Secondary = Base + TEXT("_B");
-    if (UGameplayStatics::DoesSaveGameExist(Primary, 0) || UGameplayStatics::DoesSaveGameExist(Secondary, 0))
+    const FString JournalSlot=Base+TEXT("_Journal");
+    if (UGameplayStatics::DoesSaveGameExist(Primary, 0) || UGameplayStatics::DoesSaveGameExist(Secondary, 0) ||
+        UGameplayStatics::DoesSaveGameExist(JournalSlot,0))
     {
         AddError(TEXT("Temporary career already exists"));
         return false;
@@ -511,6 +651,7 @@ bool FFrontierCareerTest::RunTest(const FString&)
     auto* Stale = UFrontierCareer::ReadSlot(Base);
     TestTrue(TEXT("New career"), !Pilot->IsReadOnly() && Pilot->ForRole(0).Threshold() == 100);
     auto* Legacy = UFrontierCareer::ReadSlot(Base);
+    Legacy->ProfileId.Invalidate();
     Legacy->Revision = 1;
     Legacy->Version = 1;
     Legacy->Tracks.SetNum(5);
@@ -526,6 +667,7 @@ bool FFrontierCareerTest::RunTest(const FString&)
     TestTrue(TEXT("No migration writes on read"), Original && Original->Version == 1);
     TestTrue(TEXT("Remove isolated v1 fixture"), UGameplayStatics::DeleteGameInSlot(Primary,0));
     auto* Prior = UFrontierCareer::ReadSlot(Base);
+    Prior->ProfileId.Invalidate();
     if (!TestEqual(TEXT("Starter count"),Prior->Items.Num(),6)) return false;
     Prior->Tracks.SetNum(5);
     Prior->Items.SetNum(5);
@@ -563,7 +705,9 @@ bool FFrontierCareerTest::RunTest(const FString&)
         UFrontierCareer::ReadSlot(Base)->GetItems().Num()==7);
     TestTrue(TEXT("Remove isolated v3 fixture"),UGameplayStatics::DeleteGameInSlot(Primary,0));
     TestTrue(TEXT("Remove upgraded fixture"),UGameplayStatics::DeleteGameInSlot(Secondary,0));
+    TestTrue(TEXT("Remove upgraded journal"),UGameplayStatics::DeleteGameInSlot(JournalSlot,0));
     auto* PriorFour=UFrontierCareer::ReadSlot(Base);
+    PriorFour->ProfileId.Invalidate();
     PriorFour->Version=4;
     PriorFour->Revision=3;
     PriorFour->Tracks.SetNum(5);
@@ -596,6 +740,32 @@ bool FFrontierCareerTest::RunTest(const FString&)
         StarterCopies==1);
     TestTrue(TEXT("Remove isolated v4 fixture"),UGameplayStatics::DeleteGameInSlot(Primary,0));
     TestTrue(TEXT("Remove v5 fixture"),UGameplayStatics::DeleteGameInSlot(Secondary,0));
+    TestTrue(TEXT("Remove v5 journal"),UGameplayStatics::DeleteGameInSlot(JournalSlot,0));
+    {
+        // A real pre-A6 shape: v5, a paid match and no profile identifier.
+        auto* Existing=UFrontierCareer::ReadSlot(Base);
+        const FGuid Closed=FGuid::NewGuid();
+        Existing->Revision=1;
+        Existing->Credits=42;
+        Existing->ProfileId.Invalidate();
+        Existing->PaidMatches.Add(Closed.ToString());
+        Existing->Tracks[2].Chests=Existing->Tracks[2].Evacuations=1;
+        if (!TestTrue(TEXT("Prepare pre-A6 rewards"),StoreCareerCopy(Existing,Primary))) return false;
+        auto* Migrating=UFrontierCareer::ReadSlot(Base);
+        const auto Bound=Migrating->OwnerId();
+        using FrontierPersonalLoot::EClaim;
+        TestTrue(TEXT("Do not replay pre-A6 rewards on migration"),
+            !Migrating->HasSavedOwner() && Bound.IsValid() && !Migrating->IsReadOnly() &&
+            Migrating->SettlePvP(Bound,Closed,5,0,true)==EClaim::AlreadyClaimed &&
+            Migrating->RecordObjective(2) && Migrating->HasSavedOwner());
+        auto* Restored=UFrontierCareer::ReadSlot(Base);
+        TestTrue(TEXT("Migrated owner and previous receipts persist together"),
+            Restored->OwnerId()==Bound && Restored->HasSavedOwner() && Restored->Revision==2 &&
+            Restored->Credits==42 && Restored->Tracks[2].Chests==1 &&
+            Restored->SettlePvP(Bound,Closed,1,1,true)==EClaim::AlreadyClaimed);
+        for (const FString& Path:{Primary,Secondary,JournalSlot})
+            TestTrue(TEXT("Remove this pre-A6 fixture"),UGameplayStatics::DeleteGameInSlot(Path,0));
+    }
     {
         auto* Belt=UFrontierCareer::ReadSlot(Base);
         float Health=25;
@@ -612,6 +782,7 @@ bool FFrontierCareerTest::RunTest(const FString&)
         TestTrue(TEXT("Distinct pockets persist"),SavedBelt->Kits(0)==2 && SavedBelt->Kits(1)==0 && SavedBelt->Kits(2)==0);
         TestTrue(TEXT("Remove kit fixture A"),UGameplayStatics::DeleteGameInSlot(Primary,0));
         TestTrue(TEXT("Remove kit fixture B"),UGameplayStatics::DeleteGameInSlot(Secondary,0));
+        TestTrue(TEXT("Remove kit journal"),UGameplayStatics::DeleteGameInSlot(JournalSlot,0));
     }
     TestFalse(TEXT("Unknown class"), Pilot->RecordDeath(6));
     TestFalse(TEXT("Invalid payout"), Pilot->RecordEvacuation(4, -1, 0));
@@ -632,6 +803,8 @@ bool FFrontierCareerTest::RunTest(const FString&)
         Reloaded->ForRole(0).Level == 100 && Reloaded->ForRole(0).Experience == 0);
 
     const TArray<uint8> Torn = {1, 2, 3};
+    // Keep the original test of a legacy A/B pair without a journal.
+    TestTrue(TEXT("Remove journal to exercise legacy recovery"),UGameplayStatics::DeleteGameInSlot(JournalSlot,0));
     TestTrue(TEXT("Truncated latest generation"), UGameplayStatics::SaveDataToSlot(Torn, Primary, 0));
     auto* Recovered = UFrontierCareer::ReadSlot(Base);
     TestTrue(TEXT("Last valid generation"), Recovered->UsedBackup() && Recovered->GetCredits() == Payout &&
@@ -644,11 +817,112 @@ bool FFrontierCareerTest::RunTest(const FString&)
     TestTrue(TEXT("Protect future format"), Locked->IsReadOnly() && !Locked->RecordDeath(4));
     const auto* Future = LoadCareerCopy(Primary);
     TestTrue(TEXT("Original preserved"), Future && Future->Version == Recovered->Version);
+    TestTrue(TEXT("Restore pair-only fixture"),UGameplayStatics::DeleteGameInSlot(JournalSlot,0));
     TestTrue(TEXT("Damage first slot"), UGameplayStatics::SaveDataToSlot(Torn, Primary, 0));
     TestTrue(TEXT("Damage second slot"), UGameplayStatics::SaveDataToSlot(Torn, Secondary, 0));
     TestTrue(TEXT("Never replace both failed slots"), UFrontierCareer::ReadSlot(Base)->IsReadOnly());
     TestTrue(TEXT("Remove test A"), UGameplayStatics::DeleteGameInSlot(Primary, 0));
     TestTrue(TEXT("Remove test B"), UGameplayStatics::DeleteGameInSlot(Secondary, 0));
     return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierDurabilityTest,"Frontier.Data.CareerRecovery",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierDurabilityTest::RunTest(const FString&)
+{
+    using FrontierPersonalLoot::EClaim;
+    using C=UFrontierCareer;
+    const FString Base=FString(TEXT("FrontierCommitQA_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const FString A=Base+TEXT("_A"),B=Base+TEXT("_B"),J=Base+TEXT("_Journal");
+    for (const FString& Name:{A,B,J})
+        if (UGameplayStatics::DoesSaveGameExist(Name,0)) return false;
+    ON_SCOPE_EXIT
+    {
+        for (const FString& Name:{A,B,J})
+            if (UGameplayStatics::DoesSaveGameExist(Name,0))
+                TestTrue(TEXT("Remove only this test's own slots"),UGameplayStatics::DeleteGameInSlot(Name,0));
+    };
+    const auto SameImage=[](const FString& Left,const FString& Right)
+    {
+        TArray<uint8> L,R;
+        return UGameplayStatics::LoadDataFromSlot(L,Left,0) && UGameplayStatics::LoadDataFromSlot(R,Right,0) && L==R;
+    };
+    auto* Pilot=C::ReadSlot(Base);
+    const FGuid Owner=Pilot->ProfileId;
+    const FString ClaimKey=TEXT("recovery-pvp-1");
+    const TArray<uint8> Broken={1,2,3,4};
+    if (!TestTrue(TEXT("Initial durable generation"),Owner.IsValid() && Pilot->RecordDeath(0) &&
+        Pilot->Revision==1 && SameImage(A,J))) return false;
+
+    {
+        TGuardValue<FString> NoCommit(SkipCareerWrite,J);
+        TestTrue(TEXT("Refusal before commit rolls back item, chest, key and revision"),
+            Pilot->ClaimPvP(ClaimKey,0,0,true)==EClaim::Failed && Pilot->Revision==1 &&
+            !Pilot->PaidMatches.Contains(ClaimKey) && !Pilot->Tracks[0].Chests && SameImage(A,J));
+    }
+    const int32 Count=Pilot->Items.Num();
+    {
+        TGuardValue<FString> LostAck(DropCareerAck,J);
+        TGuardValue<FString> NoPromotion(SkipCareerWrite,B);
+        if (!TestTrue(TEXT("Read-back commits after a lost ACK even when publication fails"),
+            Pilot->ClaimPvP(ClaimKey,0,0,true)==EClaim::Granted && Pilot->Revision==2 &&
+            Pilot->Items.Num()==Count+1 && !UGameplayStatics::DoesSaveGameExist(B,0))) return false;
+    }
+    const FString Serial=Pilot->Items.Last().InstanceId;
+    {
+        TGuardValue<FString> NoAccess(BlockCareerRead,J);
+        auto* Blocked=C::ReadSlot(Base);
+        TestTrue(TEXT("A temporarily unreadable journal cannot be replaced from stale A"),
+            Blocked->IsReadOnly() && Blocked->Revision==1 && !Blocked->RecordDeath(0));
+    }
+    auto* Restart=C::ReadSlot(Base);
+    if (!TestTrue(TEXT("Journal restores pending promotion and original item identity"),
+        Restart->UsedBackup() && !Restart->IsReadOnly() && Restart->ProfileId==Owner && Restart->Revision==2 &&
+        Restart->ClaimPvP(ClaimKey,0,0,true)==EClaim::AlreadyClaimed &&
+        Restart->Items.Num()==Count+1 && Restart->Items.Last().InstanceId==Serial)) return false;
+    {
+        TGuardValue<FString> NoRepair(SkipCareerWrite,B);
+        TestTrue(TEXT("Do not overwrite the only committed copy before repairing B"),
+            !Restart->RecordDeath(1) && Restart->Revision==2 && !Restart->Tracks[1].Deaths &&
+            C::ReadSlot(Base)->PaidMatches.Contains(ClaimKey));
+    }
+    if (!TestTrue(TEXT("Repair succeeds before next journal write"),Restart->RecordDeath(1) &&
+        Restart->Revision==3 && SameImage(A,J))) return false;
+    auto* Previous=LoadCareerCopy(B);
+    TestTrue(TEXT("Repaired generation retains the original payment"),
+        Previous && Previous->Revision==2 && Previous->PaidMatches.Contains(ClaimKey));
+    TestTrue(TEXT("Truncate newest generation"),UGameplayStatics::SaveDataToSlot(Broken,A,0));
+    Restart=C::ReadSlot(Base);
+    TestTrue(TEXT("Newest committed state restored without another chest"),
+        Restart->UsedBackup() && Restart->Revision==3 && Restart->Tracks[1].Deaths==1 &&
+        Restart->Tracks[0].PvPChests==1 && Restart->ClaimPvP(ClaimKey,0,0,true)==EClaim::AlreadyClaimed);
+    {
+        TGuardValue<FString> NoNewWrite(SkipCareerWrite,J);
+        TestTrue(TEXT("Even if next commit fails the original is again redundant"),
+            !Restart->RecordDeath(2) && SameImage(A,J));
+    }
+    TestTrue(TEXT("Truncate the journal"),UGameplayStatics::SaveDataToSlot(Broken,J,0));
+    Restart=C::ReadSlot(Base);
+    if (!TestTrue(TEXT("Damaged journal uses intact A and repairs on next commit"),
+        Restart->UsedBackup() && Restart->Revision==3 && Restart->RecordDeath(2) &&
+        Restart->Revision==4 && SameImage(B,J))) return false;
+
+    auto* Alternate=LoadCareerCopy(B);
+    if (!TestNotNull(TEXT("Valid isolated generation"),Alternate)) return false;
+    ++Alternate->Credits;
+    TestTrue(TEXT("Write valid but conflicting generation"),StoreCareerCopy(Alternate,J));
+    auto* Locked=C::ReadSlot(Base);
+    TestTrue(TEXT("Reject a split revision"),Locked->IsReadOnly() && !Locked->RecordDeath(0));
+    TestTrue(TEXT("Replace B with the journal's conflicting revision"),StoreCareerCopy(Alternate,B) &&
+        !C::ReadSlot(Base)->IsReadOnly() && SameImage(B,J));
+    TestTrue(TEXT("Stale writer cannot overwrite a replacement at identical revision"),
+        !Restart->RecordDeath(2) && Restart->IsReadOnly());
+    auto* Other=C::NewSimulatedProfile();
+    if (!TestTrue(TEXT("Insert another profile with a valid image"),Other->ProfileId!=Owner &&
+        Other->RecordDeath(0) && Other->Revision==1 && Other->Valid() && StoreCareerCopy(Other,A))) return false;
+    TestTrue(TEXT("An unrelated owner must block future saves"),C::ReadSlot(Base)->IsReadOnly());
+    return !HasAnyErrors();
 }
 #endif

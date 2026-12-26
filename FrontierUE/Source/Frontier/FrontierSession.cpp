@@ -39,7 +39,7 @@ void UFrontierSession::Retire()
     if(!Room.bFinished) Directory.Finish(LaunchRoom,false);
     for(const auto& M:Room.Members)
         if(Directory.RoomOf(M.Id)==LaunchRoom) Directory.Leave(M.Id);
-    LaunchRoom=0; Acting=1; Run.Reset();
+    LaunchRoom=0; Run.Reset();
 }
 
 void AFrontierPilot::SetupCoop()
@@ -86,10 +86,25 @@ void AFrontierPilot::SetupCoop()
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW start map=%d size=%d drill=%d"),Shared->MapId,Shared->Crew.Count,Shared->Crew.Drill);
 }
 
+namespace
+{
+    // Only the three fixed offline bots can auto-accept. Their loadouts
+    // are chosen by the local simulator, never supplied by a HUD action.
+    bool JoinInvitedBot(UFrontierSession& Desk)
+    {
+        auto& Rules=Desk.Directory;
+        const int32 Room=Rules.RoomOf(1);
+        for(int32 Bot=2;Bot<=4;++Bot)
+            if(Rules.Invited(Room,Bot)) return Rules.Join(Bot,Room,Desk.Choice[Bot]);
+        return false;
+    }
+}
+
 bool AFrontierPilot::InviteByName(const FString& Nick)
 {
-    if(!NetworkDesk || Lobby.Mode!=ECrewUI::Invite || Deck.Page!=FrontierDeck::EPage::Coop) return false;
-    return NetworkDesk->Directory.Invite(NetworkDesk->Acting,Nick);
+    if(!NetworkDesk || IsCrewProxy() || !Deck.bOpen || Deck.bPaused || Deck.bTravel || CoopSize() ||
+       Lobby.Mode!=ECrewUI::Invite || Deck.Page!=FrontierDeck::EPage::Coop) return false;
+    return NetworkDesk->Directory.Invite(1,Nick) && JoinInvitedBot(*NetworkDesk);
 }
 
 void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
@@ -97,11 +112,11 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     using A=FrontierDeck::EAction;
     using P=FrontierDeck::EPage;
     using V=ECrewUI;
-    if(!NetworkDesk || Deck.bPaused || Shared->Crew.Count || !Deck.bOpen) return;
+    if(!NetworkDesk || IsCrewProxy() || Deck.bPaused || Deck.bTravel || Shared->Crew.Count || !Deck.bOpen) return;
     auto& Service=*NetworkDesk;
     Service.Pump();
     auto& Rules=Service.Directory;
-    auto& Who=Service.Acting;
+    constexpr int32 Who=1;
     const auto Current=Rules.Room(Rules.RoomOf(Who));
     const bool EN=Preferences->bEnglish;
     auto& Mode=Lobby.Mode;
@@ -109,7 +124,6 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     Lobby.Notice.Reset();
     if(Action==A::CrewOpen && Deck.Page==P::Home)
     {
-        Who=1;
         Lobby.Map=Deck.Destination;
         if(!Rules.RoomOf(1)) Service.Choice[1]=Deck.Role;
         SelectDesk();
@@ -123,7 +137,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     case A::Home: case A::CrewBack:
         if(Mode==V::Board)
         {
-            Lobby.Close(); Who=1;
+            Lobby.Close();
             Deck.Go(P::Home);
             return;
         }
@@ -132,9 +146,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
         OK=true;
         break;
     case A::CrewBoard: Mode=V::Board; OK=true; break;
-    case A::CrewSeat:
-        if(N>=1 && N<=4) {Who=N; SelectDesk(); OK=true;}
-        break;
+    case A::CrewSeat: return; // Old UI events cannot change the active account.
     case A::CrewNew:
         if(!Current.Id && !Rules.Ban(Who))
         {
@@ -179,7 +191,11 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
         }
         break;
     case A::CrewLeave:
-        OK=Rules.Leave(Who); SelectDesk(); break;
+        OK=Rules.Leave(Who);
+        // A room made up solely of local AI cannot manage itself.
+        if(OK) for(const auto& Bot:Current.Members)
+            if(Bot.Id>=2 && Bot.Id<=4 && Rules.RoomOf(Bot.Id)==Current.Id) Rules.Leave(Bot.Id);
+        SelectDesk(); break;
     case A::CrewChoose:
         OK=Rules.Choose(Who,N);
         if(OK) Service.Choice[Who]=N;
@@ -189,8 +205,9 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
         if(Current.Host==Who) {Mode=V::Invite; OK=true;}
         break;
     case A::CrewOffer:
-        OK=N>0?Rules.InviteFriend(Who,N):Rules.InviteGuild(Who,-N);
-        if(OK) Lobby.Notice=EN?TEXT("Invitation ready. Switch to the invited seat to accept."):TEXT("Zaproszono. Przełącz profil, by przyjąć zaproszenie.");
+        if(Mode!=V::Invite || (N!=2 && N!=-3)) break;
+        OK=(N>0?Rules.InviteFriend(Who,N):Rules.InviteGuild(Who,-N)) && JoinInvitedBot(Service);
+        if(OK) Lobby.Notice=EN?TEXT("AI pilot joined your squad."):TEXT("Pilot SI dołączył do drużyny.");
         break;
     case A::CrewNick: EnterCrewName();return;
     case A::CrewLoot: Mode=V::Loot; OK=true;break;
@@ -206,7 +223,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     default: return;
     }
     if(!OK && Lobby.Notice.IsEmpty())
-        Lobby.Notice=EN?TEXT("Unavailable. Check your seat, permission and room capacity."):TEXT("Sprawdź dostęp, wybrany profil i liczbę wolnych miejsc.");
+        Lobby.Notice=EN?TEXT("Unavailable. Check access and room capacity."):TEXT("Sprawdź dostęp i liczbę wolnych miejsc.");
     if(Mode!=V::Lobby) for(auto& Rig:Lobby.Stand) Rig.ClosePreview();
     Deck.Go(P::Coop);
     PlayCue(TEXT("Uplink"));

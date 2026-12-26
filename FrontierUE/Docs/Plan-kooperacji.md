@@ -11,7 +11,7 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 3 | Jeden wspólny świat misji | 96% | Jeden GameState, wspólny wynik, tożsamość każdego pilota i jeden MVP. Pełne przejścia 1–15. Pozostaje zależność wykonania kroku od prowadzącego. |
 | 4 | Identyfikacja wszystkich obiektów | 97% | Klucze, zapis i odczyt, typy przeszkód oraz testy kolizji na 15 mapach. Do rozszerzenia o zgodność po zmianie wersji danych i kontrolę regresji po kolejnych eksportach. |
 | 5 | Walka pod kontrolą serwera | 96% | Tryb gry sprawdza właściciela, broń i polecenia. Wspólna symulacja rozstrzyga trafienia, ruch, zdolności, leczenie i wybuchy. Testy lokalne 1–15. Do sprawdzenia niezależne wejścia klientów i opóźnienia. |
-| 6 | Zapisy kariery i ekwipunku | 35% | Wspólny lokalny zapis identyfikatora wypłaty i nagrody blokuje duplikat. Do wdrożenia trwałe konta, ponowienia i obsługa konfliktów online. |
+| 6 | Zapisy kariery i ekwipunku | 96% | Sprawdzono lokalne profile, ponowienia wypłat i apteczek, migrację, konflikt zapisu oraz odzyskanie po restarcie. Trwałe konta sieciowe i powrót do czynnej instancji pozostają w C. |
 
 ## B · Balans i urządzenia
 
@@ -29,6 +29,50 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 11 | Pełna misja kooperacyjna | 10% | Przećwiczono lokalne połączenie lobby i mapy. Potrzeba pełnego cyklu wieloosobowego, odtworzenia po awarii i rozliczenia kont. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## Punkt 6 · kariera, przedmioty i wyłączne sterowanie własnym pilotem
+
+Stan z 26 grudnia 2026 r. W Windows każda misja ma własny identyfikator. Każdy pilot jest związany ze swoim profilem. Numer miejsca, pseudonim, klasa i cel kamery nie wyznaczają odbiorcy nagrody. W ustawieniach konta po pierwszym zapisie widać skrót identyfikatora oraz numer rewizji. Odczyt starszej kariery nie nadpisuje pliku. Pierwsza udana zmiana utrwala przypisanie razem z postępem i wcześniejszymi wypłatami.
+
+| Sytuacja | Zachowanie w A6 |
+|---|---|
+| Gra lokalna i trening | Zapis kariery działa w samodzielnej grze. Profile pilotów SI pozostają w pamięci. Trening nie przyznaje nagród ani nie zużywa apteczek. Świat sieciowy nie otwiera kampanii lokalnej jako konta online. |
+| Ponowna wypłata | Znormalizowany identyfikator misji i właściciel chronią skrzynię, przedmioty, XP, waluty i materiały. PvE, solo i procedura nagród PvP korzystają z jednego zbioru potwierdzeń właściciela. Nie ma jeszcze meczów PvP. |
+| Apteczka | Każdy udany zabieg ma kolejny numer w misji, wspólny dla trzech slotów gracza. Gra przywraca HP po potwierdzonym zapisie. Powtórzenie nie zmienia HP ani zapasu. Po ponownym związaniu z misją licznik zaczyna od ostatniego potwierdzenia. |
+| Konflikt rewizji | Zapis ze starego obiektu jest odrzucany. Gra może ponowić wynik na nowszej, poprawnej wersji tego samego profilu. Przy sprzecznych danych tej samej rewizji, utracie dostępu do pliku lub zmianie właściciela blokuje zapis. |
+| Przerwanie zapisu | Odczyt sprawdza sumę kontrolną oraz zawartość. Dziennik zawiera pełny zatwierdzony stan. Gra odczytuje go po przerwaniu aktualizacji A lub B. Przed kolejnym zapisem naprawia brakującą kopię. Utrata potwierdzenia powoduje porównanie danych zapisanych na dysku. |
+| Sterowanie i lobby | Gracz może wybrać tylko własną klasę. Silnik odrzuca przejęcie sojusznika, również po utracie żyć. Dotyczy to ruchu, strzału, umiejętności, leczenia i interakcji. Po dwóch odrodzeniach i trzeciej śmierci działa wyłącznie obserwacja oraz obsługa statusu. |
+
+### Próby lokalne A6
+
+Wyniki odnoszą się do Windows Development i UE 5.9. Testy rozliczeń używają odrębnych, sztucznych karier. Do testów w interfejsie podstawiono końcowe warunki misji. Pełne trasy sprawdzono w oddzielnej serii bez renderowania.
+
+| Próba | Wynik |
+|---|---|
+| Automaty UE | 37 zaliczonych, w tym migracje, konflikt rewizji i odzyskiwanie. Pominięto opcjonalny import z prywatnego pliku Unity. W ramach jednego z 37 testów wykonano 270 kombinacji, po jednej dla każdej mapy 1–15, klasy 1–6 i liczebności 1–3. |
+| Odzyskiwanie | Dwie serie po trzy oddzielne uruchomienia gry. Raz uszkodzono bieżący slot, raz dziennik. Porównano sumy stanu między procesami, nagrody PvE i PvP, numery przedmiotów, waluty oraz apteczki. |
+| Własny kontroler | Próby wywołania funkcji przejęcia postaci UE przed i po utracie żyć, obce polecenie, podmienione miejsce i właściciel, rozłączenie i powrót, obserwacja do porażki lub wcześniejsze wyjście. W obu zakończeniach zero nagród. |
+| Lobby i wypłata | Wymuszono nowszą rewizję drugą instancją profilu. Dwa wywołania zakończenia dały jeden wynik i po jednej skrzyni dla trzech różnych profili, w tym dwóch Taranów. Zachowano nowsze dane. Sprawdzono karę po wyjściu i po 30 sekundach bez powrotu. |
+| Przejścia kontrolne | Z treningowymi odrodzeniami ukończono 15/15 tras. Z trzema życiami właściciela na mapach 1, 4, 10 i 15 automat ukończył mapę 1. Na pozostałych przeszedł do obserwacji i zakończył próbę bez nagrody. To mała próba funkcjonalna. Na tej podstawie nie można oszacować szans gracza. |
+| Regresja skryptów | 92/92 testy Node. |
+
+**Ocena lokalnego A6 wynosi 96/100.** Powiązanie profili i oddzielenie trybów 24/25, pojedyncza wypłata 25/25, apteczki 24/25, migracja i odzyskiwanie 23/25. Ograniczenia obejmują awarię przed pierwszym trwałym zapisem wyniku, uszkodzenie wszystkich kopii i brak próby wieloprocesowego zapisu na telefonie. Blokada plików między procesami działa na Windows. Na innych platformach zastosowano blokadę wewnątrz procesu. Nie ma uwierzytelniania serwera ani przywracania świata po zamknięciu procesu. Do B7 zachowujemy różnice klas i mierzymy wpływ utraty ostatniego życia na ukończenie misji.
+
+Próby uruchamiane z głównego folderu projektu przy zainstalowanej wersji Windows Development
+
+```powershell
+& .\Tools\CheckCareer.ps1
+& .\Tools\CheckAuthority.ps1 -Mode Suite
+& .\Tools\CheckCoop.ps1 -Commands
+& .\Tools\CheckCoop.ps1 -Life
+& .\Tools\CheckCoop.ps1 -UI -Travel -Outcome Pay -MobilePreview
+& .\Tools\CheckCoop.ps1 -UI -Travel -Outcome Timeout -MobilePreview
+& .\Tools\CheckCoop.ps1 -UI -Travel -Outcome Forfeit -MobilePreview
+& .\Tools\CheckCoop.ps1 -Route -Size 3 -Headless -MobilePreview -Replay -Maps (1..15)
+& .\Tools\CheckCoop.ps1 -Route -Limited -Size 3 -Headless -MobilePreview -Replay -Maps 1,4,10,15
+```
+
+Wyniki etapów 1–5 poniżej są historyczne. Od A6 nie obowiązuje żaden opis przejmowania ocalałego pilota.
 
 ## Punkt 5 · rozstrzyganie walki w Unreal Engine
 
@@ -64,7 +108,7 @@ Wariant zmienia się po każdym przyjętym strzale. Mikser rezerwuje 10 głosów
 | Pełne misje szkoleniowe | 15/15 | Szturmowiec i dwaj lokalni sojusznicy. Łącznie 176 625 klatek symulacji, 20 280 strzałów, 177 110 kontroli powtórzonych poleceń, 45 zapisanych etapów i 15 pojedynczych rozstrzygnięć MVP. |
 | Normalny limit żyć | 4/4 | Wynik i liczba nagród zgodne z regułami. Jedna wygrana i trzy porażki. |
 | Niszczenie obiektów | 3/3 | Mapy 1, 4 i 6. Łącznie 66 widocznych obiektów usuniętych przez mechanikę zniszczenia. |
-| Sterowanie, życia i wypłata | 3/3 | Osobne próby poleceń, przejęcia ocalałego i powrotu do gry oraz przejścia przez lobby z wypłatą i MVP. |
+| Sterowanie, życia i wypłata | 3/3 | Próby z etapu A5 obejmowały poprzednie zasady po śmierci, lobby, wypłatę i MVP. Od A6 obowiązuje wyłącznie obserwacja. |
 | Mikser Windows | 6/6 | Wszystkie klasy, 6 odtworzeń na proces, załadowany pełny bank, niezerowe bufory, wyjście stereo 48 kHz. |
 | Automatyczne testy UE | 35/35 | W tym zegary broni, zdolności, tor pocisku i bank audio. Pominięto opcjonalny import prywatnej kariery. |
 
@@ -142,7 +186,7 @@ node Tools\FrontierTraversal.audit.cjs --identity=Saved/WindowsQA/Coop/Identity/
 
 **Stan z 26.12.2026** obejmuje grę lokalną na Windows w UE 5.9. Oba warianty kampanii korzystają z jednego `AFrontierMissionState` na świat. W nim działają logika sektorów, cele, brama, terminale, zegar, pogoda, pociski, przeciwnicy, boss, punkty odrodzenia i transport. Tylko prowadzący może rozpocząć krok symulacji i tylko raz na klatkę. Dodatkowi piloci wchodzą do istniejącego składu. Ich pojawienie się i odrodzenie nie tworzy mapy. Przy śmierci prowadzącego walka trwa i nie cofa położenia wrogów ani ataków bossa.
 
-`AFrontierMode` sprawdza warunki finału przed rozliczeniem. Na statku wymaga zakończenia walki na mostku i ewakuacji, na powierzchni ukończenia zadań, wejścia na arenę, pokonania bossa i dotarcia do wyjścia. Skład PvE musi przejść trzy etapy. Porażka zamyka rywalizację bez wypłaty. `AFrontierMemberState` wiąże wkład, klasę i pozostałe życia z tożsamością w instancji. Przejęcie sterowania nie przenosi punktów. `UFrontierPilotKit` oddziela HP, ruch, amunicję, zdolności i polecenia postaci.
+`AFrontierMode` sprawdza warunki finału przed rozliczeniem. Na statku wymaga zakończenia walki na mostku i ewakuacji, na powierzchni ukończenia zadań, wejścia na arenę, pokonania bossa i dotarcia do wyjścia. Skład PvE musi przejść trzy etapy. Porażka zamyka rywalizację bez wypłaty. `AFrontierMemberState` wiąże wkład, klasę i pozostałe życia z tożsamością w instancji. Po utracie żyć obserwacja nie przenosi punktów między graczami. `UFrontierPilotKit` oddziela HP, ruch, amunicję, zdolności i polecenia postaci.
 
 ### MVP
 
@@ -176,7 +220,7 @@ W trójosobowym treningu na 15 mapach odnotowano jeden świat, trzy punkty kontr
 
 Przejścia z obrazem i bez renderowania na mapach 1, 4, 6 i 15 były zgodne co do przebiegu, stanu końcowego, danych uczestników i MVP. Osobno sprawdzono 75 testów danych i narzędzi oraz 29 testów automatycznych UE. W próbie z lobby w Stratos jeden gracz wykonał cel i otrzymał MVP za 490 DMG przy 510 DMG drugiego gracza. Gra odrzuciła próbę przedwczesnego zwycięstwa, powtórzenie celu i ponowną wypłatę. Zapisano jedną skrzynię gospodarza i dwie osobne nagrody gości w pamięci.
 
-Z limitem trzech żyć na osobę dwuosobowy skład ukończył statek po czterech zgonach kolejno sterowanych postaci. Trzy osoby przegrały po trzech punktach kontrolnych na Stratos i po dwóch na mapie 15. Obie porażki dały jeden tytuł MVP i zero skrzyń. Na Stratos zwycięzca miał 17 903,52 DMG, dwa cele i 7,68 pkt współpracy. Najwyższe obrażenia wyniosły 23 555,76. W teście zmiany prowadzącego następne trafienie powiększyło wyłącznie dorobek ocalałego.
+W historycznej próbie A3 dwuosobowy skład ukończył statek po czterech zgonach przy poprzednich regułach. Trzy osoby przegrały po trzech punktach kontrolnych na Stratos i po dwóch na mapie 15. Obie porażki dały jeden tytuł MVP i zero skrzyń. Na Stratos zwycięzca miał 17 903,52 DMG, dwa cele i 7,68 pkt współpracy. Najwyższe obrażenia wyniosły 23 555,76. Od A6 nie można zmienić prowadzonego pilota.
 
 Sprawdzono także samotną grę poza lobby na statku i Stratos, jednoosobowe lobby oraz każdą z sześciu klas prowadzącą trzyosobowy skład na Stratos. Ponowne obliczenie wyników z 31 zestawów wpisów w logach potwierdziło zwycięzców z dokładnością wyniku do 0,01 pkt. W tej liczbie jest jedna kontrolowana próba wypłaty i dwie porażki. Osobno sprawdzono celowe wyjście i upływ 30 sekund po lokalnej symulacji rozłączenia. W tych dwóch próbach nie przyznano MVP ani nagród.
 
@@ -258,25 +302,25 @@ W trakcie prób wykryto zastój przy bocznym terminalu statku. Zmiana odległoś
 
 - Dodatkowe porównanie poza tabelą obejmowało Tarana na Stratos. W obu trybach uzyskano 6716 klatek, 193 strzały, 4 śmierci, sumę `860d9294` i ekstrakcję. Bez widoku odrzucono 6724 duplikaty. Sprawdza to również ścieżkę strzelby.
 - Przy trzech życiach, bez treningowych odrodzeń, dwuosobowy skład na statku ukończył trzy etapy po dwóch śmierciach prowadzonej postaci. Próba objęła 5866 klatek i 5871 powtórzeń. Zastosowano 140% HP i pancerza. Dla trzech osób kontrola na każdej trasie potwierdziła 170%.
-- Na Stratos sprawdzono dwa odrodzenia, wyczerpanie żyć i przejęcie żywego sojusznika. Oddzielny test przejścia z lobby potwierdził przydział osobistych nagród i odrzucenie ponownego rozliczenia. Obrazy w testach interfejsu pochodzą z Windows w trybie podglądu mobilnego.
+- W dawnej wersji sprawdzono dwa odrodzenia i wyczerpanie żyć. Od A6 nie można przejąć żywego sojusznika. Oddzielny test przejścia z lobby potwierdził przydział osobistych nagród i odrzucenie ponownego rozliczenia. Obrazy w testach interfejsu pochodzą z Windows w trybie podglądu mobilnego.
 - Na wszystkich 15 mapach sprawdzono wykrycie i zniszczenie 515 obiektów bez warstwy wizualnej.
 - Kompilacje Development gry Windows i modułu edytora. 75 testów skryptowych i 28 testów automatycznych UE. Profil testowy i katalog użytkownika są odseparowane od zapisów gracza.
 - Test lokalny symuluje załogę w jednym procesie. Kontrola identyczności nie obejmuje wizualnego porównania każdej klatki ani odsłuchu nagrań. Nie uruchamiano sesji online i nie tworzono APK.
 
 ## Punkt 1 · obsługa w Windows
 
-W głównym menu wybierz **Kooperacja** albo klawisz **L**. Utwórz lobby, wybierz mapę oraz dostęp publiczny lub prywatny. Górne przyciski przełączają cztery lokalne profile, żeby można było przetestować różne osoby i kilka pokoi. Pierwszy profil należy do użytkownika. Pozostałe trzy to symulowani znajomi, członkowie gildii lub odbiorcy zaproszeń po nicku. Do jednego pokoju wejdą najwyżej trzy osoby łącznie z założycielem. Poniższe kroki pokazują, jak zacząć z nową karierą.
+W głównym menu wybierz **Kooperacja** albo klawisz **L**. Nagłówek pokazuje Twojego pilota. W obecnym prototypie możesz zaprosić do dwóch pilotów SI. Po wejściu do pokoju nie można przełączać profili.
 
-1. Wybierz **Pilot 01**, utwórz prywatne lobby na mapie 04 Stratos, wpisz trzy cyfry.
-2. Zaproś Mirę. Przełącz aktywny profil na Mirę, przyjmij zaproszenie i wybierz klasę.
-3. Przełącz na Atlas, wybierz lobby z kłódką i podaj PIN. Można powtórzyć klasę innej osoby.
-4. Wróć do profilu gospodarza i wybierz **Start misji**. Pierwszy profil musi należeć do drużyny. W trakcie walki dodatkowych pilotów prowadzi SI.
-5. Otwórz **Status** klawiszem **P**. Walka trwa. Na tym ekranie można lokalnie zasymulować odłączenie i powrót. Wyjście z misji wymaga potwierdzenia.
+1. Utwórz pokój, wybierz mapę i ustaw dostęp. Dla prywatnego pokoju podaj trzy cyfry PIN.
+2. Wybierz własną klasę. Zaproś Mirę ze znajomych, Atlasa z gildii lub wpisz nick. Lokalny pilot SI przyjmie zaproszenie automatycznie.
+3. Wybierz **Start misji**. Powtórzenie klas nie łączy wyposażenia ani postępu.
+4. Klawisz **P** wyświetla status bez zatrzymywania walki. Na tym ekranie można zasymulować odłączenie i powrót. Wyjście wymaga potwierdzenia.
+5. Po ostatniej śmierci użyj **Status / Wyjście**, aby wrócić do obserwacji albo zakończyć lokalną próbę z SI bez nagrody i kary.
 
 ## Reguły przyjęte do prototypu
 
 - Wszystkie oczekujące lobby są widoczne. PIN dopuszcza zera wiodące. Indywidualne zaproszenie uprawnia do wejścia bez podawania kodu. Wyszukiwanie ignoruje wielkość liter, także polskich. Tylko gospodarz zaprasza, usuwa członków i rozpoczyna misję. Usunięty gracz może wrócić po kolejnym zaproszeniu. Po starcie skład jest zamknięty dla nowych osób.
-- Trzy życia oznaczają pierwsze wejście i dwa odrodzenia. Punkt początkowy obowiązuje do pokonania pierwszej trójki. Nie można wskrzeszać innych graczy. Po utracie ostatniego życia pilota lokalny użytkownik może prowadzić ocalałego towarzysza. Towarzysz zachowuje stan HP i amunicji, a właściciel nie odzyskuje żyć, nie zużywa apteczek za towarzysza i rozlicza postęp w pierwotnej klasie. Po wyczerpaniu żyć wszystkich uczestników następuje porażka.
+- Trzy życia oznaczają pierwsze wejście i dwa odrodzenia. Do pokonania pierwszej trójki obowiązuje punkt początkowy. Wskrzeszanie i przejmowanie innego pilota są wyłączone. Po ostatniej śmierci kamera śledzi ocalałego. Po wyczerpaniu żyć wszystkich uczestników następuje porażka. Prawo zakończenia obserwacji bez kary dotyczy tylko lokalnej gry z SI po utracie wszystkich własnych żyć.
 - Kampania kooperacyjna obejmuje mapy 1–15. W każdym etapie na istniejących pozycjach przeciwników walczy jeden wzmocniony epicki dowódca i dwóch elitarnych strażników. Trzy kolejne komplety zabezpieczają przejścia i punkty odrodzenia. Po trzecim pozostaje dotychczasowy finał mapy. Wariant solo poza lobby zachowuje swoją trasę.
 - Liczba graczy przy starcie ustala wytrzymałość przeciwników na całą misję. Dla jednego gracza HP i pancerz wynoszą 100% wartości bazowej, dla dwóch 140%, dla trzech 170%. Dotyczy to również bossów i połączonej puli wytrzymałości zwykłych wrogów na powierzchni. Dowódca etapu zachowuje dodatkowe 25% wytrzymałości. Obrażenia ataków pozostają takie same.
 - Każdy uprawniony gracz otrzymuje własne losowanie ekwipunku. Skład drużyny nie mnoży nagród. Udane losowanie materiału daje jedną sztukę, pokonanie bossa zapewnia jedną sztukę. Liczba i rodzaj pokonanych przeciwników nadal mają znaczenie. Szanse na wyposażenie i jego rzadkość, zasady apteczek i waluty pozostają bez zmian.
@@ -366,7 +410,7 @@ Na mapie 14 poprawiono wejście pod opadającą rampę, gdzie wysokość była m
 - 75 testów projektu w Node, 27 testów automatycznych w grze UE, 41 ekranów interfejsu oraz odrębne testy podglądu lobby i HUD.
 - Kontrola danych grup obejmuje 45 dowódców epickich i 90 elitarnych strażników. Sprawdzono rozmieszczenie obok stałych obiektów na 14 mapach powierzchni i na statku.
 - Próba interfejsu wykorzystuje rzeczywiste pola przycisków. Obejmuje błędny kod, kod z zerami na początku, przyjęcie zaproszenia, usunięcie gościa, identyczne klasy, widok trzech modeli i przejście na Stratos.
-- Oddzielna próba wymusza śmiertelne trafienia, także podczas rozłączenia. Obejmuje początek mapy, podstawiony testowy punkt odrodzenia oraz przekazanie sterowania po trzech śmierciach. W teście wypłat podstawiono trzy zaliczone etapy. Dwukrotne rozliczenie dało jedną zapisaną skrzynię i dwie osobne wypłaty w pamięci. Przy dobrowolnym wyjściu i przy końcu okna powrotu test potwierdził brak skrzyni i zapisaną blokadę 180 sekund. Upływ 30 sekund zasymulowano zegarem reguł.
+- Oddzielna próba wymusza śmiertelne trafienia, także podczas rozłączenia. Obejmuje początek mapy, podstawiony testowy punkt odrodzenia oraz dawną regułę po trzech śmierciach, zastąpioną obserwacją w A6. W teście wypłat podstawiono trzy zaliczone etapy. Dwukrotne rozliczenie dało jedną zapisaną skrzynię i dwie osobne wypłaty w pamięci. Przy dobrowolnym wyjściu i przy końcu okna powrotu test potwierdził brak skrzyni i zapisaną blokadę 180 sekund. Upływ 30 sekund zasymulowano zegarem reguł.
 - Testy wieloosobowe na prawdziwych urządzeniach, rozłączenie procesu, utrata sieci oraz przyznawanie łupu za rzeczywisty mecz PVP pozostają otwarte.
 
 ### Powtarzanie kontroli

@@ -19,6 +19,9 @@ bool AFrontierPilot::ProbeSupportAuthority()
     TObjectPtr<UFrontierCareer> Profile=UFrontierCareer::NewSimulatedProfile();
     if (!Profile) return false;
     TGuardValue<TObjectPtr<UFrontierCareer>> Inventory(Career,Profile);
+    TGuardValue<FGuid> TestBinding(OwnerState->BoundProfile,Profile->OwnerId());
+    TGuardValue<TObjectPtr<UFrontierCareer>> TestRecipient(OwnerState->Recipient,Profile);
+    TGuardValue<int64> TestSequence(NextKitOperation,0);
     TGuardValue<bool> Permit(bCheckRun,false),Training(bPractice,false),Error(bCareerWriteError,false);
     TGuardValue<int32> Slot(AidSlot,INDEX_NONE),Ammo(PilotGear->Ammo,0);
     TGuardValue<float> Feedback(AidFeedback,0.f),Life(PilotGear->Life,Kit.HP*.1f),
@@ -84,6 +87,16 @@ bool AFrontierPilot::ProbeSupportAuthority()
     UpdatePower(-Dt,true,FVector::ForwardVector,false);
     Check(!PilotGear->PowerLeft && !PilotGear->PowerCooldown,TEXT("invalid time"));
     const auto Start=Career->CurrentRevision();
+    {
+        TGuardValue<FGuid> WrongOwner(OwnerState->BoundProfile,FGuid::NewGuid());
+        UseFirstAid(0);
+    }
+    {
+        TGuardValue<TObjectPtr<UFrontierCareer>> WrongProfile(OwnerState->Recipient,UFrontierCareer::NewSimulatedProfile());
+        UseFirstAid(0);
+    }
+    Check(Career->CurrentRevision()==Start && NextKitOperation==0 && AidSlot==INDEX_NONE,
+        TEXT("foreign identity and switched inventory"));
     UseFirstAid(-1);
     UseFirstAid(3);
     PilotGear->Life=Kit.HP;

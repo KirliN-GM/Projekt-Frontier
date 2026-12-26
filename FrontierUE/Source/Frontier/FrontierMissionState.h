@@ -18,6 +18,7 @@
 #include "FrontierMissionState.generated.h"
 
 class AFrontierPilot;
+class UFrontierCareer;
 class AFrontierMemberState;
 
 // Physical state follows this body, not the global mission clock or account.
@@ -44,6 +45,9 @@ class FRONTIER_API AFrontierMemberState final : public APlayerState
     GENERATED_BODY()
 public:
     FrontierMVP::FEntry Contribution;
+    // Authority only. A seat is never a save key, even within the same room.
+    FGuid BoundProfile;
+    UPROPERTY(Transient) TObjectPtr<UFrontierCareer> Recipient;
     int32 ClassIndex=INDEX_NONE;
     FString Callsign;
     int32 LivesRemaining=3;

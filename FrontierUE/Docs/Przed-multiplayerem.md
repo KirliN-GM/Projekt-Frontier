@@ -2,7 +2,7 @@
 
 Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
 
-**Następnym krokiem jest punkt A6.** Trzeba powiązać zapis z kontem, zabezpieczyć jednorazowe wypłaty i zużycie przedmiotów przy ponowieniu operacji, sprawdzić konflikty rewizji, awarie między zapisami oraz migrację starszych profili. Pełne wznowienie sesji pozostaje w punkcie 11.
+**Następny jest punkt B7.** Zmierzyć przeżywalność sześciu klas z trzema życiami na gracza, z apteczkami i bez nich. Raportować ukończenie, zgony, obrażenia, wykonanie celów, leczenie i wsparcie. Zachować asymetrię ról. Starsze próby z przejmowaniem sterowania nie opisują obecnej trudności.
 
 ## Co już mamy
 
@@ -11,7 +11,8 @@ Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Pl
 - `FrontierPowers.cpp` zawiera reguły wsparcia i lokalne sprawdzenia uprawnień dla Medyka i Technika. Nie ma jeszcze pełnego przesyłania stanu drużyny między procesami.
 - W A5 tryb gry sprawdza właściciela, klasę i kolejność poleceń, a symulacja wyznacza trafienie z kierunku, sprawdza osłony i oblicza skutek. Test bez kontrolera działa w jednym procesie UE. Dla niezależnych klientów pozostaje powiązanie połączenia z miejscem w drużynie, transport poleceń oraz replikacja.
 - `Tools/CheckAuthority.ps1` sprawdza klasy i mapy. Parametr `-Mode Suite` uruchamia testy automatyczne, a `-Mode Audio` sprawdza mikser na Windows. Dane wystrzałów są w `Content/FrontierData/Gunshots.bin`. Parametry odtworzenia prób zawiera plan kooperacji.
-- `FrontierCareer.cpp` wykrywa nieaktualną rewizję oraz uszkodzenia lokalnego zapisu. Dane są przypisane do lokalnych slotów. Nie stanowią tożsamości gracza na serwerze.
+- W A6 `FrontierLedger.cpp` przypisuje nagrodę do właściciela i misji. Numer użycia apteczki obejmuje wszystkie trzy sloty jednego gracza. `FrontierCareer.cpp` sprawdza właściciela, rewizję i sumę kontrolną oraz odzyskuje zatwierdzony stan z dziennika. `Tools/CheckCareer.ps1` sprawdza odczyt po restartach na oddzielnych profilach. Postęp online wymaga uwierzytelnienia na serwerze. Lokalnego identyfikatora nie wolno używać jako poświadczenia.
+- Sterowanie zawsze należy do własnej postaci. Po trzeciej śmierci kamera obserwuje sojusznika. Gracz nie może wydawać mu poleceń, zmieniać jego klasy, używać jego przedmiotów ani odzyskać w ten sposób życia. Przy dołączaniu i powrocie klienta serwer musi utrzymać tę samą zasadę.
 - W misji odczyt urządzeń w `FrontierInput.cpp` tworzy zamiar. Wariant testowy używa tego samego wejścia z `FrontierRoute.cpp`. `FrontierMissionTick.cpp` prowadzi przebieg klatki także bez lokalnego kontrolera. `FrontierSimulation.cpp` rozstrzyga ruch, strzał, leczenie i zdolności. Stan świata należy do `AFrontierMissionState`. Pierwszy pilot wykonuje wspólny krok symulacji. Kolejni używają tego samego stanu.
 - `AFrontierMode` sprawdza wynik dla obu typów map. Tożsamość, pozostałe życia i statystyki MVP trafiają do `AFrontierMemberState`. Komponent `UFrontierPilotKit` zawiera stan ciała, broni, ruchu i kolejki poleceń. W lokalnym składzie sojusznikami nadal kieruje automat.
 - Po zakończeniu misji wynik jest zamrożony. Jeden uprawniony uczestnik otrzymuje tytuł MVP. Osobne skrzynie i wielkość nagród są niezależne od wyróżnienia.

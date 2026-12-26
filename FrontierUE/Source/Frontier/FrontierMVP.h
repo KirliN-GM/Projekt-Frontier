@@ -4,7 +4,7 @@
 #include <limits>
 
 // Mission-local totals belong to account IDs, not class IDs or seat indices.
-// A handover changes the controlled character, not the owner of previous work.
+// Each pilot keeps their contribution when the owner becomes a spectator.
 namespace FrontierMVP
 {
     struct FEntry

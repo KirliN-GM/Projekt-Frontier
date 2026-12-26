@@ -189,10 +189,12 @@ bool FFrontierBuildTest::RunTest(const FString&)
     using C=UFrontierCareer;
     const FString Root=FString(TEXT("BuildQA_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString A=Root+TEXT("_A"),B=Root+TEXT("_B");
-    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0)) return false;
+    const FString JournalSlot=Root+TEXT("_Journal");
+    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0) ||
+        UGameplayStatics::DoesSaveGameExist(JournalSlot,0)) return false;
     ON_SCOPE_EXIT
     {
-        for (const FString& Slot:{A,B}) if (UGameplayStatics::DoesSaveGameExist(Slot,0))
+        for (const FString& Slot:{A,B,JournalSlot}) if (UGameplayStatics::DoesSaveGameExist(Slot,0))
             TestTrue(TEXT("Remove isolated build fixture"),UGameplayStatics::DeleteGameInSlot(Slot,0));
     };
     auto* Pilot=C::ReadSlot(Root);

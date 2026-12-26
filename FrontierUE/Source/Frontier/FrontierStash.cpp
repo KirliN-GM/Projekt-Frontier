@@ -537,6 +537,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     // Build an independent transaction. No part of the current career changes on rejection.
     auto* Draft = NewObject<UFrontierCareer>();
     Draft->SlotBase = SlotBase;
+    Draft->ProfileId = ProfileId;
     Draft->Tracks = Tracks;
     Draft->Credits = Parsed.Credits;
     Draft->Premium = Parsed.Premium;
@@ -591,6 +592,9 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
         return false;
     }
     Revision = Draft->Revision;
+    LoadedChecksum = Draft->LoadedChecksum;
+    bLegacyOwner = Draft->bLegacyOwner;
+    bRecovered = Draft->bRecovered;
     Credits = Draft->Credits;
     Premium = Draft->Premium;
     Fragments = Draft->Fragments;
@@ -906,7 +910,9 @@ bool FFrontierStashTest::RunTest(const FString&)
     }
     const FString Base = FString(TEXT("FrontierStashQA_")) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString A = Base + TEXT("_A"), B = Base + TEXT("_B");
-    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0))
+    const FString JournalSlot=Base+TEXT("_Journal");
+    if (UGameplayStatics::DoesSaveGameExist(A,0) || UGameplayStatics::DoesSaveGameExist(B,0) ||
+        UGameplayStatics::DoesSaveGameExist(JournalSlot,0))
     {
         AddError(TEXT("Temporary stash exists"));
         return false;
@@ -1079,6 +1085,7 @@ bool FFrontierStashTest::RunTest(const FString&)
     }
     TestTrue(TEXT("Remove test A"), UGameplayStatics::DeleteGameInSlot(A,0));
     TestTrue(TEXT("Remove test B"), UGameplayStatics::DeleteGameInSlot(B,0));
+    TestTrue(TEXT("Remove stash journal"), UGameplayStatics::DeleteGameInSlot(JournalSlot,0));
     return true;
 }
 #endif

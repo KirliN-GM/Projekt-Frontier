@@ -107,7 +107,7 @@ bool AFrontierMode::Resolve(AFrontierPilot& Pilot,bool Victory)
     if (Squad.Count && (!Desk || !Squad.Room || Desk->Directory.RoomOf(1)!=Squad.Room)) return false;
     if (Victory)
     {
-        if (Pilot.PilotGear->Life<=0 || (Squad.Count && (Squad.Stage!=3 || Squad.Status ||
+        if (!Pilot.IsMissionRoleValid() || Squad.Spectating || Pilot.PilotGear->Life<=0 || (Squad.Count && (Squad.Stage!=3 || Squad.Status ||
             Squad.Lost || Desk->Directory.Grace(1) || !Desk->Directory.CanAct(Pilot.ActiveAccount()) ||
             Desk->Directory.Room(Squad.Room).bFinished))) return false;
         if (State->bShip)
@@ -175,7 +175,7 @@ bool AFrontierPilot::RegisterTeam()
     {
         auto& Seat=Shared->Crew.Seat[I];
         if (!CoopSize()) { Seat.Id=1; Seat.Role=RoleIndex; }
-        if (Shared->Member(Seat.Id) || Seat.Id<=0) return false;
+        if (Shared->Member(Seat.Id) || Seat.Id<=0 || (I==0)!=(Seat.Id==1)) return false;
         // A probe intentionally removes the startup LocalPlayer. Its short
         // lived controller must never own the persistent simulation identity.
         auto* Person=I==0 && HasMissionView()?GetPlayerState<AFrontierMemberState>():nullptr;
@@ -192,6 +192,9 @@ bool AFrontierPilot::RegisterTeam()
             ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
         if (!Proxy) return false;
         Proxy->CrewSlot=I;
+        Proxy->AutoPossessAI=EAutoPossessAI::Disabled;
+        Proxy->AutoPossessPlayer=EAutoReceiveInput::Disabled;
+        Proxy->BoundAccount=Seat.Id;
         Proxy->SetPlayerState(Person);
         Proxy->SetActorEnableCollision(false);
         Proxy->FinishSpawning(Spawn);
@@ -204,7 +207,7 @@ bool AFrontierPilot::RegisterTeam()
 
 int32 AFrontierPilot::ActiveAccount() const
 {
-    return Shared->Crew.Seat[CrewSlot].Id;
+    return BoundAccount;
 }
 
 void AFrontierPilot::CreditDamage(float BeforePool,float AfterPool,const FString& Target)
@@ -257,6 +260,7 @@ bool AFrontierPilot::EscortFire(AFrontierPilot& Lead,float Seconds)
     if (!IsCrewProxy() || !Shared || !bReady || !HasAuthority() || !Lead.HasMissionAuthority() ||
         Shared!=Lead.Shared || !Lead.NetworkDesk || CrewSlot>=3 || CrewSlot>=Shared->Crew.Count ||
         Shared->Pilots[CrewSlot].Get()!=this || !Lead.CoopAllyAlive(CrewSlot) ||
+        GetController() || Shared->Crew.Seat[CrewSlot].Id!=ActiveAccount() ||
         !Lead.NetworkDesk->Directory.CanAct(ActiveAccount())) return false;
     auto& Seat=Shared->Crew.Seat[CrewSlot];
     const auto* Person=Shared->Member(Seat.Id);

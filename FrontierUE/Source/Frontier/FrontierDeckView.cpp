@@ -510,7 +510,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Button(A::Import,L(TEXT("IMPORT Z UNITY"),TEXT("IMPORT FROM UNITY")),56,631,302,43);
         else if (Career.IsReadOnly() || Pilot.bCareerWriteError)
             Text(L(TEXT("Problem z zapisem kariery"),TEXT("Career unavailable")),56,652,302,14,Gold,.5f);
-        else if (Career.UsedBackup()) Text(L(TEXT("Odzyskano poprzedni zapis"),TEXT("Save recovered")),56,652,302,13,Gold,.5f);
+            else if (Career.UsedBackup()) Text(L(TEXT("Odzyskano zapis kariery"),TEXT("Save recovered")),56,652,302,13,Gold,.5f);
         else Button(A::Account,L(TEXT("KONTO I POMOC"),TEXT("ACCOUNT & HELP")),56,631,302,43);
         if (Dossier)
         {
@@ -916,7 +916,11 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 Caption(L(TEXT("Nick można ustawić raz na tym urządzeniu."),TEXT("Set your nickname once on this device.")),455,Ice);
                 if (Pref.Nick.IsEmpty()) Button(A::Nick,L(TEXT("USTAW NICK"),TEXT("SET NICKNAME")),459,502,444,73,true);
                 else Caption(Pref.Nick,538,Aqua);
-                Caption(L(TEXT("Postęp i ustawienia są zapisane lokalnie."),TEXT("Progress and settings are stored locally.")),637,Faded);
+                const FString LocalId=Career.OwnerId().ToString(EGuidFormats::Digits).Left(8);
+                Caption(Career.HasSavedOwner() && !Career.IsTransientCareer() ?
+                    L(TEXT("Profil lokalny "),TEXT("Local profile "))+LocalId+
+                        L(TEXT("  •  Zapis "),TEXT("  •  Save "))+LexToString(Career.CurrentRevision()) :
+                    L(TEXT("Postęp i ustawienia są zapisane lokalnie."),TEXT("Progress and settings are stored locally.")),637,Faded);
             }
         }
         else if (Section==1 || Section==2)
@@ -1145,7 +1149,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         }
         const bool Problem=Career.IsReadOnly() || Pilot.bCareerWriteError;
         const FString Status=Problem?L(TEXT("Problem z zapisem kariery"),TEXT("Career save unavailable")):
-            Career.UsedBackup()?L(TEXT("Odzyskano poprzedni zapis"),TEXT("Previous save recovered")):
+            Career.UsedBackup()?L(TEXT("Odzyskano zapis kariery"),TEXT("Career save recovered")):
             L(TEXT("Statystyki są zapisywane osobno dla każdej klasy."),TEXT("Each class has its own progress."));
         if (Career.CanImportUnity() && !D.bPaused)
             Button(A::Import,L(TEXT("IMPORT Z UNITY"),TEXT("IMPORT FROM UNITY")),626,591,571,62);

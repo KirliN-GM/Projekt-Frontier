@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierPlayerController.h"
 #include "FrontierScatter.h"
 #include "FrontierWeaponClock.h"
 #include "FrontierHit.h"
@@ -38,10 +39,24 @@ namespace
 
 AFrontierMode::AFrontierMode()
 {
+    PlayerControllerClass = AFrontierPlayerController::StaticClass();
     DefaultPawnClass = AFrontierPilot::StaticClass();
     HUDClass = AFrontierHUD::StaticClass();
     GameStateClass = AFrontierMissionState::StaticClass();
     PlayerStateClass = AFrontierMemberState::StaticClass();
+}
+
+void AFrontierPlayerController::OnPossess(APawn* Candidate)
+{
+    if (Candidate)
+    {
+        const auto* Pilot=Cast<AFrontierPilot>(Candidate);
+        if (!Pilot || Pilot->IsCrewProxy() || (AssignedPilot.IsValid() && AssignedPilot.Get()!=Pilot) ||
+            (Pilot->GetController() && Pilot->GetController()!=this) ||
+            (Pilot->GetPlayerState() && Pilot->GetPlayerState()!=PlayerState)) return;
+    }
+    Super::OnPossess(Candidate);
+    if (Candidate && GetPawn()==Candidate) AssignedPilot=Candidate;
 }
 
 AFrontierPilot::AFrontierPilot()
@@ -139,7 +154,9 @@ void AFrontierPilot::BeginPlay()
         UE_LOG(LogTemp,Error,TEXT("Frontier: %s"),*LoadError);
         return;
     }
-    Career = HasMissionView() ? UFrontierCareer::Read() : UFrontierCareer::NewSimulatedProfile();
+    // Future network worlds must never open the local campaign as their account store.
+    Career = HasMissionView() && GetNetMode()==NM_Standalone ?
+        UFrontierCareer::Read() : UFrontierCareer::NewSimulatedProfile();
     BaseClasses = Campaign.Classes;
     RefreshLoadouts();
     RoleIndex = Preferences->Role;
@@ -149,6 +166,19 @@ void AFrontierPilot::BeginPlay()
     if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,Campaign.Classes.Num()-1);
     SetupCoop();
     if (!RegisterTeam()) { LoadError=TEXT("Cannot bind squad to mission"); return; }
+    SoloRunId=FGuid::NewGuid();
+    FGuid ActiveRun=SoloRunId;
+    if (CoopSize() && (!FGuid::Parse(CoopRunId(),ActiveRun) || !ActiveRun.IsValid()))
+    {
+        LoadError=TEXT("Invalid mission identifier");
+        return;
+    }
+    NextKitOperation=Career->KitActions.FindRef(ActiveRun);
+    for (const auto& Member:Shared->Roster)
+    {
+        Member->Recipient=Member->Contribution.Id==1?Career.Get():UFrontierCareer::NewSimulatedProfile();
+        Member->BoundProfile=Member->Recipient->OwnerId();
+    }
     PrepareGunAudio();
     if (HasMissionView()) for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
                               TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
@@ -378,7 +408,9 @@ void AFrontierPilot::Choose(int32 Index)
 
 bool AFrontierPilot::CanRecordCareer() const
 {
-    return Career && !bPractice && !bCheckRun && !CoopSize() && FrontierMissions::Playable(Shared->MapId);
+    const auto* LocalMember=Shared?Shared->Member(1):nullptr;
+    return Career && LocalMember && LocalMember->Recipient==Career && LocalMember->BoundProfile==Career->OwnerId() &&
+        ActiveAccount()==1 && !bPractice && !bCheckRun && !CoopSize() && FrontierMissions::Playable(Shared->MapId);
 }
 
 void AFrontierPilot::Retry()

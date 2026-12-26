@@ -2,6 +2,7 @@
 #include "FrontierCareer.h"
 #include "FrontierFlight.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 
 bool AFrontierPilot::HasMissionAuthority() const
@@ -19,10 +20,12 @@ bool AFrontierPilot::IsMissionRoleValid() const
         Shared->Crew.Count<0 || Shared->Crew.Count>3) return false;
     const auto& Seat=Shared->Crew.Seat[0];
     const auto* Person=Shared->Member(Seat.Id);
-    if (!Person || Seat.Id<=0 || Person->ClassIndex!=RoleIndex || Seat.Role!=RoleIndex ||
-        Person->GetWorld()!=GetWorld() || !Person->HasAuthority()) return false;
+    if (!Person || Seat.Id!=1 || Seat.Id!=ActiveAccount() || Person->ClassIndex!=RoleIndex || Seat.Role!=RoleIndex ||
+        Person->GetWorld()!=GetWorld() || !Person->HasAuthority() || !Career ||
+        !Person->BoundProfile.IsValid() || Person->BoundProfile!=Career->OwnerId() ||
+        Person->Recipient.Get()!=Career.Get()) return false;
     if (!CoopSize()) return Seat.Id==1;
-    return NetworkDesk && Shared->Crew.Room>0 && NetworkDesk->Directory.RoomOf(Seat.Id)==Shared->Crew.Room &&
+    return NetworkDesk && RoleIndex==Shared->Crew.OwnerRole && Shared->Crew.Room>0 && NetworkDesk->Directory.RoomOf(Seat.Id)==Shared->Crew.Room &&
         NetworkDesk->Directory.Member(Seat.Id).Role==RoleIndex;
 }
 
@@ -61,8 +64,14 @@ FFrontierIntent AFrontierPilot::ConsumeOrder()
 
 bool AFrontierPilot::CanAcceptInput() const
 {
+    if (HasMissionView())
+    {
+        const auto* PC=Cast<APlayerController>(GetController());
+        if (!PC || !PC->IsLocalController() || PC->GetPawn()!=this || PC!=GetWorld()->GetFirstPlayerController())
+            return false;
+    }
     return bReady && HasMissionAuthority() && IsMissionRoleValid() && !Shared->Shuttle && !Range.Active() && !Deck.bTravel &&
-        !Deck.bOpen && !Deck.bPaused && !Shared->Crew.Status && !Shared->Crew.Lost &&
+        !Deck.bOpen && !Deck.bPaused && !Shared->Crew.Status && !Shared->Crew.Lost && !Shared->Crew.Spectating &&
         (!CoopSize() || (!NetworkDesk->Directory.Grace(1) && NetworkDesk->Directory.CanAct(ActiveAccount())));
 }
 

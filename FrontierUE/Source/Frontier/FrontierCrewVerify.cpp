@@ -4,6 +4,9 @@
 #include "FrontierCareer.h"
 #include "FrontierMenuSave.h"
 #include "FrontierField.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/CameraComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
@@ -49,6 +52,19 @@ void AFrontierPilot::VerifyCrew()
 
     if (TestLife)
     {
+        const bool ExitTest=FParse::Param(Args,TEXT("FrontierCrewObserverExit"));
+        if(CrewFrame==435 && !ExitTest)
+        {
+            if(!Check(Shared->bFinal && Shared->Crew.Lost && Shared->Settlements==1 &&
+                !Shared->bCleared && !CanEndObservation() && !CanAcceptInput() && !bChest && !CanClaimCoop() &&
+                Rules.Room(Shared->Crew.Room).bFinished && !Rules.Room(Shared->Crew.Room).bWon &&
+                !Rules.Member(1).Lives && !Rules.Member(2).Lives && !Rules.Member(3).Lives &&
+                !Rules.Ban(1) && ActiveAccount()==1 && !SubmitRetry(),TEXT("wipe or settlement"))) return;
+            Shot(TEXT("defeat"));
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW_LIFE PASS lives=0 retries=2 guest_idle_hit=1 checkpoint=1 observer=1 control=1 guest_rejoin=1 wipe=3 rewards=0"));
+            CrewFrame=-1;
+            return;
+        }
         if (!Check(!Deck.bOpen && !Deck.bPaused && !CanRecordCareer() && !Shared->Crew.Lost && !Shared->bCleared &&
             Shared->Crew.Count==3 && Shared->MapId==4 && Shared->Crew.Room==Rules.RoomOf(1) && Shared->Crew.Room>0 &&
             !Rules.Room(Shared->Crew.Room).bFinished,TEXT("unexpected instance state"))) return;
@@ -57,6 +73,27 @@ void AFrontierPilot::VerifyCrew()
         case 5:
             if (!Check(Shared->Crew.Seat[0].Id==1 && RoleIndex==1 && PilotGear->Life>0 && Rules.Member(1).Lives==3 &&
                 Rules.CanAct(1),TEXT("initial owner"))) return;
+            {
+                auto* Mode=GetWorld()->GetAuthGameMode<AFrontierMode>();
+                auto* Guest=Shared->Pilots[1].Get();
+                auto* GuestState=Shared->Member(2);
+                if(!Check(Mode && Guest && GuestState && CanAcceptInput() &&
+                    !Mode->AdmitOrder(*GuestState,*this,NextMissionCommand()) &&
+                    !Mode->AdmitOrder(*Shared->Member(1),*Guest,Guest->NextMissionCommand()) &&
+                    !Guest->SubmitMissionCommand(Guest->NextMissionCommand()),TEXT("foreign input while alive"))) return;
+                auto* ControllerProbe=Cast<APlayerController>(GetController());
+                if (!Check(ControllerProbe && ControllerProbe->GetPawn()==this,TEXT("original controller"))) return;
+                ControllerProbe->Possess(Guest);
+                if (!Check(ControllerProbe->GetPawn()==this && !Guest->GetController() &&
+                    Guest->GetPlayerState()==GuestState,TEXT("engine possession while alive"))) return;
+                {
+                    TGuardValue<FGuid> ChangedProfile(Shared->Member(1)->BoundProfile,GuestState->BoundProfile);
+                    if(!Check(!CanAcceptInput() && !SubmitMissionCommand(NextMissionCommand()),TEXT("foreign profile"))) return;
+                }
+                // Even a corrupted slot must not grant access to the guest.
+                TGuardValue<int32> Changed(Shared->Crew.Seat[0].Id,2);
+                if(!Check(!IsMissionRoleValid() && ActiveAccount()==1 && !CanAcceptInput(),TEXT("mutable owner binding"))) return;
+            }
             OpenPause();
             CrewVerifyAge=Shared->Crew.Age;
             break;
@@ -90,7 +127,7 @@ void AFrontierPilot::VerifyCrew()
             if (CrewFrame==121 && !Check(Shared->CapturedStage==1 && !Shared->CheckpointObjects.IsEmpty(),
                 TEXT("missing validated checkpoint snapshot"))) return;
             // Supply a lethal hit. The ordinary crew step must handle the
-            // entire down timer, checkpoint retry and final controller change.
+            // entire down timer, checkpoint retry and spectator transition.
             PilotGear->Life=0.f;
             break;
         }
@@ -134,49 +171,109 @@ void AFrontierPilot::VerifyCrew()
         }
         case 294:
         {
-            const int32 Survivor=Shared->Crew.Seat[0].Id;
-            if (!Check((Survivor==2 || Survivor==3) && Rules.CanAct(Survivor) && RoleIndex==Rules.Member(Survivor).Role &&
-                PilotGear->Life>0 && Shared->Crew.OwnerRole==1 && Rules.Member(1).Lives==0 && !Rules.CanAct(1) && !Rules.Ban(1),
-                TEXT("eliminated owner or handover"))) return;
             auto* Original=Shared->Member(1);
-            auto* Successor=Shared->Member(Survivor);
-            if (!Check(Original && Successor && Original!=Successor && !Original->LivesRemaining &&
-                Original->ClassIndex==1 && Successor->ClassIndex==RoleIndex,TEXT("handover identity"))) return;
-            const double OwnerDamage=Original->Contribution.Damage;
-            const double GuestDamage=Successor->Contribution.Damage;
-            CreditDamage(20.f,0.f,TEXT("probe/crew"));
-            if(!Check(Original->Contribution.Damage==OwnerDamage && Successor->Contribution.Damage==GuestDamage+20.,
-                TEXT("handover changed owner score"))) return;
-            Shot(TEXT("survivor"));
+            auto* GuestState=Shared->Member(2);
+            auto* Guest=Shared->Pilots[1].Get();
+            auto* Mode=GetWorld()->GetAuthGameMode<AFrontierMode>();
+            auto* PC=Cast<APlayerController>(GetController());
+            if(!Check(PC && PC->GetPawn()==this && PC->GetViewTarget()==this && View && View->IsActive() &&
+                ActiveAccount()==1 && Shared->Crew.Seat[0].Id==1 && RoleIndex==1 && Shared->Crew.OwnerRole==1 &&
+                !Shared->Crew.Down && !Rules.Member(1).Lives && !Rules.CanAct(1) && !Rules.Ban(1) &&
+                Shared->Crew.Spectating && Shared->Crew.Watching==1 && CanEndObservation() && PilotGear->Life<=0 &&
+                Original && !Original->LivesRemaining && Original->ClassIndex==1 && GuestState && Mode &&
+                Guest && !Guest->GetController() && Guest->ActiveAccount()==2 && Guest->RoleIndex==GuestState->ClassIndex &&
+                !Shared->Pilots[2]->GetController(),TEXT("spectator or seat identity"))) return;
+            const FVector Focus=CoopAllyFeet(1)+FVector(0,0,85);
+            CastChecked<APlayerController>(GetController())->Possess(Guest);
+            if (!Check(PC->GetPawn()==this && !Guest->GetController() &&
+                Guest->GetPlayerState()==GuestState,TEXT("engine possession after death"))) return;
+            const auto Sight=(Focus-View->GetComponentLocation()).GetSafeNormal();
+            if(!Check(FVector::DotProduct(Sight,View->GetForwardVector())>.99,TEXT("camera not aimed at survivor"))) return;
+            const auto Revision=Career->CurrentRevision();
+            const auto HP=Guest->PilotGear->Life;
+            const auto Ammo=Guest->PilotGear->Ammo;
+            const auto Location=Guest->GetActorLocation();
+            const auto OriginalDamage=Original->Contribution.Damage;
+            const auto GuestDamage=GuestState->Contribution.Damage;
+            auto Order=NextMissionCommand();
+            Order.Input.Fire=Order.Input.Power=true;
+            Order.Input.Forward=1;
+            Order.Input.Slot=0;
+            if(!Check(!CanAcceptInput() && !CanActivatePower() && !SubmitMissionCommand(Order) && !SubmitRetry() &&
+                !SubmitConsole(EFrontierConsoleAction::Open,0) && !PilotGear->Commands.Waiting() &&
+                !Mode->AdmitOrder(*GuestState,*this,Order) &&
+                !Mode->AdmitOrder(*Original,*Guest,Guest->NextMissionCommand()) &&
+                !Guest->SubmitMissionCommand(Guest->NextMissionCommand()) &&
+                !Mode->Resolve(*this,true),TEXT("observing enabled combat or control"))) return;
+            {
+                TGuardValue<bool> PermitTestInventory(bCheckRun,false);
+                UseFirstAid(0);
+            }
+            FFrontierMotion::FStep Step;
+            SimulateMission(1.f/30.f,Order.Input,Step);
+            if(!Check(Career->CurrentRevision()==Revision && PilotGear->Life<=0 &&
+                Guest->PilotGear->Life==HP && Guest->PilotGear->Ammo==Ammo && Location.Equals(Guest->GetActorLocation()) &&
+                Original->Contribution.Damage==OriginalDamage && GuestState->Contribution.Damage==GuestDamage,
+                TEXT("blocked action affected pilot state"))) return;
+            {
+                TGuardValue<int32> BotHit(Shared->AttackAccount,2);
+                CreditDamage(20.f,0.f,TEXT("probe/crew"));
+            }
+            if(!Check(Original->Contribution.Damage==OriginalDamage && GuestState->Contribution.Damage==GuestDamage+20.,
+                TEXT("AI attack credited to spectator"))) return;
+            Shot(TEXT("observer"));
             CrewVerifyAge=float(Shared->Debrief.ActiveSeconds);
-            if(!Check(CanAcceptInput() && Rules.Disconnect(Survivor) && !CanAcceptInput() && !Rules.Grace(1),
-                TEXT("guest disconnect after handover"))) return;
-            break;
-        }
-        case 295:
-        {
-            const int32 Survivor=ActiveAccount();
-            if(!Check(Shared->Debrief.ActiveSeconds>CrewVerifyAge && Rules.Grace(Survivor)>0 &&
-                !Shared->Crew.Status && !CanAcceptInput() && Rules.Reconnect(Survivor) && CanAcceptInput(),
-                TEXT("idle guest stalled mission or reconnected with wrong permissions"))) return;
-            if(!Check(Rules.Disconnect(Survivor),TEXT("second guest disconnect"))) return;
-            Rules.Tick(FFrontierSquad::GraceSeconds);
-            if(!Check(!Rules.RoomOf(Survivor) && Rules.Ban(Survivor)==FFrontierSquad::PenaltySeconds &&
-                !Rules.Room(Shared->Crew.Room).bFinished,TEXT("guest expiry before handover"))) return;
             break;
         }
         case 296:
-        {
-            const int32 Survivor=ActiveAccount();
-            const int32 Expired=5-Survivor; // Guest IDs in this fixture are 2 and 3.
-            if(!Check((Survivor==2 || Survivor==3) && Rules.Ban(Expired)>0 && !Rules.RoomOf(Expired) &&
-                Rules.Member(1).Lives==0 && !Rules.Ban(1) && PilotGear->Life>0 && Shared->Crew.Down==0 &&
-                Rules.CanAct(Survivor) && IsMissionRoleValid() && CanAcceptInput(),
-                TEXT("timeout failed to transfer control to last survivor"))) return;
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW_LIFE PASS lives=0 retries=2 guest_idle_hit=1 checkpoint=1 survivor=%d guest_rejoin=1 guest_timeout=1 successor=%d"),Expired,Survivor);
-            CrewFrame=-1;
+            if(!Check(Shared->Debrief.ActiveSeconds>CrewVerifyAge && Rules.Disconnect(2) &&
+                !CanAcceptInput() && !Rules.Grace(1),TEXT("guest disconnect while observing"))) return;
             break;
-        }
+        case 297:
+            if(!Check(Shared->Crew.Watching==2 && !Shared->Crew.Status && ActiveAccount()==1 &&
+                !CanAcceptInput() && Rules.Reconnect(2) && !CanAcceptInput() &&
+                Rules.Disconnect(1) && !CanEndObservation(),TEXT("guest reconnect transferred authority"))) return;
+            break;
+        case 300:
+            if(!Check(Shared->Crew.Status && Rules.Grace(1) && !CanAcceptInput() && Rules.Reconnect(1) &&
+                !CanAcceptInput() && !Rules.Member(1).Lives && CanEndObservation(),TEXT("observer rejoin"))) return;
+            Shot(TEXT("observer-status"));
+            break;
+        case 304:
+            OpenPause();
+            if(ExitTest)
+            {
+                if(!Check(Rules.Disconnect(2),TEXT("second guest disconnect"))) return;
+                Rules.Tick(FFrontierSquad::GraceSeconds);
+            }
+            else
+            {
+                if(!Check(CoopAllyAlive(1) && CoopAllyAlive(2) && Rules.Member(2).Lives==2 && Rules.Member(3).Lives==3,
+                    TEXT("unexpected guest lives before damage"))) return;
+                CoopAllyDamage(1,100000.f);
+                CoopAllyDamage(2,100000.f);
+            }
+            break;
+        case 305:
+            if(ExitTest)
+            {
+                if(!Check(!Rules.RoomOf(2) && Rules.Ban(2)>0 && !CoopAllyAlive(1) && Shared->Crew.Seat[1].HP<=0 &&
+                    Shared->Crew.Watching==2 && Rules.CanAct(3) && ActiveAccount()==1 && !CanAcceptInput() &&
+                    EndLocalObservation() && !EndLocalObservation() && Shared->bFinal && Shared->Settlements==1 &&
+                    !bChest && !CanClaimCoop() && !Rules.Ban(1),TEXT("local observation exit or guest timeout"))) return;
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW_LIFE PASS lives=0 retries=2 guest_idle_hit=1 checkpoint=1 observer=1 control=1 guest_rejoin=1 guest_timeout=1 exit=1 rewards=0"));
+                CrewFrame=-1;
+            }
+            else if(!Check(Shared->Crew.Watching==INDEX_NONE && !Shared->Crew.Lost && !CanAcceptInput() &&
+                Rules.Member(2).Lives==1 && Rules.Member(3).Lives==2,TEXT("waiting for respawns"))) return;
+            break;
+        case 369: case 434:
+            if(!Check(CoopAllyAlive(2) && (CrewFrame==369?CoopAllyAlive(1):!CoopAllyAlive(1)) &&
+                Shared->Crew.Spectating && !CanAcceptInput() && ActiveAccount()==1 &&
+                Rules.Member(3).Lives==(CrewFrame==369?2:1),TEXT("non-owner respawn"))) return;
+            if(CrewFrame==369) CoopAllyDamage(1,100000.f);
+            CoopAllyDamage(2,100000.f);
+            break;
         default: break;
         }
         return;
@@ -198,13 +295,13 @@ void AFrontierPilot::VerifyCrew()
     if (Shared->Crew.Count>0)
     {
         // OpenLevel creates a new pilot. The directory and identities must
-        // survive travel, including classes selected by each local seat.
+        // survive travel, including the owner and both bot loadouts.
         if (CrewFrame==12)
         {
             if (!Check(Travel && Shared->MapId==4 && Shared->Crew.Count==3 && Shared->Crew.Room>0 && Shared->Crew.Room==Service.LaunchRoom &&
                 !Service.Run.IsEmpty() && !Deck.bOpen && !Deck.bPaused && Rules.Room(Shared->Crew.Room).bStarted &&
                 Shared->Crew.Seat[0].Id==1 && Shared->Crew.Seat[1].Id==2 && Shared->Crew.Seat[2].Id==4 &&
-                Shared->Crew.Seat[0].Role==5 && Shared->Crew.Seat[1].Role==2 && Shared->Crew.Seat[2].Role==0 &&
+                Shared->Crew.Seat[0].Role==5 && Shared->Crew.Seat[1].Role==2 && Shared->Crew.Seat[2].Role==5 &&
                 RoleIndex==5 && Rules.CanAct(1) && Rules.CanAct(2) && Rules.CanAct(4) && !Rules.RoomOf(3) &&
                 Shared->Crew.Age>0 && PilotGear->Life>0,TEXT("OpenLevel lost crew, loadout or mission"))) return;
             Shot(TEXT("arrival"));
@@ -239,15 +336,44 @@ void AFrontierPilot::VerifyCrew()
             Shared->RecordHit(2,TEXT("probe/boss"),490.,490.,0.);
             Shared->CompleteGoal(2,1001);
             Shared->CompleteGoal(2,1001);
-            const int32 Before=Career->ForRole(5).Chests;
+            TSet<FGuid> Profiles;
+            int32 Chests[3]{};
+            // Introduce a real concurrent revision in the isolated QA slot.
+            if (!Check(Career->RecordObjective(0),TEXT("bind owner before stale writer"))) return;
+            auto* ParallelSave=UFrontierCareer::Read();
+            if (!Check(ParallelSave && ParallelSave->OwnerId()==Career->OwnerId() && ParallelSave->RecordObjective(0),
+                TEXT("competing write"))) return;
+            const auto ExpectedRevision=ParallelSave->CurrentRevision()+1;
+            for(int32 I=0;I<3;++I)
+            {
+                const auto& Seat=Shared->Crew.Seat[I];
+                const auto* Person=Shared->Member(Seat.Id);
+                if(!Check(Person && Person->ClassIndex==Seat.Role && Person->Recipient &&
+                    (Person->Recipient.Get()==Career.Get())==(I==0) &&
+                    Person->BoundProfile.IsValid() && Person->BoundProfile==Person->Recipient->OwnerId() &&
+                    !Profiles.Contains(Person->BoundProfile),TEXT("recipient binding"))) return;
+                Profiles.Add(Person->BoundProfile);
+                Chests[I]=Person->Recipient->ForRole(Seat.Role).Chests;
+            }
             SettleMission(0,false);
             SettleMission(0,false);
             Shared->CompleteGoal(1,1002);
+            for(int32 I=0;I<3;++I)
+            {
+                const auto& Seat=Shared->Crew.Seat[I];
+                const auto* Person=Shared->Member(Seat.Id);
+                if(!Check(Person && Person->Recipient && Person->BoundProfile==Person->Recipient->OwnerId() &&
+                    Profiles.Remove(Person->BoundProfile)==1 && Person->Recipient->ForRole(Seat.Role).Chests==Chests[I]+1,
+                    TEXT("missing or duplicate personal chest"))) return;
+            }
+            auto* Saved=UFrontierCareer::Read();
             if(!Check(Shared->Settlements==1 && Shared->Winner.Id==2 && Shared->Winner.Objectives==1. &&
                 Shared->Member(1)->Contribution.Objectives==0. && Shared->Winner.Team>0 &&
                 CanClaimCoop() && Shared->bCleared && bChest && CoopGuestRoles().Num()==2 &&
-                UFrontierCareer::Read()->ForRole(5).Chests==Before+1,TEXT("settlement did not persist once"))) return;
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SETTLEMENT PASS owner=1 duplicate=0 mvp=2"));
+                Saved && Saved->OwnerId()==Career->OwnerId() && Saved->ForRole(5).Chests==Chests[0]+1 &&
+                Saved->CurrentRevision()==ExpectedRevision && Saved->ForRole(0).Objectives==ParallelSave->ForRole(0).Objectives,
+                TEXT("settlement did not persist once"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SETTLEMENT PASS owner=1 duplicate=0 mvp=2 profiles=3 chests=3 conflict=1"));
         }
         if(Shared->bCleared && OutcomeAge>2.3f)
         {
@@ -288,8 +414,8 @@ void AFrontierPilot::VerifyCrew()
     case 11: Click(A::CrewNew); break;
     case 12: case 13: case 14: Click(A::CrewMap,1); break;
     case 15: Click(A::CrewLock,1); break;
-    case 16: case 17: case 39: case 40: Click(A::CrewDigit,0); break;
-    case 18: case 41: Click(A::CrewDigit,7); break;
+    case 16: case 17: Click(A::CrewDigit,0); break;
+    case 18: Click(A::CrewDigit,7); break;
     case 21:
         if (!Check(Lobby.Mode==V::Create && Lobby.Map==4 && Lobby.Locked && Lobby.Pin.Len()==3,
             TEXT("private room form"))) return;
@@ -299,26 +425,29 @@ void AFrontierPilot::VerifyCrew()
         if (!Check(RoomId && Rules.Room(RoomId).Host==1 && Rules.Room(RoomId).bPrivate &&
             Lobby.Pin.IsEmpty(),TEXT("create private"))) return;
         Click(A::CrewChoose,5); break;
-    case 25: case 61: case 76: Click(A::CrewSeat,2); break;
+    case 25:
+        if(!Check(!Deck.Targets.ContainsByPredicate([](const FrontierDeck::FTarget& T){return T.Action==A::CrewSeat;}),
+            TEXT("account switch offered"))) return;
+        CoopAction(A::CrewSeat,2);
+        if(!Check(ActiveAccount()==1 && Rules.Member(1).Role==5 && Lobby.Mode==V::Lobby,TEXT("account switch"))) return;
+        Click(A::CrewBoard); break;
     case 29:
         if (!Check(Lobby.Mode==V::Board && Rules.List().Num()==1 && Rules.List()[0].bPrivate,
             TEXT("private listing hidden"))) return;
         Shot(TEXT("locked-list")); break;
-    case 30: case 62: case 65: case 73: Click(A::CrewJoin,RoomId); break;
-    case 31: case 32: case 33: Click(A::CrewDigit,8); break;
-    case 34: case 42: Click(A::CrewPin); break;
-    case 37:
-        if (!Check(Lobby.Mode==V::Pin && !Rules.RoomOf(2) && !Lobby.Notice.IsEmpty() &&
-            Lobby.Pin.IsEmpty(),TEXT("wrong PIN not rejected"))) return;
-        Shot(TEXT("pin-rejected")); break;
+    case 30: Click(A::CrewJoin,RoomId); break;
+    case 33:
+        // Simulate an independent remote join on the directory. The local
+        // UI must never impersonate that account, even for this test.
+        if(!Check(Lobby.Mode==V::Lobby && !Rules.Join(2,RoomId,5,TEXT("888")) &&
+            !Rules.RoomOf(2) && Rules.Member(1).Role==5,TEXT("wrong PIN not rejected"))) return;
+        Shot(TEXT("owner-locked")); break;
     case 43:
-        if (!Check(Lobby.Mode==V::Lobby && Rules.RoomOf(2)==RoomId && Lobby.Pin.IsEmpty(),
-            TEXT("valid PIN not accepted"))) return;
-        Click(A::CrewChoose,5); break;
+        if(!Check(Rules.Join(2,RoomId,5,TEXT("007")) && Rules.RoomOf(2)==RoomId,TEXT("valid PIN not accepted"))) return;
+        break;
     case 49:
-        if (!Check(Rules.Member(1).Role==5 && Rules.Member(2).Role==5,TEXT("duplicate classes refused"))) return;
+        if(!Check(Rules.Member(1).Role==5 && Rules.Member(2).Role==5,TEXT("duplicate classes refused"))) return;
         Shot(TEXT("duplicates")); break;
-    case 50: case 69: case 78: Click(A::CrewSeat,1); break;
     case 51: Click(A::CrewKick,2); break;
     case 52:
         if (!Check(!Rules.RoomOf(2) && !Rules.Ban(2),TEXT("lobby kick"))) return;
@@ -326,18 +455,25 @@ void AFrontierPilot::VerifyCrew()
     case 54: Click(A::CrewOffer,2); break;
     case 55: Click(A::CrewOffer,-3); break;
     case 58:
-        if (!Check(Lobby.Mode==V::Invite && Rules.Invited(RoomId,2) && Rules.Invited(RoomId,3) &&
-            Target(A::CrewNick)!=INDEX_NONE && InviteByName(TEXT("żMIJA")) && Rules.Invited(RoomId,4),
-            TEXT("friend, guild or nickname invite"))) return;
+        if (!Check(Lobby.Mode==V::Invite && Rules.RoomOf(2)==RoomId && Rules.RoomOf(3)==RoomId &&
+            Rules.Room(RoomId).Members.Num()==3 && !Rules.Invited(RoomId,2) && !Rules.Invited(RoomId,3) &&
+            !InviteByName(TEXT("żMIJA")),TEXT("friend, guild or full room"))) return;
         Shot(TEXT("invitations")); break;
-    case 64: Click(A::CrewSeat,3); break;
-    case 68:
-        Check(Rules.RoomOf(2)==RoomId && Rules.RoomOf(3)==RoomId && Rules.Room(RoomId).Members.Num()==3 &&
-            !Rules.Invited(RoomId,2) && !Rules.Invited(RoomId,3),TEXT("accepted invites")); break;
+    case 63: Click(A::CrewBack); break;
     case 70: Click(A::CrewKick,3); break;
-    case 72: Click(A::CrewSeat,4); break;
-    case 75: Click(A::CrewChoose,0); break;
-    case 77: Click(A::CrewChoose,2); break;
+    case 72: Click(A::CrewInvite); break;
+    case 74:
+        if(!Check(Target(A::CrewNick)!=INDEX_NONE && InviteByName(TEXT("żMIJA")) &&
+            Rules.RoomOf(4)==RoomId && !Rules.Invited(RoomId,4),TEXT("nickname invitation"))) return;
+        break;
+    case 76: Click(A::CrewBack); break;
+    case 77:
+        CoopAction(A::CrewSeat,4); // Stale command must not redirect a class change.
+        Click(A::CrewChoose,0); break;
+    case 78:
+        if(!Check(Rules.Member(1).Role==0 && Rules.Member(4).Role==5 && Rules.Member(2).Role==2,
+            TEXT("changed another pilot's class"))) return;
+        Click(A::CrewChoose,5); break;
     case 80: Click(A::CrewBoard); break;
     case 82: Click(A::CrewLoot); break;
     case 88:
@@ -347,10 +483,10 @@ void AFrontierPilot::VerifyCrew()
     case 130:
     {
         const auto Room=Rules.Room(RoomId);
-        if (!Check(Lobby.Mode==V::Lobby && Service.Acting==1 && Room.Host==1 && Room.Members.Num()==3 &&
+        if (!Check(Lobby.Mode==V::Lobby && ActiveAccount()==1 && Room.Host==1 && Room.Members.Num()==3 &&
             Room.Members[0].Id==1 && Rules.RoomOf(2)==RoomId && Rules.RoomOf(4)==RoomId &&
             !Rules.RoomOf(3) && Rules.Member(1).Role==5 && Rules.Member(2).Role==2 &&
-            Rules.Member(4).Role==0 && Target(A::CrewStart)!=INDEX_NONE,TEXT("full roster"))) return;
+            Rules.Member(4).Role==5 && Target(A::CrewStart)!=INDEX_NONE,TEXT("full roster"))) return;
         // A studio can be allocated even when model loading failed. Check
         // its existing capture as well as the three independent textures.
         TSet<UTexture*> Portraits;

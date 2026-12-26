@@ -10,14 +10,22 @@ void AFrontierPilot::UseFirstAid(int32 Slot)
 {
     if (!CanAcceptInput() || !Career ||
         Shared->Patrol.Panel!=INDEX_NONE || Slot<0 || Slot>2 || bPractice || bCheckRun) return;
-    // A surviving squad mate can be piloted after losing the last life.
-    // Their actions must never consume the eliminated owner's inventory.
-    if (CoopSize() ? ActiveAccount()!=1 : !CanRecordCareer()) return;
+    const auto* LocalMember=Shared->Member(1);
+    if (ActiveAccount()!=1 || !LocalMember || LocalMember->Recipient!=Career || LocalMember->BoundProfile!=Career->OwnerId() ||
+        (!CoopSize() && !CanRecordCareer()) || NextKitOperation==MAX_int64) return;
+    FGuid Run=SoloRunId;
+    if (CoopSize() && !FGuid::Parse(CoopRunId(),Run)) return;
     const float MaxHP=Campaign.Classes[RoleIndex].HP;
     const int32 Count=Career->Kits(Slot);
     if (Count<=0 || Count>FrontierFirstAid::Capacity ||
         !(FrontierFirstAid::After(Slot,PilotGear->Life,MaxHP)>PilotGear->Life)) return;
-    if (!Career->UseKit(Slot,PilotGear->Life,MaxHP)) { bCareerWriteError=true; return; }
+    const auto Debit=Career->SpendKit(LocalMember->BoundProfile,Run,NextKitOperation+1,Slot,PilotGear->Life,MaxHP);
+    if (Debit!=FrontierPersonalLoot::EClaim::Granted)
+    {
+        if (Debit==FrontierPersonalLoot::EClaim::Failed) bCareerWriteError=true;
+        return;
+    }
+    ++NextKitOperation;
     AidSlot=Slot;
     AidFeedback=.44f;
     PlayCue(TEXT("Medic"));
@@ -51,7 +59,9 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
     // Drop and presentation are one transaction. Failed writes and isolated
     // traversal tests must never display a chest that was not added to a save.
     bChest=false;
-    if (Squad>0?Career && !bPractice && !bCheckRun:CanRecordCareer())
+    auto* LocalMember=Shared->Member(1);
+    if (ActiveAccount()==1 && LocalMember && Career && LocalMember->Recipient==Career &&
+        LocalMember->BoundProfile==Career->OwnerId() && !bPractice && !bCheckRun && (Squad>0 || CanRecordCareer()))
     {
         const auto& Map=Campaign.Maps[Shared->MapId-1];
         int32 Budget=Shared->Field.Weight, Earned=0;
@@ -65,43 +75,64 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
         if (Kills>Shared->Defeated.Num()) Earned+=(Kills-Shared->Defeated.Num())*5;
         const int32 XP=Map.MainXP+Map.BossXP+(bSide?Map.SideXP:0)+
             FrontierEncounters::XP(Map.KillXP-Map.BossXP,Budget,Earned);
-        const int32 Credits=Career->GetCredits(),Premium=Career->GetPremium();
-        const int32 Count=Career->GetItems().Num();
-        const int32 SmallBefore=Career->Kits(0)+Career->Kits(1),LargeBefore=Career->Kits(2);
-        const TArray<int32> Materials=Career->GetMaterials();
         const int32 Pay=Map.MainCredits+(bSide?Map.SideCredits:0);
         const int32 Supplies=Shared->WorldFx.Supplies();
         using FrontierPersonalLoot::EClaim;
+        FrontierPersonalLoot::FExtraction Result;
+        Result.Match=Squad?CoopRunId():SoloRunId.ToString(EGuidFormats::Digits);
+        Result.Map=Shared->MapId;
+        Result.Players=FMath::Max(1,Squad);
+        Result.XP=XP;
+        Result.Credits=Pay;
+        Result.Supplies=Supplies;
+        Result.Objectives=Shared->bShip?1+int32(bSide):Shared->JobIndex;
+        Result.Role=OwnerRole;
+        Result.Deaths=CoopOwnerDeaths();
+        Result.bEligible=!Squad || CanClaimCoop();
         EClaim Claim=EClaim::Failed;
+        int32 Credits=0,Premium=0,Count=0,SmallBefore=0,LargeBefore=0;
+        TArray<int32> Materials;
+        for (int32 Attempt=0;Attempt<2;++Attempt)
+        {
+            if (Attempt && Career->IsTransientCareer()) break;
+            if (Attempt && Career->IsReadOnly())
+            {
+                // Retry a completed mission on top of a NEWER save of the
+                // same owner only. A split revision or account change blocks it.
+                auto* Latest=UFrontierCareer::ReadSlot(Career->SlotBase);
+                if (!Latest || Latest->IsReadOnly() || Latest->OwnerId()!=LocalMember->BoundProfile ||
+                    Latest->CurrentRevision()<=Career->CurrentRevision()) break;
+                Career=Latest;
+                LocalMember->Recipient=Latest;
+            }
+            Shared->Debrief.LevelBefore=Career->ForRole(OwnerRole).Level;
+            Credits=Career->GetCredits();
+            Premium=Career->GetPremium();
+            Count=Career->GetItems().Num();
+            SmallBefore=Career->Kits(0)+Career->Kits(1);
+            LargeBefore=Career->Kits(2);
+            Materials=Career->GetMaterials();
+            Claim=Career->Settle(LocalMember->BoundProfile,Result,Shared->Defeated,!Squad);
+            if (Claim!=EClaim::Failed) break;
+        }
         if (Squad>0)
         {
-            FrontierPersonalLoot::FExtraction Result;
-            Result.Match=CoopRunId();
-            Result.Map=Shared->MapId;
-            Result.Players=Squad;
-            Result.XP=XP;
-            Result.Credits=Pay;
-            Result.Supplies=Supplies;
-            Result.Objectives=Shared->bShip?1+int32(bSide):Shared->JobIndex;
-            Result.Role=OwnerRole;
-            Result.Deaths=CoopOwnerDeaths();
-            Result.bEligible=CanClaimCoop();
-            Claim=Career->ClaimCoop(Result,Shared->Defeated);
-
-            // Local preview only. Each stand-in has an isolated volatile
-            // career, even if all seats selected the very same class.
+            // Use the original seat's recipient, including on delivery retries.
             int32 GuestsPaid=0;
-            for (int32 GuestRole:CoopGuestRoles())
+            for (const auto& Seat:NetworkDesk->Directory.Room(Shared->Crew.Room).Members)
             {
-                Result.Role=GuestRole;
-                Result.Deaths=0;
+                if (Seat.Id==1 || !NetworkDesk->Directory.Eligible(Shared->Crew.Room,Seat.Id)) continue;
+                const auto* Guest=Shared->Member(Seat.Id);
+                if (!Guest || !Guest->Recipient || !Guest->Recipient->IsTransientCareer() ||
+                    Guest->Recipient==Career || Guest->ClassIndex!=Seat.Role) continue;
+                Result.Role=Seat.Role;
+                Result.Deaths=FFrontierSquad::LivesPerPlayer-Seat.Lives;
                 Result.bEligible=true;
-                if (UFrontierCareer::NewSimulatedProfile()->ClaimCoop(Result,Shared->Defeated)==EClaim::Granted) ++GuestsPaid;
+                if (Guest->Recipient->Settle(Guest->BoundProfile,Result,Shared->Defeated)==EClaim::Granted) ++GuestsPaid;
             }
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_COOP_PAYOUT size=%d owner=%d saved=%d guests=%d"),
                 Squad,OwnerRole,int32(Claim==EClaim::Granted),GuestsPaid);
         }
-        else if (Career->RecordEvacuation(RoleIndex,XP,Pay,Shared->MapId,&Shared->Defeated,Supplies)) Claim=EClaim::Granted;
         Shared->Debrief.Claim=Claim;
         if (Claim==EClaim::Granted)
         {

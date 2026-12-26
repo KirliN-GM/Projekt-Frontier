@@ -14,7 +14,7 @@ class FRONTIER_API UFrontierSession final : public UGameInstanceSubsystem
     GENERATED_BODY()
 public:
     FFrontierSquad Directory;
-    int32 Acting=1, LaunchRoom=0;
+    int32 LaunchRoom=0;
     int32 Choice[5]={0,0,2,4,5};
     FString Run;
     double LastClock=0;
@@ -45,7 +45,9 @@ struct FCrewSeat
 struct FCrewMission
 {
     int32 Room=0,Count=0,Stage=0,OwnerRole=0;
-    FCrewSeat Seat[3]; // local controller first, stable account IDs on handover
+    FCrewSeat Seat[3]; // The local owner stays in slot zero, even after elimination.
+    bool Spectating=false;
+    int32 Watching=INDEX_NONE; // camera only
     FVector Checkpoint=FVector::ZeroVector;
     float Age=0,Down=0,Message=0;
     bool Status=false,Confirm=false,Lost=false,Drill=false,Returned=false;

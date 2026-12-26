@@ -1,0 +1,158 @@
+#include "FrontierCareer.h"
+#include "FrontierEncounterRules.h"
+#include "FrontierFirstAid.h"
+
+using FrontierPersonalLoot::EClaim;
+using FrontierPersonalLoot::FExtraction;
+
+namespace
+{
+    // Match keys were GUIDs in digits format before careers had an owner.
+    // Normalize textual variations before consulting the original receipt set.
+    FString ReceiptKey(const FGuid& Run) { return Run.ToString(EGuidFormats::Digits); }
+}
+
+bool UFrontierCareer::ValidLedger() const
+{
+    // Old profiles may already contain pre-A6 co-op receipts.
+    if (!ProfileId.IsValid() && KitActions.Num()) return false;
+    int64 Remaining=Revision;
+    for (const auto& Entry:KitActions)
+    {
+        if (!Entry.Key.IsValid() || Entry.Value<=0 || Entry.Value>Remaining) return false;
+        Remaining-=Entry.Value;
+    }
+    return Remaining>=PaidMatches.Num();
+}
+
+EClaim UFrontierCareer::SpendKit(const FGuid& Owner,const FGuid& Run,int64 Action,int32 Slot,float& HP,float MaxHP)
+{
+    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || Action<=0) return EClaim::Failed;
+    const int64 Done=KitActions.FindRef(Run);
+    if (Action<=Done) return EClaim::AlreadyClaimed;
+    // The local authority numbers successful uses contiguously, across all
+    // three slots. An old action never heals twice, even after a later use.
+    if (Action-1!=Done || PaidMatches.Contains(ReceiptKey(Run)) || bReadOnly ||
+        Kits(Slot)<=0 || Slot<0 || Slot>2 || !FMath::IsFinite(HP) || !FMath::IsFinite(MaxHP) ||
+        !(FrontierFirstAid::After(Slot,HP,MaxHP)>HP)) return EClaim::Failed;
+    KitActions.Add(Run,Action);
+    if (UseKit(Slot,HP,MaxHP)) return EClaim::Granted;
+    if (Done) KitActions.Add(Run,Done);
+    else KitActions.Remove(Run);
+    return EClaim::Failed;
+}
+
+EClaim UFrontierCareer::Settle(const FGuid& Owner,const FExtraction& Result,
+    const TArray<int32>& Defeated,bool bSolo)
+{
+    FGuid Run;
+    if (!Owner.IsValid() || Owner!=ProfileId || !FGuid::Parse(Result.Match,Run) || !Run.IsValid())
+        return EClaim::Failed;
+    if (!Result.bEligible) return EClaim::Ineligible;
+    FExtraction Canonical=Result;
+    Canonical.Match=ReceiptKey(Run);
+    if (PaidMatches.Contains(Canonical.Match)) return EClaim::AlreadyClaimed;
+    if (bReadOnly || Result.XP<0 || Result.Credits<0 || Result.Supplies<0 || Result.Supplies>46)
+        return EClaim::Failed;
+    if (!bSolo) return ClaimCoop(Canonical,Defeated);
+
+    // In solo, kills, deaths and objectives are already recorded as they happen.
+    if (Result.Players!=1 || Result.Deaths!=0 || Result.Objectives<0 || Defeated.Num()>1024)
+        return EClaim::Failed;
+    for (int32 Id:Defeated)
+        if (Id<0 || Id>=26 || FrontierEncounters::Species[Id].Rank==3) return EClaim::Failed;
+    PaidMatches.Add(Canonical.Match);
+    if (RecordEvacuation(Result.Role,Result.XP,Result.Credits,Result.Map,&Defeated,Result.Supplies))
+        return EClaim::Granted;
+    PaidMatches.Remove(Canonical.Match);
+    return EClaim::Failed;
+}
+
+EClaim UFrontierCareer::SettlePvP(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,bool bEligible)
+{
+    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid()) return EClaim::Failed;
+    return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible);
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierLedgerTest,"Frontier.Data.CareerLedger",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierLedgerTest::RunTest(const FString&)
+{
+    using C=UFrontierCareer;
+    const TArray<int32> Kills={0,0};
+    int32 Trials=0;
+    for (int32 Map=1;Map<=15;++Map)
+    for (int32 Role=0;Role<6;++Role)
+    for (int32 Size=1;Size<=3;++Size)
+    {
+        const FGuid Run=FGuid::NewGuid();
+        const auto Other=FGuid::NewGuid();
+        auto* Save=C::NewSimulatedProfile();
+        const FGuid Owner=Save->OwnerId();
+        Save->SmallLeft=Save->SmallRight=Save->LargeKits=2;
+        float HP=1.f;
+        FExtraction R;
+        R.Match=Run.ToString(EGuidFormats::DigitsWithHyphens).ToLower();
+        R.Map=Map;
+        R.Players=Size;
+        R.Role=Role;
+        R.XP=37;
+        R.Credits=170;
+        R.Supplies=4;
+        R.Objectives=2;
+        R.Deaths=Size>1?1:0;
+        const bool Solo=Size==1;
+        if (!TestTrue(TEXT("Ownership, eligibility and ordering before any write"),
+            Save->IsTransientCareer() && Save->Settle(Owner,R,Kills,Solo)==EClaim::Ineligible &&
+            Save->SpendKit(Other,Run,1,1,HP,100)==EClaim::Failed &&
+            Save->SpendKit(Owner,Run,2,1,HP,100)==EClaim::Failed &&
+            Save->SpendKit(Owner,Run,1,-1,HP,100)==EClaim::Failed &&
+            Save->Revision==0 && Save->KitActions.IsEmpty() && HP==1)) return false;
+        for (int32 Slot=0;Slot<3;++Slot)
+        {
+            HP=1.f;
+            if (!TestTrue(TEXT("Exactly one debit and one heal per confirmed command"),
+                Save->SpendKit(Owner,Run,Slot+1,Slot,HP,100)==EClaim::Granted &&
+                HP==(Slot==2?81.f:51.f) && Save->Kits(Slot)==1 && Save->Revision==Slot+1)) return false;
+            HP=5.f;
+            if (!TestTrue(TEXT("Reordered, modified duplicate cannot heal or charge another slot"),
+                Save->SpendKit(Owner,Run,1,(Slot+1)%3,HP,100)==EClaim::AlreadyClaimed &&
+                HP==5 && Save->Revision==Slot+1)) return false;
+        }
+        R.bEligible=true;
+        Save->Credits=MAX_int32;
+        if (!TestTrue(TEXT("Rejected rewards cannot close a run or change counters"),
+            Save->Settle(Other,R,Kills,Solo)==EClaim::Failed &&
+            Save->Settle(Owner,R,Kills,Solo)==EClaim::Failed && Save->Revision==3 &&
+            Save->PaidMatches.IsEmpty() && !Save->ForRole(Role).Chests && !Save->ForRole(Role).Bosses &&
+            Save->Sighting(0)==0 && Save->GetCredits()==MAX_int32)) return false;
+        Save->Credits=0;
+        if (!TestTrue(TEXT("Retry after rollback produces a complete grant"),
+            Save->Settle(Owner,R,Kills,Solo)==EClaim::Granted && Save->Revision==4 &&
+            Save->ForRole(Role).Chests==1 && Save->ForRole(Role).Experience==37 &&
+            Save->ForRole(Role).Deaths==R.Deaths && Save->ForRole(Role).Objectives==(Solo?0:2) &&
+            Save->GetCredits()>=170 && Save->HasSavedOwner())) return false;
+        const int32 Credits=Save->Credits,Premium=Save->Premium,Items=Save->Items.Num();
+        const auto Mats=Save->Materials;
+        const int32 Left=Save->Kits(0);
+        R.Match=ReceiptKey(Run);
+        R.Role=(Role+1)%6;
+        R.XP=100000;
+        if (!TestTrue(TEXT("Changing mode, format or class does not mint another reward"),
+            Save->Settle(Owner,R,Kills,Solo)==EClaim::AlreadyClaimed &&
+            Save->SettlePvP(Owner,Run,R.Role,0,true)==EClaim::AlreadyClaimed &&
+            Save->SpendKit(Owner,Run,4,0,HP,100)==EClaim::Failed &&
+            Save->Revision==4 && Save->PaidMatches.Num()==1 && Save->GetCredits()==Credits &&
+            Save->Premium==Premium && Save->Materials==Mats && Save->Items.Num()==Items &&
+            Save->Kits(0)==Left && HP==5 && !Save->ForRole(R.Role).Chests)) return false;
+        ++Trials;
+    }
+    AddInfo(FString::Printf(TEXT("FRONTIER_LEDGER PASS cases=%d maps=15 roles=6 sizes=3"),Trials));
+    return true;
+}
+#endif

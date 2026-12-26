@@ -43,7 +43,7 @@ bool FFrontierMVPTest::RunTest(const FString&)
     TestTrue(TEXT("Equal points and support prefer objectives"),Select(TiedObjectives,2).Id==9);
     TestTrue(TEXT("Equal contributions prefer lower stable ID"),Select(TiedId,2).Id==5);
     FEntry Fragments[]={{8,20.},{3,55.},{8,45.}};
-    TestTrue(TEXT("A handover cannot split credit"),Select(Fragments,3).Id==8 && Select(Fragments,3).Damage==65.);
+    TestTrue(TEXT("One account keeps its combined credit"),Select(Fragments,3).Id==8 && Select(Fragments,3).Damage==65.);
     Fragments[0].Eligible=false;
     TestTrue(TEXT("A disqualified identity cannot reappear in another seat"),
         Select(Fragments,3).Id==3 && Near(Select(Fragments,3).Score,100.));

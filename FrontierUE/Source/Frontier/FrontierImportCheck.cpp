@@ -41,11 +41,13 @@ bool FFrontierImportCheck::RunTest(const FString&)
 
     const FString Base = FString(TEXT("FrontierImportQA_")) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString A = Base + TEXT("_A"), B = Base + TEXT("_B");
+    const FString JournalSlot=Base+TEXT("_Journal");
     if (!TestTrue(TEXT("Private temporary slots are unused"),
-        !UGameplayStatics::DoesSaveGameExist(A, 0) && !UGameplayStatics::DoesSaveGameExist(B, 0))) return false;
+        !UGameplayStatics::DoesSaveGameExist(A, 0) && !UGameplayStatics::DoesSaveGameExist(B, 0) &&
+        !UGameplayStatics::DoesSaveGameExist(JournalSlot,0))) return false;
     ON_SCOPE_EXIT
     {
-        for (const FString& Slot : {A, B})
+        for (const FString& Slot : {A, B, JournalSlot})
             if (UGameplayStatics::DoesSaveGameExist(Slot, 0))
                 TestTrue(TEXT("Remove generated QA save"), UGameplayStatics::DeleteGameInSlot(Slot, 0));
     };
