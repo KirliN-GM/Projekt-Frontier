@@ -65,8 +65,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     const bool EN = Pref.bEnglish;
     auto L=[EN](const TCHAR* PL,const TCHAR* English)->FString {return EN?English:PL;};
     // Inventory comparisons always use the saved primary, even when pausing with weapon II in hand.
-    const bool UsingSide=D.bPaused && D.Role==Pilot.RoleIndex && Pilot.Magazines.Second;
-    const auto& PilotClass=UsingSide && (D.Page==P::Stash || D.Page==P::Builds)?Pilot.Holstered:Data.Classes[D.Role];
+    const bool UsingSide=D.bPaused && D.Role==Pilot.RoleIndex && Pilot.PilotGear->Magazines.Second;
+    const auto& PilotClass=UsingSide && (D.Page==P::Stash || D.Page==P::Builds)?Pilot.PilotGear->Holstered:Data.Classes[D.Role];
     const auto& Map=Data.Maps[D.Destination-1];
     const FString RoleName=(EN?PilotClass.NameEN:PilotClass.Name).ToUpper();
     const FString Planet=(EN?Map.NameEN:Map.Name).ToUpper();

@@ -68,7 +68,7 @@ void AFrontierPilot::InspectDeck()
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_MENU_SHOT frame=%d %s"),MenuFrame,Name);
         FScreenshotRequest::RequestScreenshot(false);
     };
-    if (bShip)
+    if (Shared->bShip)
     {
         if (MenuFrame == 8 && Check(bReady && RoleIndex == 3 && !Deck.bOpen && !Deck.bTravel, TEXT("ship transfer")))
         {
@@ -77,7 +77,7 @@ void AFrontierPilot::InspectDeck()
         }
         return;
     }
-    if (!Check(Preferences && bReady && !bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
+    if (!Check(Preferences && bReady && !Shared->bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierShowSuits")))
     {
         static const TCHAR* Names[]={TEXT("Pathfinder"),TEXT("Vanguard"),TEXT("Lifeline"),TEXT("Relay"),TEXT("Bulwark"),TEXT("Breacher")};
@@ -478,7 +478,7 @@ void AFrontierPilot::InspectDeck()
         if (bMenuProbe)
         {
             for(int32 N=0;N<128 && (!Career->Kits(1) || !Career->Kits(2));++N)
-                if(!Check(Career->RecordEvacuation(RoleIndex,0,0,MapId),TEXT("first aid payout")))return;
+                if(!Check(Career->RecordEvacuation(RoleIndex,0,0,Shared->MapId),TEXT("first aid payout")))return;
             if(!Check(Career->Kits(0) && Career->Kits(1) && Career->Kits(2),TEXT("first aid stocks")))return;
         }
         if (Check(RoleIndex == 3 && !Deck.bPaused && GetCharacterMovement()->IsComponentTickEnabled(),
@@ -532,16 +532,16 @@ void AFrontierPilot::InspectDeck()
     {
         const auto Fwd=GetActorForwardVector(),Right=GetActorRightVector();
         const auto Origin=Feet()+FVector(0,0,100);
-        WorldFx.ArmorHit(*this,Origin+Right*660.+Fwd*460.,16.f);
-        WorldFx.Explosion(*this,Origin+Fwd*415.-Right*175.,215.f,false);
-        WorldFx.Contact(*this,Origin+Fwd*380.+Right*175.,Fwd,Feet().Z,20,0,false,false);
+        Shared->WorldFx.ArmorHit(*this,Origin+Right*660.+Fwd*460.,16.f);
+        Shared->WorldFx.Explosion(*this,Origin+Fwd*415.-Right*175.,215.f,false);
+        Shared->WorldFx.Contact(*this,Origin+Fwd*380.+Right*175.,Fwd,Feet().Z,20,0,false,false);
         break;
     }
     case 261: Shot(P::Home,TEXT("combatFx"),false);break;
     case 263:
     {
         // Visual fixtures only, using the existing three first models. Never write a payout.
-        if(!Check(Career->GetItems().Num()>=3 && !bCleared,TEXT("reward fixtures")))break;
+        if(!Check(Career->GetItems().Num()>=3 && !Shared->bCleared,TEXT("reward fixtures")))break;
         TArray<FFrontierItem> Sample;
         for(int32 I=0;I<3;++I)
         {
@@ -549,21 +549,21 @@ void AFrontierPilot::InspectDeck()
             Item.Grade=I+1;
             Item.bPending=true;
         }
-        bCleared=bChest=true;
+        Shared->bCleared=bChest=true;
         OutcomeFirst=0;
         OutcomeAge=2.f;
         SumXP=1750; SumCredits=2360; SumMats=14; SumPremium=3; SumSmall=5; SumLarge=2;
-        Debrief.ActiveSeconds=486.3; Debrief.Shots=1249; Debrief.Enemies=64;
-        Debrief.bSide=true;
-        Debrief.Snapshot(Sample,0);
+        Shared->Debrief.ActiveSeconds=486.3; Shared->Debrief.Shots=1249; Shared->Debrief.Enemies=64;
+        Shared->Debrief.bSide=true;
+        Shared->Debrief.Snapshot(Sample,0);
         Preferences->bEnglish=false;
         Shot(P::Home,TEXT("debriefPL"),false);
         break;
     }
     case 265:
         Preferences->bEnglish=true;
-        Debrief.bSide=false;
-        Debrief.Gear.Reset();
+        Shared->Debrief.bSide=false;
+        Shared->Debrief.Gear.Reset();
         Shot(P::Home,TEXT("debriefEmpty"),false);
         break;
     case 267:
@@ -572,8 +572,8 @@ void AFrontierPilot::InspectDeck()
         Shot(P::Home,TEXT("debriefError"),false);
         break;
     case 269:
-        bCleared=false;
-        Debrief=FFrontierDebrief{};
+        Shared->bCleared=false;
+        Shared->Debrief=FFrontierDebrief{};
         SumXP=SumCredits=SumMats=SumPremium=SumSmall=SumLarge=0;
         OutcomeAge=0.f;
         break;

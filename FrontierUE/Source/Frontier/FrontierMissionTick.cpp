@@ -9,58 +9,60 @@
 void AFrontierPilot::Tick(float Seconds)
 {
     Super::Tick(Seconds);
+    if (!Shared || !Shared->BeginFrame(*this,GFrameCounter)) return;
     // Expire even an unconsumed input on pause, travel, takeover or death.
-    ON_SCOPE_EXIT { Commands.Discard(); FlushSounds(); };
+    ON_SCOPE_EXIT { PilotGear->Commands.Discard(); FlushSounds(); };
     if (!bReady || !HasAuthority() || !FMath::IsFinite(Seconds) || Seconds<=0.f) return;
 #if WITH_DEV_AUTOMATION_TESTS
     if (bNoLocalPlayer && !VerifyNoController()) return;
+    if (bCheckRun && !VerifyMissionWorld()) return;
 #endif
     auto* PC=HasMissionView()?Cast<APlayerController>(GetController()):nullptr;
     if (PC && !PC->IsLocalController()) PC=nullptr;
     if (NetworkDesk) NetworkDesk->Pump();
     if (PC && !PrepareLocalFrame(Seconds)) return;
-    if (Shuttle) { Fly(PC,Seconds); return; }
+    if (Shared->Shuttle) { Fly(PC,Seconds); return; }
     if (Range.Active()) { if (PC) Range.Tick(*this,*PC,Seconds); return; }
-    if (CoopSize() && !bCleared && CrewStep(PC,Seconds)) return;
+    if (CoopSize() && !Shared->bCleared && CrewStep(PC,Seconds)) return;
 #if WITH_DEV_AUTOMATION_TESTS
     const bool WalkRoute=bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute"));
-    if ((WalkRoute || !PC) && Patrol.Panel<0) Deck.bSuppressFire=false;
+    if ((WalkRoute || !PC) && Shared->Patrol.Panel<0) Deck.bSuppressFire=false;
 #endif
     if (!IsRushing() && TickConsole(PC,Seconds))
     {
         if (CoopSize())
         {
             CrewStatus(Seconds);
-            if (Life<=0) CloseConsole(false);
+            if (PilotGear->Life<=0) CloseConsole(false);
         }
         return;
     }
     if (PC && HandleDeck(*PC))
     {
-        if (CoopSize() && Crew.Status) CrewStatus(Seconds);
+        if (CoopSize() && Shared->Crew.Status) CrewStatus(Seconds);
         return;
     }
 #if WITH_DEV_AUTOMATION_TESTS
-    const bool TestArena=bCheckRun && bCheckpoint && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat"));
-    if ((TestArena || WalkRoute) && Life<=0 && !bCleared)
+    const bool TestArena=bCheckRun && Shared->bCheckpoint && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat"));
+    if ((TestArena || WalkRoute) && PilotGear->Life<=0 && !Shared->bCleared)
     {
-        if (Deaths>=(WalkRoute?100:40)) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT retry limit")); FPlatformMisc::RequestExit(false); return; }
-        const auto Integrity=[&]() { return bShip?Patrol.Guards.Last().HP.Life+Patrol.Guards.Last().HP.Armor:Duel.HP+Duel.Armor; };
+        if (Shared->Deaths>=(WalkRoute?100:40)) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT retry limit")); FPlatformMisc::RequestExit(false); return; }
+        const auto Integrity=[&]() { return Shared->bShip?Shared->Patrol.Guards.Last().HP.Life+Shared->Patrol.Guards.Last().HP.Armor:Shared->Duel.HP+Shared->Duel.Armor; };
         const float Prev=Integrity();
-        const bool WasArena=bCheckpoint;
+        const bool WasArena=Shared->bCheckpoint;
         SubmitRetry();
         if (WalkRoute && TestRoute)
         {
             TestRoute->Restart();
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE respawn map=%d count=%d arena=%d pos=%s"),MapId,Deaths,int32(WasArena),*Feet().ToCompactString());
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE respawn map=%d count=%d arena=%d pos=%s"),Shared->MapId,Shared->Deaths,int32(WasArena),*Feet().ToCompactString());
         }
-        if (Life<=0 || bCheckpoint!=WasArena || (WasArena && Integrity()!=Prev))
-        { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT invalid retry map=%d"),MapId); }
-        else if (!WalkRoute) { UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMBAT recovered map=%d count=%d boss=%.2f"),MapId,Deaths,Prev); }
+        if (PilotGear->Life<=0 || Shared->bCheckpoint!=WasArena || (WasArena && Integrity()!=Prev))
+        { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT invalid retry map=%d"),Shared->MapId); }
+        else if (!WalkRoute) { UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMBAT recovered map=%d count=%d boss=%.2f"),Shared->MapId,Shared->Deaths,Prev); }
         return;
     }
 #endif
-    if (Life<=0 || bCleared) { ReadResult(PC,Seconds); return; }
+    if (PilotGear->Life<=0 || Shared->bCleared) { ReadResult(PC,Seconds); return; }
     if (!CanAcceptInput()) return;
 #if WITH_DEV_AUTOMATION_TESTS
     if (bNoLocalPlayer && FParse::Param(FCommandLine::Get(),TEXT("FrontierCommandProbe")))
@@ -69,7 +71,7 @@ void AFrontierPilot::Tick(float Seconds)
         return;
     }
 #endif
-    if (!Commands.Waiting())
+    if (!PilotGear->Commands.Waiting())
     {
         auto Order=NextMissionCommand();
 #if WITH_DEV_AUTOMATION_TESTS
@@ -79,7 +81,7 @@ void AFrontierPilot::Tick(float Seconds)
 #endif
         if (PC && !ReadLocalInput(PC,Order.Input))
         {
-            if (CoopSize() && Crew.Status) CrewStatus(Seconds);
+            if (CoopSize() && Shared->Crew.Status) CrewStatus(Seconds);
             return;
         }
         // An absent producer must not freeze the world or keep firing.
@@ -100,7 +102,7 @@ void AFrontierPilot::Tick(float Seconds)
     if (PC) UpdateRadio(Seconds);
     FFrontierMotion::FStep Step;
     FFrontierIntent Sample;
-    if (Commands.Waiting()) Sample=Commands.Take();
+    if (PilotGear->Commands.Waiting()) Sample=PilotGear->Commands.Take();
     else Sample.AllowPitch=true; // No sample does not mean "look horizontally".
     SimulateMission(Seconds,Sample,Step);
     if (PC) PresentMission(*PC,Seconds,Step);

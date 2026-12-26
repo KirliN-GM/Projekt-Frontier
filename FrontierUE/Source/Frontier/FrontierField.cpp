@@ -69,7 +69,7 @@ void FFrontierField::Escort(AFrontierPilot& P,float Dt)
     Waiting=false;
     if (Progress==1)
     {
-        if (P.Patrol.Solved(101)) ++Progress;
+        if (P.Shared->Patrol.Solved(101)) ++Progress;
     }
     else if (Progress==3)
     {
@@ -124,30 +124,30 @@ void FFrontierField::Escort(AFrontierPilot& P,float Dt)
 void FFrontierField::PresentObjective(AFrontierPilot& P,const FVector& Site,bool bExtraction)
 {
     if(!P.HasMissionView() || !P.Objective)return;
-    const int32 Stage=bExtraction?MAX_int32:P.JobIndex;
+    const int32 Stage=bExtraction?MAX_int32:P.Shared->JobIndex;
     if(MainEquipment==Stage)return;
     MainEquipment=Stage;
-    const auto Item=bExtraction?FrontierMissionProps::K::Evac:FrontierMissionProps::Resolve(P.MapId,Stage,false);
-    FrontierMissionProps::Install(*P.Objective.Get(),P.MapId,Item,false);
+    const auto Item=bExtraction?FrontierMissionProps::K::Evac:FrontierMissionProps::Resolve(P.Shared->MapId,Stage,false);
+    FrontierMissionProps::Install(*P.Objective.Get(),P.Shared->MapId,Item,false);
     P.Objective->SetWorldLocation(Site);
 }
 
 void FFrontierField::PresentSide(AFrontierPilot& P)
 {
     if(!Cache.IsValid())return;
-    if(P.bCheckpoint||!Optional.IsValidIndex(Progress))
+    if(P.Shared->bCheckpoint||!Optional.IsValidIndex(Progress))
     {
         Cache->SetVisibility(false);
         return;
     }
-    const auto Item=FrontierMissionProps::Resolve(P.MapId,Progress,true);
+    const auto Item=FrontierMissionProps::Resolve(P.Shared->MapId,Progress,true);
     if(SideEquipment!=Progress)
     {
         SideEquipment=Progress;
         Cache->SetVisibility(Item!=FrontierMissionProps::K::Empty);
-        FrontierMissionProps::Install(*Cache.Get(),P.MapId,Item,true);
+        FrontierMissionProps::Install(*Cache.Get(),P.Shared->MapId,Item,true);
         Cache->SetWorldLocationAndRotation(Optional[Progress],FRotator::ZeroRotator);
-        if(P.MapId==2 && Progress==1)
+        if(P.Shared->MapId==2 && Progress==1)
         {
             const FRotator Heading=(FrontierArena::Road(Depth+1.44)-FrontierArena::Road(Depth-.81)).Rotation();
             Cache->SetWorldLocationAndRotation(Optional[Progress]+Heading.RotateVector(FVector(-75,0,180.5)),Heading);
@@ -155,7 +155,7 @@ void FFrontierField::PresentSide(AFrontierPilot& P)
     }
     // The Khepri truck already has its own mesh. A disconnected engine
     // needs a repair case; the ambush uses only a pin above the living foe.
-    if(P.MapId==2 && Progress==3)Cache->SetWorldLocation(Optional[Progress]+FVector(0,0,215+9*FMath::Sin(Timer*3)));
+    if(P.Shared->MapId==2 && Progress==3)Cache->SetWorldLocation(Optional[Progress]+FVector(0,0,215+9*FMath::Sin(Timer*3)));
 }
 
 bool FFrontierField::PrepareCoop(AFrontierPilot& P)
@@ -165,19 +165,19 @@ bool FFrontierField::PrepareCoop(AFrontierPilot& P)
     for (int32 Stage=1; Stage<=Count; ++Stage)
     {
         auto& Line=Lines[Stage-1];
-        const int32 Limit=Boundary(P.MapId,Stage),StartX=Boundary(P.MapId,Stage-1);
+        const int32 Limit=Boundary(P.Shared->MapId,Stage),StartX=Boundary(P.Shared->MapId,Stage-1);
         for (int32 I=0; I<Agents.Num(); ++I)
             if (Agents[I].Home.X>StartX) Line.Squad.Include(I,Agents[I].Home.X,Limit);
         if (!Line.Squad.Complete()) return false;
-        Line.Centre=FFrontierColony::Route(P.MapId,Limit*.01);
+        Line.Centre=FFrontierColony::Route(P.Shared->MapId,Limit*.01);
         for (int32 Slot=0; Slot<Members; ++Slot)
         {
             auto& A=Agents[Line.Squad.Post[Slot]];
-            const int32 Id=SpeciesFor(P.MapId,Stage,Slot);
+            const int32 Id=SpeciesFor(P.Shared->MapId,Stage,Slot);
             Weight+=FrontierEncounters::Species[Id].XP-FrontierEncounters::Species[A.Id].XP;
             A.Id=Id;
             A.Captain=Slot==0;
-            A.HP=FrontierEncounters::Levels[Id][P.MapId-1].Integrity*Scale(P.CoopSize(),A.Captain);
+            A.HP=FrontierEncounters::Levels[Id][P.Shared->MapId-1].Integrity*Scale(P.CoopSize(),A.Captain);
         }
         // Movement, dashes and line-of-sight queries must agree, including on
         // the raised lanes. The ordinary final gate still enforces the jobs.
@@ -249,7 +249,7 @@ bool FFrontierField::CoopTarget(const AFrontierPilot& P,FVector& Out) const
 {
     if (!P.CoopSize() || P.CoopStage()>=FrontierCoopStages::Count) return false;
     const auto& Line=Lines[P.CoopStage()];
-    if (P.Campaign.Jobs.IsValidIndex(P.JobIndex) && P.Campaign.Jobs[P.JobIndex].Point.X<Line.Centre.X-100.) return false;
+    if (P.Campaign.Jobs.IsValidIndex(P.Shared->JobIndex) && P.Campaign.Jobs[P.Shared->JobIndex].Point.X<Line.Centre.X-100.) return false;
     double Closest=TNumericLimits<double>::Max();
     bool Found=false;
     for (int32 Id:Line.Squad.Post)
@@ -291,7 +291,7 @@ void FFrontierField::UnlockCoop(AFrontierPilot& P)
     bool Found=false;
     for (int32 D : {340,560,800,1020})
     {
-        const auto Base=FFrontierColony::Route(P.MapId,(Line.Centre.X-D)*.01);
+        const auto Base=FFrontierColony::Route(P.Shared->MapId,(Line.Centre.X-D)*.01);
         for (int32 Side : {0,-150,150,-300,300})
             if (Safe(Base+FVector(0,Side,0),Feet)) { Found=true; break; }
         if (Found) break;
@@ -303,45 +303,45 @@ void FFrontierField::UnlockCoop(AFrontierPilot& P)
     P.OnCoopCheckpoint(Stage,Feet);
 #if WITH_DEV_AUTOMATION_TESTS
     if (P.bCheckRun && (!Found || P.CoopStage()!=Stage))
-        UE_LOG(LogTemp,Error,TEXT("FRONTIER_COOP_STAGE unsafe map=%d stage=%d validGround=%d"),P.MapId,Stage,int32(Found));
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_COOP_STAGE unsafe map=%d stage=%d validGround=%d"),P.Shared->MapId,Stage,int32(Found));
 #endif
     // Keep the passage sealed unless the shared mission accepted this stage.
     if (P.CoopStage()!=Stage) return;
     Line.Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Line.Wall->GetOwner()->SetActorHiddenInGame(true);
     Line.Wall.Reset();
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_COOP_STAGE map=%d stage=%d"),P.MapId,Stage);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_COOP_STAGE map=%d stage=%d"),P.Shared->MapId,Stage);
 }
 
 void FFrontierField::Start(AFrontierPilot& P)
 {
     using namespace FrontierEncounters;
-    const auto& Map=Finals[P.MapId-1];
-    FPopulation Roster(P.MapId);
+    const auto& Map=Finals[P.Shared->MapId-1];
+    FPopulation Roster(P.Shared->MapId);
     int32 CanyonIndex=0;
     for (int32 Sector=0;Sector<Map.Sectors-1;++Sector)
     {
-        const auto Posts=FFrontierColony::Posts(P.MapId,Sector);
+        const auto Posts=FFrontierColony::Posts(P.Shared->MapId,Sector);
         for (int32 I=0;I<Posts.Num();++I)
         {
-            const int32 Pick=P.MapId==2?Canyon[FMath::Min(CanyonIndex++,27)][0]:Preferred(P.MapId,Sector+1,I,Posts.Num());
-            const int32 Id=Roster.Select(Pick,P.MapId>=12 && Posts[I].Z>220);
+            const int32 Pick=P.Shared->MapId==2?Canyon[FMath::Min(CanyonIndex++,27)][0]:Preferred(P.Shared->MapId,Sector+1,I,Posts.Num());
+            const int32 Id=Roster.Select(Pick,P.Shared->MapId>=12 && Posts[I].Z>220);
             auto& A=Agents.AddDefaulted_GetRef();
             A.Id=Id; A.Sector=Sector;
             A.Lane=FrontierTactics::Lane(I,Sector);
             A.Home=A.Feet=Posts[I];
             // Generated Integrity folds the species' life and armour into one pool.
-            A.HP=Levels[Id][P.MapId-1].Integrity*FrontierCoopStages::Scale(P.CoopSize());
+            A.HP=Levels[Id][P.Shared->MapId-1].Integrity*FrontierCoopStages::Scale(P.CoopSize());
             Weight+=Species[Id].XP;
         }
     }
     if (P.CoopSize()>0 && !PrepareCoop(P))
     {
         P.LoadError=TEXT("Cannot initialise the three co-op checkpoints.");
-        UE_LOG(LogTemp,Error,TEXT("FRONTIER_COOP_STAGE failed on map=%d"),P.MapId);
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_COOP_STAGE failed on map=%d"),P.Shared->MapId);
         return;
     }
-    if (P.MapId!=16)
+    if (P.Shared->MapId!=16)
     {
         Leader=Agents.AddDefaulted();
         auto& A=Agents[Leader];
@@ -350,9 +350,15 @@ void FFrontierField::Start(AFrontierPilot& P)
         A.Boss=true;
         A.Id=Map.Boss;
     }
-    Optional=FFrontierColony::Side(P.MapId);
-    if (P.MapId==2) Optional.Init(FrontierArena::Road(47),5);
-    if (P.MapId<=3) Breakable=P.MapId==2?390.f:840.f;
+    Optional=FFrontierColony::Side(P.Shared->MapId);
+    if (P.Shared->MapId==2)
+    {
+        // The two convoy ambushers are the only agents appended during play.
+        // Keep existing target addresses stable for the mission's assist window.
+        Agents.Reserve(Agents.Num()+2);
+        Optional.Init(FrontierArena::Road(47),5);
+    }
+    if (P.Shared->MapId<=3) Breakable=P.Shared->MapId==2?390.f:840.f;
     if (!P.HasMissionView()) return;
     if (!Optional.IsEmpty())
     {
@@ -362,7 +368,7 @@ void FFrontierField::Start(AFrontierPilot& P)
 #if PLATFORM_ANDROID
     // Outside the convoy mission these components are only a fallback for
     // missing creature data. Avoid ten empty registered render batches.
-    if(P.MapId!=2 && FFrontierCreature::Available())return;
+    if(P.Shared->MapId!=2 && FFrontierCreature::Available())return;
 #endif
     auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     auto* Lamp=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
@@ -391,7 +397,7 @@ void FFrontierField::Retry(AFrontierPilot& P)
     Shots.Reset();
     for (auto& A:Agents)
     {
-        if (A.Boss) A.HP=P.Duel.HP+P.Duel.Armor;
+        if (A.Boss) A.HP=P.Shared->Duel.HP+P.Shared->Duel.Armor;
         A.Feet=A.Home;
         A.Delay=.75f+float(A.Id%5)*.24f;
         A.Step=A.Repeat=0;
@@ -402,7 +408,7 @@ void FFrontierField::Retry(AFrontierPilot& P)
         A.Pattern.Reset();
     }
     Refresh=0;
-    if (P.bCheckpoint && Cache.IsValid()) Cache->SetVisibility(false);
+    if (P.Shared->bCheckpoint && Cache.IsValid()) Cache->SetVisibility(false);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -448,7 +454,7 @@ static bool VerifyStratosTraversal(AFrontierPilot& Pilot)
 // pawn, weapon, collision scene and aim ray, before any AI has started ticking.
 void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
 {
-    if (!P.bCheckRun || P.bShip || P.bCheckpoint) return;
+    if (!P.bCheckRun || P.Shared->bShip || P.Shared->bCheckpoint) return;
     TGuardValue<bool> Practice(P.bPractice,true);
     TGuardValue<bool> Verification(P.bCheckRun,false);
     TGuardValue<bool> Enabled(P.Preferences->bAutoAim,true);
@@ -463,7 +469,7 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
     Dummy.Id=25;
     Dummy.Visible=true;
     Dummy.HP=100;
-    const int32 AmmoBefore=P.Ammo;
+    const int32 AmmoBefore=P.PilotGear->Ammo;
     bool Found=false;
     for (int32 I=0;I<16 && !Found;++I)
     {
@@ -473,7 +479,7 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
         Found=P.AutoTarget==Index;
     }
     bool OK=Found;
-    if (P.MapId==4) OK &= VerifyStratosTraversal(P);
+    if (P.Shared->MapId==4) OK &= VerifyStratosTraversal(P);
     const FRotator Facing=P.GetActorRotation();
     P.SetActorRotation(Facing+FRotator(0.,180.,0.));
     OK &= !P.AutoAim(.016f,false) && P.AutoTarget==INDEX_NONE;
@@ -487,16 +493,16 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
         OK &= Aligned && P.AutoTarget==Index && P.AutoShotClear();
         if (OK)
         {
-            TGuardValue<int32> Rounds(P.Ammo,3);
-            TGuardValue<float> Delay(P.GunDelay,0.f);
-            TGuardValue<float> Loading(P.Reload,0.f);
+            TGuardValue<int32> Rounds(P.PilotGear->Ammo,3);
+            TGuardValue<float> Delay(P.PilotGear->GunDelay,0.f);
+            TGuardValue<float> Loading(P.PilotGear->Reload,0.f);
             Dummy.HP=100000.f;
             P.Shoot(1.f/60.f,Aligned,true);
-            OK &= P.Ammo==2 && Dummy.HP<100000.f;
+            OK &= P.PilotGear->Ammo==2 && Dummy.HP<100000.f;
             Dummy.HP=0;
-            P.GunDelay=0;
+            P.PilotGear->GunDelay=0;
             P.Shoot(1.f/60.f,true,true);
-            OK &= P.Ammo==2;
+            OK &= P.PilotGear->Ammo==2;
         }
         Dummy.HP=0;
         OK &= !P.AutoShotClear() && !P.AutoAim(.016f,false);
@@ -513,37 +519,37 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
         OK &= !P.AutoAim(.016f,false);
     }
     Dummy.Feet+=FVector(100000.,0.,0.);
-    OK &= !P.AutoAim(.016f,false) && P.Ammo==AmmoBefore;
+    OK &= !P.AutoAim(.016f,false) && P.PilotGear->Ammo==AmmoBefore;
     Agents.Pop(EAllowShrinking::No);
     P.SetActorRotation(Original);
     if (OK)
     {
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_AUTO_AIM PASS map=%d role=%d"),P.MapId,P.RoleIndex);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_AUTO_AIM PASS map=%d role=%d"),P.Shared->MapId,P.RoleIndex);
     }
     else
     {
-        UE_LOG(LogTemp,Error,TEXT("FRONTIER_AUTO_AIM FAIL map=%d role=%d visible=%d"),P.MapId,P.RoleIndex,int32(Found));
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_AUTO_AIM FAIL map=%d role=%d visible=%d"),P.Shared->MapId,P.RoleIndex,int32(Found));
     }
 }
 #endif
 
 FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,int32 Index) const
 {
-    if (P.bCheckpoint)
+    if (P.Shared->bCheckpoint)
     {
-        if (Index==FrontierAim::Boss && P.Duel.bActive && P.Duel.HP>0)
+        if (Index==FrontierAim::Boss && P.Shared->Duel.bActive && P.Shared->Duel.HP>0)
             return {P.BossPosition(),130.,380.};
         return {};
     }
     // On maps 2 and 3 the first objective requires gunfire to advance.
-    if (Index==FrontierAim::Device && Breakable>0 && P.JobIndex==0 && !P.Campaign.Jobs.IsEmpty())
+    if (Index==FrontierAim::Device && Breakable>0 && P.Shared->JobIndex==0 && !P.Campaign.Jobs.IsEmpty())
         return {P.Campaign.Jobs[0].Point,130.*.56,380.*.56};
     if (!Agents.IsValidIndex(Index)) return {};
     const auto& A=Agents[Index];
     if (A.Boss || A.HP<=0 || !A.Visible) return {};
     const auto& Kind=FrontierEncounters::Species[A.Id];
     const double Scale=.46+.045*Kind.Rank;
-    const float MaxHP=FrontierEncounters::Levels[A.Id][P.MapId-1].Integrity*FrontierCoopStages::Scale(P.CoopSize(),A.Captain);
+    const float MaxHP=FrontierEncounters::Levels[A.Id][P.Shared->MapId-1].Integrity*FrontierCoopStages::Scale(P.CoopSize(),A.Captain);
     return {A.Feet,130.*Scale,380.*Scale,A.HP/FMath::Max(1.f,MaxHP),
             FrontierAim::ThreatScore(Kind.Threat,A.Action && A.Wind>0)};
 }
@@ -561,7 +567,7 @@ bool FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
         Nearest=T;
         return true;
     };
-    const bool Device=Breakable>0 && !P.JobIndex && P.Campaign.Jobs.Num() && Intersect(P.Campaign.Jobs[0].Point,.56);
+    const bool Device=Breakable>0 && !P.Shared->JobIndex && P.Campaign.Jobs.Num() && Intersect(P.Campaign.Jobs[0].Point,.56);
     for (auto& A:Agents)
     {
         if (A.Boss || A.HP<=0 || FVector::DistSquared2D(A.Feet,Origin)>FMath::Square(Nearest+100.)) continue;
@@ -569,11 +575,11 @@ bool FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
     }
     if (!Victim && !Device) return false;
     End=Origin+Ray*Nearest;
-    DamageValue*=FrontierBalance::Breach(P.RoleIndex,P.PowerLeft>0,Nearest);
+    DamageValue*=FrontierBalance::Breach(P.RoleIndex,P.PilotGear->PowerLeft>0,Nearest);
     if (!Victim)
     {
         Breakable=FMath::Max(0.f,Breakable-DamageValue);
-        P.WorldFx.Contact(P,End,Ray,P.Campaign.Jobs[0].Point.Z,0,0,Breakable<=0,false);
+        P.Shared->WorldFx.Contact(P,End,Ray,P.Campaign.Jobs[0].Point.Z,0,0,Breakable<=0,false);
         P.PlayCue(TEXT("Hit"));
         return true;
     }
@@ -584,14 +590,16 @@ bool FFrontierField::Fire(AFrontierPilot& P,const FVector& Origin,FVector& End,f
 bool FFrontierField::SupportFire(AFrontierPilot& P,const FVector& Origin,float Power,double RangeCm,FVector& HitPoint)
 {
     if (P.CoopSize()<2 || Power<=0 || RangeCm<=0) return false;
-    if (P.bCheckpoint)
+    if (P.Shared->bCheckpoint)
     {
-        if (!P.Duel.bActive || P.Duel.HP<=0) return false;
+        if (!P.Shared->Duel.bActive || P.Shared->Duel.HP<=0) return false;
         HitPoint=P.BossPosition()+FVector(0,0,165);
         if (FVector::DistSquared(Origin,HitPoint)>RangeCm*RangeCm || FrontierArena::Blocked(P,Origin,HitPoint)) return false;
-        const float Armor=P.Duel.Armor;
-        P.Duel.Hit(Power);
-        P.WorldFx.BossHit(P,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,Armor);
+        const float Armor=P.Shared->Duel.Armor;
+        const float PreviousPool=P.Shared->Duel.HP+Armor;
+        P.Shared->Duel.Hit(Power);
+        P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,&P.Shared->Duel);
+        P.Shared->WorldFx.BossHit(P,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,Armor);
         return true;
     }
     FAgent* Victim=nullptr;
@@ -614,9 +622,11 @@ bool FFrontierField::SupportFire(AFrontierPilot& P,const FVector& Origin,float P
 
 void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& End,const FVector& Ray,float DamageValue)
 {
+    const float PreviousPool=Target.HP;
     Target.HP-=DamageValue;
+    P.CreditDamage(PreviousPool,Target.HP,&Target);
     if (P.HasMissionView()) Target.Figure.Recoil(Ray,DamageValue,false,false,Timer);
-    P.WorldFx.Contact(P,End,Ray,Target.Feet.Z,0,0,Target.HP<=0,false);
+    P.Shared->WorldFx.Contact(P,End,Ray,Target.Feet.Z,0,0,Target.HP<=0,false);
     Target.Notice=5;
     Target.LastContact=P.Feet();
     Target.Memory=2.2f;
@@ -631,18 +641,19 @@ void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& En
 
 void FFrontierField::Damage(AFrontierPilot& P,float Amount)
 {
-    if (P.Life<=0 || P.WorldFx.Shielded() || P.PilotMotion.Dodging() || P.IsRushing() || Amount<=0) return;
-    const float Defence=P.IncomingMultiplier();
-    P.Life-=Amount*(1.f-.01f*P.Campaign.Classes[P.RoleIndex].Armor)*Defence;
+    if (P.PilotGear->Life<=0 || P.Shared->WorldFx.Shielded() || P.PilotGear->PilotMotion.Dodging() || P.IsRushing() || Amount<=0) return;
+    const float Incoming=Amount*(1.f-.01f*P.Campaign.Classes[P.RoleIndex].Armor);
+    const float Defence=P.IncomingMultiplier(Incoming);
+    P.PilotGear->Life-=Incoming*Defence;
     P.Hurt=.26f;
     P.PlayCue(TEXT("Hurt"));
-    if (P.Life<=0)
+    if (P.PilotGear->Life<=0)
     {
-        ++P.Deaths;
+        ++P.Shared->Deaths;
         if (P.HasMissionView()) P.Pads.Clear();
         if (P.CanRecordCareer()) P.bCareerWriteError|=!P.Career->RecordDeath(P.RoleIndex);
         P.ClearPower();
-        P.PilotMotion.Stop();
+        P.PilotGear->PilotMotion.Stop();
         P.GetCharacterMovement()->DisableMovement();
     }
 }
@@ -653,7 +664,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     using namespace FrontierEncounters;
     const auto& M=A.Move;
     const FVector Player=P.Feet(), Axis=(A.Lock-A.Start).GetSafeNormal2D();
-    const float Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.MapId==6:A.Id==17)?1.77f:1.f);
+    const float Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.Shared->MapId==6:A.Id==17)?1.77f:1.f);
     if (M.Kind==Shot)
     {
         const FVector From=A.Feet+FVector(0,0,A.Boss?185.:108.);
@@ -674,7 +685,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
         {
             FVector Ground;
             if(!Camera.Outside(Mark) && FrontierArena::Place(P,Ground,Mark))
-                P.WorldFx.Explosion(P,Ground+FVector(0,0,92),Radius,false);
+                P.Shared->WorldFx.Explosion(P,Ground+FVector(0,0,92),Radius,false);
         }
     }
     else if (M.Kind==Dash)
@@ -686,7 +697,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     }
     else if (M.Kind==Bomb && !A.Boss)
     {
-        P.WorldFx.Explosion(P,A.Feet+FVector(0,0,84),float(M.Reach*100.),false);
+        P.Shared->WorldFx.Explosion(P,A.Feet+FVector(0,0,84),float(M.Reach*100.),false);
         A.HP=0;
         P.NoteKill(A.Id);
     }
@@ -718,15 +729,15 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
         if (P.CoopAllyAlive(Slot) && Connected(P.CoopAllyFeet(Slot))) P.CoopAllyDamage(Slot,M.Power);
     if (Connected(Player))
     {
-        const float Before=P.Life;
+        const float Before=P.PilotGear->Life;
         Damage(P,M.Power);
-        if(P.Life<Before)P.WorldFx.ArmorHit(P,A.Start+FVector(0,0,112),Before-P.Life);
+        if(P.PilotGear->Life<Before)P.Shared->WorldFx.ArmorHit(P,A.Start+FVector(0,0,112),Before-P.PilotGear->Life);
     }
     if (A.Boss || FVector::Dist2D(Player,A.Feet)<900) P.PlayCue(TEXT("OrbCast"));
     if (M.Echo && A.Repeat==0)
     {
         A.Pattern.Reset();
-        Zones(P.MapId,M.Echo,[&](double Forward,double Right)
+        Zones(P.Shared->MapId,M.Echo,[&](double Forward,double Right)
         {
             A.Pattern.Add(A.Lock+(Axis*Forward+FVector(-Axis.Y,Axis.X,0)*Right)*M.Width*100.);
         });
@@ -755,7 +766,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
     const int32 Slot=P.CoopSize()>1?P.CoopTargetSlot(A.Feet):0;
     const FVector Player=Slot?P.CoopAllyFeet(Slot):P.Feet(),Delta=Player-A.Feet;
     const double Range=Delta.Size2D();
-    const bool Hidden=!Slot && P.PowerLeft>0 && P.RoleIndex==0;
+    const bool Hidden=!Slot && P.PilotGear->PowerLeft>0 && P.RoleIndex==0;
     const bool Seen=!Hidden && (A.Boss || Range<(A.Notice>0?2600:1550)) &&
         !FrontierArena::Blocked(P,A.Feet+FVector(0,0,120),Player+FVector(0,0,120));
     A.Memory-=Dt;
@@ -783,23 +794,23 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
     }
     if (A.Boss)
     {
-        const int32 Current=PhaseFor((P.Duel.HP+P.Duel.Armor)/FMath::Max(1.f,P.Duel.MaxHP+P.Duel.MaxArmor));
+        const int32 Current=PhaseFor((P.Shared->Duel.HP+P.Shared->Duel.Armor)/FMath::Max(1.f,P.Shared->Duel.MaxHP+P.Shared->Duel.MaxArmor));
         if (Current!=A.Phase)
         {
             A.Phase=Current;
             A.Step=0;
             A.Delay=1.05f;
-            P.Duel.Phase=Current;
+            P.Shared->Duel.Phase=Current;
             P.PlayCue(TEXT("Gate"));
         }
     }
     const auto& R=Species[A.Id];
-    const auto& Config=Finals[P.MapId-1];
+    const auto& Config=Finals[P.Shared->MapId-1];
     FAttack M=A.Boss?Config.Actions[Technique(A.Phase,A.Step)]:R.Attacks[A.Step%2];
     if (A.Boss)
     {
-        M.Power=FrontierBalance::BossDamage(P.MapId,M.Power);
-        M.Delay=FrontierBalance::BossWindup(P.MapId,M.Delay,M.Reach);
+        M.Power=FrontierBalance::BossDamage(P.Shared->MapId,M.Power);
+        M.Delay=FrontierBalance::BossWindup(P.Shared->MapId,M.Delay,M.Reach);
     }
     if (!A.Boss && (A.Home.Z>220 || FMath::Abs(Delta.Z)>140 || Range>M.Reach*100.) &&
         (R.Attacks[(A.Step+1)%2].Kind==Shot || R.Attacks[(A.Step+1)%2].Kind==Blast)) M=R.Attacks[(A.Step+1)%2];
@@ -826,7 +837,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
         if (!A.Boss)
         {
             int32 Busy=0;
-            const int32 Limit=FrontierTactics::Limit(P.MapId);
+            const int32 Limit=FrontierTactics::Limit(P.Shared->MapId);
             for(const FAgent* Other:Neighbours)
                 if(Other->Visible && Other->Action && Other->HP>0 && ++Busy>=Limit) { A.Delay=.22f; return; }
         }
@@ -850,7 +861,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
         else if (M.Kind==Blast)
         {
             const FVector Basis=Delta.GetSafeNormal2D();
-            Zones(A.Boss?P.MapId:FrontierEncounters::Shape(A.Id),M.Cells,[&](double Forward,double Right)
+            Zones(A.Boss?P.Shared->MapId:FrontierEncounters::Shape(A.Id),M.Cells,[&](double Forward,double Right)
             {
                 A.Pattern.Add(Player+(Basis*Forward+FVector(-Basis.Y,Basis.X,0)*Right)*M.Width*100.);
             });
@@ -878,7 +889,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
     }
     const double Length=Toward.Size2D();
     if (Length<26) return;
-    const double Speed=A.Boss?330.:Levels[A.Id][P.MapId-1].Speed*100.;
+    const double Speed=A.Boss?330.:Levels[A.Id][P.Shared->MapId-1].Speed*100.;
     const auto Direction=Toward.GetSafeNormal2D();
     A.Heading=FMath::FixedTurn(A.Heading,float((Seen?Delta:Direction).Rotation().Yaw),Dt*300.f);
     const double Step=FMath::Min(Length,Speed*Dt*Stride);
@@ -910,17 +921,19 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
     const float Dt=FMath::Min(.1f,Seconds);
     Timer+=Dt;
     Refresh-=Dt;
-    if (!P.bCheckpoint && Optional.IsValidIndex(Progress))
+    const int32 PreviousGoal=Progress;
+    if (P.PilotGear->Life>0 && !P.Shared->bCheckpoint && Optional.IsValidIndex(Progress))
     {
-        if (P.MapId==2) Escort(P,Dt);
+        if (P.Shared->MapId==2) Escort(P,Dt);
         const auto Point=Optional.IsValidIndex(Progress)?Optional[Progress]:FVector::ZeroVector;
-        const int32 SideCode=Progress<8?FrontierEncounters::SideCodes[P.MapId-1][Progress]:0;
-        if (P.MapId!=2 && FVector::Dist2D(Here,Point)<250 && FMath::Abs(Here.Z-Point.Z)<115 && (!SideCode || P.Patrol.Solved(100+Progress)))
+        const int32 SideCode=Progress<8?FrontierEncounters::SideCodes[P.Shared->MapId-1][Progress]:0;
+        if (P.Shared->MapId!=2 && FVector::Dist2D(Here,Point)<250 && FMath::Abs(Here.Z-Point.Z)<115 && (!SideCode || P.Shared->Patrol.Solved(100+Progress)))
         {
             ++Progress;
             P.PlayCue(TEXT("Uplink"));
         }
     }
+    if (Progress>PreviousGoal) P.Shared->CompleteGoal(P.ActiveAccount(),100+PreviousGoal);
     // Keep references only for this tick, after Escort can add the ambush.
     // Preserve sequential visibility changes: later agents retain last tick's
     // state until their own turn. Never use the camera to filter attackers.
@@ -929,10 +942,10 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
     for (auto& A:Agents) if (A.Visible) Neighbours.Add(&A);
     for (auto& A:Agents)
     {
-        if (A.Boss) A.HP=P.Duel.HP+P.Duel.Armor;
-        const double DistanceSq=A.HP>0 && !P.bCheckpoint ? FVector::DistSquared2D(A.Feet,Here):0.;
+        if (A.Boss) A.HP=P.Shared->Duel.HP+P.Shared->Duel.Armor;
+        const double DistanceSq=A.HP>0 && !P.Shared->bCheckpoint ? FVector::DistSquared2D(A.Feet,Here):0.;
         const bool Beyond=P.CoopSize() && P.CoopStage()<FrontierCoopStages::Count && A.Home.X>=Lines[P.CoopStage()].Centre.X;
-        const bool Show=!Beyond && A.HP>0 && (A.Boss?P.bCheckpoint:!P.bCheckpoint && DistanceSq<ReachSq);
+        const bool Show=!Beyond && A.HP>0 && (A.Boss?P.Shared->bCheckpoint:!P.Shared->bCheckpoint && DistanceSq<ReachSq);
         if (Show && !A.Visible) Neighbours.Add(&A);
         if (Show!=A.Visible) Refresh=0;
         A.Visible=Show;
@@ -944,15 +957,15 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         A.ThinkDebt=0;
         if (A.Boss)
         {
-            const double Width=P.MapId==2?1020.:1980.;
+            const double Width=P.Shared->MapId==2?1020.:1980.;
             A.Feet.X=FMath::Clamp(A.Feet.X,P.Campaign.Gate.X+170.,P.Campaign.Exit.X+145.);
             A.Feet.Y=FMath::Clamp(A.Feet.Y,-Width,Width);
-            P.Duel.X=A.Feet.Y*.01;
-            P.Duel.Z=A.Feet.X*.01;
+            P.Shared->Duel.X=A.Feet.Y*.01;
+            P.Shared->Duel.Z=A.Feet.X*.01;
         }
-        if (P.Life<=0) return;
+        if (P.PilotGear->Life<=0 && P.CoopSize()<2) return;
     }
-    if (P.bCheckpoint && P.Duel.HP<=0) Shots.Reset();
+    if (P.Shared->bCheckpoint && P.Shared->Duel.HP<=0) Shots.Reset();
     for (int32 I=Shots.Num()-1;I>=0;--I)
     {
         auto& S=Shots[I];
@@ -963,7 +976,7 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         double First=TNumericLimits<double>::Max();
         for (int32 Slot=0; Slot<FMath::Max(1,P.CoopSize()); ++Slot)
         {
-            if (Slot && !P.CoopAllyAlive(Slot)) continue;
+            if (Slot ? !P.CoopAllyAlive(Slot) : P.PilotGear->Life<=0) continue;
             const FVector Centre=(Slot?P.CoopAllyFeet(Slot):Here)+FVector(0,0,106);
             const auto Closest=FMath::ClosestPointOnSegment(Centre,S.Position,End);
             const double Along=FVector::DistSquared(S.Position,Closest);
@@ -978,11 +991,11 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
         }
         else if (Victim==0)
         {
-            const float Before=P.Life;
+            const float Before=P.PilotGear->Life;
             Damage(P,S.Damage);
-            if(P.Life<Before)P.WorldFx.ArmorHit(P,Here+FVector(0,0,106)-S.Velocity,Before-P.Life);
+            if(P.PilotGear->Life<Before)P.Shared->WorldFx.ArmorHit(P,Here+FVector(0,0,106)-S.Velocity,Before-P.PilotGear->Life);
             Shots.RemoveAtSwap(I);
-            if (P.Life<=0) return;
+            if (P.PilotGear->Life<=0 && P.CoopSize()<2) return;
         }
         else S.Position=End;
     }
@@ -1019,7 +1032,7 @@ void FFrontierField::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
             for (int32 S : {1,-1}) Hud.GroundLine(Tip,Tip-Along*46.+Right*S*32.,Red,4);
         }
     }
-    if (!P.bCheckpoint && Optional.IsValidIndex(Progress))
+    if (!P.Shared->bCheckpoint && Optional.IsValidIndex(Progress))
     {
         const FVector Here=P.Feet(),Goal=Optional[Progress];
         Hud.Arc(Goal+FVector(0,0,9),119,0,2*PI,Gold);
@@ -1040,7 +1053,7 @@ void FFrontierField::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
         const auto Tint=A.Wind<.24f?FLinearColor(1,.74f,.17f):Red;
         const FVector Up(0,0,15);
         const auto Aim=(A.Lock-A.Start).GetSafeNormal2D();
-        const double Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.MapId==6:A.Id==17)?1.77f:1.f);
+        const double Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.Shared->MapId==6:A.Id==17)?1.77f:1.f);
         if (M.Kind==Blast)
         {
             for (const auto& Mark:A.Pattern) Hud.Arc(Mark+Up,Radius,0,2*PI,Tint);
@@ -1085,7 +1098,7 @@ void FFrontierField::Render(AFrontierPilot& P)
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
         const float Height=A.Boss?355.f:A.Id==12?82.f:A.Id==23?115.f:134.f+Rank*30.f;
         const float Warn=A.Action?1.f-A.Wind/FMath::Max(.36f,A.Move.Delay):0.f;
-        if(A.Figure.Draw(P,A.Boss?25+P.MapId:A.Id,A.Feet,A.Heading,Timer,Height,
+        if(A.Figure.Draw(P,A.Boss?25+P.Shared->MapId:A.Id,A.Feet,A.Heading,Timer,Height,
                          Warn,A.Kick/.265f,A.Flash/.1f,FrontierTactics::UpdateInterval(
                              FVector::DistSquared2D(A.Feet,P.Feet()),A.Boss,A.Action || A.Kick>0,A.Flash>0)))continue;
         // A missing cooked asset must not leave the player fighting invisible enemies.
@@ -1161,7 +1174,7 @@ void FFrontierField::Render(AFrontierPilot& P)
                 Piece(A.Boss?8:6,{15.-J*19,0,145.+Rise-J*4},{15,15,44.+5*(A.Id%4)},FRotator(-28,0,0));
         }
     }
-    if (P.MapId==2 && !P.bCheckpoint && FMath::Abs(Depth*100.-P.Feet().X)<7200)
+    if (P.Shared->MapId==2 && !P.Shared->bCheckpoint && FMath::Abs(Depth*100.-P.Feet().X)<7200)
     {
         const auto Origin=FrontierArena::Road(Depth);
         const FQuat Rotation=(FrontierArena::Road(Depth+1.44)-FrontierArena::Road(Depth-.81)).Rotation().Quaternion();

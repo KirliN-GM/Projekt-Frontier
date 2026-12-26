@@ -52,7 +52,7 @@ test('Stage changes use the existing interactions and never register a second hi
     assert.match(game,/PresentObjective\(\*this,Campaign\.Exit,true\)/);
     assert.match(field,/if\(MainEquipment==Stage\)return/);
     assert.match(field,/if\(SideEquipment!=Progress\)/);
-    assert.match(field,/if\(P\.bCheckpoint\|\|!Optional\.IsValidIndex\(Progress\)\)/);
+    assert.match(field,/if\(P\.Shared->bCheckpoint\|\|!Optional\.IsValidIndex\(Progress\)\)/);
     assert.match(view,/SetCollisionEnabled\(ECollisionEnabled::NoCollision\)/);
     assert.match(view,/SetCanEverAffectNavigation\(false\)/);
     assert.match(view,/!FrontierMobile::Enabled\(\)/);

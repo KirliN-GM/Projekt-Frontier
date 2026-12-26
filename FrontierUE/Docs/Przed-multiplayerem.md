@@ -2,7 +2,7 @@
 
 Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
 
-**Rekomendacja.** Najpierw wydzielić wspólną symulację jednej misji. Potem zacząć od dwóch graczy na Stratos i osobno sprawdzić statek z jego odrębnymi regułami. Przy obecnej architekturze drugie uruchomienie logiki pilota może stworzyć drugiego bossa, zdublować łup i rozjechać kolizje. Finalne modele, skórki, gildie i sklep mogą poczekać.
+**Następny krok** to trwałe identyfikatory przeciwników, bram, terminali i elementów zniszczalnych. Należy odtworzyć ten sam stan po zmianie kolejności tworzenia obiektów na obu piętrach. Obecne odwołania do obiektów działają w czasie jednej lokalnej misji.
 
 ## Co już mamy
 
@@ -10,7 +10,9 @@ Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Pl
 - Dwie ścieżki misji. Na statku za sektory i strażników odpowiada `FFrontierPatrol`. Na powierzchni działają `FFrontierField` i `FFrontierDuel`. Są cele, terminale, boss, ekstrakcja, dwa poziomy i ewakuacja.
 - `FrontierPowers.cpp` zawiera reguły wsparcia i lokalne sprawdzenia uprawnień dla Medyka i Technika. Nie ma jeszcze pełnego przesyłania stanu drużyny między procesami.
 - `FrontierCareer.cpp` wykrywa nieaktualną rewizję oraz uszkodzenia lokalnego zapisu. Dane są przypisane do lokalnych slotów. Nie stanowią tożsamości gracza na serwerze.
-- W misji odczyt urządzeń w `FrontierInput.cpp` tworzy zamiar. Wariant testowy używa tego samego wejścia z `FrontierRoute.cpp`. `FrontierMissionTick.cpp` prowadzi przebieg klatki także bez lokalnego kontrolera. `FrontierSimulation.cpp` rozstrzyga ruch, strzał, leczenie i zdolności. Stan mapy i obiektów nadal należy do pilota. Wydzielenie jednego świata dla wielu graczy należy do punktu 3.
+- W misji odczyt urządzeń w `FrontierInput.cpp` tworzy zamiar. Wariant testowy używa tego samego wejścia z `FrontierRoute.cpp`. `FrontierMissionTick.cpp` prowadzi przebieg klatki także bez lokalnego kontrolera. `FrontierSimulation.cpp` rozstrzyga ruch, strzał, leczenie i zdolności. Stan świata należy do `AFrontierMissionState`. Pierwszy pilot wykonuje wspólny krok symulacji. Kolejni używają tego samego stanu.
+- `AFrontierMode` sprawdza wynik dla obu typów map. Tożsamość, pozostałe życia i statystyki MVP trafiają do `AFrontierMemberState`. Komponent `UFrontierPilotKit` zawiera stan ciała, broni, ruchu i kolejki poleceń. W lokalnym składzie sojusznikami nadal kieruje automat.
+- Po zakończeniu misji wynik jest zamrożony. Jeden uprawniony uczestnik otrzymuje tytuł MVP. Osobne skrzynie i wielkość nagród są niezależne od wyróżnienia.
 - Testy lokalne sprawdzają logikę, interfejs i przejście kampanii. Nie obejmują opóźnień sieciowych ani współbieżności dwóch klientów.
 
 ## Przed podłączeniem drugiego gracza

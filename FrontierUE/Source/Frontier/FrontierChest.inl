@@ -1,7 +1,7 @@
-    if (P->bCleared)
+    if (P->Shared->bCleared)
     {
         // This is a read-only view of the transaction committed before liftoff.
-        const auto& Run=P->Debrief;
+        const auto& Run=P->Shared->Debrief;
         const auto& Loot=Run.Gear;
         const bool SquadRun=P->CoopSize()>0;
         const auto& OwnerStats=SquadRun?P->Career->ForRole(P->CoopOwnerRole()):Stats;
@@ -15,11 +15,14 @@
         Block(0,0,Total,H/Scale,FLinearColor(.001f,.004f,.01f,.84f));
         Block(X,Y,1120,640,Ink);
         Block(X,Y,1120,4,HudSignalTint);
-        Block(X+28,Y+29,44,44,HudSignalTint);
-        Text(FString::Printf(TEXT("%02d"),P->MapId),X+28,Y+51,44,18,Ink,.5f);
-        Text(L(TEXT("EWAKUACJA UDANA"),TEXT("EXTRACTION COMPLETE")),X+91,Y+51,560,25,HudPaperTint);
-        Text(EN?Arena.NameEN:Arena.Name,X+660,Y+51,432,20,HudSignalTint,1);
-        Block(X+28,Y+98,1064,1,Track);
+        const bool Award=P->MissionMVP().Id>0;
+        const float HeadingY=Y+(Award?28.f:51.f),NumberSize=Award?32.f:44.f;
+        Block(X+28,HeadingY-NumberSize*.5f,NumberSize,NumberSize,HudSignalTint);
+        Text(FString::Printf(TEXT("%02d"),P->Shared->MapId),X+28,HeadingY,NumberSize,Award?15.f:18.f,Ink,.5f);
+        Text(L(TEXT("EWAKUACJA UDANA"),TEXT("EXTRACTION COMPLETE")),X+47+NumberSize,HeadingY,560,Award?20.f:25.f,HudPaperTint);
+        Text(EN?Arena.NameEN:Arena.Name,X+660,HeadingY,432,Award?17.f:20.f,HudSignalTint,1);
+        if (Award) DrawMissionMVP(*this,*Canvas,*P,Data,EN,Scale,X+28,Y+51,1064);
+        else Block(X+28,Y+98,1064,1,Track);
         Text(L(TEXT("RAPORT Z MISJI"),TEXT("MISSION REPORT")),X+28,Y+131,248,14,Ice);
         Text(EN?OwnerKit.NameEN:OwnerKit.Name,X+270,Y+131,220,16,HudSignalTint,1);
         auto Cell=[&](int32 Id,const TCHAR* Name,const FString& Value)
@@ -32,7 +35,7 @@
         Cell(0,L(TEXT("Czas w akcji"),TEXT("Active time")),Run.Clock());
         Cell(1,L(TEXT("Pokonani wrogowie"),TEXT("Enemies defeated")),FString::FromInt(Run.Enemies));
         Cell(2,L(TEXT("Oddane strzały"),TEXT("Shots fired")),FString::FromInt(Run.Shots));
-        Cell(3,L(TEXT("Zgony"),TEXT("Deaths")),FString::FromInt(SquadRun?P->CoopOwnerDeaths():P->Deaths));
+        Cell(3,L(TEXT("Zgony"),TEXT("Deaths")),FString::FromInt(SquadRun?P->CoopOwnerDeaths():P->Shared->Deaths));
         Block(X+28,Y+356,462,1,Track);
         for(int32 N=0;N<2;++N)
         {

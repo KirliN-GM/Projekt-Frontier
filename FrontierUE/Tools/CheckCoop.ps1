@@ -93,6 +93,18 @@ function Invoke-FrontierCoopCase {
         }
     }
     if ($Mission -gt 0) {
+        $win=[int](!$pass[0].Value.StartsWith('FRONTIER_LIMIT defeat'))
+        $awards=[regex]::Matches($report,"FRONTIER_MVP map=$Mission id=(\d+) role=\d+ score=[0-9.]+ players=$PartySize win=$win\b")
+        $members=[regex]::Matches($report,'FRONTIER_CONTRIBUTION id=(\d+) [^\r\n]*eligible=1')
+        $ids=@($members | ForEach-Object {$_.Groups[1].Value} | Sort-Object -Unique)
+        if ($awards.Count -ne 1 -or $ids.Count -ne $PartySize -or $members.Count -ne $PartySize -or
+            $awards[0].Groups[1].Value -notin $ids -or
+            [regex]::Matches($report,"FRONTIER_SHARED map=$Mission pilots=$PartySize builds=1 separateKits=1 duplicateFrame=0").Count -ne 1) {
+            throw "Expected a single world, distinct pilots and exactly one eligible MVP in $log"
+        }
+        if ($win -and [regex]::Matches($report,"FRONTIER_SHARED PASS map=$Mission pilots=$PartySize worlds=1 landings=1 exits=1 mvp=$($awards[0].Groups[1].Value)\b").Count -ne 1) {
+            throw "Shared mission did not close once in $log"
+        }
         $durability=@(100,100,140,170)[$PartySize]
         if ([regex]::Matches($report,"FRONTIER_DURABILITY PASS map=$Mission size=$PartySize percent=$durability\b").Count -ne 1) {
             throw "Unexpected enemy HP or armor, expected $durability% in $log"
@@ -145,13 +157,15 @@ elseif ($Props) {
     }
 }
 elseif ($UI -and $Travel) {
-    $argsUI=@('/Game/Maps/RedArsenal','-FrontierLobbyTest','-FrontierCrewTravel','-seconds=20',
+    $argsUI=@('/Game/Maps/RedArsenal','-FrontierLobbyTest','-FrontierCrewTravel','-seconds=26',
         '-ResX=1280','-ResY=720')
     if ($Outcome -ne 'Arrival') {$argsUI+="-FrontierCrew$Outcome"}
     $case="Travel-$Outcome"
     Invoke-FrontierCoopCase $case $argsUI 'FRONTIER_LOBBY PASS transfer=1\b[^\r\n]*' 9 0 3
     $logUI=[IO.File]::ReadAllText((Join-Path $Output "$case\Test.log"))
-    if ($Outcome -eq 'Pay' -and ($logUI -notmatch 'FRONTIER_SETTLEMENT PASS owner=1 duplicate=0' -or
+    if ($Outcome -eq 'Pay' -and ($logUI -notmatch 'FRONTIER_SETTLEMENT PASS owner=1 duplicate=0 mvp=2' -or
+        $logUI -notmatch 'FRONTIER_CREW_SHOT frame=\d+ mvp' -or
+        [regex]::Matches($logUI,'FRONTIER_MVP map=4 id=2 ').Count -ne 1 -or
         $logUI -notmatch 'FRONTIER_COOP_PAYOUT size=3 owner=5 saved=1 guests=2')) {throw 'Expected three distinct payouts.'}
     if ($Outcome -in 'Forfeit','Timeout') {
         $flag=[int]($Outcome -eq 'Timeout')

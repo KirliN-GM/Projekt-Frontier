@@ -13,9 +13,9 @@
 
 void AFrontierPilot::DriveArena(FFrontierIntent& Input) const
 {
-    const bool Evac=bShip?Patrol.Mission.Cleared(4):Duel.HP<=0;
-    const FVector Goal=Evac?(bShip?FVector(FrontierShip::EvacNorth,FrontierShip::EvacEast,0):Campaign.Exit):
-        (bShip?Patrol.Guards.Last().Location:BossPosition());
+    const bool Evac=Shared->bShip?Shared->Patrol.Mission.Cleared(4):Shared->Duel.HP<=0;
+    const FVector Goal=Evac?(Shared->bShip?FVector(FrontierShip::EvacNorth,FrontierShip::EvacEast,0):Campaign.Exit):
+        (Shared->bShip?Shared->Patrol.Guards.Last().Location:BossPosition());
     const FVector Delta=Goal-Feet();
     const double Distance=Delta.Size2D();
     Input.DirectAim=true;
@@ -23,7 +23,7 @@ void AFrontierPilot::DriveArena(FFrontierIntent& Input) const
     Input.Forward=Evac?(Distance>80.?1.f:0.f):Distance>1280.?1.f:Distance<590.?-.6f:0.f;
     Input.Right=!Evac && Distance<1660.?((FrameIndex/84)%2?.68f:-.68f):0.f;
     Input.Fire=!Evac;
-    Input.Power=!Evac && RoleIndex!=4 && PowerCooldown<=0 && PowerLeft<=0;
+    Input.Power=!Evac && RoleIndex!=4 && PilotGear->PowerCooldown<=0 && PilotGear->PowerLeft<=0;
 }
 
 // The cooked Windows client initially spawns a local player. Remove it before
@@ -38,7 +38,7 @@ bool AFrontierPilot::VerifyNoController()
         PC->UnPossess();
         if (Player) Instance->RemoveLocalPlayer(Player);
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_HEADLESS detached map=%d controllers=%d players=%d render=%d"),
-            MapId,GetWorld()->GetNumPlayerControllers(),Instance->GetNumLocalPlayers(),int32(FApp::CanEverRender()));
+            Shared->MapId,GetWorld()->GetNumPlayerControllers(),Instance->GetNumLocalPlayers(),int32(FApp::CanEverRender()));
     }
     if (GetController() || GetWorld()->GetNumPlayerControllers()!=0 || Instance->GetNumLocalPlayers()!=0 ||
         HasMissionView() || View->IsActive() || Suit->GetChildActor() || MusicPlayer || RadioVoice ||
@@ -60,17 +60,17 @@ void AFrontierPilot::ProbeCommands()
     bool OK=RoleIndex==1 && !CoopSize() && !HasMissionView() && !GetController();
     TGuardValue<bool> PermitTestInventory(bCheckRun,false);
     for (int32 I=0;I<128 && (Career->Kits(0)<2 || Career->Kits(1)<2 || Career->Kits(2)<2);++I)
-        if (!Career->RecordEvacuation(RoleIndex,0,0,MapId)) break;
+        if (!Career->RecordEvacuation(RoleIndex,0,0,Shared->MapId)) break;
     const float Max=Campaign.Classes[RoleIndex].HP;
     const float Dt=1.f/30.f;
-    const int32 AmmoBefore=Ammo;
-    const int32 ShotsBefore=Debrief.Shots;
-    const auto Before=Debrief.ActiveSeconds;
+    const int32 AmmoBefore=PilotGear->Ammo;
+    const int32 ShotsBefore=Shared->Debrief.Shots;
+    const auto Before=Shared->Debrief.ActiveSeconds;
     auto Request=NextMissionCommand();
     FFrontierMotion::FStep Frame;
     for (int32 Slot=0;Slot<3;++Slot)
     {
-        Life=Max*.1f;
+        PilotGear->Life=Max*.1f;
         const int32 Stock=Career->Kits(Slot);
         const auto Rev=Career->CurrentRevision();
         auto Order=NextMissionCommand();
@@ -86,39 +86,39 @@ void AFrontierPilot::ProbeCommands()
         auto Changed=Order;
         Changed.Input.Slot=(Slot+1)%3;
         OK &= !SubmitMissionCommand(Changed);
-        SimulateMission(Dt,Commands.Take(),Frame);
-        if (!Slot) OK &= Frame.X*Frame.X+Frame.Y*Frame.Y>.99f && PowerCooldown>0.f;
+        SimulateMission(Dt,PilotGear->Commands.Take(),Frame);
+        if (!Slot) OK &= Frame.X*Frame.X+Frame.Y*Frame.Y>.99f && PilotGear->PowerCooldown>0.f;
         OK &= !SubmitMissionCommand(Order) && !SubmitMissionCommand(Changed) && Stock>=2 &&
             Career->Kits(Slot)==Stock-1 && Career->CurrentRevision()==Rev+1 &&
-            FMath::IsNearlyEqual(Life,Max*(Slot==2?.9f:.6f),.01f);
+            FMath::IsNearlyEqual(PilotGear->Life,Max*(Slot==2?.9f:.6f),.01f);
     }
     // An empty frame advances the world but cannot repeat a pressed action.
-    SimulateMission(Dt,Commands.Take(),Frame);
-    OK &= !SubmitMissionCommand(Request) && !Commands.Waiting() && Ammo==AmmoBefore-1 &&
-        Debrief.Shots==ShotsBefore+1 && FMath::IsNearlyZero(Frame.X) && FMath::IsNearlyZero(Frame.Y) &&
-        FMath::IsNearlyEqual(Debrief.ActiveSeconds-Before,4.f*Dt,.0001f);
+    SimulateMission(Dt,PilotGear->Commands.Take(),Frame);
+    OK &= !SubmitMissionCommand(Request) && !PilotGear->Commands.Waiting() && PilotGear->Ammo==AmmoBefore-1 &&
+        Shared->Debrief.Shots==ShotsBefore+1 && FMath::IsNearlyZero(Frame.X) && FMath::IsNearlyZero(Frame.Y) &&
+        FMath::IsNearlyEqual(Shared->Debrief.ActiveSeconds-Before,4.f*Dt,.0001f);
     auto Bad=NextMissionCommand();
     Bad.Input.Slot=3; OK &= !SubmitMissionCommand(Bad);
     Bad.Input.Slot=INDEX_NONE; Bad.Input.Forward=7; OK &= !SubmitMissionCommand(Bad);
     Bad=NextMissionCommand(); Bad.Stream=FGuid::NewGuid(); OK &= !SubmitMissionCommand(Bad);
-    OK &= !SubmitConsole(EFrontierConsoleAction::Open,9000) && Patrol.Panel<0 && !SubmitRetry();
+    OK &= !SubmitConsole(EFrontierConsoleAction::Open,9000) && Shared->Patrol.Panel<0 && !SubmitRetry();
     // Opening the co-op overlay must keep the dodge cooldown moving.
     FFrontierMotion::FInput Roll;
     Roll.bDodge=true;
-    OK &= PilotMotion.Step(Dt,Roll).bStartedRoll;
-    const float Cooldown=PilotMotion.Remaining();
-    const float Time=Debrief.ActiveSeconds;
+    OK &= PilotGear->PilotMotion.Step(Dt,Roll).bStartedRoll;
+    const float Cooldown=PilotGear->PilotMotion.Remaining();
+    const float Time=Shared->Debrief.ActiveSeconds;
     AimPitch=12.f;
     CrewStatus(Dt);
-    OK &= PilotMotion.Remaining()<Cooldown && Debrief.ActiveSeconds>Time && AimPitch==12.f &&
-        Debrief.Shots==ShotsBefore+1;
+    OK &= PilotGear->PilotMotion.Remaining()<Cooldown && Shared->Debrief.ActiveSeconds>Time && AimPitch==12.f &&
+        Shared->Debrief.Shots==ShotsBefore+1;
     if (OK)
     {
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMMAND PASS controllers=0 shots=1 move=1 power=1 kits=1,1,1 idle=1 status=1"));
     }
     else
     {
-        UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMMAND FAIL ammo=%d shots=%d life=%.2f"),AmmoBefore-Ammo,Debrief.Shots-ShotsBefore,Life);
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMMAND FAIL ammo=%d shots=%d life=%.2f"),AmmoBefore-PilotGear->Ammo,Shared->Debrief.Shots-ShotsBefore,PilotGear->Life);
     }
     FPlatformMisc::RequestExit(false);
 }

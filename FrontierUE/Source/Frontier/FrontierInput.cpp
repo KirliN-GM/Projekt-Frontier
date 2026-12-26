@@ -44,7 +44,7 @@ bool AFrontierPilot::PrepareLocalFrame(float Seconds)
     if (FrontierMobile::Enabled() && Preferences->bAdaptiveResolution && !GIsEditor &&
         !FApp::IsBenchmarking() && !bCheckRun && FApp::CanEverRender())
     {
-        if(Deck.bOpen || Shuttle || bCleared || Life<=0 || Patrol.Panel!=INDEX_NONE || Range.Active())
+        if(Deck.bOpen || Shared->Shuttle || Shared->bCleared || PilotGear->Life<=0 || Shared->Patrol.Panel!=INDEX_NONE || Range.Active())
         {
             if(SceneScale.Current!=SceneScale.Ceiling) SetSceneScale(SceneScale.Ceiling);
             SceneScale.Reset(SceneScale.Ceiling);
@@ -66,15 +66,15 @@ bool AFrontierPilot::PrepareLocalFrame(float Seconds)
 
 void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
 {
-    if (bCleared) OutcomeAge+=Seconds;
-    else if (PC) WorldFx.Fall(*this,Seconds);
+    if (Shared->bCleared) OutcomeAge+=Seconds;
+    else if (PC) Shared->WorldFx.Fall(*this,Seconds);
     if (!PC) return;
     int32 W=0,H=0;
     PC->GetViewportSize(W,H);
     const float Scale=FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
     auto OnResult=[&](float X,float Y)
     {
-        return FMath::Abs(X-W*.5f)<=250*Scale && FMath::Abs(Y-H*.5f-FrontierRewards::Center(bCleared)*Scale)<=28*Scale;
+        return FMath::Abs(X-W*.5f)<=250*Scale && FMath::Abs(Y-H*.5f-FrontierRewards::Center(Shared->bCleared)*Scale)<=28*Scale;
     };
     bool Submit=PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Enter);
     float X=0,Y=0;
@@ -88,12 +88,12 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
         Submit|=OnResult(X,Y);
     if (Submit)
     {
-        if (bCleared && FrontierRewards::Skip(bChest,OutcomeAge))
+        if (Shared->bCleared && FrontierRewards::Skip(bChest,OutcomeAge))
         {
             OutcomeAge=FrontierRewards::RevealTime;
             return;
         }
-        if (bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
+        if (Shared->bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
         else { Deck.bSuppressFire=true; SubmitRetry(); }
     }
 }
@@ -107,11 +107,11 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
         if (GetWorld()->GetTimeSeconds()>.25f && !PC->IsInputKeyDown(EKeys::M))
             bWaitForMapRelease = false;
     }
-    else if (!CoopSize() && (bShip || MapId==FrontierMissions::Last || bCheckRun) && PC->WasInputKeyJustPressed(EKeys::M))
+    else if (!CoopSize() && (Shared->bShip || Shared->MapId==FrontierMissions::Last || bCheckRun) && PC->WasInputKeyJustPressed(EKeys::M))
     {
-        const FName NextMap = bShip ? TEXT("/Game/Maps/RedArsenal") : TEXT("/Game/Maps/MapOne");
+        const FName NextMap = Shared->bShip ? TEXT("/Game/Maps/RedArsenal") : TEXT("/Game/Maps/MapOne");
         UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?Mission=%d?WaitForRelease?Launch"),
-            RoleIndex,bShip ? FrontierMissions::Last : 1));
+            RoleIndex,Shared->bShip ? FrontierMissions::Last : 1));
         return false;
     }
     const FKey Keys[] = { EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six };
@@ -129,11 +129,11 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
     bool bSwapPressed=PC->WasInputKeyJustPressed(EKeys::Tab);
 #if !UE_BUILD_SHIPPING
     // QA shortcut to the arena without simulating a completed map or granting rewards.
-    if (!CoopSize() && !bShip && !bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
+    if (!CoopSize() && !Shared->bShip && !Shared->bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
     {
         bPractice = true;
-        JobIndex = Campaign.Jobs.Num();
-        bCheckpoint = true;
+        Shared->JobIndex = Campaign.Jobs.Num();
+        Shared->bCheckpoint = true;
         Objective->SetVisibility(false);
         Retry();
     }
@@ -151,7 +151,7 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
     if (Width>0 && Height>0)
     {
         FrontierTouch::FLayout Layout(Width,Height,Preferences);
-        Layout.WeaponKey=SecondaryIndex!=INDEX_NONE;
+        Layout.WeaponKey=PilotGear->SecondaryIndex!=INDEX_NONE;
         FrontierTouch::FSample Sample;
         bool bTouchDown=false;
         for (int32 Finger=0;Finger<FrontierTouch::FSample::Fingers;++Finger)
@@ -243,15 +243,15 @@ void AFrontierPilot::PresentMission(APlayerController& PC,float Seconds,const FF
 {
     int32 Width=0,Height=0;
     PC.GetViewportSize(Width,Height);
-    if (!Shuttle) FollowFloor(Seconds,Width,Height);
-    if (bShip) Patrol.Present(*this,Seconds);
-    else Field.Present(*this);
-    if (!Shuttle)
+    if (!Shared->Shuttle) FollowFloor(Seconds,Width,Height);
+    if (Shared->bShip) Shared->Patrol.Present(*this,Seconds);
+    else Shared->Field.Present(*this);
+    if (!Shared->Shuttle)
     {
         UpdatePose(Seconds,Step);
         if (RoleIndex==4) RushEffects(Seconds);
     }
-    WorldFx.Present(*this);
+    Shared->WorldFx.Present(*this);
 }
 
 void AFrontierPilot::CycleCamera()
@@ -264,11 +264,11 @@ void AFrontierPilot::CycleCamera()
 void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
 {
     const bool Grounded=GetCharacterMovement()->IsMovingOnGround();
-    const float Z=PilotMotion.CameraZ(Feet().Z,Grounded,Seconds);
+    const float Z=PilotGear->PilotMotion.CameraZ(Feet().Z,Grounded,Seconds);
     const float Aspect=Width>0 && Height>0 ? float(Width)/Height : 16.f/9.f;
     const int32 Mode=Preferences->ViewMode;
-    UpdateCeiling(Mode!=0 && Campaign.Maps[MapId-1].bIndoor);
-    if (MapId>=2 && MapId<=15) FFrontierColony::Cutaway(*GetWorld(),Feet(),Mode==0);
+    UpdateCeiling(Mode!=0 && Campaign.Maps[Shared->MapId-1].bIndoor);
+    if (Shared->MapId>=2 && Shared->MapId<=15) FFrontierColony::Cutaway(*GetWorld(),Feet(),Mode==0);
     if (Mode==0)
     {
         View->SetRelativeLocationAndRotation(FVector(-FFrontierMotion::CameraBackCm,0,Z-GetActorLocation().Z),

@@ -18,18 +18,18 @@ void AFrontierPilot::VerifyAutoBalance()
     TGuardValue<TArray<FFrontierClass>> Classes(Campaign.Classes,BaseClasses);
     TGuardValue<int32> PilotId(RoleIndex,0);
     TGuardValue<int32> Target(AutoTarget,INDEX_NONE);
-    TGuardValue<int32> Rounds(Ammo,0);
-    TGuardValue<float> Health(Life,0.f);
-    TGuardValue<float> Delay(GunDelay,0.f), Loading(Reload,0.f), AudioDelay(CueDelay,0.f);
-    TGuardValue<float> Pitch(AimPitch,0.f), Pulse(Flash,0.f), Ability(PowerLeft,0.f);
+    TGuardValue<int32> Rounds(PilotGear->Ammo,0);
+    TGuardValue<float> Health(PilotGear->Life,0.f);
+    TGuardValue<float> Delay(PilotGear->GunDelay,0.f), Loading(PilotGear->Reload,0.f), AudioDelay(CueDelay,0.f);
+    TGuardValue<float> Pitch(AimPitch,0.f), Pulse(Flash,0.f), Ability(PilotGear->PowerLeft,0.f);
     TGuardValue<FVector> End(AimEnd,FVector::ZeroVector), Impact(ShotEnd,FVector::ZeroVector);
-    TGuardValue<bool> Fired(Gait.Fired,false), Checkpoint(bCheckpoint,false);
-    TGuardValue<FFrontierDuel> Fight(Duel,FFrontierDuel{});
+    TGuardValue<bool> Fired(Gait.Fired,false), Checkpoint(Shared->bCheckpoint,false);
+    TGuardValue<FFrontierDuel> Fight(Shared->Duel,FFrontierDuel{});
     TGuardValue<FFrontierCommander> Rig(Commander,FFrontierCommander{});
     const FVector Origin=GetActorLocation();
     const FRotator Rotation=GetActorRotation();
-    auto Residents=MoveTemp(Field.Agents);
-    const auto& Arena=Campaign.Maps[MapId-1];
+    auto Residents=MoveTemp(Shared->Field.Agents);
+    const auto& Arena=Campaign.Maps[Shared->MapId-1];
     const FVector Bench=Campaign.Boss+FVector(-1300,0,98);
     SetActorLocationAndRotation(Bench,FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
 
@@ -38,11 +38,11 @@ void AFrontierPilot::VerifyAutoBalance()
     const FVector Offsets[]={{750,-154,0},{825,169,0},{890,-59,0},{795,53,0}};
     auto AddTarget=[&](int32 Species,float Fraction)
     {
-        auto& A=Field.Agents.AddDefaulted_GetRef();
+        auto& A=Shared->Field.Agents.AddDefaulted_GetRef();
         A.Id=Species;
-        A.Feet=Feet()+Offsets[Field.Agents.Num()-1];
+        A.Feet=Feet()+Offsets[Shared->Field.Agents.Num()-1];
         A.Visible=true;
-        A.HP=FrontierEncounters::Levels[Species][MapId-1].Integrity*Fraction;
+        A.HP=FrontierEncounters::Levels[Species][Shared->MapId-1].Integrity*Fraction;
     };
     AddTarget(25,1.f);
     AddTarget(24,.35f);
@@ -62,17 +62,17 @@ void AFrontierPilot::VerifyAutoBalance()
         {
             const FVector Closer=Bench+FVector(600,0,0);
             SetActorLocation(Closer,false,nullptr,ETeleportType::TeleportPhysics);
-            for (int32 I=0;I<4;++I) Field.Agents[I].Feet=Feet()+Offsets[I];
-            Ammo=0;
-            Reload=1.f;
-            PowerLeft=PowerCooldown=0.f;
+            for (int32 I=0;I<4;++I) Shared->Field.Agents[I].Feet=Feet()+Offsets[I];
+            PilotGear->Ammo=0;
+            PilotGear->Reload=1.f;
+            PilotGear->PowerLeft=PilotGear->PowerCooldown=0.f;
             UpdatePower(.001f,true,FVector::ForwardVector,false);
-            OK &= Ammo==Kit.Capacity && Reload<=0 && PowerLeft>0 && IncomingMultiplier()==.65f;
+            OK &= PilotGear->Ammo==Kit.Capacity && PilotGear->Reload<=0 && PilotGear->PowerLeft>0 && IncomingMultiplier()==.65f;
             ClearPower();
-            PowerCooldown=0.f;
+            PilotGear->PowerCooldown=0.f;
         }
-        Life=Kit.HP;
-        bCheckpoint=false;
+        PilotGear->Life=Kit.HP;
+        Shared->bCheckpoint=false;
         int32 Matched=0;
         for (int32 Mode=0;Mode<4;++Mode)
         {
@@ -93,7 +93,7 @@ void AFrontierPilot::VerifyAutoBalance()
         // The healthiest high-ranked enemy must give up its lock to a
         // lower-ranked one if a sentry crosses the line of fire.
         {
-            TGuardValue<FVector> Crossing(Field.Agents[3].Feet,Feet()+.5*Offsets[2]);
+            TGuardValue<FVector> Crossing(Shared->Field.Agents[3].Feet,Feet()+.5*Offsets[2]);
             AutoAim(Dt,false);
             if (AutoTarget!=1)
             {
@@ -102,21 +102,21 @@ void AFrontierPilot::VerifyAutoBalance()
             }
         }
 
-        bCheckpoint=true;
+        Shared->bCheckpoint=true;
         Preferences->AimPriority=FrontierAim::Balanced;
         auto Restart=[&](float HP,float Armor)
         {
-            Life=Kit.HP;
-            GunDelay=Reload=AimPitch=0;
-            Ammo=Kit.Capacity;
+            PilotGear->Life=Kit.HP;
+            PilotGear->GunDelay=PilotGear->Reload=AimPitch=0;
+            PilotGear->Ammo=Kit.Capacity;
             AutoTarget=INDEX_NONE;
             SetActorRotation(FRotator::ZeroRotator);
-            Duel.Reset(Arena.HP,Arena.Armor);
-            Duel.HP=HP;
-            Duel.Armor=Armor;
-            Duel.X=Campaign.Boss.Y*.01f;
-            Duel.Z=Campaign.Boss.X*.01f;
-            Duel.bActive=true;
+            Shared->Duel.Reset(Arena.HP,Arena.Armor);
+            Shared->Duel.HP=HP;
+            Shared->Duel.Armor=Armor;
+            Shared->Duel.X=Campaign.Boss.Y*.01f;
+            Shared->Duel.Z=Campaign.Boss.X*.01f;
+            Shared->Duel.bActive=true;
         };
         Restart(Arena.HP,Arena.Armor);
         int32 Lost=0,Frames=0,Shots=0;
@@ -124,10 +124,10 @@ void AFrontierPilot::VerifyAutoBalance()
         FFrontierMotion TestOperator;
         float Taken=0;
         const FVector Station=Feet();
-        while (Duel.HP>0 && Frames<Hz*400)
+        while (Shared->Duel.HP>0 && Frames<Hz*400)
         {
             ++Frames;
-            const int32 Before=Ammo;
+            const int32 Before=PilotGear->Ammo;
             // A 1.82 m sidestep at the shotgun bench (7 m) exceeds 12 degrees.
             // Supply a bounded player turn to follow it. The assist must leave
             // the resulting view untouched, even during a moving acquisition.
@@ -149,32 +149,32 @@ void AFrontierPilot::VerifyAutoBalance()
             Shoot(Dt,Locked,true);
             // The benchmark skips UpdatePose. Verify its input for real shots
             // and frames during cooldown/reloads without changing the route.
-            OK &= Gait.Fired==(Before>Ammo);
-            Shots+=FMath::Max(0,Before-Ammo);
-            if (Duel.HP<=0) break;
+            OK &= Gait.Fired==(Before>PilotGear->Ammo);
+            Shots+=FMath::Max(0,Before-PilotGear->Ammo);
+            if (Shared->Duel.HP<=0) break;
             // Same attack and mitigation rules as UpdateDuel. Skip cosmetic
             // effects, disable movement, and charge no time for a restart.
-            Duel.Step(Dt,Station.Y*.01f,Station.X*.01f);
-            if (Duel.DamageDue<=0) continue;
-            const float Damage=FrontierBalance::BossDamage(MapId,Duel.DamageDue)*
+            Shared->Duel.Step(Dt,Station.Y*.01f,Station.X*.01f);
+            if (Shared->Duel.DamageDue<=0) continue;
+            const float Damage=FrontierBalance::BossDamage(Shared->MapId,Shared->Duel.DamageDue)*
                 (1.f-Kit.Armor*.01f)*IncomingMultiplier();
-            Taken+=FMath::Min(Life,Damage);
-            Life-=Damage;
-            if (Life<=0)
+            Taken+=FMath::Min(PilotGear->Life,Damage);
+            PilotGear->Life-=Damage;
+            if (PilotGear->Life<=0)
             {
                 ++Lost;
-                Restart(Duel.HP,Duel.Armor);
+                Restart(Shared->Duel.HP,Shared->Duel.Armor);
             }
         }
         const double Seconds=double(Frames)/Hz;
-        const double Damage=Arena.HP+Arena.Armor-Duel.HP-Duel.Armor;
-        const bool Cleared=Duel.HP<=0 && Shots>0 && Seconds>0;
+        const double Damage=Arena.HP+Arena.Armor-Shared->Duel.HP-Shared->Duel.Armor;
+        const bool Cleared=Shared->Duel.HP<=0 && Shots>0 && Seconds>0;
         if (Cleared) ++Completed;
         OK &= Cleared && Matched==4;
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_AUTO_BALANCE role=%d hz=%d class=%s priorities=%d seconds=%.3f shots=%d damage=%.1f dps=%.2f taken=%.2f deaths=%d cleared=%d steering=%d"),
                Id,Hz,*Kit.NameEN,Matched,Seconds,Shots,Damage,Seconds>0 ? Damage/Seconds : 0.,Taken,Lost,int32(Cleared),SteeringFrames);
     }
-    Field.Agents=MoveTemp(Residents);
+    Shared->Field.Agents=MoveTemp(Residents);
     SetActorLocationAndRotation(Origin,Rotation,false,nullptr,ETeleportType::TeleportPhysics);
     if (OK) { UE_LOG(LogTemp,Display,TEXT("FRONTIER_AUTO_BALANCE PASS trials=%d"),Completed); }
     else { UE_LOG(LogTemp,Error,TEXT("FRONTIER_AUTO_BALANCE FAIL completed=%d"),Completed); }

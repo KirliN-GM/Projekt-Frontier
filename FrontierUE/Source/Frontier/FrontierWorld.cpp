@@ -349,7 +349,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     using namespace FrontierWeather;
     State=MakeShared<FFrontierEnvironment>();
     auto& S=*State;
-    S.Map=P.bShip?1:P.MapId;
+    S.Map=P.Shared->bShip?1:P.Shared->MapId;
     uint32 WeatherSeed=FPlatformTime::Cycles();
 #if WITH_DEV_AUTOMATION_TESTS
     int32 PairMode=INDEX_NONE;
@@ -429,7 +429,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     S.Alarm=W.Flash(P.Feet(),{1.f,.047f,.012f},920);
     S.Blast=W.Flash(P.Feet(),FLinearColor::White,770);
     auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
-    S.Impacts.Init(*Site,W.Metal,Glow,P.RoleIndex,P.Debrief.Shots);
+    S.Impacts.Init(*Site,W.Metal,Glow,P.RoleIndex,P.Shared->Debrief.Shots);
     if(P.Cube && Glow)
     {
         auto* Snow=NewObject<UInstancedStaticMeshComponent>(Site);
@@ -463,18 +463,18 @@ void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
         for(int I=0;I<3;++I)
         {
             const auto Before=P.Career->Kits(I);
-            P.Life=Max;
+            P.PilotGear->Life=Max;
             P.UseFirstAid(I);
-            P.Life=0;
+            P.PilotGear->Life=0;
             P.UseFirstAid(I);
-            P.Life=.1f*Max;
+            P.PilotGear->Life=.1f*Max;
             P.Deck.bPaused=true; P.UseFirstAid(I); P.Deck.bPaused=false;
-            OK &= P.Career->Kits(I)==Before && P.Life==.1f*Max;
+            OK &= P.Career->Kits(I)==Before && P.PilotGear->Life==.1f*Max;
             P.UseFirstAid(I);
-            OK &= P.Career->Kits(I)==Before-1 && FMath::Abs(P.Life-Max*(I==2?.9f:.6f))<.01f;
+            OK &= P.Career->Kits(I)==Before-1 && FMath::Abs(P.PilotGear->Life-Max*(I==2?.9f:.6f))<.01f;
         }
     }
-    P.Life=Max;
+    P.PilotGear->Life=Max;
     int32 Seen=0,Removed=0,Types=0;
     // Both variants must have the same gates and hazards. A viewless run
     // must not accidentally build a visual proxy to satisfy a physics test.
@@ -619,7 +619,7 @@ void FFrontierWorld::AdvanceEffects(AFrontierPilot& P,float Seconds,int32 Before
         else Say(En?TEXT("Bounty expired"):TEXT("Upłynął czas zlecenia"));
     }
     S.Atmosphere(Here,P.Preferences->Quality);
-    S.Impacts.Select(P.RoleIndex,P.Debrief.Shots);
+    S.Impacts.Select(P.RoleIndex,P.Shared->Debrief.Shots);
     S.Impacts.Advance(Seconds,P.Preferences->Quality);
     S.Incoming.Advance(Seconds);
     if(S.Marker.Age<1.f)S.Marker.Age+=Seconds;
@@ -635,17 +635,18 @@ void FFrontierWorld::AdvanceEffects(AFrontierPilot& P,float Seconds,int32 Before
 void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
 {
     using namespace FrontierWeather;
-    if(Seconds<=0 || P.Life<=0 || P.bCleared)return;
+    if(Seconds<=0 || P.Shared->bCleared || (P.PilotGear->Life<=0 && P.CoopSize()<2))return;
     if(!State)Begin(P);
     auto& S=*State;
     auto& C=S.Clock;
     const FVector Here=P.Feet();
     const int32 Before=C.Index;
     const float Previous=C.Deadline;
-    const float Aid=C.Tick(Seconds,P.Defeated.Num());
-    if(Aid>0)P.Life=FMath::Min(P.Life+Aid,P.Campaign.Classes[P.RoleIndex].HP);
+    const float Aid=C.Tick(Seconds,P.Shared->Defeated.Num());
+    if(Aid>0 && P.PilotGear->Life>0)P.PilotGear->Life=FMath::Min(P.PilotGear->Life+Aid,P.Campaign.Classes[P.RoleIndex].HP);
     const bool WithView=P.HasMissionView() && P.Preferences;
     if(WithView)AdvanceEffects(P,Seconds,Before,Previous);
+    if(P.PilotGear->Life<=0)return; // The clock continues, a fallen pilot cannot loot.
     if(S.HasVault)
     {
         FVault& V=S.Vault;
@@ -692,17 +693,17 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
 
     for(auto& Grid:S.Plates)
     {
-        if(P.Life<=0)break;
+        if(P.PilotGear->Life<=0)break;
         const FVector D=Here-Grid.Centre;
         if(FMath::Abs(D.X)>6900){Grid.Pad={};continue;}
         const auto Old=Grid.Pad.Phase;
         if(Grid.Pad.Tick(Seconds,D.X,D.Y,D.Z))
         {
-            const float HealthBefore=P.Life;
-            P.Field.Damage(P,S.Map<8?7.f:S.Map<10?8.f:9.f);
+            const float HealthBefore=P.PilotGear->Life;
+            P.Shared->Field.Damage(P,S.Map<8?7.f:S.Map<10?8.f:9.f);
             // The whole strip is live. A centred pulse avoids pointing the
             // player towards its middle when the damage came from below.
-            if(P.Life<HealthBefore)ArmorHit(P,Here,HealthBefore-P.Life);
+            if(P.PilotGear->Life<HealthBefore)ArmorHit(P,Here,HealthBefore-P.PilotGear->Life);
         }
         if(Old==FPad::EPhase::Idle && Grid.Pad.Phase==FPad::EPhase::Charge)P.PlayCue(TEXT("Warning"));
         if(Old==FPad::EPhase::Charge && Grid.Pad.Phase==FPad::EPhase::Surge)P.PlayCue(TEXT("Surge"));
@@ -721,7 +722,7 @@ void FFrontierWorld::Present(AFrontierPilot& P)
     const FVector Feet=P.Feet(), Muzzle=P.VisualMuzzle();
     // Shot traces are resolved before the current animation. Re-read the gun
     // after IK so flash and ejection track the weapon even in first person.
-    const int32 Count=Stage.Triggers.Fire(P.Debrief.Shots);
+    const int32 Count=Stage.Triggers.Fire(P.Shared->Debrief.Shots);
     if(Count>0)
     {
         FVector Bore=P.FiringDirection();
@@ -746,7 +747,7 @@ void FFrontierWorld::Present(AFrontierPilot& P)
         }
         Stage.Discharge(Count,Muzzle,Bore,Port,P.GetVelocity(),Ground);
     }
-    if(Stage.Triggers.Activate(P.PowerLeft>0.f && P.Life>0.f))
+    if(Stage.Triggers.Activate(P.PilotGear->PowerLeft>0.f && P.PilotGear->Life>0.f))
     {
         Stage.Base=P.FieldAnchor;
         Stage.Cast=0.f;
@@ -790,12 +791,12 @@ void FFrontierWorld::BossHit(AFrontierPilot& P,const FVector& Point,const FVecto
 {
     if(!P.HasMissionView())return;
     const bool Plated=ArmorBefore>0;
-    const bool Broken=Plated && P.Duel.Armor<=0;
-    if(P.MapId==16)
+    const bool Broken=Plated && P.Shared->Duel.Armor<=0;
+    if(P.Shared->MapId==16)
         P.Commander.RecoilFrom(Direction,Damage,Plated,Broken);
-    else if(P.Field.Agents.IsValidIndex(P.Field.Leader))
-        P.Field.Agents[P.Field.Leader].Figure.Recoil(Direction,Damage,Plated,Broken,P.Field.Timer);
-    Contact(P,Point,Direction,P.BossPosition().Z,ArmorBefore,P.Duel.Armor,P.Duel.HP<=0,true);
+    else if(P.Shared->Field.Agents.IsValidIndex(P.Shared->Field.Leader))
+        P.Shared->Field.Agents[P.Shared->Field.Leader].Figure.Recoil(Direction,Damage,Plated,Broken,P.Shared->Field.Timer);
+    Contact(P,Point,Direction,P.BossPosition().Z,ArmorBefore,P.Shared->Duel.Armor,P.Shared->Duel.HP<=0,true);
 }
 
 void FFrontierWorld::ArmorHit(AFrontierPilot& P,const FVector& From,float Damage)
@@ -804,7 +805,7 @@ void FFrontierWorld::ArmorHit(AFrontierPilot& P,const FVector& From,float Damage
     const FVector Origin=P.Feet()+FVector(0,0,108);
     if(State)State->Incoming.Hit(From-Origin,Damage);
     const FVector Normal=(From-Origin).GetSafeNormal();
-    const bool Lethal=P.Life<=0;
+    const bool Lethal=P.PilotGear->Life<=0;
     if(Lethal)
     {
         DownSide=float(-FVector::DotProduct(Normal,P.GetActorRightVector()));
@@ -860,7 +861,7 @@ void FFrontierWorld::ResetFeedback(AFrontierPilot& P)
     if(State->Blast.IsValid())State->Blast->SetIntensity(0);
     auto& Fx=State->Impacts;
     Fx.Waves.Active.Reset();
-    Fx.Weapon.Reset(P.Debrief.Shots);
+    Fx.Weapon.Reset(P.Shared->Debrief.Shots);
     Fx.Sparks.Reset();
     Fx.Traces.Reset();
     Present(P);
@@ -948,36 +949,38 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
             return FVector::DistSquared(Centre,At)<=FMath::Square(double(Radius)) &&
                 !P.GetWorld()->LineTraceTestByChannel(Centre,At,ECC_Visibility,BlastPath);
         };
-        const float LifeBefore=P.Life;
-        if(P.bShip)
+        const float LifeBefore=P.PilotGear->Life;
+        if(P.Shared->bShip)
         {
-            for(auto& Guard:P.Patrol.Guards)
+            for(auto& Guard:P.Shared->Patrol.Guards)
                 if(Guard.Alive() && Guard.Post.Sector==P.SectorIndex() && Guard.Post.Sector!=4 && Near(Guard.Location))
                 {
                     const float PlateBefore=Guard.HP.Armor;
                     if(WithView) Guard.Figure.Recoil(Guard.Location-Centre,250,Guard.HP.Armor>0,
-                        Guard.HP.Armor>0 && Guard.HP.Armor<=250,P.Patrol.Time);
-                    P.Patrol.HitGuard(P,&Guard,250);
+                        Guard.HP.Armor>0 && Guard.HP.Armor<=250,P.Shared->Patrol.Time);
+                    P.Shared->Patrol.HitGuard(P,&Guard,250);
                     Contact(P,Guard.Location+FVector(0,0,100),Guard.Location-Centre,
                         Guard.Location.Z,PlateBefore,Guard.HP.Armor,!Guard.Alive(),false);
                 }
-            if(Near(P.Feet()))P.Patrol.Damage(P,250);
+            if(Near(P.Feet()))P.Shared->Patrol.Damage(P,250);
         }
         else
         {
-            for(auto& Foe:P.Field.Agents)
+            for(auto& Foe:P.Shared->Field.Agents)
             {
                 if(Foe.Boss || Foe.HP<=0 || !Near(Foe.Feet))continue;
+                const float PreviousPool=Foe.HP;
                 Foe.HP-=250;
-                if(WithView) Foe.Figure.Recoil(Foe.Feet-Centre,250,false,false,P.Field.Timer);
+                P.CreditDamage(PreviousPool,Foe.HP,&Foe);
+                if(WithView) Foe.Figure.Recoil(Foe.Feet-Centre,250,false,false,P.Shared->Field.Timer);
                 Foe.Notice=5;
                 Foe.Flash=.1f;
                 Contact(P,Foe.Feet+FVector(0,0,100),Foe.Feet-Centre,Foe.Feet.Z,0,0,Foe.HP<=0,false);
-                if(Foe.HP<=0){P.NoteKill(Foe.Id); P.Field.Refresh=0;}
+                if(Foe.HP<=0){P.NoteKill(Foe.Id); P.Shared->Field.Refresh=0;}
             }
-            if(Near(P.Feet()))P.Field.Damage(P,250);
+            if(Near(P.Feet()))P.Shared->Field.Damage(P,250);
         }
-        if(P.Life<LifeBefore)ArmorHit(P,Centre,LifeBefore-P.Life);
+        if(P.PilotGear->Life<LifeBefore)ArmorHit(P,Centre,LifeBefore-P.PilotGear->Life);
         return;
     }
     if(ActorHit || !WithView || !Fx.Ready() || FFrontierFrustum(*P.View).Outside(Point))return;
@@ -999,7 +1002,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
 void FFrontierWorld::Feedback(const AFrontierPilot& P,AFrontierHUD& Hud,float Scale) const
 {
     using namespace FrontierCombatFX;
-    if(!State || !P.View || !Hud.Canvas || P.bCleared)return;
+    if(!State || !P.View || !Hud.Canvas || P.Shared->bCleared)return;
     const auto& FeedbackState=State->Incoming;
     const double W=Hud.Canvas->SizeX,H=Hud.Canvas->SizeY;
     const FVector2D Centre(W*.5,H*.5);
@@ -1055,7 +1058,7 @@ void FFrontierWorld::Feedback(const AFrontierPilot& P,AFrontierHUD& Hud,float Sc
         }
     }
     const auto& M=State->Marker;
-    if(P.Life<=0 || M.Age>=M.Duration())return;
+    if(P.PilotGear->Life<=0 || M.Age>=M.Duration())return;
     const FVector At=Hud.Project(M.Point);
     if(At.Z<=0 || At.X<0 || At.X>W || At.Y<0 || At.Y>H)return;
     const float T=M.Age/M.Duration(), Alpha=1.f-FrontierReaction::Smooth(T);
@@ -1095,7 +1098,7 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
     const FLinearColor Gold(1,.69f,.12f);
     // Expose one destructible under the player's actual sight, without adding
     // objects to enemy acquisition or tracking unrelated containers on the HUD.
-    if(P.AutoTarget==INDEX_NONE && P.Life>0 && !P.bCleared && !P.PilotMotion.Dodging())
+    if(P.AutoTarget==INDEX_NONE && P.PilotGear->Life>0 && !P.Shared->bCleared && !P.PilotGear->PilotMotion.Dodging())
     {
         UPrimitiveComponent* First=nullptr;
         const auto Point=P.TraceShot(P.FiringDirection(),&First);
@@ -1141,7 +1144,7 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
     else if(C.Deadline>0)
     {
         Label=FString::Printf(TEXT("%s   %d/3   ·   %d s   ·   +6 %s"),En?TEXT("Bounty"):TEXT("Zlecenie"),
-            FMath::Clamp(P.Defeated.Num()-C.Kills,0,3),FMath::CeilToInt(C.Deadline-C.Time),En?TEXT("supplies"):TEXT("materiałów"));
+            FMath::Clamp(P.Shared->Defeated.Num()-C.Kills,0,3),FMath::CeilToInt(C.Deadline-C.Time),En?TEXT("supplies"):TEXT("materiałów"));
         Color=Gold;
     }
     else if(C.Shield>0)Label=FString::Printf(TEXT("%s   %d s"),En?TEXT("Shield pulse"):TEXT("Impuls osłony"),FMath::CeilToInt(C.Shield));

@@ -12,6 +12,22 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
+namespace FrontierAidCredit
+{
+    // Measure real changes to the recipient's health. Absorbing overkill,
+    // refreshing a full bar or matching an existing defence earns nothing.
+    static float ProtectedHP(float Life,float Incoming,float Personal,float Shield)
+    {
+        if (Life<=0 || Incoming<=0 || !FMath::IsFinite(Incoming)) return 0.f;
+        return FMath::Max(0.f,FMath::Min(Life,Incoming*Personal)-FMath::Min(Life,Incoming*Shield));
+    }
+
+    static float AlliedHealing(float Before,float After,float MaxHP,float SelfSeconds)
+    {
+        return FMath::Max(0.f,After-FrontierBalance::Heal(Before,MaxHP,SelfSeconds));
+    }
+}
+
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
@@ -35,6 +51,12 @@ bool FFrontierSquadTest::RunTest(const FString&)
     TestEqual(TEXT("Shield stacking blocked"),Defence(1,true,true),.75f);
     TestEqual(TEXT("Technician keeps own shield"),Defence(3,true,true),.5f);
     TestEqual(TEXT("Titan keeps own shield"),Defence(4,true,true),.4f);
+    TestEqual(TEXT("Technician prevents actual loss"),FrontierAidCredit::ProtectedHP(90.f,40.f,1.f,.75f),10.f);
+    TestEqual(TEXT("Technician just saves ally"),FrontierAidCredit::ProtectedHP(35.f,40.f,1.f,.75f),5.f);
+    TestEqual(TEXT("No overkill prevention credit"),FrontierAidCredit::ProtectedHP(10.f,40.f,1.f,.75f),0.f);
+    TestEqual(TEXT("No preview credit"),FrontierAidCredit::ProtectedHP(90.f,0.f,1.f,.75f),0.f);
+    TestEqual(TEXT("Medic earns effective HP only"),FrontierAidCredit::AlliedHealing(98.f,100.f,100.f,0.f),2.f);
+    TestEqual(TEXT("No credit for recipient's own field"),FrontierAidCredit::AlliedHealing(98.f,100.f,100.f,1.f),0.f);
     TestEqual(TEXT("Scout under camouflage"),WeaponDamage(0,true),1.2f);
     TestEqual(TEXT("Assault under adrenaline"),WeaponDamage(1,true),1.15f);
     TestEqual(TEXT("Titan spin"),WeaponSpeed(4,true),1.5f);
@@ -68,18 +90,18 @@ namespace FrontierTitanRush
 bool AFrontierPilot::CanChoose() const
 {
     if (CoopSize()) return false;
-    if (JobIndex!=0 || Magazines.Second || (Magazines.Other>=0 && Magazines.Other!=Holstered.Capacity) || !Defeated.IsEmpty() || !Campaign.Classes.IsValidIndex(RoleIndex) ||
-        bCheckpoint || PowerCooldown>0 || PowerLeft>0 || Reload>0 || GunDelay>0) return false;
+    if (Shared->JobIndex!=0 || PilotGear->Magazines.Second || (PilotGear->Magazines.Other>=0 && PilotGear->Magazines.Other!=PilotGear->Holstered.Capacity) || !Shared->Defeated.IsEmpty() || !Campaign.Classes.IsValidIndex(RoleIndex) ||
+        Shared->bCheckpoint || PilotGear->PowerCooldown>0 || PilotGear->PowerLeft>0 || PilotGear->Reload>0 || PilotGear->GunDelay>0) return false;
     const auto& Kit=Campaign.Classes[RoleIndex];
-    return Ammo==Kit.Capacity && Life>=Kit.HP && FVector::Dist2D(Campaign.Spawn,Feet())<600;
+    return PilotGear->Ammo==Kit.Capacity && PilotGear->Life>=Kit.HP && FVector::Dist2D(Campaign.Spawn,Feet())<600;
 }
 
 int32 AFrontierPilot::SectorIndex() const
 {
-    if (!bShip) return FMath::Clamp(MapId==16 ? int32(Feet().X/5000) : FFrontierColony::Sector(MapId,Feet().X),
-        0,Campaign.Maps[MapId-1].Sectors.Num()-1);
+    if (!Shared->bShip) return FMath::Clamp(Shared->MapId==16 ? int32(Feet().X/5000) : FFrontierColony::Sector(Shared->MapId,Feet().X),
+        0,Campaign.Maps[Shared->MapId-1].Sectors.Num()-1);
     // ShipMission.East: mission depth is Unity x + 12 m. Thresholds include the transfer tubes.
-    if (bCheckpoint) return 4;
+    if (Shared->bCheckpoint) return 4;
     const double Depth = Feet().Y * .01 + 12;
     return Depth < 38.8 ? 0 : Depth < 80.8 ? 1 : Depth < 126.8 ? 2 : Depth < 176.8 ? 3 : 4;
 }
@@ -110,7 +132,7 @@ void AFrontierPilot::BuildDrone()
 
 void AFrontierPilot::ClearPower()
 {
-    PowerLeft = 0;
+    PilotGear->PowerLeft = 0;
     RushTime=-1.f;
     ShockLeft=0.f;
     RushImpacts.Reset();
@@ -125,9 +147,9 @@ bool AFrontierPilot::CanSupport(const AFrontierPilot& Ally) const
 {
     // The expedition is cooperative. Never target hostile field agents, dormant
     // previews, other maps, dead pilots or players still inside the shuttle.
-    if (PowerLeft<=0 || (RoleIndex!=2 && RoleIndex!=3) || MapId!=Ally.MapId ||
-        !bReady || !Ally.bReady || bCleared || Ally.bCleared || Life<=0 || Ally.Life<=0 ||
-        Deck.bOpen || Ally.Deck.bOpen || Shuttle || Ally.Shuttle || Range.Active() || Ally.Range.Active())
+    if (!Shared || Shared!=Ally.Shared || IsCrewProxy() || Ally.IsCrewProxy() || PilotGear->PowerLeft<=0 || (RoleIndex!=2 && RoleIndex!=3) || Shared->MapId!=Ally.Shared->MapId ||
+        !bReady || !Ally.bReady || Shared->bCleared || Ally.Shared->bCleared || PilotGear->Life<=0 || Ally.PilotGear->Life<=0 ||
+        Deck.bOpen || Ally.Deck.bOpen || Shared->Shuttle || Ally.Shared->Shuttle || Range.Active() || Ally.Range.Active())
         return false;
     const FVector Origin=RoleIndex==2 ? FieldAnchor : Feet();
     const FVector Target=Ally.Feet();
@@ -139,34 +161,40 @@ bool AFrontierPilot::CanSupport(const AFrontierPilot& Ally) const
     return !GetWorld()->LineTraceTestByChannel(Origin+Up,Target+Up,ECC_Visibility,Query);
 }
 
-float AFrontierPilot::IncomingMultiplier() const
+float AFrontierPilot::IncomingMultiplier(float Incoming) const
 {
-    const bool Active=PowerLeft>0;
-    if (FrontierBalance::Defence(RoleIndex,Active,false)>.75f && HasAuthority())
+    const bool Active=PilotGear->PowerLeft>0;
+    const float Personal=FrontierBalance::Defence(RoleIndex,Active,false);
+    if (Personal<=.75f || !HasAuthority() || IsCrewProxy()) return Personal;
+    const float Shield=FrontierBalance::Defence(RoleIndex,Active,true);
+    const float Prevented=FrontierAidCredit::ProtectedHP(PilotGear->Life,Incoming,Personal,Shield);
+    TArray<AFrontierPilot*,TInlineAllocator<2>> Technicians;
+    for (TActorIterator<AFrontierPilot> It(GetWorld());It;++It)
     {
-        for (TActorIterator<AFrontierPilot> It(GetWorld());It;++It)
-        {
-            const auto* Source=*It;
-            if (Source && Source!=this && Source->RoleIndex==3 && Source->CanSupport(*this))
-                return FrontierBalance::Defence(RoleIndex,Active,true);
-        }
+        auto* Source=*It;
+        if (!Source || Source==this || Source->RoleIndex!=3 || !Source->CanSupport(*this)) continue;
+        if (Prevented<=0) return Shield; // Includes read-only UI and VFX queries.
+        Technicians.Add(Source);
     }
-    return FrontierBalance::Defence(RoleIndex,Active,false);
+    if (Technicians.IsEmpty()) return Personal;
+    const float Share=Prevented/(FMath::Max(1.f,Campaign.Classes[RoleIndex].HP)*Technicians.Num());
+    for (auto* Source:Technicians) Source->CreditTeam(Share);
+    return Shield;
 }
 
 void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Heading,bool bGroundRush)
 {
     // PilotSkill, HeavyPilot and CycloneLaser. Cooldown starts on activation, even if the kit changes.
     const auto& Kit = Campaign.Classes[RoleIndex];
-    PowerCooldown = FMath::Max(0.f,PowerCooldown-Seconds);
-    if (bPressed && PowerCooldown<=0 && PowerLeft<=0 && !PilotMotion.Dodging())
+    PilotGear->PowerCooldown = FMath::Max(0.f,PilotGear->PowerCooldown-Seconds);
+    if (bPressed && PilotGear->PowerCooldown<=0 && PilotGear->PowerLeft<=0 && !PilotGear->PilotMotion.Dodging())
     {
-        PowerLeft = Kit.Duration;
-        PowerCooldown = Kit.Cooldown;
+        PilotGear->PowerLeft = Kit.Duration;
+        PilotGear->PowerCooldown = Kit.Cooldown;
         if (RoleIndex==5)
         {
-            Ammo=Kit.Capacity;
-            Reload=0.f;
+            PilotGear->Ammo=Kit.Capacity;
+            PilotGear->Reload=0.f;
         }
         FieldAnchor = Feet();
         if (RoleIndex==1) GetCharacterMovement()->MaxWalkSpeed = Kit.Speed*135;
@@ -182,28 +210,43 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
             RushTime=0.f;
         }
         PlayCue(RoleIndex==4 ? TEXT("SpinUp") : TEXT("OrbCast"));
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_POWER class=%d duration=%.1f cooldown=%.1f"),RoleIndex,PowerLeft,PowerCooldown);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_POWER class=%d duration=%.1f cooldown=%.1f"),RoleIndex,PilotGear->PowerLeft,PilotGear->PowerCooldown);
     }
     // Receiver-side healing means two overlapping fields cannot double a tick.
     // Projected health always uses the recipient's own equipment and talents.
-    if (Life>0 && Life<Kit.HP)
+    if (PilotGear->Life>0 && PilotGear->Life<Kit.HP)
     {
-        float Exposure=RoleIndex==2 && CanSupport(*this) ? PowerLeft : 0.f;
+        const float SelfSeconds=RoleIndex==2 && CanSupport(*this) ? FMath::Min(PilotGear->PowerLeft,Seconds) : 0.f;
+        float Exposure=SelfSeconds;
+        TArray<AFrontierPilot*,TInlineAllocator<2>> Medics;
+        float TotalExposure=0.f;
         if (Exposure<Seconds && HasAuthority())
         {
             for (TActorIterator<AFrontierPilot> It(GetWorld());It;++It)
             {
-                const auto* Medic=*It;
-                if (Medic && Medic!=this && Medic->RoleIndex==2 && Medic->CanSupport(*this))
-                    Exposure=FMath::Max(Exposure,Medic->PowerLeft);
+                auto* Medic=*It;
+                if (!Medic || Medic==this || Medic->RoleIndex!=2 || !Medic->CanSupport(*this)) continue;
+                const float Coverage=FMath::Min(Seconds,Medic->PilotGear->PowerLeft);
+                if (Coverage<=SelfSeconds) continue;
+                Medics.Add(Medic);
+                TotalExposure+=Coverage-SelfSeconds;
+                Exposure=FMath::Max(Exposure,Coverage);
             }
         }
-        Life=FrontierBalance::Heal(Life,Kit.HP,FMath::Min(Exposure,Seconds));
+        const float Before=PilotGear->Life;
+        PilotGear->Life=FrontierBalance::Heal(Before,Kit.HP,Exposure);
+        if (TotalExposure>0.f && PilotGear->Life>Before)
+        {
+            const float Help=FrontierAidCredit::AlliedHealing(Before,PilotGear->Life,Kit.HP,SelfSeconds);
+            if (Help>0.f)
+                for (auto* Medic:Medics)
+                    Medic->CreditTeam((Help/Kit.HP)*((FMath::Min(Seconds,Medic->PilotGear->PowerLeft)-SelfSeconds)/TotalExposure));
+        }
     }
-    if (PowerLeft<=0) return;
+    if (PilotGear->PowerLeft<=0) return;
     // Enemies already see a cloaked target from frame zero via PowerLeft.
     // Leave the suit visible only for the initial helmet activation gesture.
-    if (HasMissionView() && RoleIndex==0 && Kit.Duration-PowerLeft+Seconds>=.27f)
+    if (HasMissionView() && RoleIndex==0 && Kit.Duration-PilotGear->PowerLeft+Seconds>=.27f)
         if (auto* ArmorActor=Suit->GetChildActor(); ArmorActor && !ArmorActor->IsHidden())
             ArmorActor->SetActorHiddenInGame(true);
     if (RoleIndex==4)
@@ -220,7 +263,7 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
             const int32 Count=FMath::Max(1,FMath::CeilToInt(Shift.Size()/32.));
             for (int32 I=0;I<Count;++I)
             {
-                if (bShip ? Patrol.Repel(*this,Impact.Index,Shift/Count) : Field.Repel(*this,Impact.Index,Shift/Count)) continue;
+                if (Shared->bShip ? Shared->Patrol.Repel(*this,Impact.Index,Shift/Count) : Shared->Field.Repel(*this,Impact.Index,Shift/Count)) continue;
                 Impact.Elapsed=Impact.Duration;
                 break;
             }
@@ -232,8 +275,8 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
         for (int32 I=0; I<Drone.Num(); ++I)
             Drone[I]->SetRelativeLocation(Pivot + FVector(I==1 ? 22 : 0, I<2 ? 0 : I<4 ? -43 : 43, 0));
     }
-    PowerLeft -= Seconds;
-    if (PowerLeft<=0) ClearPower();
+    PilotGear->PowerLeft -= Seconds;
+    if (PilotGear->PowerLeft<=0) ClearPower();
 }
 
 void AFrontierPilot::AdvanceRush(float Seconds)
@@ -249,8 +292,8 @@ void AFrontierPilot::AdvanceRush(float Seconds)
     const float Power=90.f*FrontierBase::Rush(Career->ForRole(RoleIndex).Talents,Career->GetColony());
     auto Strike=[&](const FVector& From,const FVector& To,bool bCrash)
     {
-        if (bShip) Patrol.Rush(*this,From,To,bCrash,Power);
-        else Field.Rush(*this,From,To,bCrash,Power);
+        if (Shared->bShip) Shared->Patrol.Rush(*this,From,To,bCrash,Power);
+        else Shared->Field.Rush(*this,From,To,bCrash,Power);
     };
 
     const double Old=FrontierTitanRush::Travel(RushTime);
@@ -263,9 +306,9 @@ void AFrontierPilot::AdvanceRush(float Seconds)
         // The second sweep moves the real pawn. Never teleport or slide around a corner.
         const double Step=FMath::Min(40.,Left);
         const FVector Start=GetActorLocation(), Candidate=Start+RushHeading*Step;
-        const bool Locked=bShip ? !Patrol.CanRushTo(Start,Candidate) :
-            (bCheckpoint ? Candidate.X<=Campaign.Gate.X :
-            JobIndex<Campaign.Jobs.Num() && Candidate.X>=Campaign.Gate.X);
+        const bool Locked=Shared->bShip ? !Shared->Patrol.CanRushTo(Start,Candidate) :
+            (Shared->bCheckpoint ? Candidate.X<=Campaign.Gate.X :
+            Shared->JobIndex<Campaign.Jobs.Num() && Candidate.X>=Campaign.Gate.X);
         FHitResult Floor;
         if (Locked || !GetWorld()->SweepSingleByChannel(Floor,Candidate+Lift,Candidate-Lift,
                 FQuat::Identity,Capsule->GetCollisionObjectType(),Shape,Query,Response) ||
@@ -329,15 +372,17 @@ bool AFrontierPilot::PushEnemy(FVector& Base,const FVector& Delta,float Radius) 
 
 void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& End,bool bWave,float DamageValue)
 {
-    if (P.bCheckpoint)
+    if (P.Shared->bCheckpoint)
     {
-        if (!P.Duel.bActive || P.Duel.HP<=0 ||
+        if (!P.Shared->Duel.bActive || P.Shared->Duel.HP<=0 ||
             !P.RushContact(Leader,Start,End,P.BossPosition(),130.f,3,bWave)) return;
-        const float ArmorBefore=P.Duel.Armor;
-        P.Duel.Hit(DamageValue);
-        P.WorldFx.BossHit(P,P.BossPosition()+FVector(0,0,156),P.BossPosition()-Start,DamageValue,ArmorBefore);
-        if (P.Duel.HP<=0 && P.CanRecordCareer())
-            P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex,P.MapId);
+        const float ArmorBefore=P.Shared->Duel.Armor;
+        const float PreviousPool=P.Shared->Duel.HP+ArmorBefore;
+        P.Shared->Duel.Hit(DamageValue);
+        P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,&P.Shared->Duel);
+        P.Shared->WorldFx.BossHit(P,P.BossPosition()+FVector(0,0,156),P.BossPosition()-Start,DamageValue,ArmorBefore);
+        if (P.Shared->Duel.HP<=0 && P.CanRecordCareer())
+            P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex,P.Shared->MapId);
         if (Agents.IsValidIndex(Leader))
         {
             Agents[Leader].Action=false;
@@ -352,9 +397,11 @@ void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& 
         if (A.Boss || A.HP<=0) continue;
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
         if (!P.RushContact(Index,Start,End,A.Feet,130.f*(.46f+.045f*Rank),Rank,bWave)) continue;
+        const float PreviousPool=A.HP;
         A.HP-=DamageValue;
+        P.CreditDamage(PreviousPool,A.HP,&A);
         if (P.HasMissionView()) A.Figure.Recoil(A.Feet-Start,DamageValue,false,false,Timer);
-        P.WorldFx.Contact(P,A.Feet+FVector(0,0,86),A.Feet-Start,A.Feet.Z,0,0,A.HP<=0,false);
+        P.Shared->WorldFx.Contact(P,A.Feet+FVector(0,0,86),A.Feet-Start,A.Feet.Z,0,0,A.HP<=0,false);
         A.Flash=.12f;
         A.Action=false;
         A.Delay=FMath::Max(A.Delay,Rank==2?.78f:1.05f);
@@ -370,10 +417,10 @@ bool FFrontierField::Repel(AFrontierPilot& P,int32 Index,const FVector& Delta)
     // Map 16's Commander uses an independent scripted encounter, without a field agent.
     if (!Agents.IsValidIndex(Index)) return false;
     auto& A=Agents[Index];
-    if (A.HP<=0 || A.Boss!=P.bCheckpoint) return false;
+    if (A.HP<=0 || A.Boss!=P.Shared->bCheckpoint) return false;
     const FVector Next=A.Feet+Delta;
     if (A.Boss ? Next.X<P.Campaign.Gate.X+170. || Next.X>P.Campaign.Exit.X+145. ||
-        FMath::Abs(Next.Y)>(P.MapId==2?1020.:1980.) : Next.X>P.Campaign.Gate.X-65.) return false;
+        FMath::Abs(Next.Y)>(P.Shared->MapId==2?1020.:1980.) : Next.X>P.Campaign.Gate.X-65.) return false;
     const bool Moved=P.PushEnemy(A.Feet,Delta,A.Boss?130.f:60.f+6.f*FrontierEncounters::Species[A.Id].Rank);
     if (Moved) Refresh=0;
     return Moved;

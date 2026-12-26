@@ -34,6 +34,7 @@ struct FFrontierPatrol
 
 private:
     friend class AFrontierPilot;
+    friend class AFrontierMode;
     friend struct FFrontierWorld;
     struct FGuard
     {

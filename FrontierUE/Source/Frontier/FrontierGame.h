@@ -21,6 +21,7 @@
 #include "FrontierRenderBudget.h"
 #include "FrontierDebrief.h"
 #include "FrontierSession.h"
+#include "FrontierMissionState.h"
 #include "FrontierGame.generated.h"
 
 class AFrontierPilot;
@@ -42,6 +43,7 @@ class FRONTIER_API AFrontierMode : public AGameModeBase
     GENERATED_BODY()
 public:
     AFrontierMode();
+    bool Resolve(AFrontierPilot& Pilot,bool Victory);
 };
 
 UCLASS()
@@ -80,8 +82,12 @@ class FRONTIER_API AFrontierPilot : public ACharacter
 public:
     AFrontierPilot();
     virtual void Tick(float Seconds) override;
+    const FrontierMVP::FResult& MissionMVP() const { return Shared->Winner; }
+    FString MVPName() const { return Shared->WinnerName; }
+    int32 MVPRole() const { return Shared->WinnerRole; }
+    bool IsCrewProxy() const { return CrewSlot>0; }
     bool HasMissionView() const { return bMissionView; }
-    FFrontierCommand NextMissionCommand() const { return Commands.Next(); }
+    FFrontierCommand NextMissionCommand() const { return PilotGear->Commands.Next(); }
     bool SubmitMissionCommand(const FFrontierCommand& Order);
 
 protected:
@@ -89,8 +95,23 @@ protected:
 
 private:
     friend class AFrontierHUD;
+    friend class AFrontierMode;
+    UPROPERTY(Transient) TObjectPtr<AFrontierMissionState> Shared;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UFrontierPilotKit> PilotGear;
+    int32 CrewSlot=0;
+    bool RegisterTeam();
+    bool JoinWorld();
+    int32 ActiveAccount() const;
+    void CreditDamage(float BeforePool,float AfterPool,const void* Target);
+    void CreditTeam(float Points);
+    bool SupportInRange(const FCrewSeat& Seat) const;
+    void SyncEscort(int32 Slot);
+    bool EscortFire(AFrontierPilot& Lead,const FVector& Start,float Damage,double Reach,FVector& End);
+#if WITH_DEV_AUTOMATION_TESTS
+    bool VerifyMissionWorld();
+    void VerifyMissionResult();
+#endif
     bool bMissionView=true;
-    FFrontierCommandStream Commands;
     bool CanAcceptInput() const;
     bool PrepareLocalFrame(float Seconds);
     bool ReadLocalInput(APlayerController* PC,FFrontierIntent& Input);
@@ -117,14 +138,11 @@ private:
     friend struct FFrontierRange;
     friend struct FFrontierField;
     friend struct FFrontierWorld;
-    FFrontierField Field;
-    FFrontierWorld WorldFx;
     UPROPERTY(Transient) TObjectPtr<UFrontierSession> NetworkDesk;
     FCrewDesk Lobby;
-    FCrewMission Crew;
-    int32 CoopSize() const { return Crew.Count; }
-    int32 CoopStage() const { return Crew.Stage; }
-    int32 CoopOwnerRole() const { return Crew.OwnerRole; }
+    int32 CoopSize() const { return Shared->Crew.Count; }
+    int32 CoopStage() const { return Shared->Crew.Stage; }
+    int32 CoopOwnerRole() const { return Shared->Crew.OwnerRole; }
     int32 CoopOwnerDeaths() const;
     TArray<int32> CoopGuestRoles() const;
     bool CanClaimCoop() const;
@@ -134,7 +152,7 @@ private:
     bool CoopAllyAlive(int32 Slot) const;
     FVector CoopAllyFeet(int32 Slot) const;
     void CoopAllyDamage(int32 Slot,float RawDamage);
-    void FinishCoop();
+    bool FinishCoop();
     void SetupCoop();
     void CoopAction(FrontierDeck::EAction Action,int32 Choice);
     void EnterCrewName();
@@ -162,19 +180,15 @@ private:
     void PreviewPilotVoice(int32 Role);
     FString PilotSubtitle;
     int32 ReplySpeaker=INDEX_NONE;
-    FFrontierDebrief Debrief;
-    int32 MapId = FrontierMissions::Last;
     int32 SumXP = 0, SumCredits = 0, SumMats = 0, SumPremium = 0;
     int32 SumSmall = 0, SumLarge = 0;
     float AidFeedback=0;
     int32 AidSlot=INDEX_NONE;
     void UseFirstAid(int32 Slot);
     int32 OutcomeFirst = INDEX_NONE;
-    TArray<int32> Defeated;
     void NoteKill(int32 Species);
     void SettleMission(int32 Kills, bool bSide);
     FFrontierRig SuitRig;
-    FFrontierPatrol Patrol;
     FFrontierRange Range;
     float AimPitch = 0.f;
     float SmoothedFPS = 0.f;
@@ -257,16 +271,15 @@ private:
     FVector RushHeading = FVector::ZeroVector, RushWall = FVector::ZeroVector;
     float RushTime = -1.f, ShockLeft = 0.f;
     void ClearPower();
-    float IncomingMultiplier() const;
+    float IncomingMultiplier(float Incoming=0.f) const;
     bool CanSupport(const AFrontierPilot& Ally) const;
     void BuildDrone();
     bool CanChoose() const;
     int32 SectorIndex() const;
     void InspectFrame();
-    bool bShip = false, bWaitForMapRelease = false;
+    bool bWaitForMapRelease = false;
     bool bCheckRun = false;
     int32 FrameIndex = 0;
-    float PowerLeft = 0, PowerCooldown = 0;
     FVector FieldAnchor = FVector::ZeroVector;
     void Retry();
     void Shoot(float Seconds, bool bFire, bool bAutomatic = false);
@@ -274,7 +287,6 @@ private:
     void UpdatePose(float Seconds, const FFrontierMotion::FStep& Step);
     FVector VisualMuzzle() const;
     void FollowFloor(float Seconds, int32 Width, int32 Height);
-    TSharedPtr<FFrontierShuttle> Shuttle;
     void BeginFlight(bool Pickup);
     void Fly(APlayerController* PC,float Seconds);
     void PresentFlight(float Previous,float Dt,int32 Width,int32 Height);
@@ -303,28 +315,19 @@ private:
     UPROPERTY() TObjectPtr<UCameraComponent> View;
     UPROPERTY() TMap<FName,TObjectPtr<UStaticMeshComponent>> Joints;
     TMap<FName,FVector> JointRest;
-    UPROPERTY() TObjectPtr<UStaticMeshComponent> Gate;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Objective;
     FFrontierCommander Commander;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Drone;
     UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Audio;
 
     FFrontierData Campaign;
-    FFrontierDuel Duel;
     FString LoadError;
     int32 RoleIndex = 4;
-    int32 JobIndex = 0;
-    int32 Deaths = 0;
-    int32 Ammo = 0;
-    int32 SecondaryIndex = INDEX_NONE;
-    FrontierStash::FMagazines Magazines;
-    FFrontierClass Holstered;
     void SwitchWeapon();
-    FFrontierMotion PilotMotion;
     FFrontierGait Gait;
     float BarrelAngle = 0, BreathPhase = 0;
     FVector ShotEnd = FVector::ZeroVector;
-    float Life = 0, GunDelay = 0, Reload = 0, Flash = 0;
     float Hurt = 0, Hold = 0, CueDelay = 0;
-    bool bReady = false, bCleared = false, bChest = false, bSwap = false, bCheckpoint = false;
+    float Flash=0;
+    bool bReady=false, bChest=false, bSwap=false;
 };

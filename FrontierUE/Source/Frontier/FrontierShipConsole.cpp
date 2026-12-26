@@ -95,15 +95,15 @@ bool AFrontierPilot::TickConsole(APlayerController* PC,float Seconds)
 {
     using EAction=EFrontierConsoleAction;
     namespace S=FrontierShip::Screen;
-    if (bCleared || Life<=0 || (PC && (Deck.bOpen || Deck.bTravel))) return false;
-    const bool Active=Patrol.Panel>=0;
+    if (Shared->bCleared || PilotGear->Life<=0 || (PC && (Deck.bOpen || Deck.bTravel))) return false;
+    const bool Active=Shared->Patrol.Panel>=0;
     int32 Id=INDEX_NONE,Code=0;
     if (!Active)
     {
-        Patrol.Offered=INDEX_NONE;
+        Shared->Patrol.Offered=INDEX_NONE;
         if (!QueryConsole(Id,Code)) return false;
-        Patrol.Offered=Id;
-        Patrol.PanelCode=Code;
+        Shared->Patrol.Offered=Id;
+        Shared->Patrol.PanelCode=Code;
         if (PC && Deck.bSuppressFire) return false;
     }
     const auto ClearInput=[&]()
@@ -114,16 +114,16 @@ bool AFrontierPilot::TickConsole(APlayerController* PC,float Seconds)
     };
     if (AdvanceConsole(Seconds))
     {
-        if (Patrol.Panel<0) ClearInput();
+        if (Shared->Patrol.Panel<0) ClearInput();
         return true;
     }
     const auto Request=[&](EAction Action,int32 Choice=INDEX_NONE)
     {
         if (!SubmitConsole(Action,Choice)) return false;
-        if (PC && HasMissionView() && Patrol.Panel>=0)
+        if (PC && HasMissionView() && Shared->Patrol.Panel>=0)
         {
             if (Action==EAction::Open) PlayCue(TEXT("Uplink"));
-            else PlayCue(Patrol.SolvedTime>0?TEXT("Cleared"):TEXT("Hit"));
+            else PlayCue(Shared->Patrol.SolvedTime>0?TEXT("Cleared"):TEXT("Hit"));
         }
         return true;
     };
@@ -174,17 +174,17 @@ bool AFrontierPilot::TickConsole(APlayerController* PC,float Seconds)
         if (Request(EAction::Cancel)) ClearInput();
         return true;
     }
-    const bool Radio=Patrol.PanelCode<0;
-    const int32 Count=Radio?Patrol.Receiver.Count()*2:Patrol.Circuit.Count();
-    const int32 Stride=Radio?2:Patrol.Circuit.Columns;
-    auto& Selection=Patrol.Selection;
+    const bool Radio=Shared->Patrol.PanelCode<0;
+    const int32 Count=Radio?Shared->Patrol.Receiver.Count()*2:Shared->Patrol.Circuit.Count();
+    const int32 Stride=Radio?2:Shared->Patrol.Circuit.Columns;
+    auto& Selection=Shared->Patrol.Selection;
     if (Press(EKeys::Left)) Selection=(Selection+Count-1)%Count;
     if (Press(EKeys::Right)) Selection=(Selection+1)%Count;
     if (Press(EKeys::Down)) Selection=(Selection+Stride)%Count;
     if (Press(EKeys::Up)) Selection=(Selection+Count-Stride)%Count;
     int32 Pick=Press(EKeys::Enter)?Selection:INDEX_NONE;
     for (int32 I=0;I<Count;++I)
-        if (S::Key(I,Patrol.PanelCode,Patrol.Circuit).Hit(Point)) Pick=I;
+        if (S::Key(I,Shared->Patrol.PanelCode,Shared->Patrol.Circuit).Hit(Point)) Pick=I;
     if (S::Help.Hit(Point) || Press(EKeys::H)) Request(EAction::Hint);
     else if (Pick>=0) Request(EAction::Pick,Pick);
     return true;
@@ -197,9 +197,9 @@ bool FFrontierPatrol::DrawConsole(AFrontierPilot& P,AFrontierHUD&,UCanvas& Canva
 
 bool FFrontierPatrol::DrawGround(AFrontierPilot& P,AFrontierHUD&,UCanvas& Canvas,bool English) const
 {
-    if (P.Deck.bOpen || P.Deck.bTravel || P.bCleared || P.Life<=0) return false;
+    if (P.Deck.bOpen || P.Deck.bTravel || P.Shared->bCleared || P.PilotGear->Life<=0) return false;
     if (Panel>=0) return DrawPanel(P,Canvas,English);
-    if (Offered>=0 && (Offered>=100 || Offered==P.JobIndex) && !Solved(Offered))
+    if (Offered>=0 && (Offered>=100 || Offered==P.Shared->JobIndex) && !Solved(Offered))
     {
         namespace S=FrontierShip::Screen;
         const TCHAR* Title=PanelCode>0?(English?TEXT("Restore power"):TEXT("Przywróć zasilanie")):
@@ -223,13 +223,13 @@ bool FFrontierPatrol::DrawPanel(AFrontierPilot& P,UCanvas& Canvas,bool EN) const
     D.Box({114,48,1212,710},Rim);
     D.Box({116,50,1208,706},Ink);
     D.Box({116,50,290,5},Radio?Gold:Teal);
-    const auto& Data=P.Campaign.Maps[P.MapId-1];
-    const FString Location=P.bShip?FString(Panel==0?L(TEXT("03    /    LABORATORIUM"),TEXT("03    /    LABORATORY")):
+    const auto& Data=P.Campaign.Maps[P.Shared->MapId-1];
+    const FString Location=P.Shared->bShip?FString(Panel==0?L(TEXT("03    /    LABORATORIUM"),TEXT("03    /    LABORATORY")):
                      L(TEXT("02    /    SORTOWNIA"),TEXT("02    /    CARGO BAY"))):
         FString::Printf(TEXT("%s    /    %s %02d"),*(EN?Data.NameEN:Data.Name).ToUpper(),
             Radio?L(TEXT("SYGNAŁ"),TEXT("SIGNAL")):L(TEXT("OBWÓD"),TEXT("CIRCUIT")),FMath::Abs(PanelCode));
     D.Label(Location,165,86,850,14,Teal,0);
-    const auto* RadioTitle=P.MapId==9?L(TEXT("Zbadaj widmo próbki"),TEXT("Analyse sample spectrum")):
+    const auto* RadioTitle=P.Shared->MapId==9?L(TEXT("Zbadaj widmo próbki"),TEXT("Analyse sample spectrum")):
         PanelCode== -1?L(TEXT("Namierz sygnał SOS"),TEXT("Locate the SOS signal")):
         PanelCode== -2?L(TEXT("Namierz wrak"),TEXT("Locate the wreck")):L(TEXT("Odszyfruj sygnał"),TEXT("Decode the signal"));
     D.Label(Radio?RadioTitle:
@@ -331,7 +331,7 @@ bool FFrontierPatrol::DrawPanel(AFrontierPilot& P,UCanvas& Canvas,bool EN) const
 
 void FFrontierPatrol::DrawWarnings(AFrontierPilot& P,AFrontierHUD& Hud) const
 {
-    if (P.bCleared || P.Life<=0 || !Hud.Canvas) return;
+    if (P.Shared->bCleared || P.PilotGear->Life<=0 || !Hud.Canvas) return;
     if (P.CoopSize())
         for (const auto& G:Guards)
         {

@@ -38,13 +38,13 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
         Touch(0,Layout.Hat[0]+FVector2D(0,-Layout.StickRadius[0]*.83),StickFrame==29);
     if (StickFrame>=43 && StickFrame<64)
         Touch(1,Layout.Hat[1]+FVector2D(Layout.StickRadius[1]*.43,0),StickFrame==43);
-    if (StickFrame==45) Expect(Ammo==Campaign.Classes[RoleIndex].Capacity,TEXT("Pro aiming alone never fires"));
+    if (StickFrame==45) Expect(PilotGear->Ammo==Campaign.Classes[RoleIndex].Capacity,TEXT("Pro aiming alone never fires"));
     if (StickFrame>=46 && StickFrame<54) Touch(2,Layout.Trigger,StickFrame==46);
     if (StickFrame==54)
     {
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_STICKS both speed=%.1f yaw=%.1f ammo=%d"),GetVelocity().Size2D(),GetActorRotation().Yaw,Ammo);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_STICKS both speed=%.1f yaw=%.1f ammo=%d"),GetVelocity().Size2D(),GetActorRotation().Yaw,PilotGear->Ammo);
         Expect(Pads.Held(Key::Left) && Pads.Held(Key::Right) && GetVelocity().Size2D()>5 &&
-            GetActorRotation().Yaw>1 && Ammo<Campaign.Classes[RoleIndex].Capacity,TEXT("simultaneous input"));
+            GetActorRotation().Yaw>1 && PilotGear->Ammo<Campaign.Classes[RoleIndex].Capacity,TEXT("simultaneous input"));
         Shot();
     }
     if (StickFrame==62) Expect(!Pads.Held(Key::Left) && Pads.Held(Key::Right),TEXT("release"));
@@ -66,11 +66,11 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
         Preferences->bAutoAim=true;
         // FrontierStickTest always runs with a separate career slot.
         for(int I=0;I<128 && Career->Kits(0)==0;++I)
-            if(!Career->RecordEvacuation(RoleIndex,0,0,MapId))break;
+            if(!Career->RecordEvacuation(RoleIndex,0,0,Shared->MapId))break;
         Expect(Career->Kits(0)>0,TEXT("stock from chest"));
-        Life=.25f*Campaign.Classes[RoleIndex].HP;
-        Ammo=Campaign.Classes[RoleIndex].Capacity;
-        Reload=GunDelay=0;
+        PilotGear->Life=.25f*Campaign.Classes[RoleIndex].HP;
+        PilotGear->Ammo=Campaign.Classes[RoleIndex].Capacity;
+        PilotGear->Reload=PilotGear->GunDelay=0;
     }
     if (StickFrame>=154 && StickFrame<=158)
     {
@@ -79,17 +79,17 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     }
     if (StickFrame==159)
     {
-        Expect(Preferences->bAutoAim && Ammo<Campaign.Classes[RoleIndex].Capacity &&
-            AidSlot==0 && AidFeedback>0 && FMath::Abs(Life-Campaign.Classes[RoleIndex].HP*.75f)<.1f,
+        Expect(Preferences->bAutoAim && PilotGear->Ammo<Campaign.Classes[RoleIndex].Capacity &&
+            AidSlot==0 && AidFeedback>0 && FMath::Abs(PilotGear->Life-Campaign.Classes[RoleIndex].HP*.75f)<.1f,
             TEXT("auto trigger and one small kit while held"));
         Preferences->bAutoAim=false;
     }
     if (StickFrame==178) Touch(0,Layout.Dodge,true);
-    if (StickFrame==186) Expect(PilotMotion.Dodging(),TEXT("dodge"));
+    if (StickFrame==186) Expect(PilotGear->PilotMotion.Dodging(),TEXT("dodge"));
     if (StickFrame==221) Touch(1,Layout.Power,true);
     if (StickFrame==234)
     {
-        Expect(PowerLeft>0 && !bSwap && !Preferences->bSwap,TEXT("ability and restore"));
+        Expect(PilotGear->PowerLeft>0 && !bSwap && !Preferences->bSwap,TEXT("ability and restore"));
     }
     if (StickFrame==236 || StickFrame==245 || StickFrame==254)
         Touch(1,Layout.Camera,true);
@@ -113,7 +113,7 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     {
         Expect(!Deck.bOpen && !Deck.bPaused && GetCharacterMovement()->IsComponentTickEnabled() &&
             !bEyes && !Deck.bSaveError,TEXT("camera and pause restored"));
-    if (StickFrame>0) UE_LOG(LogTemp,Display,TEXT("FRONTIER_STICKS PASS map=%d"),MapId);
+    if (StickFrame>0) UE_LOG(LogTemp,Display,TEXT("FRONTIER_STICKS PASS map=%d"),Shared->MapId);
     }
 }
 #endif

@@ -226,9 +226,9 @@ void FFrontierPatrol::AdvanceShip(AFrontierPilot& P,float Dt)
         }
     }
 
-    if (P.Life<=0 || P.bCleared || !Mission.Cleared(4)) return;
-    if (P.CoopSize() && (P.CoopStage()<3 || P.Crew.Status || P.NetworkDesk->Directory.Grace(1))) return;
-    const bool OnPad=FVector::Dist2D(P.Feet(),Job(2))<=212. && FMath::Abs(P.Feet().Z)<60 && !P.PilotMotion.Dodging();
+    if (P.PilotGear->Life<=0 || P.Shared->bCleared || !Mission.Cleared(4)) return;
+    if (P.CoopSize() && (P.CoopStage()<3 || P.Shared->Crew.Status || P.NetworkDesk->Directory.Grace(1))) return;
+    const bool OnPad=FVector::Dist2D(P.Feet(),Job(2))<=212. && FMath::Abs(P.Feet().Z)<60 && !P.PilotGear->PilotMotion.Dodging();
     if (Mission.Extract(OnPad,Dt))
         P.SettleMission(Mission.Down[0]+Mission.Down[1]+Mission.Down[2]+Mission.Down[3],Mission.Side);
 }
@@ -277,6 +277,7 @@ void FFrontierPatrol::PresentShip(float Dt)
 void FFrontierPatrol::FinishObjective(AFrontierPilot& P,bool Optional)
 {
     if (!Mission.Complete(Optional)) return;
+    P.Shared->CompleteGoal(P.ActiveAccount(),Optional?100:0);
     if (P.CanRecordCareer()) P.bCareerWriteError|=!P.Career->RecordObjective(P.RoleIndex);
     LastAward=Optional?1:0;
     Notice=3.2f;
@@ -286,7 +287,7 @@ void FFrontierPatrol::FinishObjective(AFrontierPilot& P,bool Optional)
 
 int32 FFrontierPatrol::Nearby(AFrontierPilot& P) const
 {
-    if (P.Life<=0 || P.bCleared || Mission.Sealed || P.PilotMotion.Dodging() ||
+    if (P.PilotGear->Life<=0 || P.Shared->bCleared || Mission.Sealed || P.PilotGear->PilotMotion.Dodging() ||
         !P.GetCharacterMovement()->IsMovingOnGround()) return INDEX_NONE;
     const int32 Sector=P.SectorIndex();
     const int32 Index=Sector==2 && !Mission.Main ? 0:Sector==1 && !Mission.Side ? 1:INDEX_NONE;

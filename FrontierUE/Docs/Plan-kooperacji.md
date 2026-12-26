@@ -8,7 +8,7 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 |---|---|---:|---|
 | 1 | Zasady kooperacji PvE | 90% | Działają lokalne lobby, drużyna, punkty odrodzenia, status, kary i osobiste nagrody. Sprawdzono skalę 100/140/170%. Pozostają balans trzech żyć i rzeczywista sesja. |
 | 2 | Przebudowa architektury rozgrywki | 96% | Misje 1–15 bez lokalnego kontrolera i prezentacji, kontrola powtórzeń i porównanie przebiegów. Pozostaje rozdzielenie wywołań efektów od obiektów reguł. Wyniki niżej. |
-| 3 | Jeden wspólny świat misji | 25% | Trzy lokalne postacie korzystają z tych samych bram, celów i bossa. Wydzielić stan świata z pilota i potwierdzić, że dodanie drugiego pilota nie tworzy drugiej misji. |
+| 3 | Jeden wspólny świat misji | 96% | Jeden GameState, wspólny wynik, tożsamość każdego pilota i jeden MVP. Pełne przejścia 1–15. Pozostaje zależność wykonania kroku od prowadzącego. |
 | 4 | Identyfikacja wszystkich obiektów | 15% | Sesja i członkowie mają identyfikatory. Nadać trwałe identyfikatory obiektom na obu piętrach i sprawdzić odtwarzanie stanu. |
 | 5 | Walka pod kontrolą serwera | 10% | Lokalne reguły trafień i obrażeń działają. Potrzebne jest niezależne rozstrzyganie i sprawdzanie poleceń przez serwer. |
 | 6 | Zapisy kariery i ekwipunku | 35% | Wspólny lokalny zapis identyfikatora wypłaty i nagrody blokuje duplikat. Do wdrożenia trwałe konta, ponowienia i obsługa konfliktów online. |
@@ -29,6 +29,59 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 11 | Pełna misja kooperacyjna | 10% | Przećwiczono lokalne połączenie lobby i mapy. Potrzeba pełnego cyklu wieloosobowego, odtworzenia po awarii i rozliczenia kont. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## Punkt 3 · jedna misja i jeden MVP
+
+**Stan z 26.12.2026** obejmuje grę lokalną na Windows w UE 5.9. Oba warianty kampanii korzystają z jednego `AFrontierMissionState` na świat. W nim działają logika sektorów, cele, brama, terminale, zegar, pogoda, pociski, przeciwnicy, boss, punkty odrodzenia i transport. Tylko prowadzący może rozpocząć krok symulacji i tylko raz na klatkę. Dodatkowi piloci wchodzą do istniejącego składu. Ich pojawienie się i odrodzenie nie tworzy mapy. Przy śmierci prowadzącego walka trwa i nie cofa położenia wrogów ani ataków bossa.
+
+`AFrontierMode` sprawdza warunki finału przed rozliczeniem. Na statku wymaga zakończenia walki na mostku i ewakuacji, na powierzchni ukończenia zadań, wejścia na arenę, pokonania bossa i dotarcia do wyjścia. Skład PvE musi przejść trzy etapy. Porażka zamyka rywalizację bez wypłaty. `AFrontierMemberState` wiąże wkład, klasę i pozostałe życia z tożsamością w instancji. Przejęcie sterowania nie przenosi punktów. `UFrontierPilotKit` oddziela HP, ruch, amunicję, zdolności i polecenia postaci.
+
+### MVP
+
+Jedna nagroda honorowa przy rozstrzygnięciu misji, bez dodatkowego łupu. Wynik to suma udziałów w trzech kategoriach. Gdy kategoria jest pusta, pozostałe wagi są przeliczane do 100%. Pełny remis rozstrzygają kolejno współpraca, cele, obrażenia i mniejszy identyfikator. Zawodnik po utracie trzech żyć zachowuje wkład. Rezygnacja i wygaśnięcie czasu powrotu wykluczają z rankingu.
+
+- **45% obrażeń** za faktycznie odebrane HP i pancerz. Nadmiar ostatniego trafienia nie daje punktów.
+- **30% celów** za ukończone kroki główne i poboczne, raz na cel.
+- **25% współpracy** za wspólny ostrzał jednego przeciwnika w ciągu 3 sekund oraz skuteczne leczenie i osłonę sojusznika. Liczy się część puli przeciwnika lub maksymalnego HP sojusznika. Samoleczenie nie daje punktów.
+
+### Odbiór lokalny
+
+W trójosobowym treningu na 15 mapach odnotowano jeden świat, trzy punkty kontrolne, jedną ewakuację i jeden tytuł MVP na mapę. Sprawdzono 160 598 klatek, 18 760 strzałów i 161 071 powtórzeń poleceń, w tym 380 przy terminalach. Prowadzący Szturmowiec wygrał 15 razy. Zginął 93 razy przy treningowych odrodzeniach, poprzednio 89. Trasy zmieniły się po usunięciu resetu przeciwników. To jedna próba na mapę.
+
+| Mapa | Klatki | Zgony prowadzącego | Cele MVP | Wynik MVP | Suma stanu |
+|---:|---:|---:|---:|---:|---|
+| 1 | 7446 | 4 | 2 | 64,3 | b450e613 |
+| 2 | 4873 | 2 | 5 | 56,3 | 6bfcff50 |
+| 3 | 8751 | 4 | 2 | 59,7 | 198b4b6f |
+| 4 | 6430 | 4 | 2 | 59,6 | 539e8058 |
+| 5 | 6304 | 4 | 3 | 58,0 | db66d79b |
+| 6 | 8345 | 5 | 5 | 59,3 | 070132ba |
+| 7 | 10649 | 6 | 5 | 61,1 | a0dd52e9 |
+| 8 | 12461 | 6 | 6 | 61,9 | 7261f9f5 |
+| 9 | 10592 | 5 | 9 | 59,0 | 8afbc791 |
+| 10 | 17559 | 11 | 9 | 60,7 | c5858161 |
+| 11 | 12751 | 8 | 9 | 56,4 | 60764e6f |
+| 12 | 14499 | 11 | 10 | 57,9 | d445ceb8 |
+| 13 | 12043 | 7 | 11 | 58,6 | f7be6637 |
+| 14 | 13384 | 7 | 12 | 56,9 | c4bb75e0 |
+| 15 | 14511 | 9 | 13 | 55,9 | 26393404 |
+
+Przejścia z obrazem i bez renderowania na mapach 1, 4, 6 i 15 były zgodne co do przebiegu, stanu końcowego, danych uczestników i MVP. Osobno sprawdzono 75 testów danych i narzędzi oraz 29 testów automatycznych UE. W próbie z lobby w Stratos jeden gracz wykonał cel i otrzymał MVP za 490 DMG przy 510 DMG drugiego gracza. Gra odrzuciła próbę przedwczesnego zwycięstwa, powtórzenie celu i ponowną wypłatę. Zapisano jedną skrzynię gospodarza i dwie osobne nagrody gości w pamięci.
+
+Z limitem trzech żyć na osobę dwuosobowy skład ukończył statek po czterech zgonach kolejno sterowanych postaci. Trzy osoby przegrały po trzech punktach kontrolnych na Stratos i po dwóch na mapie 15. Obie porażki dały jeden tytuł MVP i zero skrzyń. Na Stratos zwycięzca miał 17 903,52 DMG, dwa cele i 7,68 pkt współpracy. Najwyższe obrażenia wyniosły 23 555,76. W teście zmiany prowadzącego następne trafienie powiększyło wyłącznie dorobek ocalałego.
+
+Sprawdzono także samotną grę poza lobby na statku i Stratos, jednoosobowe lobby oraz każdą z sześciu klas prowadzącą trzyosobowy skład na Stratos. Ponowne obliczenie wyników z 31 zestawów wpisów w logach potwierdziło zwycięzców z dokładnością wyniku do 0,01 pkt. W tej liczbie jest jedna kontrolowana próba wypłaty i dwie porażki. Osobno sprawdzono celowe wyjście i upływ 30 sekund po lokalnej symulacji rozłączenia. W tych dwóch próbach nie przyznano MVP ani nagród.
+
+Odtworzenie na Windows z katalogu projektu
+
+```powershell
+.\Tools\CheckArchitecture.ps1 -Maps 1,4,6,15 -Size 3 -MobilePreview
+.\Tools\CheckCoop.ps1 -Route -Size 3 -Headless -Replay -MobilePreview -Maps (1..15)
+.\Tools\CheckCoop.ps1 -Life -MobilePreview
+.\Tools\CheckCoop.ps1 -UI -Travel -Outcome Pay -MobilePreview
+```
+
+**Ocena** wynosi 96/100. Wspólny stan i pojedynczy krok 25/25, rozstrzygnięcie i odlot 25/25, odrębne dane uczestników 23/25, zachowanie świata przy odrodzeniu i na obu rodzajach map 23/25. Pozostałe ograniczenia dotyczą zależności wywołania symulacji od prowadzącego oraz uproszczonego sterowania lokalnymi towarzyszami. Ich stan bojowy synchronizuje się z miejscami w składzie. Automat sam nie obsługuje terminali. Punkty MVP w przejściach kontrolnych nie mierzą balansu między ludźmi.
 
 ## Punkt 2 · oddzielenie sterowania od symulacji
 

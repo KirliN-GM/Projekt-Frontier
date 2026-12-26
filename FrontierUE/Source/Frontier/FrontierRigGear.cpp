@@ -542,7 +542,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
     using namespace FrontierRig;
     const auto& Loadout=Pilot.Campaign.Classes[Role];
     FEquipment Kit(*Pilot.Career,Role,Loadout.Weapon,
-        Pilot.Magazines.Second && Pilot.RoleIndex==Role?Pilot.SecondaryIndex:INDEX_NONE);
+        Pilot.PilotGear->Magazines.Second && Pilot.RoleIndex==Role?Pilot.PilotGear->SecondaryIndex:INDEX_NONE);
 #if WITH_DEV_AUTOMATION_TESTS
     // Override only this transient display copy, never the player's loadout.
     if (Pilot.bMenuProbe && FParse::Param(FCommandLine::Get(),TEXT("FrontierKitCheck")))
@@ -779,7 +779,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
 
 void FFrontierRig::SetView(AFrontierPilot& Pilot) const
 {
-    ShowModel(!Pilot.bEyes,!Pilot.bEyes || !Pilot.PilotMotion.Dodging());
+    ShowModel(!Pilot.bEyes,!Pilot.bEyes || !Pilot.PilotGear->PilotMotion.Dodging());
 }
 
 void FFrontierRig::ShowModel(bool BodyVisible,bool GunVisible) const

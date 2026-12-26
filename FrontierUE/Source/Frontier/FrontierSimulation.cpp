@@ -5,8 +5,8 @@
 
 bool AFrontierPilot::CanAcceptInput() const
 {
-    return bReady && !bCleared && !Shuttle && !Range.Active() && !Deck.bTravel &&
-        !Deck.bOpen && !Deck.bPaused && !Crew.Status && !Crew.Lost &&
+    return bReady && Shared && Shared->Director.Get()==this && !Shared->bFinal && !Shared->bCleared && !Shared->Shuttle && !Range.Active() && !Deck.bTravel &&
+        !Deck.bOpen && !Deck.bPaused && !Shared->Crew.Status && !Shared->Crew.Lost &&
         (!CoopSize() || (NetworkDesk && !NetworkDesk->Directory.Grace(1)));
 }
 
@@ -17,14 +17,14 @@ bool AFrontierPilot::SubmitMissionCommand(const FFrontierCommand& Order)
     {
         bool Manual=!CoopSize();
 #if WITH_DEV_AUTOMATION_TESTS
-        Manual|=bCheckRun && Crew.Drill;
+        Manual|=bCheckRun && Shared->Crew.Drill;
 #endif
-        if (!Manual || Life>0 || !Commands.Accept(Order)) return false;
+        if (!Manual || PilotGear->Life>0 || !PilotGear->Commands.Accept(Order)) return false;
         Retry();
         return true;
     }
-    if (Life<=0 || (Order.Kind==EFrontierOrder::Frame && Patrol.Panel>=0) ||
-        !Commands.Accept(Order)) return false;
+    if (PilotGear->Life<=0 || (Order.Kind==EFrontierOrder::Frame && Shared->Patrol.Panel>=0) ||
+        !PilotGear->Commands.Accept(Order)) return false;
     // Consume a valid sequence before performing an action, even when the
     // requested console is out of reach or the requested slot is empty.
     if (Order.Kind==EFrontierOrder::Terminal)
@@ -67,20 +67,20 @@ bool AFrontierPilot::SubmitRetry()
 // nor a controller is consulted here. World time, never packet count, is dt.
 void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& Input,FFrontierMotion::FStep& Step,bool Passive)
 {
-    Debrief.ActiveSeconds+=Seconds;
+    Shared->Debrief.ActiveSeconds+=Seconds;
     AidFeedback=FMath::Max(0.f,AidFeedback-Seconds);
     if (Input.Slot!=INDEX_NONE) UseFirstAid(Input.Slot);
     if (!Input.Dodge && !Input.Power && Input.Switch) SwitchWeapon();
-    if (Input.Reload && Reload<=0 && Ammo<Campaign.Classes[RoleIndex].Capacity)
-        Reload=FMath::Max(.01f,Campaign.Classes[RoleIndex].Reload);
-    if (Input.DirectAim && !PilotMotion.Dodging())
+    if (Input.Reload && PilotGear->Reload<=0 && PilotGear->Ammo<Campaign.Classes[RoleIndex].Capacity)
+        PilotGear->Reload=FMath::Max(.01f,Campaign.Classes[RoleIndex].Reload);
+    if (Input.DirectAim && !PilotGear->PilotMotion.Dodging())
     {
         SetActorRotation(FRotator(0,Input.Yaw,0));
         AimPitch=Input.Pitch;
     }
     if (Passive)
     {
-        PilotMotion.Stop();
+        PilotGear->PilotMotion.Stop();
         if (IsRushing()) ClearPower();
         StopJumping();
     }
@@ -89,12 +89,12 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& Input,
     Hurt -= Seconds;
     CueDelay -= Seconds;
     if (IsRushing()) Controls.bJump=Controls.bDodge=false;
-    Step = PilotMotion.Step(Seconds,Controls);
+    Step = PilotGear->PilotMotion.Step(Seconds,Controls);
     if (Step.TurnDegrees != 0)
         AddActorWorldRotation(FRotator(0,Step.TurnDegrees,0));
     const FVector Direction(Step.X,Step.Y,0);
-    WorldFx.Tick(*this,Seconds);
-    if (Life<=0) return;
+    Shared->WorldFx.Tick(*this,Seconds);
+    if (PilotGear->Life<=0) return;
     LogTimer+=Seconds;
     if (LogTimer>=12.f)
     {
@@ -117,7 +117,7 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& Input,
         {
             FHitResult Hit;
             AddActorWorldOffset(Direction * Step.RollCm,true,&Hit);
-            if (Hit.IsValidBlockingHit()) PilotMotion.BlockRoll();
+            if (Hit.IsValidBlockingHit()) PilotGear->PilotMotion.BlockRoll();
         }
     }
     else if (!Passive)
@@ -126,7 +126,7 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& Input,
         if (Step.bJump) Jump();
         else StopJumping();
     }
-    if (Input.MouseLook && !PilotMotion.Dodging())
+    if (Input.MouseLook && !PilotGear->PilotMotion.Dodging())
     {
         AddActorWorldRotation(FRotator(0,Input.YawDelta,0));
         AimPitch+=Input.PitchDelta;
@@ -137,14 +137,14 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& Input,
     const bool Automatic=Input.Assist && !Input.Fire && !bRushStep && !Step.bRollStep &&
         AcquireTarget(Seconds,Looking,Input.Priority,Input.AllowPitch);
     if (!Automatic) AutoTarget=INDEX_NONE;
-    if (!bShip && !Passive) Advance(bRushStep?0.f:Seconds);
+    if (!Shared->bShip && !Passive) Advance(bRushStep?0.f:Seconds);
     Shoot(Seconds,(Input.Fire || Automatic) && !bRushStep,Automatic);
-    if (!bShip)
+    if (!Shared->bShip)
     {
-        Field.Tick(*this,Seconds);
-        if (Life>0) UpdateDuel(Seconds);
+        Shared->Field.Tick(*this,Seconds);
+        if (PilotGear->Life>0) UpdateDuel(Seconds);
     }
-    else Patrol.Tick(*this,Seconds);
+    else Shared->Patrol.Tick(*this,Seconds);
 }
 
 FVector AFrontierPilot::MuzzleLocation() const

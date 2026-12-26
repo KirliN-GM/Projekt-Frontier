@@ -36,7 +36,7 @@ void AFrontierPilot::UpdateCeiling(bool Enabled)
     auto Panel=[&](int32 Batch,float U,float V,float Z,float Length,float Width,float Height)
     {
         FVector Pos(U,V,Z), Size(Length,Width,Height);
-        if (bShip)
+        if (Shared->bShip)
         {
             Swap(Pos.X,Pos.Y);
             Swap(Size.X,Size.Y);
@@ -44,8 +44,8 @@ void AFrontierPilot::UpdateCeiling(bool Enabled)
         }
         Ceiling[Batch]->AddInstance(FTransform(FQuat::Identity,Pos,Size*.01f),false);
     };
-    const float Center=bShip?10700:30100, Span=bShip?28600:66200;
-    const float Z=bShip?1430:MapId==16?1070:1700, Width=bShip?12000:8600;
+    const float Center=Shared->bShip?10700:30100, Span=Shared->bShip?28600:66200;
+    const float Z=Shared->bShip?1430:Shared->MapId==16?1070:1700, Width=Shared->bShip?12000:8600;
     Panel(0,Center,0,Z+18,Span,Width,36);
     // Outer bulkheads also close the horizon seen from high walkways.
     for (int32 Sign:{-1,1})

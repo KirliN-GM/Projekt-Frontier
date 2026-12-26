@@ -176,7 +176,7 @@ void FFrontierRig::EndDeath(AFrontierPilot& Pilot)
 void FFrontierRig::DeathPose(AFrontierPilot& Pilot,const FTransform* Animated)
 {
     using namespace FrontierRig;
-    const auto& Fx=Pilot.WorldFx;
+    const auto& Fx=Pilot.Shared->WorldFx;
     const auto& Frame=Pilot.Suit->GetComponentTransform();
     if(!Death)
     {
@@ -226,29 +226,29 @@ void FFrontierRig::VerifyDeath(AFrontierPilot& Pilot)
     if(!Death)return;
     constexpr float Timings[]={.10f,.35f,.72f,1.52f};
     const int32 Index=Death->Captures;
-    if(Index<UE_ARRAY_COUNT(Timings) && Pilot.WorldFx.DownAge>=Timings[Index])
+    if(Index<UE_ARRAY_COUNT(Timings) && Pilot.Shared->WorldFx.DownAge>=Timings[Index])
     {
-        const FString File=FString::Printf(TEXT("Map%d-Death-%d-%d-%d.png"),Pilot.MapId,ClassId,
+        const FString File=FString::Printf(TEXT("Map%d-Death-%d-%d-%d.png"),Pilot.Shared->MapId,ClassId,
             int32(Pilot.Preferences->ViewMode),Index);
         FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/File,false,false);
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_DEATH frame=%d t=%.3f %s"),Index,Pilot.WorldFx.DownAge,*File);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_DEATH frame=%d t=%.3f %s"),Index,Pilot.Shared->WorldFx.DownAge,*File);
         ++Death->Captures;
     }
-    if(Pilot.WorldFx.DownAge<FrontierRagdoll::Duration)return;
+    if(Pilot.Shared->WorldFx.DownAge<FrontierRagdoll::Duration)return;
     const int32 Shots=Death->Captures;
     const bool Valid=Shots==UE_ARRAY_COUNT(Timings) && LastVisibility==3 &&
         !Pilot.View->GetComponentTransform().ContainsNaN() && !Muzzle.ContainsNaN();
     const auto Before=Death->OldView;
     const bool Followed=Death->Follow;
     Pilot.Retry();
-    if(!Valid || Death || Pilot.Life<=0 || Pilot.WorldFx.DownAge!=0 || !(LastVisibility&2) ||
+    if(!Valid || Death || Pilot.PilotGear->Life<=0 || Pilot.Shared->WorldFx.DownAge!=0 || !(LastVisibility&2) ||
        (Followed && !Before.Equals(Pilot.View->GetRelativeTransform(),.01)))
     {
-        UE_LOG(LogTemp,Error,TEXT("FRONTIER_DEATH FAIL map=%d role=%d captures=%d"),Pilot.MapId,ClassId,Shots);
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_DEATH FAIL map=%d role=%d captures=%d"),Pilot.Shared->MapId,ClassId,Shots);
     }
     else
     {
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_DEATH PASS map=%d role=%d captures=%d"),Pilot.MapId,ClassId,Shots);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_DEATH PASS map=%d role=%d captures=%d"),Pilot.Shared->MapId,ClassId,Shots);
     }
 }
 

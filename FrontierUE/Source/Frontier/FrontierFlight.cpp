@@ -464,14 +464,15 @@ struct FFrontierShuttle
 
 float AFrontierPilot::RampRise(double OffsetCm) const
 {
-    const float D=Shuttle->Depth;
-    const float Offset=float(OffsetCm)*.01f*(Shuttle->Pickup?1.f:-1.f);
+    const float D=Shared->Shuttle->Depth;
+    const float Offset=float(OffsetCm)*.01f*(Shared->Shuttle->Pickup?1.f:-1.f);
     return 100.f*(FrontierFlight::Floor(D+Offset)-FrontierFlight::Floor(D));
 }
 
 void AFrontierPilot::BeginFlight(bool Pickup)
 {
-    if (Shuttle || !bReady) return;
+    if (Shared->Shuttle || !bReady || Shared->Director.Get()!=this ||
+        (Pickup ? (!Shared->bFinal || Shared->Departures>0) : Shared->Landings>0)) return;
     // End the scout cloak, titan charge and medic drone at extraction. A cloaked
     // child actor would otherwise stay invisible while the mission clock is held.
     if (Pickup) ClearPower();
@@ -482,8 +483,10 @@ void AFrontierPilot::BeginFlight(bool Pickup)
         !FParse::Param(FCommandLine::Get(),TEXT("FrontierTraverse")) &&
         !FParse::Param(FCommandLine::Get(),TEXT("FrontierFlightTest")))) return;
 #endif
-    Shuttle=MakeShared<FFrontierShuttle>();
-    auto& S=*Shuttle;
+    if (Pickup) ++Shared->Departures;
+    else ++Shared->Landings;
+    Shared->Shuttle=MakeShared<FFrontierShuttle>();
+    auto& S=*Shared->Shuttle;
     S.Pickup=Pickup;
     S.Duration=FrontierFlight::Duration(Pickup);
     // Both flight phases hold movement and use the same timeline on a
@@ -492,11 +495,11 @@ void AFrontierPilot::BeginFlight(bool Pickup)
     GetCharacterMovement()->SetComponentTickEnabled(false);
     if (HasMissionView())
     {
-        S.Staged=S.Stage(*this,MapId);
+        S.Staged=S.Stage(*this,Shared->MapId);
         if (!S.Staged)
         {
             S.Remove();
-            UE_LOG(LogTemp,Warning,TEXT("FRONTIER_FLIGHT missing geometry on map %d"),MapId);
+            UE_LOG(LogTemp,Warning,TEXT("FRONTIER_FLIGHT missing geometry on map %d"),Shared->MapId);
         }
         Pads.Clear();
         Deck.bSuppressFire=true;
@@ -514,7 +517,7 @@ void AFrontierPilot::BeginFlight(bool Pickup)
                 S.Voice=UGameplayStatics::SpawnSound2D(this,Sound->Get(),.0055f*Preferences->EffectsLevel);
     }
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_FLIGHT BEGIN map=%d pickup=%d class=%d view=%d"),
-        MapId,int32(Pickup),RoleIndex,int32(S.Staged));
+        Shared->MapId,int32(Pickup),RoleIndex,int32(S.Staged));
     if (S.Staged)
     {
         // BeginPlay may precede possession. Present the initial pose without
@@ -527,7 +530,7 @@ void AFrontierPilot::BeginFlight(bool Pickup)
 
 void AFrontierPilot::Fly(APlayerController* PC,float Seconds)
 {
-    auto& S=*Shuttle;
+    auto& S=*Shared->Shuttle;
     const bool Pickup=S.Pickup;
     const bool Local=PC && HasMissionView();
     int32 W=0,H=0;
@@ -552,17 +555,17 @@ void AFrontierPilot::Fly(APlayerController* PC,float Seconds)
         View->SetFieldOfView(S.OldFov);
     }
     GetCharacterMovement()->SetComponentTickEnabled(S.WasMoving);
-    Shuttle.Reset();
+    Shared->Shuttle.Reset();
     if (Local)
     {
         Pads.Clear();
         Deck.bSuppressFire=true;
         FollowFloor(0,W,H);
-        SuitRig.Solve(*this,Gait,0,BreathPhase,0,AimPitch,BarrelAngle,Reload,bEyes,false);
+        SuitRig.Solve(*this,Gait,0,BreathPhase,0,AimPitch,BarrelAngle,PilotGear->Reload,bEyes,false);
         if (Pickup) PlayCue(bChest?TEXT("open_box"):TEXT("Cleared"));
     }
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_FLIGHT END map=%d pickup=%d skipped=%d elapsed=%.3f view=%d"),
-        MapId,int32(Pickup),int32(Skip),T,int32(Local));
+        Shared->MapId,int32(Pickup),int32(Skip),T,int32(Local));
 #if WITH_DEV_AUTOMATION_TESTS
     if (Pickup && bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierCombat")))
         FPlatformMisc::RequestExit(false);
@@ -572,7 +575,7 @@ void AFrontierPilot::Fly(APlayerController* PC,float Seconds)
 void AFrontierPilot::PresentFlight(float Previous,float Dt,int32 W,int32 H)
 {
     using namespace FrontierFlight;
-    auto& S=*Shuttle;
+    auto& S=*Shared->Shuttle;
     const bool Pickup=S.Pickup;
     const float T=S.Elapsed;
     if (Previous<2.96f && T>=2.96f) PlayCue(TEXT("Gate"));
@@ -583,7 +586,7 @@ void AFrontierPilot::PresentFlight(float Previous,float Dt,int32 W,int32 H)
             S.Voice=UGameplayStatics::SpawnSound2D(this,Sound->Get(),.0055f*Preferences->EffectsLevel);
     }
 
-    const auto P=Sample(MapId,Pickup,T);
+    const auto P=Sample(Shared->MapId,Pickup,T);
     const FVector Offset=FVector(P.Forward,P.Right,P.Height)*100.;
     const FTransform Craft(FRotator(P.Pitch,P.Yaw,P.Roll),S.Ground+Offset);
     S.Pose(P,Craft);
@@ -594,7 +597,7 @@ void AFrontierPilot::PresentFlight(float Previous,float Dt,int32 W,int32 H)
     const FVector Hero=Onboard?Craft.TransformPosition(FootAt):S.Ground+FootAt;
     const FQuat Towards=FRotator(0,(Pickup?0:180)+P.Look,0).Quaternion();
     Suit->SetWorldLocationAndRotation(Hero,Onboard?Craft.GetRotation()*Towards:Towards);
-    const float PrevDepth=Sample(MapId,Pickup,Previous).Walker;
+    const float PrevDepth=Sample(Shared->MapId,Pickup,Previous).Walker;
     const float DX=100*(P.Walker-PrevDepth),DZ=100*(Z-Floor(PrevDepth));
     const float Speed=Dt>0 ? FMath::Sqrt(DX*DX+DZ*DZ)/Dt:0.f;
     const float PrevPhase=S.Walk.Phase;
@@ -606,7 +609,7 @@ void AFrontierPilot::PresentFlight(float Previous,float Dt,int32 W,int32 H)
     S.Walk.Impact=.76f;
     SuitRig.Solve(*this,S.Walk,Dt,BreathPhase+T,0,P.Carry,BarrelAngle,0,false,false);
 
-    const auto Shot=FrontierKestrel::Frame(MapId,Pickup,T,P);
+    const auto Shot=FrontierKestrel::Frame(Shared->MapId,Pickup,T,P);
     const FVector Eye(Shot.Eye.X,Shot.Eye.Y,Shot.Eye.Z);
     const FVector Target(Shot.Target.X,Shot.Target.Y,Shot.Target.Z);
     const float Vertical=Shot.Vertical;
@@ -622,18 +625,18 @@ void AFrontierPilot::PresentFlight(float Previous,float Dt,int32 W,int32 H)
 void AFrontierHUD::DrawFlight(const AFrontierPilot& Pilot)
 {
     using namespace FrontierFlight;
-    const auto& S=*Pilot.Shuttle;
+    const auto& S=*Pilot.Shared->Shuttle;
     const float W=Canvas->SizeX,H=Canvas->SizeY;
     const float Scale=FMath::Min(W/1280.f,H/720.f);
     if (Scale<=0) return;
-    const auto& Map=Pilot.Campaign.Maps[Pilot.MapId-1];
+    const auto& Map=Pilot.Campaign.Maps[Pilot.Shared->MapId-1];
     const bool En=Pilot.Preferences->bEnglish;
     const float T=S.Elapsed;
     const TCHAR* Phase=T<(S.Pickup?3.2f:Landing) ?
         (S.Pickup?(En?TEXT("SHUTTLE INBOUND"):TEXT("PROM W DRODZE")):(En?TEXT("LANDING"):TEXT("LĄDOWANIE"))):
         (S.Pickup?(T<Sealed?(En?TEXT("BOARDING"):TEXT("WEJŚCIE NA POKŁAD")):(En?TEXT("LIFTOFF"):TEXT("ODLOT"))):
                   (En?TEXT("DEPLOYMENT"):TEXT("DESANT")));
-    const FString Location=FString::Printf(TEXT("%02d   /   %s"),Pilot.MapId,*(En?Map.NameEN:Map.Name).ToUpper());
+    const FString Location=FString::Printf(TEXT("%02d   /   %s"),Pilot.Shared->MapId,*(En?Map.NameEN:Map.Name).ToUpper());
     const FLinearColor Ink(.003f,.009f,.018f,.9f),Cyan(.12f,.85f,.97f);
     DrawRect(Ink,0,0,W,24*Scale);
     DrawRect(Ink,0,H-90*Scale,W,90*Scale);
@@ -647,6 +650,6 @@ void AFrontierHUD::DrawFlight(const AFrontierPilot& Pilot)
     DrawText(En?TEXT("SKIP    [ENTER]"):TEXT("POMIŃ    [ENTER]"),FLinearColor::White,
         W-191*Scale,H-57*Scale,Font,1.08f*TextScale);
     DrawRect(Cyan,0,H-3*Scale,W*(T/S.Duration),3*Scale);
-    const float Fade=Sample(Pilot.MapId,S.Pickup,T).Fade;
+    const float Fade=Sample(Pilot.Shared->MapId,S.Pickup,T).Fade;
     if (Fade>0) DrawRect(FLinearColor(0,0,0,Fade),0,0,W,H);
 }

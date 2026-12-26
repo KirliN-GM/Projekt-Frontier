@@ -27,7 +27,7 @@ void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
     const int32 Index=TestCaptures-(Pickup?4:0);
     if(Index>=0 && Index<4 && Elapsed>=Times[Index])
     {
-        CaptureScene(MapId,*FString::Printf(TEXT("%s%d"),Pickup?TEXT("Pickup"):TEXT("Drop"),Index));
+        CaptureScene(Shared->MapId,*FString::Printf(TEXT("%s%d"),Pickup?TEXT("Pickup"):TEXT("Drop"),Index));
         ++TestCaptures;
     }
 }
@@ -43,19 +43,19 @@ void AFrontierPilot::InspectFrame()
         if (FrameIndex==1 && bCheckRun && FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),Trial.AidTrial))
         {
             for(int32 N=0;N<128 && (Career->Kits(0)<2 || Career->Kits(1)<2 || !Career->Kits(2));++N)
-                if(!Career->RecordEvacuation(RoleIndex,0,0,MapId)) break;
+                if(!Career->RecordEvacuation(RoleIndex,0,0,Shared->MapId)) break;
             if(Career->Kits(0)<2 || Career->Kits(1)<2 || !Career->Kits(2))
                 UE_LOG(LogTemp,Error,TEXT("FRONTIER_KIT_TRIAL missing stock"));
         }
-        if (bCheckRun && Trial.AidTrial==1 && !bCleared && !Shuttle && Life>0)
+        if (bCheckRun && Trial.AidTrial==1 && !Shared->bCleared && !Shared->Shuttle && PilotGear->Life>0)
         {
             const float Max=Campaign.Classes[RoleIndex].HP;
-            const int32 Slot=Life<=Max*.22f && !Trial.LargeUsed?2:
-                Life<=Max*.48f && Trial.SmallUsed<4?Trial.SmallUsed%2:
-                Life<=Max*.30f && !Trial.LargeUsed?2:INDEX_NONE;
+            const int32 Slot=PilotGear->Life<=Max*.22f && !Trial.LargeUsed?2:
+                PilotGear->Life<=Max*.48f && Trial.SmallUsed<4?Trial.SmallUsed%2:
+                PilotGear->Life<=Max*.30f && !Trial.LargeUsed?2:INDEX_NONE;
             if(Slot!=INDEX_NONE)
             {
-                if (!Career->UseKit(Slot,Life,Max))
+                if (!Career->UseKit(Slot,PilotGear->Life,Max))
                 {
                     UE_LOG(LogTemp,Error,TEXT("FRONTIER_KIT_TRIAL use failed"));
                 }
@@ -73,7 +73,7 @@ void AFrontierPilot::InspectFrame()
         {
             const int32 Key=FrameIndex%20;
             const TCHAR* Action=Key==5?TEXT("Power"):Key==9?TEXT("Extract"):Key==13?TEXT("Insert"):Key==17?TEXT("Ready"):nullptr;
-            if(Action) CaptureScene(MapId,*FString::Printf(TEXT("%s-%s"),bEyes?TEXT("Eyes"):TEXT("Shoulder"),Action));
+            if(Action) CaptureScene(Shared->MapId,*FString::Printf(TEXT("%s-%s"),bEyes?TEXT("Eyes"):TEXT("Shoulder"),Action));
         }
         if (FrameIndex==20 || FrameIndex==40 || FrameIndex==60)
         {
@@ -81,22 +81,22 @@ void AFrontierPilot::InspectFrame()
             if(Preferences->ViewMode!=Expected || !FMath::IsFinite(View->FieldOfView) ||
                 View->GetComponentTransform().ContainsNaN() || (Expected==2 && !bEyes))
                 UE_LOG(LogTemp,Error,TEXT("FRONTIER_CAMERA invalid mode=%d"),Expected);
-            CaptureScene(MapId,Expected==0?TEXT("Top"):Expected==1?TEXT("Shoulder"):TEXT("Eyes"));
+            CaptureScene(Shared->MapId,Expected==0?TEXT("Top"):Expected==1?TEXT("Shoulder"):TEXT("Eyes"));
         }
         if (FrameIndex==21 || FrameIndex==41 || FrameIndex==61)
         {
             CycleCamera();
             if (FrameIndex==61 && Preferences->ViewMode==0)
-                UE_LOG(LogTemp,Display,TEXT("FRONTIER_CAMERA PASS map=%d role=%d"),MapId,RoleIndex);
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_CAMERA PASS map=%d role=%d"),Shared->MapId,RoleIndex);
         }
         if (FrameIndex<70) return;
-        if (bCheckpoint && TestBossFrames<20)
+        if (Shared->bCheckpoint && TestBossFrames<20)
         {
             ++TestBossFrames;
             if (TestBossFrames==1) CycleCamera();
-            const auto Enemy=bShip?Patrol.Guards.Last().Location:BossPosition();
+            const auto Enemy=Shared->bShip?Shared->Patrol.Guards.Last().Location:BossPosition();
             SetActorRotation(FRotator(0.,(Enemy-Feet()).Rotation().Yaw,0.));
-            if (TestBossFrames==18) CaptureScene(MapId,TEXT("Boss"));
+            if (TestBossFrames==18) CaptureScene(Shared->MapId,TEXT("Boss"));
             if (TestBossFrames==20) { CycleCamera(); CycleCamera(); }
             return;
         }
@@ -111,8 +111,8 @@ void AFrontierPilot::InspectFrame()
     {
         const FVector P = Feet();
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_FRAME n=%d map=%d role=%d x=%.1f y=%.1f z=%.1f yaw=%.1f power=%.2f ammo=%d reload=%.2f roll=%.1f boss=%.2f active=%d life=%.2f"),
-            FrameIndex,MapId,RoleIndex,P.X,P.Y,P.Z,GetActorRotation().Yaw,PowerLeft,Ammo,Reload,
-            PilotMotion.Remaining(),Duel.HP+Duel.Armor,Duel.bActive?1:0,Life);
+            FrameIndex,Shared->MapId,RoleIndex,P.X,P.Y,P.Z,GetActorRotation().Yaw,PilotGear->PowerLeft,PilotGear->Ammo,PilotGear->Reload,
+            PilotGear->PilotMotion.Remaining(),Shared->Duel.HP+Shared->Duel.Armor,Shared->Duel.bActive?1:0,PilotGear->Life);
     }
 }
 #endif

@@ -54,36 +54,36 @@ void AFrontierPilot::SetupCoop()
 #if WITH_DEV_AUTOMATION_TESTS
     int32 Size=0;
     if(bCheckRun && FParse::Value(FCommandLine::Get(),TEXT("FrontierCoopTest="),Size) &&
-        Size>=1 && Size<=3 && Rules.Create(1,MapId,RoleIndex))
+        Size>=1 && Size<=3 && Rules.Create(1,Shared->MapId,RoleIndex))
     {
         Service.LaunchRoom=Rules.RoomOf(1);
         for(int32 I=2;I<=Size;++I) Rules.Join(I,Service.LaunchRoom,Service.Choice[I]);
         Launch=Rules.Start(1);
         Service.Run=FGuid::NewGuid().ToString();
-        Crew.Drill=FParse::Param(FCommandLine::Get(),TEXT("FrontierCoopDrill"));
+        Shared->Crew.Drill=FParse::Param(FCommandLine::Get(),TEXT("FrontierCoopDrill"));
     }
 #endif
     const auto Active=Rules.Room(Service.LaunchRoom);
-    if(!Launch || !Active.bStarted || Active.bFinished || Active.Map!=MapId ||
+    if(!Launch || !Active.bStarted || Active.bFinished || Active.Map!=Shared->MapId ||
        Rules.RoomOf(1)!=Service.LaunchRoom || Service.Run.IsEmpty())
     {
         Service.Retire();
         return;
     }
     RoleIndex=Rules.Member(1).Role;
-    Crew.OwnerRole=RoleIndex;
-    Crew.Room=Active.Id;
-    Crew.Count=Active.Members.Num();
+    Shared->Crew.OwnerRole=RoleIndex;
+    Shared->Crew.Room=Active.Id;
+    Shared->Crew.Count=Active.Members.Num();
     int32 Next=1;
     for(const auto& Member:Active.Members)
     {
-        auto& Seat=Crew.Seat[Member.Id==1?0:Next++];
+        auto& Seat=Shared->Crew.Seat[Member.Id==1?0:Next++];
         Seat.Id=Member.Id;
         Seat.Role=Member.Role;
         Seat.HP=Campaign.Classes[Member.Role].HP;
         Seat.Ammo=Campaign.Classes[Member.Role].Capacity;
     }
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW start map=%d size=%d drill=%d"),MapId,Crew.Count,Crew.Drill);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_CREW start map=%d size=%d drill=%d"),Shared->MapId,Shared->Crew.Count,Shared->Crew.Drill);
 }
 
 bool AFrontierPilot::InviteByName(const FString& Nick)
@@ -97,7 +97,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     using A=FrontierDeck::EAction;
     using P=FrontierDeck::EPage;
     using V=ECrewUI;
-    if(!NetworkDesk || Deck.bPaused || Crew.Count || !Deck.bOpen) return;
+    if(!NetworkDesk || Deck.bPaused || Shared->Crew.Count || !Deck.bOpen) return;
     auto& Service=*NetworkDesk;
     Service.Pump();
     auto& Rules=Service.Directory;

@@ -215,16 +215,16 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
     // The first WorldFx.Tick installs physical cover after the input phase.
     // Wait a frame so the very first route search already sees those boxes.
     if (FrameIndex==0) return;
-    if (bCheckpoint)
+    if (Shared->bCheckpoint)
     {
-        const bool Evac=bShip?Patrol.Mission.Cleared(4):Duel.HP<=0;
+        const bool Evac=Shared->bShip?Shared->Patrol.Mission.Cleared(4):Shared->Duel.HP<=0;
         if (Evac)
         {
-            Approach(bShip?FVector(FrontierShip::EvacNorth,FrontierShip::EvacEast,0):Campaign.Exit,1000);
+            Approach(Shared->bShip?FVector(FrontierShip::EvacNorth,FrontierShip::EvacEast,0):Campaign.Exit,1000);
         }
         else
         {
-            const FVector Boss=bShip?Patrol.Guards.Last().Location:BossPosition();
+            const FVector Boss=Shared->bShip?Shared->Patrol.Guards.Last().Location:BossPosition();
             Target=Boss+FVector(0,0,125);
             const FVector Aim=(Boss-Here).GetSafeNormal2D();
             const double Gap=FVector::Dist2D(Boss,Here);
@@ -235,16 +235,16 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
             Fire=true;
         }
     }
-    else if (bShip)
+    else if (Shared->bShip)
     {
-        const auto& M=Patrol.Mission;
+        const auto& M=Shared->Patrol.Mission;
         const bool Side=Sector==1 && !M.Side, Main=Sector==2 && !M.Main;
         int32 Best=INDEX_NONE;
         double Near=DBL_MAX;
         bool Found=false;
-        for (int32 I=0;I<Patrol.Guards.Num();++I)
+        for (int32 I=0;I<Shared->Patrol.Guards.Num();++I)
         {
-            const auto& G=Patrol.Guards[I];
+            const auto& G=Shared->Patrol.Guards[I];
             if (G.Post.Sector!=Sector || !G.Alive()) continue;
             const FVector Point=G.Location+FVector(0,0,105);
             const double D=FVector::DistSquared(Here,Point);
@@ -258,7 +258,7 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
         if (Best!=INDEX_NONE)
         {
             Fire=Found;
-            if (!Fire) Approach(Patrol.Guards[Best].Location,100+Best,115.);
+            if (!Fire) Approach(Shared->Patrol.Guards[Best].Location,100+Best,115.);
         }
         else if (Side || Main)
         {
@@ -268,7 +268,7 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
         else if (Sector<4)
         {
             // A solved panel releases the door during Patrol.Tick later in this frame.
-            if (M.Open(Sector) && Patrol.Doors[Sector].Unlocked)
+            if (M.Open(Sector) && Shared->Patrol.Doors[Sector].Unlocked)
                 Approach(FVector(800,FrontierShip::Depths[Sector]+605,0),300+Sector);
         }
     }
@@ -279,14 +279,14 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
         if (CoopStage()>0) Run.Recovery=-1;
         if (Run.Recovery>=0)
         {
-            if (Run.Recovery<JobIndex && FVector::Dist(Here,Campaign.Jobs[Run.Recovery].Point)<235.)
+            if (Run.Recovery<Shared->JobIndex && FVector::Dist(Here,Campaign.Jobs[Run.Recovery].Point)<235.)
                 ++Run.Recovery;
-            if (Run.Recovery>=JobIndex || MapId<=3) Run.Recovery=-1;
+            if (Run.Recovery>=Shared->JobIndex || Shared->MapId<=3) Run.Recovery=-1;
         }
-        const int32 Next=Run.Recovery>=0?Run.Recovery:JobIndex;
+        const int32 Next=Run.Recovery>=0?Run.Recovery:Shared->JobIndex;
         FVector GuardPoint=FVector::ZeroVector;
-        const bool Group=Run.Recovery<0 && Field.CoopTarget(*this,GuardPoint);
-        const bool Device=!Group && JobIndex==0 && Field.Breakable>0;
+        const bool Group=Run.Recovery<0 && Shared->Field.CoopTarget(*this,GuardPoint);
+        const bool Device=!Group && Shared->JobIndex==0 && Shared->Field.Breakable>0;
         const bool Job=Campaign.Jobs.IsValidIndex(Next);
         const FVector Goal=Group?GuardPoint:Job?Campaign.Jobs[Next].Point:Campaign.Gate+FVector(425,0,0);
         const FVector ObjectiveAim=Goal+FVector(0,0,116);
@@ -308,7 +308,7 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
                     Move=FrontierRoute::Walk(*this,Run,Here,Goal,500+CoopStage(),160.,Reach*.96);
             }
             double Near=FMath::Square(FMath::Min(Kit.Range*100.,2250.));
-            for (const auto& Hostile:Field.Agents)
+            for (const auto& Hostile:Shared->Field.Agents)
             {
                 if (Hostile.Boss || Hostile.HP<=0) continue;
                 FVector Point=Hostile.Feet+FVector(0,0,102);
@@ -334,7 +334,7 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
     const FVector Forward=Input.DirectAim?FRotator(0,Input.Yaw,0).Vector():GetActorForwardVector();
     Input.Forward=FVector::DotProduct(Forward,Move);
     Input.Right=FVector::DotProduct(FVector(-Forward.Y,Forward.X,0),Move);
-    Power=RoleIndex!=4 && PowerCooldown<=0 && PowerLeft<=0 &&
-          ((RoleIndex==2 && Life<Kit.HP*.88f) || (RoleIndex!=2 && Fire));
+    Power=RoleIndex!=4 && PilotGear->PowerCooldown<=0 && PilotGear->PowerLeft<=0 &&
+          ((RoleIndex==2 && PilotGear->Life<Kit.HP*.88f) || (RoleIndex!=2 && Fire));
 }
 #endif

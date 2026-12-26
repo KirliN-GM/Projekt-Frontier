@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
+#include "FrontierBalance.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -42,16 +43,16 @@ namespace
 
 void AFrontierPilot::OnCoopCheckpoint(int32 Stage,const FVector& Location)
 {
-    if(!CoopSize() || !NetworkDesk->Directory.Checkpoint(Crew.Room,Stage)) return;
-    Crew.Stage=Stage;
-    Crew.Checkpoint=Location;
-    Crew.Message=3.f;
+    if(!CoopSize() || !NetworkDesk->Directory.Checkpoint(Shared->Crew.Room,Stage)) return;
+    Shared->Crew.Stage=Stage;
+    Shared->Crew.Checkpoint=Location;
+    Shared->Crew.Message=3.f;
     if(HasMissionView()) PlayCue(TEXT("Gate"));
 }
 
 void AFrontierPilot::CrewWithdraw()
 {
-    for(auto& Seat:Crew.Seat)
+    for(auto& Seat:Shared->Crew.Seat)
     {
         if(auto* Actor=Seat.Avatar.Get())
         {
@@ -62,15 +63,16 @@ void AFrontierPilot::CrewWithdraw()
     }
 }
 
-void AFrontierPilot::FinishCoop()
+bool AFrontierPilot::FinishCoop()
 {
-    NetworkDesk->Directory.Finish(Crew.Room,true);
+    if (!NetworkDesk->Directory.Finish(Shared->Crew.Room,true)) return false;
     CrewWithdraw();
+    return true;
 }
 
 bool AFrontierPilot::CanClaimCoop() const
 {
-    return CoopSize() && NetworkDesk->Directory.Eligible(Crew.Room,1);
+    return CoopSize() && NetworkDesk->Directory.Eligible(Shared->Crew.Room,1);
 }
 
 int32 AFrontierPilot::CoopOwnerDeaths() const
@@ -82,8 +84,8 @@ TArray<int32> AFrontierPilot::CoopGuestRoles() const
 {
     TArray<int32> Guests;
     if(CoopSize())
-        for(const auto& M:NetworkDesk->Directory.Room(Crew.Room).Members)
-            if(M.Id!=1 && NetworkDesk->Directory.Eligible(Crew.Room,M.Id)) Guests.Add(M.Role);
+        for(const auto& M:NetworkDesk->Directory.Room(Shared->Crew.Room).Members)
+            if(M.Id!=1 && NetworkDesk->Directory.Eligible(Shared->Crew.Room,M.Id)) Guests.Add(M.Role);
     return Guests;
 }
 
@@ -91,15 +93,15 @@ FString AFrontierPilot::CoopRunId() const { return NetworkDesk->Run; }
 
 bool AFrontierPilot::CoopAllyAlive(int32 Slot) const
 {
-    if(Slot<=0 || Slot>=Crew.Count || Crew.Seat[Slot].HP<=0) return false;
+    if(Slot<=0 || Slot>=Shared->Crew.Count || Shared->Crew.Seat[Slot].HP<=0) return false;
     const auto& Rules=NetworkDesk->Directory;
-    const int32 Id=Crew.Seat[Slot].Id;
-    return Rules.RoomOf(Id)==Crew.Room && (Rules.CanAct(Id) || (Rules.Grace(Id)>0 && Rules.Member(Id).Lives>0));
+    const int32 Id=Shared->Crew.Seat[Slot].Id;
+    return Rules.RoomOf(Id)==Shared->Crew.Room && (Rules.CanAct(Id) || (Rules.Grace(Id)>0 && Rules.Member(Id).Lives>0));
 }
 
 FVector AFrontierPilot::CoopAllyFeet(int32 Slot) const
 {
-    return Slot>0 && Slot<Crew.Count ? Crew.Seat[Slot].At:Feet();
+    return Slot>0 && Slot<Shared->Crew.Count ? Shared->Crew.Seat[Slot].At:Feet();
 }
 
 int32 AFrontierPilot::CoopTargetSlot(const FVector& Attacker) const
@@ -111,12 +113,12 @@ int32 AFrontierPilot::CoopTargetSlot(const FVector& Attacker) const
         return !GetWorld()->LineTraceTestByChannel(Attacker+Centre,Point+Centre,ECC_Visibility,
             FCollisionQueryParams(SCENE_QUERY_STAT(FrontierThreat),false,this));
     };
-    double Nearest=Life>0 && Clear(Feet())?FVector::DistSquared(Attacker,Feet()):TNumericLimits<double>::Max();
-    for(int32 I=1;I<Crew.Count;++I)
+    double Nearest=PilotGear->Life>0 && Clear(Feet())?FVector::DistSquared(Attacker,Feet()):TNumericLimits<double>::Max();
+    for(int32 I=1;I<Shared->Crew.Count;++I)
     {
         if(!CoopAllyAlive(I)) continue;
-        const double D=FVector::DistSquared(Attacker,Crew.Seat[I].At);
-        if(D<Nearest && Clear(Crew.Seat[I].At)) {Nearest=D;Victim=I;}
+        const double D=FVector::DistSquared(Attacker,Shared->Crew.Seat[I].At);
+        if(D<Nearest && Clear(Shared->Crew.Seat[I].At)) {Nearest=D;Victim=I;}
     }
     return Victim;
 }
@@ -124,12 +126,17 @@ int32 AFrontierPilot::CoopTargetSlot(const FVector& Attacker) const
 void AFrontierPilot::CoopAllyDamage(int32 Slot,float RawDamage)
 {
     if(!CoopAllyAlive(Slot) || RawDamage<=0) return;
-    auto& Seat=Crew.Seat[Slot];
+    auto& Seat=Shared->Crew.Seat[Slot];
     const auto& Kit=Campaign.Classes[Seat.Role];
-    Seat.HP=FMath::Max(0.f,Seat.HP-RawDamage*(1.f-FMath::Clamp(Kit.Armor*.01f,0.f,1.f)));
+    const float Incoming=RawDamage*(1.f-FMath::Clamp(Kit.Armor*.01f,0.f,1.f));
+    const bool Guarded=RoleIndex==3 && SupportInRange(Seat);
+    if(Guarded) CreditTeam((FMath::Min(Seat.HP,Incoming)-FMath::Min(Seat.HP,Incoming*.75f))/FMath::Max(1.f,Kit.HP));
+    Seat.HP=FMath::Max(0.f,Seat.HP-(Guarded?Incoming*.75f:Incoming));
+    SyncEscort(Slot);
     if(Seat.HP>0) return;
     auto& Rules=NetworkDesk->Directory;
-    if(!Crew.Drill) Rules.Die(Seat.Id);
+    if(!Shared->Crew.Drill && Rules.Die(Seat.Id))
+        if(auto* Member=Shared->Member(Seat.Id)) Member->LivesRemaining=Rules.Member(Seat.Id).Lives;
     Seat.Respawn=Rules.Member(Seat.Id).Lives>0?2.f:0.f;
     if(Seat.Avatar.IsValid()) Seat.Avatar->SetActorHiddenInGame(true);
     Seat.Flash=0;
@@ -139,9 +146,9 @@ void AFrontierPilot::CrewCombat(float Seconds)
 {
     const FVector Centre(0,0,94);
     const FCollisionQueryParams Probe(SCENE_QUERY_STAT(FrontierEscort),false,this);
-    for(int32 I=1;I<Crew.Count && !bCleared;++I)
+    for(int32 I=1;I<Shared->Crew.Count && !Shared->bCleared;++I)
     {
-        auto& Seat=Crew.Seat[I];
+        auto& Seat=Shared->Crew.Seat[I];
         const auto& Kit=Campaign.Classes[Seat.Role];
         Seat.Flash=FMath::Max(0.f,Seat.Flash-Seconds);
         if(Seat.HP<=0)
@@ -152,11 +159,17 @@ void AFrontierPilot::CrewCombat(float Seconds)
             Seat.HP=Kit.HP;
             Seat.Ammo=Kit.Capacity;
             Seat.Wait=.35f;
-            Seat.At=Crew.Stage>0?Crew.Checkpoint:Campaign.Spawn;
+            Seat.At=Shared->Crew.Stage>0?Shared->Crew.Checkpoint:Campaign.Spawn;
             if(Seat.Avatar.IsValid()) Seat.Avatar->SetActorHiddenInGame(false);
         }
         if(!CoopAllyAlive(I) || !NetworkDesk->Directory.CanAct(Seat.Id)) continue;
         if(!Seat.Age) Seat.At=Feet();
+        if(RoleIndex==2 && SupportInRange(Seat))
+        {
+            const float Before=Seat.HP;
+            Seat.HP=FrontierBalance::Heal(Before,Kit.HP,FMath::Min(Seconds,PilotGear->PowerLeft));
+            CreditTeam((Seat.HP-Before)/FMath::Max(1.f,Kit.HP));
+        }
         Seat.Age+=Seconds;
         const FVector Old=Seat.At;
         const FVector Aim=Feet()-GetActorForwardVector()*96.+GetActorRightVector()*(I==1?-122.:122.);
@@ -187,8 +200,8 @@ void AFrontierPilot::CrewCombat(float Seconds)
             const FVector Start=Seat.At+FVector(0,0,122);
             const float Power=Kit.Hit;
             const double Reach=100.*Kit.Range;
-            Fired=bShip?Patrol.SupportFire(*this,Start,Power,Reach,Seat.End):
-                Field.SupportFire(*this,Start,Power,Reach,Seat.End);
+            if(auto* Escort=Shared->Pilots[I].Get())
+                Fired=Escort->EscortFire(*this,Start,Power,Reach,Seat.End);
             if(Fired)
             {
                 Seat.Flash=.072f;
@@ -196,6 +209,7 @@ void AFrontierPilot::CrewCombat(float Seconds)
             }
             else Seat.Wait=.14f;
         }
+        SyncEscort(I);
         if(HasMissionView()) PresentCompanion(Seat,Old,Seconds,Fired);
     }
 }
@@ -247,7 +261,7 @@ void AFrontierPilot::CrewExit(bool bForfeit)
 {
     if(Deck.bTravel) return;
     auto& Rules=NetworkDesk->Directory;
-    if(bForfeit && Rules.RoomOf(1)==Crew.Room) Rules.Leave(1);
+    if(bForfeit && Rules.RoomOf(1)==Shared->Crew.Room) Rules.Leave(1);
     if(HasMissionView() && Rules.Ban(1)>0)
     {
         Preferences->CoopBlockedUntil=FDateTime::UtcNow().ToUnixTimestamp()+Rules.Ban(1);
@@ -269,7 +283,7 @@ void AFrontierPilot::CrewStatus(float Seconds)
         Deck.bSuppressFire=true;
     }
     AutoTarget=INDEX_NONE;
-    if(Life>0)
+    if(PilotGear->Life>0)
     {
         // The menu and terminals suppress intent, not the mission clock.
         FFrontierIntent Idle;
@@ -278,22 +292,25 @@ void AFrontierPilot::CrewStatus(float Seconds)
         SimulateMission(Seconds,Idle,Step,true);
         if(Local)
         {
-            if(bShip) Patrol.Present(*this,Seconds);
-            else Field.Present(*this);
-            if(!Shuttle) UpdatePose(Seconds,Step);
-            WorldFx.Present(*this);
+            if(Shared->bShip) Shared->Patrol.Present(*this,Seconds);
+            else Shared->Field.Present(*this);
+            if(!Shared->Shuttle) UpdatePose(Seconds,Step);
+            Shared->WorldFx.Present(*this);
         }
     }
     else
     {
+        // Fighting and the assist window continue during a respawn countdown.
+        Shared->Debrief.ActiveSeconds+=Seconds;
+        Shared->WorldFx.Tick(*this,Seconds);
         Flash-=Seconds; Hurt-=Seconds; CueDelay-=Seconds;
-        if(Local) WorldFx.Fall(*this,Seconds);
-        if(bShip) Patrol.Tick(*this,Seconds);
-        else Field.Tick(*this,Seconds);
+        if(Local) Shared->WorldFx.Fall(*this,Seconds);
+        if(Shared->bShip) Shared->Patrol.Tick(*this,Seconds);
+        else Shared->Field.Tick(*this,Seconds);
         if(Local)
         {
-            if(bShip) Patrol.Present(*this,Seconds);
-            else Field.Present(*this);
+            if(Shared->bShip) Shared->Patrol.Present(*this,Seconds);
+            else Shared->Field.Present(*this);
         }
     }
 }
@@ -302,119 +319,124 @@ bool AFrontierPilot::CrewStep(APlayerController* PC,float Seconds)
 {
     if(Deck.bTravel) return true;
     const bool Local=PC && HasMissionView();
-    Crew.Age+=Seconds;
-    Crew.Message=FMath::Max(0.f,Crew.Message-Seconds);
+    Shared->Crew.Age+=Seconds;
+    Shared->Crew.Message=FMath::Max(0.f,Shared->Crew.Message-Seconds);
     auto& Rules=NetworkDesk->Directory;
-    if(Rules.RoomOf(1)!=Crew.Room) { CrewExit(true); return true; }
-    if(!Crew.Lost) CrewCombat(Seconds);
-    if(Crew.Drill && Life<=0) return false;
-    auto& Active=Crew.Seat[0];
+    if(Rules.RoomOf(1)!=Shared->Crew.Room) { CrewExit(true); return true; }
+    if(!Shared->Crew.Lost) CrewCombat(Seconds);
+    if(Shared->Crew.Drill && PilotGear->Life<=0) return false;
+    auto& Active=Shared->Crew.Seat[0];
     Active.At=Feet();
-    Active.HP=FMath::Max(0.f,Life);
-    if(!Crew.Lost && Life<=0)
+    Active.HP=FMath::Max(0.f,PilotGear->Life);
+    if(!Shared->Crew.Lost && PilotGear->Life<=0)
     {
-        if(Crew.Down<=0)
+        if(Shared->Crew.Down<=0)
         {
-            Rules.Die(Active.Id);
-            Crew.Down=2.f;
+            if(Rules.Die(Active.Id))
+                if(auto* Member=Shared->Member(Active.Id)) Member->LivesRemaining=Rules.Member(Active.Id).Lives;
+            Shared->Crew.Down=2.f;
             if(Local) Pads.Clear();
             ClearPower();
-            PilotMotion.Stop();
+            PilotGear->PilotMotion.Stop();
             GetCharacterMovement()->DisableMovement();
         }
-        Crew.Down-=Seconds;
-        if(Rules.Room(Crew.Room).bFinished)
+        Shared->Crew.Down-=Seconds;
+        if(Rules.Room(Shared->Crew.Room).bFinished)
         {
-            Crew.Lost=true;
-            Crew.Down=0;
-            Crew.Status=false;
-            Crew.Confirm=false;
+            auto* Mode=GetWorld()->GetAuthGameMode<AFrontierMode>();
+            if(!Mode || !Mode->Resolve(*this,false)) return true;
+            Shared->Crew.Down=0;
+            Shared->Crew.Status=false;
+            Shared->Crew.Confirm=false;
 #if WITH_DEV_AUTOMATION_TESTS
-            if(bCheckRun && TestRoute && !Crew.Drill)
+            if(bCheckRun && TestRoute && !Shared->Crew.Drill)
             {
                 bool Empty=true;
-                for(const auto& M:Rules.Room(Crew.Room).Members) Empty &= M.Lives==0;
+                for(const auto& M:Rules.Room(Shared->Crew.Room).Members) Empty &= M.Lives==0;
                 if(!Empty || CanClaimCoop() || bChest || Rules.Ban(1))
                 {
                     UE_LOG(LogTemp,Error,TEXT("FRONTIER_LIMIT invalid defeat"));
                 }
                 else
                 {
-                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_LIMIT defeat map=%d size=%d stage=%d lives=0 rewards=0"),MapId,Crew.Count,Crew.Stage);
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_LIMIT defeat map=%d size=%d stage=%d lives=0 rewards=0"),Shared->MapId,Shared->Crew.Count,Shared->Crew.Stage);
                 }
                 FPlatformMisc::RequestExit(false);
             }
 #endif
         }
-        else if(Crew.Down<=0)
+        else if(Shared->Crew.Down<=0)
         {
             if(Rules.Member(Active.Id).Lives>0)
             {
                 Retry();
-                Crew.Down=0.f;
-                Active.HP=Life;
+                Shared->Crew.Down=0.f;
+                Active.HP=PilotGear->Life;
             }
             else
             {
                 // In the local simulator only, follow a surviving guest with
                 // its existing health, ammo and identity. No revival or new life.
-                Crew.Down=.1f;
-                for(int32 I=1;I<Crew.Count;++I)
+                Shared->Crew.Down=.1f;
+                for(int32 I=1;I<Shared->Crew.Count;++I)
                 {
-                    if(!CoopAllyAlive(I) || !Rules.CanAct(Crew.Seat[I].Id)) continue;
-                    auto& Next=Crew.Seat[I];
+                    if(!CoopAllyAlive(I) || !Rules.CanAct(Shared->Crew.Seat[I].Id)) continue;
+                    auto& Next=Shared->Crew.Seat[I];
                     if(auto* Actor=Next.Avatar.Get()) Actor->Destroy();
                     Next.Avatar.Reset();
+                    // The controller remains the original account. Resolve the controlled
+                    // identity via ActiveAccount(), including guest damage and objective work.
                     Swap(Next.Id,Active.Id);
-                    Commands.Begin(); // Reject any late commands from the previous seat.
+                    PilotGear->Commands.Begin(); // Reject any late commands from the previous seat.
                     Swap(Next.Role,Active.Role);
                     const float CurrentHP=Next.HP;
                     Next.HP=Next.Respawn=Next.Flash=0;
+                    SyncEscort(I);
                     Retry();
                     Choose(Active.Role);
-                    Life=Active.HP=CurrentHP;
-                    Ammo=Next.Ammo;
-                    if(!Ammo) Reload=FMath::Max(.01f,Next.Wait);
-                    else GunDelay=FMath::Max(0.f,Next.Wait);
+                    PilotGear->Life=Active.HP=CurrentHP;
+                    PilotGear->Ammo=Next.Ammo;
+                    if(!PilotGear->Ammo) PilotGear->Reload=FMath::Max(.01f,Next.Wait);
+                    else PilotGear->GunDelay=FMath::Max(0.f,Next.Wait);
                     const FVector Position=Next.At+FVector(0,0,100);
                     if(!GetWorld()->OverlapBlockingTestByChannel(Position,FQuat::Identity,ECC_Pawn,
                         GetCapsuleComponent()->GetCollisionShape(),FCollisionQueryParams(SCENE_QUERY_STAT(FrontierTransfer),false,this)))
                         SetActorLocation(Position,false,nullptr,ETeleportType::TeleportPhysics);
                     Active.At=Feet();
-                    Crew.Down=0;
+                    Shared->Crew.Down=0;
                     break;
                 }
             }
         }
 #if WITH_DEV_AUTOMATION_TESTS
-        if(bCheckRun && TestRoute && Life>0)
+        if(bCheckRun && TestRoute && PilotGear->Life>0)
         {
             TestRoute->Restart();
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE respawn map=%d count=%d arena=%d pos=%s"),MapId,Deaths,int32(bCheckpoint),*Feet().ToCompactString());
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE respawn map=%d count=%d arena=%d pos=%s"),Shared->MapId,Shared->Deaths,int32(Shared->bCheckpoint),*Feet().ToCompactString());
         }
 #endif
         if(Local) Deck.bSuppressFire=true;
-        if(!Crew.Lost && !Crew.Status)
+        if(!Shared->Crew.Lost && !Shared->Crew.Status)
         {
-            if(Life<=0) CrewStatus(Seconds);
+            if(PilotGear->Life<=0) CrewStatus(Seconds);
             return true;
         }
     }
     // A disconnected account stays idle until its grace window closes.
     // A missing screen by itself must never hold a reconnected pilot idle.
-    if(!Local && !Rules.Grace(1)) Crew.Status=Crew.Confirm=false;
-    if(!Crew.Status && !Crew.Lost && !Rules.Grace(1)) return false;
-    Crew.Status=!Crew.Lost;
-    const auto Action=Local?ReadCrewOverlay(*PC,Crew.Lost,Crew.Confirm):ECrewOverlayInput::Idle;
-    if(Crew.Lost)
+    if(!Local && !Rules.Grace(1)) Shared->Crew.Status=Shared->Crew.Confirm=false;
+    if(!Shared->Crew.Status && !Shared->Crew.Lost && !Rules.Grace(1)) return false;
+    Shared->Crew.Status=!Shared->Crew.Lost;
+    const auto Action=Local?ReadCrewOverlay(*PC,Shared->Crew.Lost,Shared->Crew.Confirm):ECrewOverlayInput::Idle;
+    if(Shared->Crew.Lost)
     {
         if(Action==ECrewOverlayInput::ExitResult) CrewExit(false);
         return true;
     }
     if(Action==ECrewOverlayInput::Leave)
     {
-        if(Crew.Confirm) {CrewExit(true);return true;}
-        Crew.Confirm=true;
+        if(Shared->Crew.Confirm) {CrewExit(true);return true;}
+        Shared->Crew.Confirm=true;
     }
     else if(Action==ECrewOverlayInput::ToggleLink)
     {
@@ -423,8 +445,8 @@ bool AFrontierPilot::CrewStep(APlayerController* PC,float Seconds)
     }
     else if(Action==ECrewOverlayInput::Dismiss)
     {
-        if(Crew.Confirm) Crew.Confirm=false;
-        else if(!Rules.Grace(1)) Crew.Status=false;
+        if(Shared->Crew.Confirm) Shared->Crew.Confirm=false;
+        else if(!Rules.Grace(1)) Shared->Crew.Status=false;
     }
     CrewStatus(Seconds);
     return true;

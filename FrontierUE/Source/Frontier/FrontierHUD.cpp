@@ -3,6 +3,7 @@
 #include "FrontierStory.h"
 #include "FrontierReactions.h"
 #include "FrontierRewards.h"
+#include "FrontierMVP.h"
 #include "FrontierMobile.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
@@ -19,6 +20,57 @@ namespace
     const FLinearColor HudPaperTint(.90f,.93f,.99f);
     const FLinearColor HudPanelTint(.009f,.018f,.035f,.88f);
     FVector Yard(float X, float Z) { return FVector(100.f*Z,100.f*X,14); }
+
+    // The award is frozen by the mission rules. Resolve the name and role
+    // of the winner, never the active pawn (it can change after a death).
+    void DrawMissionMVP(AHUD& HUD,UCanvas& Board,const AFrontierPilot& Pilot,const FFrontierData& Data,
+                        bool EN,float Scale,float Left,float Top,float Width)
+    {
+        const auto& Winner=Pilot.MissionMVP();
+        const int32 Role=Pilot.MVPRole();
+        if (Winner.Id<=0 || !Data.Classes.IsValidIndex(Role)) return;
+        const auto& ClassInfo=Data.Classes[Role];
+        const FLinearColor Ink(.009f,.019f,.035f),Gold(1.f,.65f,.16f),Muted(.60f,.76f,.85f);
+        const auto Box=[&](float X,float Y,float W,float H,FLinearColor Color)
+        {
+            if (W>0) HUD.DrawRect(Color,(Left+X)*Scale,(Top+Y)*Scale,W*Scale,H*Scale);
+        };
+        const auto Caption=[&](const FString& Value,float X,float Y,float W,float Size,FLinearColor Color,float Anchor=0.f)
+        {
+            FrontierDeck::DrawCaption(Board,Value,{(Left+X+W*Anchor)*Scale,(Top+Y)*Scale},W*Scale,Size*Scale,Color,Anchor);
+        };
+        const auto Decimal=[EN](double Value)
+        {
+            FString Result=FString::Printf(TEXT("%.1f"),Value);
+            if (!EN) Result.ReplaceInline(TEXT("."),TEXT(","));
+            return Result;
+        };
+
+        // Gold rank insignia, identity and four fixed metric columns.
+        // The narrow variant must also fit the 616-unit defeat panel.
+        const bool Narrow=Width<800.f;
+        const float Badge=Narrow?62.f:76.f;
+        const float Stats=Narrow?248.f:410.f;
+        const float Cell=(Width-Stats)*.25f;
+        Box(0,0,Width,64,FLinearColor(.019f,.047f,.075f));
+        Box(0,0,Badge,64,Gold);
+        FrontierDeck::Glyph(HUD,FrontierDeck::EIcon::Classes,(Left+Badge*.5f)*Scale,(Top+19)*Scale,27*Scale,Ink);
+        Caption(TEXT("MVP"),0,46,Badge,16,Ink,.5f);
+        Caption(Pilot.MVPName(),Badge+14,21,Stats-Badge-28,Narrow?16.f:19.f,HudPaperTint);
+        Caption(EN?ClassInfo.NameEN:ClassInfo.Name,Badge+14,45,Stats-Badge-28,13,Gold);
+
+        const auto Stat=[&](int32 Index,const TCHAR* Label,const FString& Value)
+        {
+            const float X=Stats+Cell*Index;
+            Box(X,12,1,40,FLinearColor(.075f,.15f,.21f));
+            Caption(Label,X+5,18,Cell-10,Narrow?10.f:12.f,Muted,.5f);
+            Caption(Value,X+5,42,Cell-10,Narrow?14.f:17.f,Index==3?Gold:HudPaperTint,.5f);
+        };
+        Stat(0,EN?TEXT("DAMAGE"):TEXT("OBRAŻENIA"),FString::Printf(TEXT("%.0f"),Winner.Damage));
+        Stat(1,EN?TEXT("OBJECTIVES"):TEXT("CELE"),FString::Printf(TEXT("%.0f"),Winner.Objectives));
+        Stat(2,EN?TEXT("TEAMWORK"):TEXT("WSPÓŁPRACA"),Decimal(Winner.Team));
+        Stat(3,EN?TEXT("SCORE"):TEXT("WYNIK"),Decimal(Winner.Score)+TEXT(" / 100"));
+    }
 
     struct FCrewListPlacement
     {
@@ -80,8 +132,8 @@ void AFrontierHUD::Arc(FVector Center, double Radius, double Start, double Sweep
 
 void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
 {
-    const auto& Crew=Pilot.Crew;
-    if (!Crew.Count || !Pilot.NetworkDesk || Pilot.bCleared) return;
+    const auto& Crew=Pilot.Shared->Crew;
+    if (!Crew.Count || !Pilot.NetworkDesk || Pilot.Shared->bCleared) return;
     const auto& Directory=Pilot.NetworkDesk->Directory;
     const auto Room=Directory.Room(Crew.Room);
     const bool EN=Pilot.Preferences->bEnglish;
@@ -104,31 +156,36 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
     if (Expanded)
     {
         Block(0,0,W,H,FLinearColor(.001f,.004f,.01f,.55f));
-        Block(Mid-332,CY-201,664,402,FLinearColor(.003f,.012f,.026f,.97f));
-        Block(Mid-332,CY-201,664,4,Accent);
-        FrontierDeck::Glyph(*this,FrontierDeck::EIcon::Shield,(Mid-289)*Scale,(CY-161)*Scale,32*Scale,Accent);
+        const bool Award=Crew.Lost && Pilot.MissionMVP().Id>0;
+        // Grow upwards only. The return button stays on its touch target.
+        const float Lift=Award?80.f:0.f;
+        const float Header=CY-Lift;
+        Block(Mid-332,Header-201,664,402+Lift,FLinearColor(.003f,.012f,.026f,.97f));
+        Block(Mid-332,Header-201,664,4,Accent);
+        FrontierDeck::Glyph(*this,FrontierDeck::EIcon::Shield,(Mid-289)*Scale,(Header-161)*Scale,32*Scale,Accent);
         Text(Crew.Lost?L(TEXT("KONIEC MISJI"),TEXT("MISSION ENDED")):
             Crew.Confirm?L(TEXT("OPUŚCIĆ MISJĘ?"),TEXT("LEAVE THE MISSION?")):
-            L(TEXT("STATUS DRUŻYNY"),TEXT("SQUAD STATUS")),Mid-260,CY-161,418,21,HudPaperTint);
-        Text(FString::Printf(TEXT("%02d:%02d"),Elapsed/60,Elapsed%60),Mid+163,CY-161,145,20,Accent,1);
-        const auto& Arena=Pilot.Campaign.Maps[Pilot.MapId-1];
-        Text(FString::Printf(TEXT("PvE   /   %02d   %s"),Pilot.MapId,*(EN?Arena.NameEN:Arena.Name)),
-            Mid-308,CY-126,315,13,Ice);
+            L(TEXT("STATUS DRUŻYNY"),TEXT("SQUAD STATUS")),Mid-260,Header-161,418,21,HudPaperTint);
+        Text(FString::Printf(TEXT("%02d:%02d"),Elapsed/60,Elapsed%60),Mid+163,Header-161,145,20,Accent,1);
+        const auto& Arena=Pilot.Campaign.Maps[Pilot.Shared->MapId-1];
+        Text(FString::Printf(TEXT("PvE   /   %02d   %s"),Pilot.Shared->MapId,*(EN?Arena.NameEN:Arena.Name)),
+            Mid-308,Header-126,315,13,Ice);
         Text(FString::Printf(TEXT("%s   %d/3"),L(TEXT("ETAP"),TEXT("STAGE")),FMath::Min(Crew.Stage+1,3)),
-            Mid+28,CY-126,107,13,Ice,1);
+            Mid+28,Header-126,107,13,Ice,1);
         for (int32 I=0;I<3;++I)
         {
             const float X=Mid+148+I*55;
-            Block(X,CY-129,50,6,I<Crew.Stage?HudSignalTint:Track);
-            if (I==Crew.Stage) Block(X,CY-129,14,6,Gold);
+            Block(X,Header-129,50,6,I<Crew.Stage?HudSignalTint:Track);
+            if (I==Crew.Stage) Block(X,Header-129,14,6,Gold);
         }
+        if (Award) DrawMissionMVP(*this,*Canvas,Pilot,Pilot.Campaign,EN,Scale,Mid-308,CY-181,616);
     }
     static const FName Faces(TEXT("FrontierFaces"));
     if (!DeckArt.Contains(Faces))
         DeckArt.Add(Faces,LoadObject<UTexture2D>(nullptr,TEXT("/Game/Frontier/Textures/FrontierFaces.FrontierFaces")));
     auto* Atlas=DeckArt.FindChecked(Faces).Get();
     const auto Placement=Expanded?FCrewListPlacement{Mid-308,CY-104,54}:
-        PlaceCrewList(Canvas->SizeX,Canvas->SizeY,Scale,Crew.Count,Pilot.SecondaryIndex!=INDEX_NONE,Pilot.Preferences.Get());
+        PlaceCrewList(Canvas->SizeX,Canvas->SizeY,Scale,Crew.Count,Pilot.PilotGear->SecondaryIndex!=INDEX_NONE,Pilot.Preferences.Get());
     const float X=Placement.X,Width=Expanded?616:312,Height=Placement.Step-4;
     for (int32 I=0;I<Crew.Count;++I)
     {
@@ -140,7 +197,7 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
         // survivor. The original owner keeps their own name and portrait.
         const auto Member=Found?*Found:Directory.Member(Seat.Id);
         const bool Away=Member.bLeft || !Found;
-        const float Current=Away || !Member.Lives?0.f:FMath::Max(0.f,I?Seat.HP:Pilot.Life);
+        const float Current=Away || !Member.Lives?0.f:FMath::Max(0.f,I?Seat.HP:Pilot.PilotGear->Life);
         const float HP=FMath::Clamp(Current/FMath::Max(1.f,Kit.HP),0.f,1.f);
         const float Respawn=I?Seat.Respawn:Crew.Down;
         const FLinearColor Color=Away || HP<=.25f?Danger:Member.bIdle?Gold:HudSignalTint;
@@ -248,12 +305,12 @@ void AFrontierHUD::DrawHUD()
         return;
     }
     TrimMobileDeck(*P);
-    if (P->Shuttle) { DrawFlight(*P); return; }
+    if (P->Shared->Shuttle) { DrawFlight(*P); return; }
     if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }
     const bool InCrew=P->CoopSize()>0;
-    const bool CrewOverlay=InCrew && (P->Crew.Lost || P->Crew.Status || P->Life<=0);
-    if (!CrewOverlay && P->bShip && P->Patrol.DrawConsole(*P,*this,*Canvas)) return;
-    if (!CrewOverlay && !P->bShip && P->Patrol.DrawGround(*P,*this,*Canvas,P->Preferences->bEnglish)) return;
+    const bool CrewOverlay=InCrew && (P->Shared->Crew.Lost || P->Shared->Crew.Status || P->PilotGear->Life<=0);
+    if (!CrewOverlay && P->Shared->bShip && P->Shared->Patrol.DrawConsole(*P,*this,*Canvas)) return;
+    if (!CrewOverlay && !P->Shared->bShip && P->Shared->Patrol.DrawGround(*P,*this,*Canvas,P->Preferences->bEnglish)) return;
     if (P->Deck.bOpen)
     {
         if (P->Deck.Page==FrontierDeck::EPage::Sticks) DrawControls(*P);
@@ -261,32 +318,32 @@ void AFrontierHUD::DrawHUD()
         return;
     }
     const auto& Data = P->Campaign;
-    const auto& Duel = P->Duel;
+    const auto& Duel = P->Shared->Duel;
     const auto& Kit = Data.Classes[P->RoleIndex];
-    const auto& Arena = Data.Maps[P->MapId-1];
+    const auto& Arena = Data.Maps[P->Shared->MapId-1];
     const int32 Sector = P->SectorIndex();
-    const bool bJobs = Data.Jobs.IsValidIndex(P->JobIndex);
+    const bool bJobs = Data.Jobs.IsValidIndex(P->Shared->JobIndex);
     const FVector ShipTarget(800, Sector==0 ? 2400 : Sector==1 ? 6600 : Sector==2 ? 11200 : Sector==3 ? 16200 : 19900,0);
-    FVector Target = P->bShip ? P->Patrol.Target(Sector,P->Feet(),ShipTarget) : bJobs ? Data.Jobs[P->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
-        (P->bCheckpoint ? P->BossPosition() : Data.Gate + FVector(350,0,0));
+    FVector Target = P->Shared->bShip ? P->Shared->Patrol.Target(Sector,P->Feet(),ShipTarget) : bJobs ? Data.Jobs[P->Shared->JobIndex].Point : Duel.HP <= 0 ? Data.Exit :
+        (P->Shared->bCheckpoint ? P->BossPosition() : Data.Gate + FVector(350,0,0));
     // Both the arrow and the range must point to a living member of the
     // checkpoint group once the preceding objectives have been completed.
-    const bool GateFight=InCrew && !P->bShip && P->Field.Breakable<=0 && P->Field.CoopTarget(*P,Target);
+    const bool GateFight=InCrew && !P->Shared->bShip && P->Shared->Field.Breakable<=0 && P->Shared->Field.CoopTarget(*P,Target);
     const float Distance = FVector::Dist(Target,P->Feet())*.01;
     const bool EN=P->Preferences->bEnglish;
     const auto& Objectives=EN?Arena.ObjectivesEN:Arena.ObjectivesPL;
     FString Order;
-    if(P->bShip) Order=P->Patrol.Order(Sector,EN);
+    if(P->Shared->bShip) Order=P->Shared->Patrol.Order(Sector,EN);
     else if(GateFight) Order=EN?TEXT("Eliminate the checkpoint squad"):TEXT("Pokonaj oddział przy punkcie kontrolnym");
-    else if(bJobs) Order=Objectives.IsValidIndex(P->JobIndex)?Objectives[P->JobIndex]:Data.Jobs[P->JobIndex].Label;
+    else if(bJobs) Order=Objectives.IsValidIndex(P->Shared->JobIndex)?Objectives[P->Shared->JobIndex]:Data.Jobs[P->Shared->JobIndex].Label;
     else if(Duel.HP<=0) Order=EN?TEXT("Reach extraction"):TEXT("Dotrzyj do ewakuacji");
-    else if(P->bCheckpoint) Order=FString::Printf(TEXT("%s    /    %s %d"),*(EN?Arena.BossEN:Arena.Boss),EN?TEXT("phase"):TEXT("faza"),Duel.Phase);
+    else if(P->Shared->bCheckpoint) Order=FString::Printf(TEXT("%s    /    %s %d"),*(EN?Arena.BossEN:Arena.Boss),EN?TEXT("phase"):TEXT("faza"),Duel.Phase);
     else Order=EN?TEXT("Go through the gate"):TEXT("Przejdź przez bramę");
-    if (!P->bShip && P->Field.Breakable>0)
-        Order=FString::Printf(TEXT("%s   /   %.0f HP"),*(P->Preferences->bEnglish?Arena.MissionEN:Arena.Mission),P->Field.Breakable);
-    if (!GateFight && bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->JobIndex].Hold-P->Hold);
+    if (!P->Shared->bShip && P->Shared->Field.Breakable>0)
+        Order=FString::Printf(TEXT("%s   /   %.0f HP"),*(P->Preferences->bEnglish?Arena.MissionEN:Arena.Mission),P->Shared->Field.Breakable);
+    if (!GateFight && bJobs && P->Hold > 0) Order += FString::Printf(TEXT("    %.1f s"),Data.Jobs[P->Shared->JobIndex].Hold-P->Hold);
     if (P->Hurt > 0) DrawRect(FLinearColor(1,0,0,.42f*P->Hurt),0,0,W,H);
-    if (P->PowerLeft>0)
+    if (P->PilotGear->PowerLeft>0)
     {
         const FLinearColor Tints[] = {{.12f,.85f,1},{1,.34f,.09f},{.18f,1,.48f},{.26f,.58f,1},{1,.14f,.02f},{1,.56f,.085f}};
         const float Radius=P->RoleIndex==2 ? FrontierBalance::MedicRadius : P->RoleIndex==3 ? FrontierBalance::DroneRadius : 78.f;
@@ -298,22 +355,22 @@ void AFrontierHUD::DrawHUD()
             Arc(Ground,500.,Look-.36,.72,Tints[5]);
         }
     }
-    if (P->Flash > 0 && !P->WorldFx.Traces3D() && P->RoleIndex==3)
+    if (P->Flash > 0 && !P->Shared->WorldFx.Traces3D() && P->RoleIndex==3)
     {
         const FVector Muzzle=P->VisualMuzzle();
         GroundLine(Muzzle,P->ShotEnd,FLinearColor(.07f,.47f,1.f,.4f),6*Scale);
         GroundLine(Muzzle,P->ShotEnd,FLinearColor(.75f,.98f,1.f),2*Scale);
     }
-    else if (P->Flash > 0 && !P->WorldFx.Traces3D())
-        GroundLine(P->VisualMuzzle(),P->ShotEnd,P->RoleIndex==4 && P->PowerLeft>0 ? Danger : HudSignalTint,3);
+    else if (P->Flash > 0 && !P->Shared->WorldFx.Traces3D())
+        GroundLine(P->VisualMuzzle(),P->ShotEnd,P->RoleIndex==4 && P->PilotGear->PowerLeft>0 ? Danger : HudSignalTint,3);
     for (int32 I=1;I<P->CoopSize();++I)
     {
-        const auto& Ally=P->Crew.Seat[I];
+        const auto& Ally=P->Shared->Crew.Seat[I];
         if (Ally.Flash>0 && Ally.HP>0)
             GroundLine(Ally.At+FVector(0,0,120),Ally.End,FLinearColor(.24f,.75f,1.f,.9f),2.f*Scale);
     }
-    if (P->bShip) P->Patrol.DrawWarnings(*P,*this);
-    else P->Field.Draw(*P,*this);
+    if (P->Shared->bShip) P->Shared->Patrol.DrawWarnings(*P,*this);
+    else P->Shared->Field.Draw(*P,*this);
     const FLinearColor Alert = Duel.Transition > 0 ? (Duel.Phase == 2 ? HudSignalTint : FLinearColor(1,.1f,.85f)) : Danger;
     for (int32 I = 0; I < Duel.TellCount; ++I)
     {
@@ -346,7 +403,7 @@ void AFrontierHUD::DrawHUD()
     const FVector2D Dir = FVector2D(Relative.Y,-Relative.X).GetSafeNormal();
     const bool CloseView=P->Preferences->ViewMode!=0;
     const FVector2D Tip(W*.5 + 100*Scale*Dir.X,(CloseView?240*Scale:H*.5) + 100*Scale*Dir.Y);
-    if (CloseView && P->Life>0 && !P->PilotMotion.Dodging() && !P->bCleared)
+    if (CloseView && P->PilotGear->Life>0 && !P->PilotGear->PilotMotion.Dodging() && !P->Shared->bCleared)
     {
         FVector Aim=Project(P->Flash>0?P->ShotEnd:P->AimEnd);
         const bool Blocked=Aim.Z<=0 || Aim.X<0 || Aim.X>=W || Aim.Y<0 || Aim.Y>=H ||
@@ -373,13 +430,13 @@ void AFrontierHUD::DrawHUD()
         DrawLine(Tip.X,Tip.Y,Tip.X+Scale*(-12*Dir.X+Sign*7*Dir.Y),Tip.Y+Scale*(-12*Dir.Y-Sign*7*Dir.X),HudSignalTint,3);
 
     DrawAutoTarget(*P,Scale);
-    P->WorldFx.Feedback(*P,*this,Scale);
+    P->Shared->WorldFx.Feedback(*P,*this,Scale);
     // Fixed-width gauges on the left, mission in the centre and touch targets on the right.
     const auto& Stats=P->Career->ForRole(P->RoleIndex);
     const int32 Next=Stats.Threshold();
     const float Total=W/Scale;
     const FLinearColor Ice(.64f,.78f,.87f), Gold(1,.64f,.15f), Track(.065f,.115f,.16f);
-    const float HP=FMath::Clamp(P->Life/FMath::Max(1.f,Kit.HP),0.f,1.f);
+    const float HP=FMath::Clamp(P->PilotGear->Life/FMath::Max(1.f,Kit.HP),0.f,1.f);
     const FLinearColor Health=HP<=.25f?Danger:HudSignalTint;
     auto Block=[&](float x,float y,float w,float h,FLinearColor Color)
     {
@@ -402,7 +459,7 @@ void AFrontierHUD::DrawHUD()
         Block(86,y+10,228,7,Track);
         Block(86,y+10,228*FMath::Clamp(Fraction,0.f,1.f),7,Color);
     };
-    Gauge(32,TEXT("HP"),FString::Printf(TEXT("%d / %d"),FMath::Max(0,FMath::CeilToInt(P->Life)),FMath::CeilToInt(Kit.HP)),HP,Health);
+    Gauge(32,TEXT("HP"),FString::Printf(TEXT("%d / %d"),FMath::Max(0,FMath::CeilToInt(P->PilotGear->Life)),FMath::CeilToInt(Kit.HP)),HP,Health);
     Gauge(65,TEXT("EXP"),Next>0?FString::Printf(TEXT("%d / %d"),Stats.Experience,Next):TEXT("MAX"),
           Next>0?float(Stats.Experience)/Next:1.f,Gold);
     // Touch layout uses 1920x1080 units, this overlay uses 1280x720.
@@ -412,7 +469,7 @@ void AFrontierHUD::DrawHUD()
     Block(336,16,3,68,HudSignalTint);
     if (InCrew)
     {
-        const int32 Remaining=P->bShip?P->Patrol.CoopRemaining(*P):P->Field.CoopRemaining(*P);
+        const int32 Remaining=P->Shared->bShip?P->Shared->Patrol.CoopRemaining(*P):P->Shared->Field.CoopRemaining(*P);
         const FString StageLabel=P->CoopStage()>=FrontierCoopStages::Count?
             (EN?TEXT("CHECKPOINTS  3/3"):TEXT("PUNKTY KONTROLNE  3/3")):
             FString::Printf(TEXT("%s  %d/3    ·    %s  %d/3"),EN?TEXT("STAGE"):TEXT("ETAP"),P->CoopStage()+1,
@@ -423,10 +480,10 @@ void AFrontierHUD::DrawHUD()
     else Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
          Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35,MissionWidth-36,11,Ice);
     Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,MissionWidth-36,14,HudPaperTint);
-    if (!P->bShip && !P->bCheckpoint && P->Field.Optional.Num())
+    if (!P->Shared->bShip && !P->Shared->bCheckpoint && P->Shared->Field.Optional.Num())
     {
-        const auto& F=P->Field;
-        const FString Side=P->MapId==2?F.SideLabel(EN):EN?Arena.SideEN:Arena.Side;
+        const auto& F=P->Shared->Field;
+        const FString Side=P->Shared->MapId==2?F.SideLabel(EN):EN?Arena.SideEN:Arena.Side;
         const FString Progress=F.SideDone()?(EN?TEXT("DONE"):TEXT("GOTOWE")):
             FString::Printf(TEXT("%d/%d   %.0f m"),F.Progress,F.Optional.Num(),FVector::Dist(P->Feet(),F.Optional[F.Progress])*.01);
         Block(336,86,MissionWidth,32,HudPanelTint);
@@ -436,13 +493,13 @@ void AFrontierHUD::DrawHUD()
     // Keep the centre clear for the reticle, especially in the two close views.
     Block(16,102,312,46,HudPanelTint);
     Text(FString::Printf(TEXT("%s   /   %s"),*(EN?Kit.NameEN:Kit.Name),*Kit.Weapon),29,116,184,10,HudPaperTint);
-    Text(P->Reload>0 ? FString::Printf(TEXT("%.1f s"),P->Reload) : FString::Printf(TEXT("%d / %d"),P->Ammo,Kit.Capacity),
-         217,116,97,11,P->Reload>0?Gold:HudSignalTint,1);
-    const float Clock=P->PowerLeft>0?P->PowerLeft:P->PowerCooldown;
+    Text(P->PilotGear->Reload>0 ? FString::Printf(TEXT("%.1f s"),P->PilotGear->Reload) : FString::Printf(TEXT("%d / %d"),P->PilotGear->Ammo,Kit.Capacity),
+         217,116,97,11,P->PilotGear->Reload>0?Gold:HudSignalTint,1);
+    const float Clock=P->PilotGear->PowerLeft>0?P->PilotGear->PowerLeft:P->PilotGear->PowerCooldown;
     const FString Ability=EN?Kit.AbilityEN:Kit.Ability;
     const FString Status=Clock>0?FString::Printf(TEXT("%s  %.1f s"),*Ability,Clock):Ability;
-    Text(Status,29,135,182,10,P->PowerLeft>0?Gold:Ice);
-    Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),InCrew?P->CoopOwnerDeaths():P->Deaths),216,135,98,10,Ice,1);
+    Text(Status,29,135,182,10,P->PilotGear->PowerLeft>0?Gold:Ice);
+    Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),InCrew?P->CoopOwnerDeaths():P->Shared->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
     {
         FString Reading=FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS);
@@ -454,12 +511,12 @@ void AFrontierHUD::DrawHUD()
         Text(EN?TEXT("Career save failed"):TEXT("Błąd zapisu kariery"),Total-237,156,213,12,Danger,1);
     else if (P->bCareerWriteError || P->bPractice)
         Label(P->bPractice ? TEXT("Trening • bez zapisu kariery") : TEXT("Błąd zapisu kariery"),20*Scale,
-            (P->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
-    if (!InCrew && P->Life<=0)
+            (P->PilotGear->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
+    if (!InCrew && P->PilotGear->Life<=0)
     {
         // The fall is framed in the middle. Put the retry strip below the body.
         const float Mid=Total*.5f,Y=H/Scale*.5f;
-        const float Recover=FrontierRewards::Ease(P->WorldFx.DownAge/.62f);
+        const float Recover=FrontierRewards::Ease(P->Shared->WorldFx.DownAge/.62f);
         Block(0,0,Total,H/Scale,{.015f,.006f,.01f,.15f+.19f*Recover});
         Block(Mid-257,Y+192,514,58,HudPanelTint);
         const float Bar=64.f+193.f*Recover;
@@ -472,8 +529,8 @@ void AFrontierHUD::DrawHUD()
         Text(EN?TEXT("R   /   Tap to retry"):TEXT("R   /   Dotknij, aby ponowić"),Mid-240,RetryY,480,15,FLinearColor::Black,.5f);
         return;
     }
-    P->WorldFx.Draw(*P,*this);
-    if (P->RadioTime>0 && P->RadioEvent && !P->bCleared && !P->Crew.Lost)
+    P->Shared->WorldFx.Draw(*P,*this);
+    if (P->RadioTime>0 && P->RadioEvent && !P->Shared->bCleared && !P->Shared->Crew.Lost)
     {
         const auto& Radio=FrontierStory::Chapters[Arena.Id-1];
         const FrontierStory::FVoice* Voice=&Radio.Sender;
@@ -484,7 +541,7 @@ void AFrontierHUD::DrawHUD()
         const bool StoryReply=FrontierStory::Reply(P->RadioEvent);
         if(FrontierStory::Extra(P->RadioEvent))
         {
-            const auto& Event=FrontierStory::ExchangeFor(P->MapId,P->RoleIndex,P->RadioEvent);
+            const auto& Event=FrontierStory::ExchangeFor(P->Shared->MapId,P->RoleIndex,P->RadioEvent);
             const auto& Agent=Data.Classes[StoryReply?Event.Reply.Role:P->RoleIndex];
             Speaker=StoryReply || P->RadioEvent==FrontierStory::PhaseReport ?
                 (EN?Agent.NameEN:Agent.Name):FString(Event.Call.Name);
@@ -500,7 +557,7 @@ void AFrontierHUD::DrawHUD()
         FrontierStory::Split(Message,TopLine,BottomLine);
         // Offset towards movement so the right-hand jump/fire buttons stay clear.
         // Keep both subtitle lines below the live status panel at 16:9.
-        const float X=Total*.5f-(P->Crew.Status?266:312),Y=P->Crew.Status?H/Scale*.5f+217:H/Scale-201;
+        const float X=Total*.5f-(P->Shared->Crew.Status?266:312),Y=P->Shared->Crew.Status?H/Scale*.5f+217:H/Scale-201;
         const auto Accent=StoryReply || P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:HudSignalTint;
         Block(X,Y,532,73,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
         Block(X,Y,3,73,Accent);
@@ -509,9 +566,9 @@ void AFrontierHUD::DrawHUD()
         Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?46:36),500,13,HudPaperTint);
         if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+56,500,13,HudPaperTint);
     }
-    if (!P->bCleared && !P->Crew.Lost && P->RadioTime<=0 && !P->PilotSubtitle.IsEmpty())
+    if (!P->Shared->bCleared && !P->Shared->Crew.Lost && P->RadioTime<=0 && !P->PilotSubtitle.IsEmpty())
     {
-        const float X=Total*.5f-(P->Crew.Status?250:290),Y=P->Crew.Status?H/Scale*.5f+217:H/Scale-193;
+        const float X=Total*.5f-(P->Shared->Crew.Status?250:290),Y=P->Shared->Crew.Status?H/Scale*.5f+217:H/Scale-193;
         Block(X,Y,500,63,FLinearColor(.003f,.012f,.026f,.91f));
         const bool Reply=Data.Classes.IsValidIndex(P->ReplySpeaker);
         const auto& Speaker=Reply?Data.Classes[P->ReplySpeaker]:Kit;
@@ -537,7 +594,7 @@ void AFrontierHUD::DrawHUD()
     Label(Hint,20*Scale,H-34*Scale,HudPaperTint,1.1f);
     Label(InCrew?(EN?TEXT("V   View     P   Squad status"):TEXT("V   Widok     P   Status zespołu")):
         (EN?TEXT("V   View     P   Pause"):TEXT("V   Widok     P   Pauza")),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
-    if (!InCrew && (P->bShip || P->MapId==FrontierMissions::Last)) Label(P->bShip ? (EN?TEXT("M    Map 15"):TEXT("M    Mapa 15")) :
+    if (!InCrew && (P->Shared->bShip || P->Shared->MapId==FrontierMissions::Last)) Label(P->Shared->bShip ? (EN?TEXT("M    Map 15"):TEXT("M    Mapa 15")) :
         (EN?TEXT("M    Frontier ship"):TEXT("M    Statek Frontier")),W-186*Scale,H-34*Scale,HudSignalTint,1.1f);
 #endif
 }

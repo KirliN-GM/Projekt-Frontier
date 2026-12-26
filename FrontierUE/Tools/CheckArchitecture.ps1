@@ -31,7 +31,8 @@ function Read-FrontierTrace {
     if ($traces.Count -ne 1 -or $ends.Count -ne 1) {throw "Missing or duplicate mission trace in $log"}
     if ($Mode -eq 'Local' -and ([regex]::Matches($body,'FRONTIER_FLIGHT END [^\r\n]*view=1').Count -ne 2 -or
         $body.Contains('FRONTIER_HEADLESS'))) {throw "Local view inactive in $log"}
-    return $traces[0].Value+' '+$ends[0].Value
+    $score=[regex]::Matches($body,'FRONTIER_(?:MVP|CONTRIBUTION) [^\r\n]+') | ForEach-Object {$_.Value}
+    return $traces[0].Value+' '+$ends[0].Value+' '+($score -join ' ')
 }
 
 foreach ($count in $Size) {

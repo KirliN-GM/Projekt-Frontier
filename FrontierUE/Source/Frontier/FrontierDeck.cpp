@@ -40,7 +40,7 @@ void AFrontierPilot::SetupDeck()
     Deck.Destination = Preferences->Map;
     if (GetWorld()->URL.HasOption(TEXT("Launch")))
     {
-        Deck.Destination = MapId;
+        Deck.Destination = Shared->MapId;
         Deck.bSuppressFire = true;
         SetDeckOpen(false);
         BeginFlight(false);
@@ -72,8 +72,8 @@ void AFrontierPilot::OpenPause(bool bOptions)
 {
     if(CoopSize())
     {
-        Crew.Status=!Crew.Status;
-        Crew.Confirm=false;
+        Shared->Crew.Status=!Shared->Crew.Status;
+        Shared->Crew.Confirm=false;
         Pads.Clear();
         Deck.bSuppressFire=true;
         return;
@@ -81,7 +81,7 @@ void AFrontierPilot::OpenPause(bool bOptions)
     if (CanRecordCareer()) bCareerWriteError|=!Career->FlushLog();
     Deck.bPaused=true;
     Deck.Role=RoleIndex;
-    Deck.Destination=MapId;
+    Deck.Destination=Shared->MapId;
     SetDeckOpen(true);
     if (bOptions) Deck.Go(FDeckPage::Options);
 }
@@ -303,7 +303,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         break;
     case A::Home:
         Deck.Role = Deck.bPaused ? RoleIndex : Pref.Role;
-        Deck.Destination = Deck.bPaused ? (MapId) : Pref.Map;
+        Deck.Destination = Deck.bPaused ? (Shared->MapId) : Pref.Map;
         Deck.Go(P::Home);
         break;
     case A::Classes: Deck.Go(P::Classes); break;
@@ -587,7 +587,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Pref.Map = Deck.Destination;
         Pref.Role = Deck.Role;
         SaveChoices();
-        if (MapId == Deck.Destination)
+        if (Shared->MapId == Deck.Destination)
         {
             Choose(Deck.Role); // Refresh health and magazine after loadout changes too.
             SetDeckOpen(false);

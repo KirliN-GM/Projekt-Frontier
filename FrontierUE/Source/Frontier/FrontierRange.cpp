@@ -283,8 +283,8 @@ void FFrontierRange::Start(AFrontierPilot& Pilot)
         CareerBefore.Reset();
         UGameplayStatics::SaveGameToMemory(Pilot.Career.Get(),CareerBefore);
         PilotBefore=Pilot.GetActorLocation();
-        LifeBefore=Pilot.Life;
-        AmmoBefore=Pilot.Ammo;
+        LifeBefore=Pilot.PilotGear->Life;
+        AmmoBefore=Pilot.PilotGear->Ammo;
     }
 #endif
     if (!Build(Pilot))
@@ -820,8 +820,8 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
         !CareerBefore.IsEmpty() && CareerBefore==After;
     CareerBefore.Empty();
     return OK && !Active() && Room.IsEmpty() && Pilot.Deck.bOpen &&
-        Pilot.GetActorLocation().Equals(PilotBefore,.01) && Pilot.Ammo==AmmoBefore &&
-        Pilot.Life==LifeBefore && Pilot.View->GetRelativeTransform().Equals(Previous,.01) &&
+        Pilot.GetActorLocation().Equals(PilotBefore,.01) && Pilot.PilotGear->Ammo==AmmoBefore &&
+        Pilot.PilotGear->Life==LifeBefore && Pilot.View->GetRelativeTransform().Equals(Previous,.01) &&
         Pilot.View->FieldOfView==PreviousFov;
 }
 

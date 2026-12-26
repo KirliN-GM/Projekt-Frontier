@@ -564,8 +564,8 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     };
     const bool InCrew=!Editing && Pilot.CoopSize()>0;
     // A surviving squad mate has no access to the owner's quick slots.
-    const bool PersonalKits=!InCrew || Pilot.Crew.Seat[0].Id==1;
-    if(Editing || (Pilot.Life>0 && !Pilot.bCleared))
+    const bool PersonalKits=!InCrew || Pilot.Shared->Crew.Seat[0].Id==1;
+    if(Editing || (Pilot.PilotGear->Life>0 && !Pilot.Shared->bCleared))
     for (int32 I=0;I<3;++I)
     {
         const auto C=Layout.Pocket(I);
@@ -605,11 +605,11 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
     }
     Action(Key::Jump,Layout.Jump,210,310,200,163,EN?TEXT("JUMP"):TEXT("SKOK"),0,0);
     Action(Key::Dodge,Layout.Dodge,0,310,200,163,EN?TEXT("DODGE"):TEXT("UNIK"),
-           Editing?0:Pilot.PilotMotion.Remaining(),FFrontierMotion::RecoverySeconds);
+           Editing?0:Pilot.PilotGear->PilotMotion.Remaining(),FFrontierMotion::RecoverySeconds);
     Action(Key::Power,Layout.Power,310,0,280,183,EN?TEXT("SKILL"):TEXT("MOC"),
-           Editing?0:Pilot.PowerLeft>0?Pilot.PowerLeft:Pilot.PowerCooldown,
-           Editing?0:Pilot.PowerLeft>0?Pilot.Campaign.Classes[Pilot.RoleIndex].Duration:Pilot.Campaign.Classes[Pilot.RoleIndex].Cooldown);
-    if (Editing || (Pilot.SecondaryIndex!=INDEX_NONE && Pilot.Life>0 && !Pilot.bCleared))
+           Editing?0:Pilot.PilotGear->PowerLeft>0?Pilot.PilotGear->PowerLeft:Pilot.PilotGear->PowerCooldown,
+           Editing?0:Pilot.PilotGear->PowerLeft>0?Pilot.Campaign.Classes[Pilot.RoleIndex].Duration:Pilot.Campaign.Classes[Pilot.RoleIndex].Cooldown);
+    if (Editing || (Pilot.PilotGear->SecondaryIndex!=INDEX_NONE && Pilot.PilotGear->Life>0 && !Pilot.Shared->bCleared))
     {
         const float U=Layout.ButtonScale(Key::Weapon);
         const FVector2D Origin=Layout.Weapon-FVector2D(234,34)*U;
@@ -617,8 +617,8 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         DrawRect(Dim(Active?FLinearColor(.025f,.24f,.27f,.96f):Back),Origin.X,Origin.Y,468*U,68*U);
         DrawRect(Dim(Active?Aqua:Amber),Origin.X,Origin.Y,5*U,68*U);
         const FString Name=Editing?(EN?TEXT("SWITCH WEAPON"):TEXT("ZMIEŃ BROŃ")):
-            FString::Printf(TEXT("X   /   %s   %s"),Pilot.Magazines.Second?TEXT("I"):TEXT("II"),*Pilot.Holstered.Weapon);
-        const FString Rounds=Editing?TEXT("X"):FString::Printf(TEXT("%d / %d"),Pilot.Magazines.Other,Pilot.Holstered.Capacity);
+            FString::Printf(TEXT("X   /   %s   %s"),Pilot.PilotGear->Magazines.Second?TEXT("I"):TEXT("II"),*Pilot.PilotGear->Holstered.Weapon);
+        const FString Rounds=Editing?TEXT("X"):FString::Printf(TEXT("%d / %d"),Pilot.PilotGear->Magazines.Other,Pilot.PilotGear->Holstered.Capacity);
         FrontierDeck::DrawCaption(*Canvas,Name,Origin+FVector2D(19,34)*U,324*U,19.5f*U,Dim(Amber),0);
         FrontierDeck::DrawCaption(*Canvas,Rounds,Origin+FVector2D(343,34)*U,104*U,16.5f*U,Dim(White),1);
     }

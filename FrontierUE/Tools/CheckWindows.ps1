@@ -83,9 +83,9 @@ if ($PilotControls) {
         Write-Output "PASS $Name"
     }
     if (1 -in $Maps) {
-        $tests='CommandStream','TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career','SquadRules','CoopPolicy','PersonalLoot','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
+        $tests='MVP','CommandStream','TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career','SquadRules','CoopPolicy','PersonalLoot','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
         Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
-            '-ExecCmds="Automation RunTests Frontier.Data.CommandStream+Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.CoopPolicy+Frontier.Data.PersonalLoot+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
+            '-ExecCmds="Automation RunTests Frontier.Data.MVP+Frontier.Data.CommandStream+Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.CoopPolicy+Frontier.Data.PersonalLoot+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
             '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
         # A fixed timestep/benchmark suppresses UE's actual FPS limiter.
         $normalFlags=$common
@@ -213,7 +213,9 @@ if ($Route) {
             throw "Failed route $id. Check $log"
         }
         foreach ($needle in @("FRONTIER_FLIGHT END map=$id pickup=0 skipped=0","FRONTIER_ROUTE arena map=$id ",
-            "FRONTIER_FLIGHT END map=$id pickup=1 skipped=0",'FRONTIER_CREATURE rigs=42 frames=51')) {
+            "FRONTIER_FLIGHT END map=$id pickup=1 skipped=0",'FRONTIER_CREATURE rigs=42 frames=51',
+            "FRONTIER_SHARED PASS map=$id pilots=1 worlds=1 landings=1 exits=1 mvp=1",
+            "FRONTIER_MVP map=$id id=1 role=$pilot score=[0-9.]+ players=1 win=1")) {
             if ([regex]::Matches($report,$needle).Count -ne 1) {throw "Expected once: $needle"}
         }
         # Watch campaign events across respawns. Boss arrival (5) or victory

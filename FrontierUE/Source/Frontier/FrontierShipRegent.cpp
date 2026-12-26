@@ -24,9 +24,9 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
     auto StrikePilot=[&](int32 Slot,float Power,const FVector& From)
     {
         if (Slot) { P.CoopAllyDamage(Slot,Power); return; }
-        const float Before=P.Life;
+        const float Before=P.PilotGear->Life;
         Damage(P,Power);
-        if(P.Life<Before)P.WorldFx.ArmorHit(P,From,Before-P.Life);
+        if(P.PilotGear->Life<Before)P.Shared->WorldFx.ArmorHit(P,From,Before-P.PilotGear->Life);
     };
     G.Red-=Dt;
     G.Burst-=Dt;
@@ -66,7 +66,7 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
         double Nearest=TNumericLimits<double>::Max();
         for (int32 Slot=0; Slot<Team; ++Slot)
         {
-            if (Slot && !P.CoopAllyAlive(Slot)) continue;
+            if (Slot ? !P.CoopAllyAlive(Slot) : P.PilotGear->Life<=0) continue;
             const auto Body=Position(Slot);
             if (!R::HitsBolt(Shot,Length,XY(Body),Body.Z) || !Clear(Begin,Body)) continue;
             const double Along=FVector::DotProduct(Body-Begin,At(Shot.Axis,0));
@@ -78,7 +78,7 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
         Shot.Left-=Length;
         if (Wall || Contact || Shot.Left<=.1) Shot=Regent.Bolts[--Regent.ShotCount];
     }
-    if (P.Life<=0) return;
+    if (P.PilotGear->Life<=0 && Team<2) return;
 
     const float Previous=Regent.Transition;
     const float FullIntegrity=(Data.Armor+Data.HP)*FrontierCoopStages::Scale(Team);
@@ -103,7 +103,7 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
             bool Hit=false;
             for (int32 Slot=0; Slot<Team; ++Slot)
             {
-                if (Slot && !P.CoopAllyAlive(Slot)) continue;
+                if (Slot ? !P.CoopAllyAlive(Slot) : P.PilotGear->Life<=0) continue;
                 const auto Body=Position(Slot);
                 if (!Regent.HitsRam(XY(Start),Advanced,XY(Body),Body.Z) || !Clear(Start+FVector(0,0,100),Body)) continue;
                 Hit=true;
@@ -116,10 +116,10 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
         G.Burst=.12f;
         P.PlayCue(Regent.Attack==R::Rivets?TEXT("Pulse"):TEXT("OrbCast"));
         for(int32 I=0;I<Regent.ZoneCount;++I)
-            P.WorldFx.Explosion(P,At(Regent.Zones[I],92),float(R::Get(Regent.Attack).Width),true);
+            P.Shared->WorldFx.Explosion(P,At(Regent.Zones[I],92),float(R::Get(Regent.Attack).Width),true);
         for (int32 Slot=0; Slot<Team; ++Slot)
         {
-            if (Slot && !P.CoopAllyAlive(Slot)) continue;
+            if (Slot ? !P.CoopAllyAlive(Slot) : P.PilotGear->Life<=0) continue;
             const auto Body=Position(Slot);
             if (Regent.Hits(XY(Body),Body.Z) && Clear(At(Regent.Source,100),Body))
                 StrikePilot(Slot,Regent.Damage,At(Regent.Source,100));
@@ -133,7 +133,7 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
     }
 
     const int32 Priority=Team>1?P.CoopTargetSlot(G.Location):0;
-    if ((!Priority && P.RoleIndex==0 && P.PowerLeft>0) || Regent.Recoil>0) return;
+    if ((!Priority && P.RoleIndex==0 && P.PilotGear->PowerLeft>0) || Regent.Recoil>0) return;
     const auto Feet=Position(Priority);
     const auto Hero=XY(Feet);
     const FVector Gap=Feet-G.Location;

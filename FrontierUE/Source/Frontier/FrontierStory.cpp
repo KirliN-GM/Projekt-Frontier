@@ -6,10 +6,10 @@
 void AFrontierPilot::UpdateRadio(float Seconds)
 {
     using namespace FrontierStory;
-    if (Life<=0 || bCleared || Deck.bOpen || Shuttle || bPractice) return;
-    const auto& Flight=Patrol.Mission;
-    const bool SideDone=bShip?Flight.Side:Field.SideDone();
-    const bool Dead=bCheckpoint && (bShip?Flight.Cleared(4):Duel.HP<=0);
+    if (PilotGear->Life<=0 || Shared->bCleared || Deck.bOpen || Shared->Shuttle || bPractice) return;
+    const auto& Flight=Shared->Patrol.Mission;
+    const bool SideDone=Shared->bShip?Flight.Side:Shared->Field.SideDone();
+    const bool Dead=Shared->bCheckpoint && (Shared->bShip?Flight.Cleared(4):Shared->Duel.HP<=0);
     RadioTime=FMath::Max(0.f,RadioTime-Seconds);
     auto Heard=[&](int32 Id) {return (RadioHeard & (1<<Id))!=0;};
     auto Play=[&](int32 Id,float Duration)
@@ -19,34 +19,34 @@ void AFrontierPilot::UpdateRadio(float Seconds)
         RadioTime=Duration;
         SpeakRadioLine();
 #if WITH_DEV_AUTOMATION_TESTS
-        if(bCheckRun) {UE_LOG(LogTemp,Display,TEXT("FRONTIER_RADIO map=%d cue=%d"),MapId,Id);}
+        if(bCheckRun) {UE_LOG(LogTemp,Display,TEXT("FRONTIER_RADIO map=%d cue=%d"),Shared->MapId,Id);}
 #endif
     };
     if (Dead) { if(!Heard(Clear)) Play(Clear,6.f); return; }
-    if (bCheckpoint && !Heard(Boss)) { Play(Boss,3.8f); return; }
-    const bool Reached=bShip?Flight.Open(2):JobIndex>=Reports[MapId-1].Completed;
-    const int32 Stage=bShip?Patrol.Regent.Phase:Duel.Phase;
+    if (Shared->bCheckpoint && !Heard(Boss)) { Play(Boss,3.8f); return; }
+    const bool Reached=Shared->bShip?Flight.Open(2):Shared->JobIndex>=Reports[Shared->MapId-1].Completed;
+    const int32 Stage=Shared->bShip?Shared->Patrol.Regent.Phase:Shared->Duel.Phase;
     if(!Preferences->bCrewReplies)
     {
         // Turning a channel back on must not replay old events.
         if(Reached) RadioHeard|=1<<FieldReport;
-        if(bCheckpoint && Stage>=2) RadioHeard|=1<<PhaseReport;
+        if(Shared->bCheckpoint && Stage>=2) RadioHeard|=1<<PhaseReport;
         if(Extra(RadioEvent)){RadioEvent=None;RadioTime=0;}
     }
-    if(RadioTime>0 || Patrol.Panel!=INDEX_NONE)return;
-    if(!bCheckpoint && !Heard(Signal)) { Play(Signal,5.25f); return; }
+    if(RadioTime>0 || Shared->Patrol.Panel!=INDEX_NONE)return;
+    if(!Shared->bCheckpoint && !Heard(Signal)) { Play(Signal,5.25f); return; }
     const int32 Next=Preferences->bCrewReplies ?
-        FollowUp(bCheckpoint,Stage,Reached,RadioEvent,RadioHeard) : None;
+        FollowUp(Shared->bCheckpoint,Stage,Reached,RadioEvent,RadioHeard) : None;
     if(Next!=None)
     {
         Play(Next,Reply(Next)?2.4f:4.2f);
         return;
     }
-    if (!bCheckpoint)
+    if (!Shared->bCheckpoint)
     {
         if (SideDone && !Heard(Receipt)) Play(Receipt,6.5f);
         else if (!Heard(Answer) && !Heard(FieldResponse)) Play(Answer,4.7f);
-        else if (!SideDone && !Heard(Request) && !Campaign.Maps[MapId-1].Request.IsEmpty()) Play(Request,8.f);
+        else if (!SideDone && !Heard(Request) && !Campaign.Maps[Shared->MapId-1].Request.IsEmpty()) Play(Request,8.f);
     }
 }
 

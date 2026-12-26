@@ -95,21 +95,21 @@ void AFrontierPilot::UpdatePose(float Seconds,const FFrontierMotion::FStep& Step
         FParse::Value(FCommandLine::Get(),TEXT("FrontierDeathView="),Mode);
         Preferences->ViewMode=FMath::Clamp(Mode,0,2);
     }
-    if(DeathAudit && FrameIndex==36 && Life>0)
+    if(DeathAudit && FrameIndex==36 && PilotGear->Life>0)
     {
-        Life=0;
-        PilotMotion.Stop();
+        PilotGear->Life=0;
+        PilotGear->PilotMotion.Stop();
         GetCharacterMovement()->DisableMovement();
-        WorldFx.ArmorHit(*this,Feet()+GetActorForwardVector()*420.+GetActorRightVector()*185.+FVector(0,0,120),60.f);
+        Shared->WorldFx.ArmorHit(*this,Feet()+GetActorForwardVector()*420.+GetActorRightVector()*185.+FVector(0,0,120),60.f);
     }
 #endif
-    const bool Rolling=Life>0 && PilotMotion.Dodging();
+    const bool Rolling=PilotGear->Life>0 && PilotGear->PilotMotion.Dodging();
     const bool Heavy=RoleIndex==4 || RoleIndex==5;
     const auto* Move=GetCharacterMovement();
     const FVector Local=GetActorQuat().UnrotateVector(GetVelocity());
     const float TurnRate=Seconds>0.f ? FMath::Clamp(Step.TurnDegrees/(Seconds*FFrontierMotion::TurnRate),-1.f,1.f) : 0.f;
     Gait.Advance(Seconds,float(Local.X),float(Local.Y),float(Local.Size2D()),Move->MaxWalkSpeed,
-        TurnRate,Life<=0 || Move->IsMovingOnGround(),Rolling,Heavy,Reload,
+        TurnRate,PilotGear->Life<=0 || Move->IsMovingOnGround(),Rolling,Heavy,PilotGear->Reload,
         float(Local.Z)/FFrontierMotion::JumpSpeedCm);
     if (Rolling && (Step.X!=0.f || Step.Y!=0.f))
     {
@@ -117,7 +117,7 @@ void AFrontierPilot::UpdatePose(float Seconds,const FFrontierMotion::FStep& Step
         Gait.RollX=float(Along.X);
         Gait.RollY=float(Along.Y);
     }
-    const FrontierBodyMotion::FRoll Roll(Rolling?PilotMotion.Progress():0.,Gait.RollX,Gait.RollY,Heavy);
+    const FrontierBodyMotion::FRoll Roll(Rolling?PilotGear->PilotMotion.Progress():0.,Gait.RollX,Gait.RollY,Heavy);
     const float Tuck=float(Roll.Tuck);
     FQuat Fold=FQuat::Identity;
     const double Lowering=Roll.Sink;
@@ -129,9 +129,9 @@ void AFrontierPilot::UpdatePose(float Seconds,const FFrontierMotion::FStep& Step
     Suit->SetRelativeLocationAndRotation(Fold.RotateVector(FVector(0,0,-98))-FVector(0,0,Lowering),Fold);
     BreathPhase+=Seconds;
     BarrelAngle=FMath::Fmod(BarrelAngle+Seconds*1280.f*Gait.Spin,360.f);
-    SuitRig.Solve(*this,Gait,Seconds,BreathPhase,Tuck,AimPitch,BarrelAngle,Life>0?Reload:0.f,Life>0 && bEyes,false);
+    SuitRig.Solve(*this,Gait,Seconds,BreathPhase,Tuck,AimPitch,BarrelAngle,PilotGear->Life>0?PilotGear->Reload:0.f,PilotGear->Life>0 && bEyes,false);
 #if WITH_DEV_AUTOMATION_TESTS
-    if(DeathAudit && Life<=0)SuitRig.VerifyDeath(*this);
+    if(DeathAudit && PilotGear->Life<=0)SuitRig.VerifyDeath(*this);
 #endif
 }
 
@@ -141,12 +141,12 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     using namespace FrontierRig;
     if(!Portrait && !bCompanion)
     {
-        if(Pilot.Life>0)
+        if(Pilot.PilotGear->Life>0)
         {
             if(Death)EndDeath(Pilot);
             LastVelocity=Pilot.GetVelocity();
         }
-        else if(Death && Pilot.WorldFx.DownAge>=.18f)
+        else if(Death && Pilot.Shared->WorldFx.DownAge>=.18f)
         {
             DeathPose(Pilot,nullptr);
             return;
@@ -161,17 +161,17 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const auto& Weapon=Pilot.Campaign.Classes[ClassId];
     auto Phase=FrontierAvatarMotion::Phase(ReloadTime,Weapon.Reload);
     const auto Stance=FrontierAvatarMotion::Stance(ClassId,bOptical);
-    const double Collapse=!Portrait && !bCompanion && Pilot.Life<=0?
-        FrontierReaction::Smooth(Pilot.WorldFx.DownAge/(Heavy?.54f:.36f)):0.;
-    const FrontierBodyMotion::FFall Fall(!Portrait && !bCompanion && Pilot.Life<=0?
-        Pilot.WorldFx.DownAge/(Heavy?1.07:.66):0.);
-    const double HurtSide=Pilot.WorldFx.DownSide*Collapse;
-    const FrontierBodyMotion::FRoll Dodge(Tuck>0 ? Pilot.PilotMotion.Progress():0.,Gait.RollX,Gait.RollY,Heavy);
+    const double Collapse=!Portrait && !bCompanion && Pilot.PilotGear->Life<=0?
+        FrontierReaction::Smooth(Pilot.Shared->WorldFx.DownAge/(Heavy?.54f:.36f)):0.;
+    const FrontierBodyMotion::FFall Fall(!Portrait && !bCompanion && Pilot.PilotGear->Life<=0?
+        Pilot.Shared->WorldFx.DownAge/(Heavy?1.07:.66):0.);
+    const double HurtSide=Pilot.Shared->WorldFx.DownSide*Collapse;
+    const FrontierBodyMotion::FRoll Dodge(Tuck>0 ? Pilot.PilotGear->PilotMotion.Progress():0.,Gait.RollX,Gait.RollY,Heavy);
     const FrontierBodyMotion::FFlight Flight(Gait.Vertical,Gait.Air*(1.-Collapse)*(1.-Tuck));
     const double Age=Gait.TimeSinceShot();
     const auto& Signal=FrontierOperatorAction::Signals[ClassId];
-    double Activation=!bCompanion && !Portrait && Pilot.PowerLeft>0 && Pilot.Life>0 && !Pilot.Shuttle ?
-        FMath::Max(0.,double(Weapon.Duration-Pilot.PowerLeft)) : -1.;
+    double Activation=!bCompanion && !Portrait && Pilot.PilotGear->PowerLeft>0 && Pilot.PilotGear->Life>0 && !Pilot.Shared->Shuttle ?
+        FMath::Max(0.,double(Weapon.Duration-Pilot.PilotGear->PowerLeft)) : -1.;
 #if WITH_DEV_AUTOMATION_TESTS
     // Sample the real pose solver at fixed keyframes without modifying the
     // weapon, ability timer, inputs or player saves in an automated run.
@@ -260,9 +260,9 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         Ankle[I]=FVector(Depth+AirBoot.X-Tuck*11.+S*11.*Dodge.Lead-Collapse*(11.+S*5.)-7.*S*HurtSide,
             S*(Lateral+(Wide ? 6.8-3.4*Walk : 0.)+2.8*Flight.Blend+6.*Collapse),
             Floor+Lift+AirBoot.Z+35.*Tuck+S*5.*Dodge.Lead+Fall.Knee*(6.+4.*S));
-        const bool Contact=!bCompanion && !Portrait && !FirstPerson && !Pilot.Shuttle && Pilot.Life>0 && Seconds>0 && Ground>.6 &&
+        const bool Contact=!bCompanion && !Portrait && !FirstPerson && !Pilot.Shared->Shuttle && Pilot.PilotGear->Life>0 && Seconds>0 && Ground>.6 &&
             Pilot.GetCharacterMovement()->IsMovingOnGround();
-        const bool Hold=Contact && !Pilot.PilotMotion.Dodging() && Walk>.02 && Support.Anchor>0.;
+        const bool Hold=Contact && !Pilot.PilotGear->PilotMotion.Dodging() && Walk>.02 && Support.Anchor>0.;
         const FVector Heading=FRotator(0,Yaw,0).Vector();
         if (Hold)
         {
@@ -283,7 +283,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
             }
         }
         Planted[I]=Hold;
-        if (!Portrait && Pilot.Shuttle)
+        if (!Portrait && Pilot.Shared->Shuttle)
         {
             // The cutscene suit is away from its capsule. Use the actual ramp at
             // heel and toe instead of a physics query at the player's spawn.
@@ -497,7 +497,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         }
     }
 #endif
-    if(!Portrait && !bCompanion && Pilot.Life<=0)
+    if(!Portrait && !bCompanion && Pilot.PilotGear->Life<=0)
     {
         DeathPose(Pilot,Pose);
         return;

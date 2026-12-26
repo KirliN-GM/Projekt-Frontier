@@ -39,7 +39,7 @@ void AFrontierPilot::PaceDeck(bool Active)
     if (!bDeckLimited && RestFPS>=AwakeFPS) return;
     const double Now=FPlatformTime::Seconds();
     const bool Defending=Deck.Page==FrontierDeck::EPage::Base && Deck.BaseTab==2 && !Deck.Raid.Done();
-    const bool FullMenu=Deck.bOpen && !Deck.bTravel && !Range.Active() && !Shuttle && !Defending;
+    const bool FullMenu=Deck.bOpen && !Deck.bTravel && !Range.Active() && !Shared->Shuttle && !Defending;
     if (Active || !FullMenu) DeckActiveUntil=Now+FrontierMobile::DeckGraceSeconds;
     // Slate covers keyboard, touch and controllers. A held drag also counts as
     // interaction when the finger has stopped moving for several seconds.
@@ -311,7 +311,7 @@ void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
     if (RestoreGraphics) RestoreGraphics();
     SuitRig.ClosePreview();
     Lobby.Close();
-    CrewWithdraw();
+    if (Shared && Shared->Director.Get()==this) CrewWithdraw();
     Super::EndPlay(Reason);
 }
 

@@ -104,7 +104,7 @@ void AFrontierPilot::SpeakRadioLine()
     USoundWaveProcedural* Wave=nullptr;
     if(Scripted)
     {
-        const auto& Cue=FrontierStory::ExchangeFor(MapId,RoleIndex,RadioEvent).Reply;
+        const auto& Cue=FrontierStory::ExchangeFor(Shared->MapId,RoleIndex,RadioEvent).Reply;
         Voice.StoryEnglish=Preferences->bEnglish;
         if(!FrontierStory::Reply(RadioEvent))
         {
@@ -122,7 +122,7 @@ void AFrontierPilot::SpeakRadioLine()
     else
     {
         Voice.StoryBank={};
-        if(!Voice.Load(MapId))return;
+        if(!Voice.Load(Shared->MapId))return;
         Wave=Voice.Queue(this,RadioEvent);
     }
     if(Wave)
@@ -139,10 +139,10 @@ void AFrontierPilot::SpeakRadioLine()
                 Voice.Pilot.Director.Gap=FMath::Max(Voice.Pilot.Director.Gap,RadioTime+2.f);
 #if WITH_DEV_AUTOMATION_TESTS
                 if(bMenuProbe && Player->IsPlaying())
-                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_EVENT_AUDIO PASS map=%d cue=%d"),MapId,RadioEvent);
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_EVENT_AUDIO PASS map=%d cue=%d"),Shared->MapId,RadioEvent);
 #endif
             }
-            else UE_LOG(LogTemp,Display,TEXT("FRONTIER_VOICE en map=%d cue=%d"),MapId,RadioEvent);
+            else UE_LOG(LogTemp,Display,TEXT("FRONTIER_VOICE en map=%d cue=%d"),Shared->MapId,RadioEvent);
         }
     }
 }
@@ -174,14 +174,14 @@ void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
 void AFrontierPilot::TickVoice()
 {
     ReplySpeaker=INDEX_NONE;
-    if(FrontierStory::Extra(RadioEvent) && (Life<=0 || bCleared || !Preferences->bCrewReplies))
+    if(FrontierStory::Extra(RadioEvent) && (PilotGear->Life<=0 || Shared->bCleared || !Preferences->bCrewReplies))
     {
         if(RadioVoice){RadioVoice->Stop(); RadioVoice->StoryBank={};}
         RadioTime=0;
         RadioEvent=FrontierStory::None;
     }
-    const bool InMission=!Deck.bOpen && !Deck.bPaused && Life>0 && !bCleared &&
-        !Shuttle && !bPractice && !Range.Active();
+    const bool InMission=!Deck.bOpen && !Deck.bPaused && PilotGear->Life>0 && !Shared->bCleared &&
+        !Shared->Shuttle && !bPractice && !Range.Active();
     if(!RadioVoice && !InMission)return;
     if(bCheckRun || !FFrontierVoice::Audible(Preferences) ||
 #if WITH_DEV_AUTOMATION_TESTS
@@ -204,7 +204,7 @@ void AFrontierPilot::TickVoice()
     }
     const float Dt=GetWorld()->GetDeltaSeconds();
     const bool Options=Deck.bOpen && Deck.Page==FrontierDeck::EPage::Options;
-    const bool Free=InMission && RadioTime<=0 && Patrol.Panel==INDEX_NONE;
+    const bool Free=InMission && RadioTime<=0 && Shared->Patrol.Panel==INDEX_NONE;
     auto& Chatter=RadioVoice->Pilot;
     Chatter.Update(Dt,Options,Free,Options?Deck.Role:RoleIndex,Preferences->bEnglish,
         Preferences->PilotVoice,Gain,PilotSubtitle);
@@ -216,8 +216,8 @@ void AFrontierPilot::TickVoice()
         Chatter.Director.Tracking=false;
         return;
     }
-    const FrontierPilotVoice::FSnapshot State{Life,Defeated.Num(),Ammo,PowerLeft>0,Reload>0,
-        PilotMotion.Dodging(),Magazines.Second};
+    const FrontierPilotVoice::FSnapshot State{PilotGear->Life,Shared->Defeated.Num(),PilotGear->Ammo,PilotGear->PowerLeft>0,PilotGear->Reload>0,
+        PilotGear->PilotMotion.Dodging(),PilotGear->Magazines.Second};
     const int32 Line=Chatter.Director.Advance(State,Dt,Free && Chatter.Remaining<=0 && !Chatter.Exchange.Next.Valid());
     if(Line!=INDEX_NONE)
     {
