@@ -20,7 +20,7 @@ static partial class ColonyBake
     static int Sector(float z)=>Map==2?z<44?0:z<94?1:z<155?2:z<207?3:4:
         Clamp(FloorToInt(z/50),0,ColonyPath.Count-1);
 
-    readonly record struct Solid(Vector3 At,Vector3 Size,float Yaw,float Pitch,bool Ground)
+    readonly record struct Solid(Vector3 At,Vector3 Size,float Yaw,float Pitch,bool Ground,string Label="")
     {
         public bool Touch(Vector3 p,float radius)
         {
@@ -41,7 +41,7 @@ static partial class ColonyBake
             var forward=c.transform.forward;
             float yaw=Atan2(forward.x,forward.z)*Rad2Deg;
             float pitch=MathF.Asin(Clamp(forward.y,-1,1))*Rad2Deg;
-            list.Add(new(p,c.size,yaw,pitch,c.gameObject.layer==2));
+            list.Add(new(p,c.size,yaw,pitch,c.gameObject.layer==2,c.gameObject.name));
         }
         // Box sweeps also work on mobile with runtime triangle cooking disabled.
         // Match every consecutive pair of metre stations from the collision ribbon.

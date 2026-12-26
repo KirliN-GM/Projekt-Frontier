@@ -2,7 +2,7 @@
 
 Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
 
-**Następny krok** to trwałe identyfikatory przeciwników, bram, terminali i elementów zniszczalnych. Należy odtworzyć ten sam stan po zmianie kolejności tworzenia obiektów na obu piętrach. Obecne odwołania do obiektów działają w czasie jednej lokalnej misji.
+**Następnym krokiem jest punkt A5.** Należy przenieść ostateczną ocenę strzału, ruchu i użycia przedmiotów do wspólnej symulacji po stronie serwera. Podstawą są klucze obiektów i lokalne odtwarzanie stanu z A4. Pełne wznowienie sesji i przywrócenie graczy pozostają w punkcie 11.
 
 ## Co już mamy
 
@@ -25,7 +25,7 @@ Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Pl
 | 4 | Nadać trwałe identyfikatory przeciwnikom, kontenerom i interakcjom. Zastąpić rozpoznawanie niskich brył po wymiarach jawnym typem przy eksporcie. | Dwie instancje tej samej wersji danych tworzą ten sam spis obiektów. Odtworzenie zapisanego stanu nie przywraca wysadzonych beczek ani niewidzialnych kolizji. |
 | 5 | Ujednolicić rozstrzyganie walki. Walidować klasę, broń, zasięg, szybkostrzelność, amunicję, osłony, skok, unik, zdolności, leczenie i eksplozje. | Ten sam scenariusz działa przy różnych FPS. Serwer będzie mógł zweryfikować trafienie z kierunku strzału. Efekt ragdoll nie zmienia pozycji kapsuły, wyniku ani listy trafień. |
 | 6 | Zaprojektować rozliczenie ekwipunku i kont. Oddzielić profil treningowy i lokalny od przyszłego postępu online. | Identyfikator misji i gracza pozwala powtórzyć zapis po zerwaniu połączenia. Nagroda, XP i waluta trafiają do profilu raz. Zużyta apteczka znika raz. Konflikt rewizji lub błąd zapisu nie duplikuje nagród. |
-| 7 | Zmierzyć przeżywalność sześciu klas i wpływ apteczek. Proponuję 1000 par prób na każdą klasę przy identycznych zestawach map, poziomów, ekwipunku i zachowaniach. | Osobno są wyniki świeżego profilu i rozwiniętej kariery, śmierci na próbę, ukończenia, czas zabijania, wykorzystane i zmarnowane leczenie oraz zużycie przy bossie. Oceniamy też różnice między metodami celowania. |
+| 7 | Zmierzyć skuteczność sześciu klas zgodnie z rolą oraz wpływ apteczek. Zaplanowano 1000 par prób na każdą klasę przy identycznych zestawach map, poziomów, ekwipunku i zachowaniach. | Osobno są wyniki świeżego profilu i rozwiniętej kariery, śmierci na próbę, ukończenia, czas zabijania, wykorzystane i zmarnowane leczenie oraz zużycie przy bossie. Oceniamy także metody celowania, skuteczne leczenie i wkład w cele drużyny. Celowo utrzymujemy niższe obrażenia Medyka od Tytana i Szturmowca oraz przewagę Medyka nad Tytanem w przeżywalności. Równe DPS i liczby śmierci nie są celem. |
 | 8 | Ustalić budżet mobilny pomiarem na urządzeniach. Obciążyć najcięższy widok, bossa, wiele jednoczesnych trafień, transport, zapis apteczki i upadek. | Są czasy CPU i GPU, 95. i 99. percentyl czasu klatki, pamięć, zużycie baterii oraz termika po 20 minutach. Punkt wyjścia to 30 FPS na słabszym telefonie i 60 na mocniejszym. Podgląd mobilny na PC tego nie potwierdza. |
 
 Punkty 1–6 blokują miarodajny prototyp ze wspólnym stanem. Pomiary 7–8 warto zacząć od razu i powtarzać po podłączeniu drugiego gracza. Brak wersji sklepowej ani kompletu dodatków kosmetycznych nie blokuje prototypu.

@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierMotion.h"
 
 // Centimetres. Weapons and cameras use the real hull. Only a character sees
 // the guard above structural walls, so a jump cannot turn one into a step.
@@ -8,53 +9,41 @@ namespace FrontierTraversal
     constexpr double GuardHeight=800.;
     constexpr double Overlap=2.;
     constexpr double NaturalWall=500.;
-    // At 7.7625 m/s, a 0.7 s jump and the capsule radius fit under 6 m.
-    constexpr double JumpReach=600.;
+    constexpr double MaxRise=FFrontierMotion::JumpHeightCm;
+    // Include a descending jump from the highest (720 cm) route, both
+    // capsule edges and the 35% sprint. Only used at map construction.
+    constexpr double JumpReach=900.;
 
     constexpr bool NeedsGuard(double Top,double Floor,bool Walkable=false)
     {
         // Movable props. Their own module removes the guard with the hull.
-        return !Walkable && Top-Floor>CoverHeight+.01 && Top-Floor<NaturalWall;
+        return (!Walkable || Top-Floor>MaxRise) && Top-Floor>CoverHeight+.01 && Top-Floor<NaturalWall;
     }
 
-    enum class ESurface { Ground, LowObstacle, Fixed };
+    enum class ESurface { Ground, LowObstacle, Fixed, RaisedDeck, DeckSupport };
 
-    // FCO5 retained the Unity Ground layer but stripped the individual names
-    // of the other colliders. Identify *vaultable* footprints in centimetres
-    // in the source local frame (before yaw). New structures default to fixed.
-    constexpr ESurface Surface(int Map,double Depth,double Width,double Height,double Top,
-                               double Floor,bool Ground=false,bool Slope=false)
+    // A thin elevated deck at Z=450 is walkable. A 450 cm tall block is
+    // never a platform, even if its metadata or local route height is wrong.
+    constexpr ESurface Surface(ESurface Authored,double Top,double Floor,bool Slope,double Height)
     {
-        if (Ground || (Map==1 && Slope)) return ESurface::Ground;
-        const auto Matches=[=](int D,int W,int H)
-        {
-            return int(Depth+.5)==D && int(Width+.5)==W && int(Height+.5)==H;
-        };
-        // Ship floors, the 90 cm boarding dais and raised 180 cm cargo deck.
-        // Do not treat the five thin 100/110 cm rails as part of the floor.
-        if (Map==1 && (Top<=.01 || Matches(600,1200,90) || Matches(1200,2800,14)))
-            return ESurface::Ground;
-        if (Top-Floor>CoverHeight+.01 || Slope) return ESurface::Fixed;
-        switch (Map)
-        {
-        case 11: // RusthavenRooms: cots, cargo, tyres, tables and rubble
-            if (Matches(210,104,69) || Matches(103,104,64) || Matches(103,104,128) ||
-                Matches(86,86,79) || Matches(103,105,86) || Matches(176,104,74))
-                return ESurface::LowObstacle;
-            break;
-        case 12: // HeliosFurnishings: beds, parcels, tables and stools
-            if (Matches(240,122,102) || Matches(258,225,96) || Matches(251,226,102) ||
-                Matches(225,224,100) || Matches(54,50,98))
-                return ESurface::LowObstacle;
-            break;
-        case 14: // NeonShops: cafe tables, not fixed counters or bollards
-            if (Matches(106,106,96)) return ESurface::LowObstacle;
-            break;
-        case 15: // PolarStation: snow barriers, not machinery or shelter wings
-            if (Matches(102,314,130)) return ESurface::LowObstacle;
-            break;
-        }
+        // A support still needs a matching deck directly above it, otherwise
+        // its caller treats it like a wall.
+        if (Authored==ESurface::DeckSupport && !Slope && Height>0) return ESurface::DeckSupport;
+        if (!(Height>0 && Height<=MaxRise)) return ESurface::Fixed;
+        if (Authored==ESurface::Ground || Authored==ESurface::RaisedDeck) return Authored;
+        if (Authored==ESurface::LowObstacle && !Slope && Height<=CoverHeight+.01 && Top-Floor<=CoverHeight+.01)
+            return ESurface::LowObstacle;
         return ESurface::Fixed;
+    }
+
+    // Horizontal gaps between the world AABBs of a wall and a launch
+    // surface may be negative if their projections overlap.
+    constexpr bool ReachableFromDeck(double WallTop,double DeckTop,double GapX,double GapY)
+    {
+        if (WallTop-DeckTop>=NaturalWall) return false;
+        const double X=GapX>0 ? GapX : 0.;
+        const double Y=GapY>0 ? GapY : 0.;
+        return X*X+Y*Y<=JumpReach*JumpReach;
     }
 
     // A six-metre wall above its midpoint may be reachable from an uphill

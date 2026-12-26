@@ -1,5 +1,6 @@
 #include "FrontierColony.h"
 #include "FrontierTraversal.h"
+#include "FrontierTerrain.h"
 #include "FrontierWorld.h"
 #include "FrontierData.h"
 #include "FrontierHabitatView.h"
@@ -18,6 +19,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #endif
@@ -237,34 +239,67 @@ bool LoadMap(int32 MapId,TArray<uint8>& Out)
     return FCompression::UncompressMemory(NAME_Zlib,Out.GetData(),Size,Bytes.GetData()+In.Pos,Bytes.Num()-In.Pos);
 }
 
+FVector WorldHalfExtent(const FTransform& Shape)
+{
+    const FVector Half=Shape.GetScale3D().GetAbs()*50.;
+    const auto Rotation=Shape.GetRotation();
+    return Rotation.GetAxisX().GetAbs()*Half.X + Rotation.GetAxisY().GetAbs()*Half.Y +
+           Rotation.GetAxisZ().GetAbs()*Half.Z;
+}
+
+FrontierTraversal::ESurface HullType(const FTransform& Shape,int32 MapId,bool Ground)
+{
+    const auto Centre=Shape.GetLocation();
+    const double Floor=MapId==1 ? 0. : FFrontierColony::Route(MapId,Centre.X*.01).Z;
+    const auto Kind=FrontierTerrain::Lookup(MapId,Centre.X,Centre.Y,Centre.Z,Ground);
+    const double Thickness=Shape.GetScale3D().Z*100.;
+    return FrontierTraversal::Surface(Kind,Centre.Z+WorldHalfExtent(Shape).Z,Floor,
+        Shape.GetRotation().GetAxisZ().Z<.99999,Thickness);
+}
+
 // One invisible instance batch per world. These volumes are queried by the
 // character capsule only, including swept rolls and class rushes.
 void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransform>& Solids,
-                  const TArray<FTransform>& Decks)
+                  const TArray<FrontierTraversal::ESurface>& Types)
 {
     using namespace FrontierTraversal;
     TArray<FTransform> Limits;
     const FSurvey* Path=Survey(MapId);
-    int32 Low=0,FixedLow=0,Slopes=0,Supports=0;
-    for (const FTransform& Solid : Solids)
+    int32 Low=0,FixedLow=0,Slopes=0,Supports=0,Raised=0;
+    TArray<FBox> Launches;
+    TArray<FTransform> Decks;
+    for (int32 I=0;I<Solids.Num();++I)
     {
-        const FVector Centre=Solid.GetLocation(), Size=Solid.GetScale3D();
-        const double Top=Centre.Z+50.*Size.Z;
-        const double Floor=MapId==1 ? 0. : FFrontierColony::Route(MapId,Centre.X*.01).Z;
-        const auto Kind=Surface(MapId,Size.X*100.,Size.Y*100.,Size.Z*100.,Top,Floor);
-        if (Kind==ESurface::Ground) continue;
+        if (Types[I]!=ESurface::RaisedDeck && !(MapId==1 && Types[I]==ESurface::Ground)) continue;
+        const auto& Deck=Solids[I];
+        const FVector Centre=Deck.GetLocation(), Half=WorldHalfExtent(Deck);
+        if (Centre.Z+Half.Z>1.) Launches.Emplace(Centre-Half,Centre+Half);
+        if (Types[I]==ESurface::RaisedDeck && Deck.GetRotation().GetAxisZ().Z>=.99999) Decks.Add(Deck);
+    }
+    for (int32 I=0;I<Solids.Num();++I)
+    {
+        const auto Kind=Types[I];
+        if (Kind==ESurface::Ground || Kind==ESurface::RaisedDeck) continue;
         if (Kind==ESurface::LowObstacle) { ++Low; continue; }
+        const FTransform& Solid=Solids[I];
+        const FVector Centre=Solid.GetLocation(), Size=Solid.GetScale3D();
+        const FVector Extent=WorldHalfExtent(Solid);
+        const double Top=Centre.Z+Extent.Z;
+        const double Floor=MapId==1 ? 0. : FFrontierColony::Route(MapId,Centre.X*.01).Z;
         if (Top-Floor>=NaturalWall)
         {
-            const auto Axis=Solid.GetRotation().GetAxisX();
-            const double HalfX=(FMath::Abs(Axis.X)*Size.X+FMath::Abs(Axis.Y)*Size.Y)*50.;
-            if (!Path || !ReachableFromSlope(Top,Centre.X,HalfX,Path->Centre.Num(),
-                [Path](int I){return Path->Centre[I].Y;})) continue;
-            ++Slopes;
+            if (Path && ReachableFromSlope(Top,Centre.X,Extent.X,Path->Centre.Num(),
+                [Path](int Station){return Path->Centre[Station].Y;})) ++Slopes;
+            else if (Launches.ContainsByPredicate([&](const FBox& Launch)
+            {
+                const FVector Gap=(Centre-Launch.GetCenter()).GetAbs()-Launch.GetExtent()-Extent;
+                return ReachableFromDeck(Top,Launch.Max.Z,Gap.X,Gap.Y);
+            })) ++Raised;
+            else continue;
         }
         // Upper decks on the late routes have columns ending just under the
         // grating. Extending those columns would block the playable walkway.
-        if (Decks.ContainsByPredicate([&](const FTransform& Deck)
+        if (Kind==ESurface::DeckSupport && Decks.ContainsByPredicate([&](const FTransform& Deck)
         {
             const FVector Local=Deck.GetRotation().UnrotateVector(Centre-Deck.GetLocation());
             const FVector Half=Deck.GetScale3D()*50.;
@@ -293,8 +328,8 @@ void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransf
     Walls->CanCharacterStepUpOn=ECB_No;
     Walls->AddInstances(Limits,false,false,false);
     Walls->RegisterComponent();
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_WALL_GUARDS map=%d count=%d fixedLow=%d vaultable=%d uphill=%d supports=%d"),
-        MapId,Limits.Num(),FixedLow,Low,Slopes,Supports);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_WALL_GUARDS map=%d count=%d fixedLow=%d vaultable=%d uphill=%d supports=%d raised=%d"),
+        MapId,Limits.Num(),FixedLow,Low,Slopes,Supports,Raised);
 }
 
 bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
@@ -303,8 +338,9 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
     if(!Box)return false;
     const int32 Count=In.Int();
     if(Count<20||Count>4096)return false;
-    TArray<FTransform> Transforms;
-    TArray<FTransform> Solids,Decks;
+    TArray<FTransform> Transforms,Solids;
+    TArray<FrontierTraversal::ESurface> Types;
+    Types.Reserve(Count);
     Transforms.Reserve(Count);
     for(int32 I=0;I<Count;I++)
     {
@@ -313,10 +349,19 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
         const int32 Ground=In.Int();
         if(!In.bOK||Size.GetMin()<=0||Size.GetMax()>700.||Ground<0||Ground>1)return false;
         Transforms.Emplace(FRotator(Pitch,Yaw,0),Centre,Size);
-        if (Pitch==0.f && !Ground) Solids.Add(Transforms.Last());
-        if (Pitch==0.f && Ground && Size.Z<=.5) Decks.Add(Transforms.Last());
+        Types.Add(HullType(Transforms.Last(),MapId,Ground!=0));
+        // Habitat decorates solid faces only. Keep the floor and ramps bare.
+        if (View && Pitch==0.f && !Ground) Solids.Add(Transforms.Last());
+    }
+    if (!FrontierTerrain::MatchesSurvey(MapId,In.Bytes.GetData(),In.Pos))
+    {
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_STALE_TERRAIN map=%d. Re-export terrain types before packaging."),MapId);
+        return false;
     }
     auto* Hull=Piece<UInstancedStaticMeshComponent>(Site);
+#if WITH_DEV_AUTOMATION_TESTS
+    Hull->ComponentTags.Add(TEXT("FrontierTraversalHull"));
+#endif
     Hull->SetMobility(EComponentMobility::Static);
     Hull->SetStaticMesh(Box);
     Hull->SetCanEverAffectNavigation(false);
@@ -327,7 +372,7 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
     Hull->SetCollisionProfileName(TEXT("BlockAll"));
     Hull->AddInstances(Transforms,false,false,false);
     Hull->RegisterComponent();
-    ProtectWalls(Site,Box,MapId,Solids,Decks);
+    ProtectWalls(Site,Box,MapId,Transforms,Types);
 
     constexpr uint32 RGB[]={0,0xFF6522,0x57FFC0,0x48DFFF,0xFF53D7,0xFFCE68,0xEBF6FF};
     UMaterialInterface* Materials[UE_ARRAY_COUNT(RGB)]={};
@@ -415,17 +460,21 @@ void FFrontierColony::ProtectShip(UWorld& World)
     auto* Box=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     if (!Box) return;
     TArray<FTransform> Solids;
+    TArray<FrontierTraversal::ESurface> Types;
     for (TActorIterator<AActor> It(&World);It;++It)
     {
         auto* Hull=It->FindComponentByClass<UInstancedStaticMeshComponent>();
         if (!Hull || !Hull->IsQueryCollisionEnabled() || Hull->GetStaticMesh()!=Box ||
             Hull->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) continue;
+#if WITH_DEV_AUTOMATION_TESTS
+        Hull->ComponentTags.AddUnique(TEXT("FrontierTraversalHull"));
+#endif
         for (int32 I=0;I<Hull->GetInstanceCount();++I)
         {
             FTransform Shape;
             if (!Hull->GetInstanceTransform(I,Shape,true)) continue;
-            if (Shape.GetRotation().GetAxisZ().Z<.99999) continue;
             Solids.Add(Shape);
+            Types.Add(FrontierColony::HullType(Shape,1,false));
         }
     }
     if (Solids.IsEmpty()) return;
@@ -435,7 +484,7 @@ void FFrontierColony::ProtectShip(UWorld& World)
         Root->SetMobility(EComponentMobility::Static);
         Site->SetRootComponent(Root);
         Root->RegisterComponent();
-        FrontierColony::ProtectWalls(*Site,Box,1,Solids,{});
+        FrontierColony::ProtectWalls(*Site,Box,1,Solids,Types);
     }
 }
 
@@ -444,6 +493,7 @@ void FFrontierColony::ProtectShip(UWorld& World)
 // registered Chaos scene. No teleportation, damage or mutation of the pilot.
 void FFrontierColony::VerifyTraversal(ACharacter& Pilot,int32 MapId)
 {
+    using namespace FrontierTraversal;
     if (!FParse::Param(FCommandLine::Get(),TEXT("FrontierTraversalTest"))) return;
     UWorld* World=Pilot.GetWorld();
     const auto* Capsule=Pilot.GetCapsuleComponent();
@@ -453,6 +503,9 @@ void FFrontierColony::VerifyTraversal(ACharacter& Pilot,int32 MapId)
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierTraversalAudit),false,&Pilot);
     const FCollisionResponseParams Response(Capsule->GetCollisionResponseToChannels());
     int32 Guards=0,Shields=0,Decks=0,Failed=0;
+    int32 Tall=0,Extended=0,Cardinal=0,Diagonal=0,Arcs=0;
+    int32 WallArcs=0,ElevatedArcs=0;
+    TArray<FTransform> Hulls,Limits;
     auto Check=[&](bool Ok,const TCHAR* Label,const FVector& At)
     {
         if (!Ok && ++Failed<=5)
@@ -465,6 +518,11 @@ void FFrontierColony::VerifyTraversal(ACharacter& Pilot,int32 MapId)
         FHitResult Hit;
         return World->SweepSingleByChannel(Hit,A,B,FQuat::Identity,Channel,Shape,Query,Response);
     };
+    const auto* Move=Pilot.GetCharacterMovement();
+    const double Gravity=-Move->GetGravityZ();
+    const double Apex=Gravity>0 ? FMath::Square(double(Move->JumpZVelocity))/(2.*Gravity) : -1.;
+    Check(FMath::IsNearlyEqual(Apex,MaxRise,.01) && Move->MaxStepHeight<=42.f &&
+          Pilot.JumpMaxCount==1 && Pilot.JumpMaxHoldTime==0.f,TEXT("jump settings"),Pilot.GetActorLocation());
     for (TActorIterator<AActor> It(World);It;++It)
     {
         if (!It->GetActorEnableCollision()) continue;
@@ -473,7 +531,7 @@ void FFrontierColony::VerifyTraversal(ACharacter& Pilot,int32 MapId)
         {
             if (!Instances->IsQueryCollisionEnabled()) continue;
             const bool Limit=Instances->ComponentHasTag(TEXT("FrontierTraversalGuards"));
-            if (!Limit && MapId<12) continue;
+            if (!Limit && !Instances->ComponentHasTag(TEXT("FrontierTraversalHull"))) continue;
             if (Limit)
                 Check(Instances->GetCollisionResponseToChannel(Channel)==ECR_Block &&
                       Instances->GetCollisionResponseToChannel(ECC_Camera)==ECR_Ignore &&
@@ -485,6 +543,7 @@ void FFrontierColony::VerifyTraversal(ACharacter& Pilot,int32 MapId)
                 if (!Instances->GetInstanceTransform(I,Box,true)) continue;
                 if (Limit)
                 {
+                    Limits.Add(Box);
                     // Above the real obstacle so the original hull cannot
                     // satisfy the test in place of its pawn-only extension.
                     const FVector At=Box.GetLocation()+FVector(0,0,Half+12.-50.*Box.GetScale3D().Z);
@@ -492,13 +551,87 @@ void FFrontierColony::VerifyTraversal(ACharacter& Pilot,int32 MapId)
                           TEXT("wall"),At);
                     ++Guards;
                 }
-                else if (Box.GetScale3D().Equals(FVector(18.,5.4,.25),.001))
+                else Hulls.Add(Box);
+                if (!Limit && Box.GetScale3D().Equals(FVector(18.,5.4,.25),.001))
                 {
                     const FVector At=Box.GetLocation()+FVector(0,0,12.5+Half+5.);
                     const FVector Edge=Box.GetRotation().GetAxisX()*850.;
                     Check(!Blocked(At-Edge,At+Edge) && Blocked(At,At-FVector(0,0,20)),
                           TEXT("upper deck"),At);
                     ++Decks;
+                }
+            }
+        }
+    }
+    // Test the original solids as well as the guard instances. Checking
+    // just the generated guards could never detect a missing one.
+    for (const FTransform& Box:Hulls)
+    {
+        const FVector Centre=Box.GetLocation(),Extent=Box.GetScale3D()*50.;
+        const double Floor=MapId==1 ? 0. : Route(MapId,Centre.X*.01).Z;
+        const double Top=Centre.Z+Extent.Z;
+        if (Extent.Z*2.<=MaxRise && Top-Floor<=MaxRise) continue;
+        const auto Tag=FrontierTerrain::Lookup(MapId,Centre.X,Centre.Y,Centre.Z,false);
+        if (Tag==ESurface::RaisedDeck || Tag==ESurface::DeckSupport) continue;
+        ++Tall;
+        const FVector GuardCentre(Centre.X,Centre.Y,Top+GuardHeight*.5-Overlap);
+        const bool Protected=Limits.ContainsByPredicate([&](const FTransform& Limit)
+        {
+            return Limit.GetLocation().Equals(GuardCentre,.1) && Limit.GetRotation().Equals(Box.GetRotation(),.0001)
+                && Limit.GetScale3D().Equals(FVector(Extent.X*.02,Extent.Y*.02,GuardHeight*.01),.001);
+        });
+        if (Protected) ++Extended;
+        else Check(Top-Floor>=NaturalWall-.01,TEXT("unprotected wall"),Centre);
+        // Challenge the extension just above the top. Test a naturally
+        // impassable wall at the pilot's apex, including floor clearance.
+        // A lintel can have an open doorway underneath.
+        const double Z=Protected ? Top+5. : FMath::Max(Floor+Apex+5.,Centre.Z-Extent.Z+5.);
+        const FVector At(Centre.X,Centre.Y,Z+Half);
+        Check(World->OverlapBlockingTestByChannel(At,FQuat::Identity,Channel,Shape,Query,Response),
+              TEXT("high wall"),At);
+        for (int32 Axis=0;Axis<2;++Axis)
+        {
+            const FVector Normal=Axis ? Box.GetRotation().GetAxisY() : Box.GetRotation().GetAxisX();
+            const FVector Tangent=Axis ? Box.GetRotation().GetAxisX() : Box.GetRotation().GetAxisY();
+            for (double Sign : {-1.,1.})
+            {
+                const FVector Rim=At+Normal*(Sign*Extent[Axis]);
+                for (double Offset : {0.,Sign*82.})
+                {
+                    const FVector Start=Rim+Normal*(Sign*82.)+Tangent*Offset;
+                    // A wall shared with another room may have no clear
+                    // launch on this side. Never count an initial overlap.
+                    if (World->OverlapBlockingTestByChannel(Start,FQuat::Identity,Channel,Shape,Query,Response)) continue;
+                    Check(Blocked(Start,Rim),TEXT("high wall sweep"),Start);
+                    if (Offset==0.) ++Cardinal; else ++Diagonal;
+                    // Find a genuine foothold in Chaos. Sweep a sprint jump
+                    // from that point, reaching the face at its apex. This
+                    // also tests take-offs on ramps and upper walkways.
+                    const FVector Speed=(Rim-Start).GetSafeNormal()*(575.*1.35);
+                    FVector From=Rim-Speed*.35;
+                    // Begin below the tops of naturally tall walls, otherwise
+                    // a roof unreachable on foot would become a test launch.
+                    const double StartFloor=MapId==1 ? 0. : Route(MapId,From.X*.01).Z;
+                    From.Z=StartFloor+Half+(MapId>=12 ? 470. : 200.);
+                    FHitResult Ground;
+                    if (!World->SweepSingleByChannel(Ground,From,From-FVector(0,0,1550.),
+                        FQuat::Identity,Channel,Shape,Query,Response) ||
+                        !Ground.IsValidBlockingHit() || !Move->IsWalkable(Ground)) continue;
+                    const FVector Launch=Ground.Location+FVector(0,0,3.);
+                    if (Launch.Z-Half>Top || Launch.Z+Half+Apex<Centre.Z-Extent.Z ||
+                        World->OverlapBlockingTestByChannel(Launch,FQuat::Identity,Channel,Shape,Query,Response)) continue;
+                    FVector Previous=Launch;
+                    bool Stopped=false;
+                    for (int32 Segment=1;Segment<=10 && !Stopped;++Segment)
+                    {
+                        const double T=Segment*.035;
+                        const FVector Next=Launch+Speed*T+FVector(0,0,FFrontierMotion::BallisticHeight(T));
+                        Stopped=Blocked(Previous,Next);
+                        Previous=Next;
+                    }
+                    Check(Stopped,TEXT("jump from nearby floor"),Launch);
+                    ++WallArcs;
+                    if (Launch.Z-Half>Floor+10.) ++ElevatedArcs;
                 }
             }
         }
@@ -511,15 +644,36 @@ void FFrontierColony::VerifyTraversal(ACharacter& Pilot,int32 MapId)
         const FVector Above=At+FVector(0,0,Entry.height);
         Check(Blocked(At-Across,At+Across) && !Blocked(Above-Across,Above+Across) &&
               Blocked(Above,Above-FVector(0,0,20)),TEXT("low obstacle"),At);
+        // Straight and oblique approaches at the slowest base speed. Keep
+        // endpoints inside the surveyed run-up and sweep each arc segment.
+        const FVector Forward=Across.GetSafeNormal();
+        const FVector Tangent(-Forward.Y,Forward.X,0.);
+        for (double Angle : {0.,.45,-.45})
+        {
+            const FVector Speed=(Forward+Tangent*Angle).GetSafeNormal()*425.;
+            auto Position=[&](double T)
+            {
+                return At+Speed*(T-.35)+FVector(0,0,FFrontierMotion::BallisticHeight(T));
+            };
+            bool Clear=true;
+            for (int32 I=0;I<20 && Clear;++I)
+                Clear=!Blocked(Position(.035+I*.0315),Position(.035+(I+1)*.0315));
+            Check(Clear,TEXT("cover arc"),At);
+            if (Clear) ++Arcs;
+        }
         ++Shields;
     }
-    if (Guards && Shields && (MapId<12 || Decks) && !Failed)
+    if (Guards && Shields && Tall && Cardinal && Diagonal && WallArcs && (MapId<12 || Decks) && !Failed)
     {
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_JUMP_AUDIT PASS map=%d tall=%d extended=%d natural=%d straight=%d diagonal=%d coverArcs=%d apex=%.3f wallArcs=%d elevated=%d"),
+            MapId,Tall,Extended,Tall-Extended,Cardinal,Diagonal,Arcs,Apex,WallArcs,ElevatedArcs);
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_TRAVERSAL_AUDIT PASS map=%d guards=%d shields=%d upper=%d"),
             MapId,Guards,Shields,Decks);
     }
     else
     {
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_JUMP_AUDIT FAIL map=%d tall=%d straight=%d diagonal=%d coverArcs=%d apex=%.3f errors=%d"),
+            MapId,Tall,Cardinal,Diagonal,Arcs,Apex,Failed);
         UE_LOG(LogTemp,Error,TEXT("FRONTIER_TRAVERSAL_AUDIT FAIL map=%d guards=%d shields=%d upper=%d errors=%d"),
             MapId,Guards,Shields,Decks,Failed);
     }

@@ -1,4 +1,5 @@
 #include "FrontierPatrol.h"
+#include "FrontierIdentity.h"
 #include "FrontierCoopStages.h"
 #include "FrontierBalance.h"
 
@@ -161,6 +162,7 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
         FGuard& G=Guards.AddDefaulted_GetRef();
         G.Post=Entry;
         G.Location=G.Goal=Post(Entry);
+        G.ObjectId=FrontierIdentity::Key(1,Entry.Sector==4?TEXT("boss"):TEXT("guard"),G.Location,Entry.Id);
         const auto& K=Kit(Entry.Id);
         const auto& Map=Pilot.Campaign.Maps[0];
         G.HP=K.Rank==3 ? FrontierRangeRules::FShield{Map.HP,Map.Armor}:FrontierRangeRules::Guard(K.Rank,K.Weight);
@@ -168,6 +170,7 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
         G.HP.Life*=Scalar;
         G.HP.Armor*=Scalar;
         G.MaxHP=FMath::Max(1.f,G.HP.Life);
+        G.MaxArmor=G.HP.Armor;
         G.Yaw=Entry.Sector ? -90.f:180.f;
         G.Cooldown=.85f+.35f*(Guards.Num()%4);
         G.Rest=.16f*(Guards.Num()%6);
@@ -342,7 +345,7 @@ void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
     // Player pellets, companion fire, Titan rush and exploding tanks converge here.
     const float PreviousPool=Victim->HP.Life+Victim->HP.Armor;
     Victim->HP.Hit(Power);
-    P.CreditDamage(PreviousPool,Victim->HP.Life+Victim->HP.Armor,Victim);
+    P.CreditDamage(PreviousPool,Victim->HP.Life+Victim->HP.Armor,Victim->ObjectId);
     Victim->Red=.12f;
     Victim->Memory=5;
     Victim->LastContact=P.GetActorLocation();

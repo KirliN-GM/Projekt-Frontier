@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierScatter.h"
+#include "FrontierGate.h"
 #include "FrontierAim.h"
 #include "FrontierReticle.h"
 #include "FrontierBalance.h"
@@ -162,6 +163,7 @@ void AFrontierPilot::BeginPlay()
         Choose(RoleIndex);
         Shared->Patrol.Start(*this);
 #if WITH_DEV_AUTOMATION_TESTS
+        if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierIdentityTest"))) VerifyObjectState();
         if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierAutoAimTest")))
         {
             // The ship has a separate sector gate, hit volume and damage path.
@@ -229,6 +231,7 @@ void AFrontierPilot::BeginPlay()
     Shared->Gate->SetWorldScale3D(FVector(.48,48,5));
     if (HasMissionView()) Tint(Shared->Gate,FColor(173,32,35));
     Shared->Gate->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+    FrontierGate::Install(*Shared->Gate);
     if (HasMissionView()) Objective = Marker(TEXT("JobBeacon"), FColor(43,255,194), FVector(.44,.44,1.3));
     if (HasMissionView() && Shared->MapId==16) Commander.Build(*this,Cube.Get(),Surface.Get());
     Shared->Field.Start(*this);
@@ -236,6 +239,7 @@ void AFrontierPilot::BeginPlay()
     bReady = true;
     Retry();
 #if WITH_DEV_AUTOMATION_TESTS
+    if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierIdentityTest"))) VerifyObjectState();
     if (bReady && bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierAutoAimTest")))
         Shared->Field.VerifyAutoAim(*this);
     if (bReady && bCheckRun && Shared->MapId==16 && FParse::Param(FCommandLine::Get(),TEXT("FrontierAutoBalance")))
@@ -418,7 +422,7 @@ void AFrontierPilot::Advance(float Seconds)
         if (CanRecordCareer()) bCareerWriteError |= !Career->RecordObjective(RoleIndex);
         PlayCue(TEXT("Uplink"));
         if (Shared->JobIndex < Campaign.Jobs.Num()) return;
-        Shared->Gate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        FrontierGate::Open(*Shared->Gate,true);
         Shared->Gate->SetVisibility(false);
         if (Objective) Objective->SetVisibility(false);
         PlayCue(TEXT("Gate"));
@@ -429,7 +433,7 @@ void AFrontierPilot::Advance(float Seconds)
         Shared->bCheckpoint = true;
         if(CoopSize()) Shared->Crew.Checkpoint=Campaign.Gate+FVector(500,0,0);
         Shared->Gate->SetVisibility(true);
-        Shared->Gate->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        FrontierGate::Open(*Shared->Gate,false);
     }
     Shared->Duel.bActive = Shared->bCheckpoint && Shared->Duel.HP > 0;
 }
@@ -643,7 +647,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
                     Part*=FrontierBalance::Breach(RoleIndex,PilotGear->PowerLeft>0,HitAt);
                     const float Pool=Shared->Duel.HP+Shared->Duel.Armor;
                     Shared->Duel.Hit(Part);
-                    CreditDamage(Pool,Shared->Duel.HP+Shared->Duel.Armor,&Shared->Duel);
+                    CreditDamage(Pool,Shared->Duel.HP+Shared->Duel.Armor,Shared->BossId);
                     Shared->WorldFx.BossHit(*this,End,Ray,Part,ArmorBefore);
                     if (Shared->Duel.HP<=0 && CanRecordCareer()) bCareerWriteError |= !Career->RecordBoss(RoleIndex,Shared->MapId);
                 }

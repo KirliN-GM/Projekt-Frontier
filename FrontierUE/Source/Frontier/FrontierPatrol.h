@@ -34,6 +34,7 @@ struct FFrontierPatrol
 
 private:
     friend class AFrontierPilot;
+    friend class AFrontierMissionState;
     friend class AFrontierMode;
     friend struct FFrontierWorld;
     struct FGuard
@@ -41,7 +42,8 @@ private:
         FFrontierCreature Figure;
         FrontierRangeRules::FPost Post{};
         FrontierRangeRules::FShield HP;
-        float MaxHP=1;
+        float MaxHP=1, MaxArmor=0;
+        FString ObjectId;
         FVector Location=FVector::ZeroVector, Goal=FVector::ZeroVector, Aim=FVector::ZeroVector;
         FVector LastContact=FVector::ZeroVector;
         TWeakObjectPtr<UStaticMeshComponent> Body, Gun, Sight, Alert, Track;

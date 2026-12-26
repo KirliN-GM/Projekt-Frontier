@@ -66,6 +66,12 @@ public:
     FFrontierWorld WorldFx;
     FFrontierPatrol Patrol;
     FFrontierDuel Duel;
+    FString BossId;
+    bool CaptureObjects(TArray<uint8>& Bytes);
+    bool RestoreObjects(const TArray<uint8>& Bytes);
+    // Last complete checkpoint, in memory only. Never part of the player profile.
+    int32 CapturedStage=0;
+    TArray<uint8> CheckpointObjects;
     FFrontierDebrief Debrief;
     FCrewMission Crew;
     TSharedPtr<struct FFrontierShuttle> Shuttle;
@@ -87,12 +93,13 @@ public:
 
     AFrontierMemberState* Member(int32 Account) const;
     bool BeginFrame(AFrontierPilot& Pilot,uint64 Serial);
-    void RecordHit(int32 Account,const void* Target,double Before,double Damage,double After);
+    void RecordHit(int32 Account,const FString& Target,double Before,double Damage,double After);
     void CompleteGoal(int32 Account,int32 Key);
     void LockResult(const FFrontierSquad* Directory);
 private:
     TSet<int32> CompletedGoals;
-    // Keys are never dereferenced or persisted. Enemy arrays reserve their
-    // full encounter capacity so that addresses last through the encounter.
-    TMap<const void*,FFrontierAssistWindow> Assists;
+    TMap<FString,FFrontierAssistWindow> Assists;
+    bool Catalog(struct FFrontierObjects& Out);
+    bool ApplyObjects(const struct FFrontierObjects& In,bool Apply);
+    bool bObjectsRestored=false;
 };

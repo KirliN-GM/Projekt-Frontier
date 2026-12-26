@@ -379,7 +379,7 @@ void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& 
         const float ArmorBefore=P.Shared->Duel.Armor;
         const float PreviousPool=P.Shared->Duel.HP+ArmorBefore;
         P.Shared->Duel.Hit(DamageValue);
-        P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,&P.Shared->Duel);
+        P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,P.Shared->BossId);
         P.Shared->WorldFx.BossHit(P,P.BossPosition()+FVector(0,0,156),P.BossPosition()-Start,DamageValue,ArmorBefore);
         if (P.Shared->Duel.HP<=0 && P.CanRecordCareer())
             P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex,P.Shared->MapId);
@@ -399,7 +399,7 @@ void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& 
         if (!P.RushContact(Index,Start,End,A.Feet,130.f*(.46f+.045f*Rank),Rank,bWave)) continue;
         const float PreviousPool=A.HP;
         A.HP-=DamageValue;
-        P.CreditDamage(PreviousPool,A.HP,&A);
+        P.CreditDamage(PreviousPool,A.HP,A.ObjectId);
         if (P.HasMissionView()) A.Figure.Recoil(A.Feet-Start,DamageValue,false,false,Timer);
         P.Shared->WorldFx.Contact(P,A.Feet+FVector(0,0,86),A.Feet-Start,A.Feet.Z,0,0,A.HP<=0,false);
         A.Flash=.12f;

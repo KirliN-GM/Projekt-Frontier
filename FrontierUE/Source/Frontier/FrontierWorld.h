@@ -4,6 +4,7 @@
 class AFrontierPilot;
 class AFrontierHUD;
 struct FFrontierEnvironment;
+struct FFrontierObjects;
 namespace FrontierWeather { void SetMotor(UWorld& World,double Clock); }
 
 struct FFrontierWorld
@@ -12,8 +13,14 @@ struct FFrontierWorld
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
     void Feedback(const AFrontierPilot& Pilot,AFrontierHUD& Hud,float Scale) const;
     void Impact(AFrontierPilot& Pilot,const FVector& Point,float Damage,const class UPrimitiveComponent* First,bool ActorHit);
+    void PrepareObjects(AFrontierPilot& Pilot);
+    bool CaptureObjects(FFrontierObjects& Out) const;
+    bool RestoreObjects(AFrontierPilot& Pilot,const FFrontierObjects& In,bool Apply);
 #if WITH_DEV_AUTOMATION_TESTS
     void VerifyRescue(AFrontierPilot& Pilot);
+    bool VerifyRestore(AFrontierPilot& Pilot);
+    bool DamageProbe(AFrontierPilot& Pilot);
+    bool CheckDamageProbe() const;
 #endif
     void Present(AFrontierPilot& Pilot);
     bool Traces3D() const;
@@ -33,7 +40,7 @@ struct FFrontierWorld
     int32 Supplies() const;
 
 private:
-    // The state belongs to this pilot's sortie. All scene objects live on
+    // The state belongs to the shared mission. All scene objects live on
     // actors in its world, and are referenced weakly by the runtime.
     TSharedPtr<FFrontierEnvironment> State;
     void Begin(AFrontierPilot& Pilot);

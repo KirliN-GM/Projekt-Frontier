@@ -96,19 +96,21 @@ protected:
 private:
     friend class AFrontierHUD;
     friend class AFrontierMode;
+    friend class AFrontierMissionState;
     UPROPERTY(Transient) TObjectPtr<AFrontierMissionState> Shared;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UFrontierPilotKit> PilotGear;
     int32 CrewSlot=0;
     bool RegisterTeam();
     bool JoinWorld();
     int32 ActiveAccount() const;
-    void CreditDamage(float BeforePool,float AfterPool,const void* Target);
+    void CreditDamage(float BeforePool,float AfterPool,const FString& Target);
     void CreditTeam(float Points);
     bool SupportInRange(const FCrewSeat& Seat) const;
     void SyncEscort(int32 Slot);
     bool EscortFire(AFrontierPilot& Lead,const FVector& Start,float Damage,double Reach,FVector& End);
 #if WITH_DEV_AUTOMATION_TESTS
     bool VerifyMissionWorld();
+    void VerifyObjectState();
     void VerifyMissionResult();
 #endif
     bool bMissionView=true;

@@ -102,6 +102,11 @@ namespace FrontierWeather
     {
         float Scan=0, Door=0, Loot=0;
         bool Claimed=false;
+        bool Valid() const
+        {
+            return Scan>=0 && Scan<=1 && Door>=0 && Door<=1 && Loot>=0 && Loot<=1 &&
+                (Door==0 || Scan==1) && (!Claimed || Door==1) && (Loot==0 || Claimed);
+        }
         bool Tick(float Dt,double X,double Y,double Z)
         {
             if(Scan<1)
@@ -123,6 +128,18 @@ namespace FrontierWeather
         EPhase Phase=EPhase::Idle;
         float T=0;
         bool Spent=false;
+        static constexpr float ChargeTime=1.25f, SurgeTime=.83f, CooldownTime=2.96f;
+        bool Valid() const
+        {
+            switch (Phase)
+            {
+                case EPhase::Idle: return T==0;
+                case EPhase::Charge: return !Spent && T>=0 && T<ChargeTime;
+                case EPhase::Surge: return T>=0 && T<SurgeTime;
+                case EPhase::Cooldown: return T>=0 && T<CooldownTime;
+                default: return false;
+            }
+        }
         bool Tick(float Dt,double X,double Y,double Z)
         {
             if(Dt<=0) return false;
@@ -133,9 +150,9 @@ namespace FrontierWeather
                 Phase=EPhase::Charge; Spent=false;
             }
             T+=(Dt>.075f?.075f:Dt);
-            if(Phase==EPhase::Charge && T>=1.25f) { Phase=EPhase::Surge; T=0; }
-            if(Phase==EPhase::Surge && T>=.83f) { Phase=EPhase::Cooldown; T=0; }
-            if(Phase==EPhase::Cooldown && T>=2.96f) { Phase=EPhase::Idle; T=0; }
+            if(Phase==EPhase::Charge && T>=ChargeTime) { Phase=EPhase::Surge; T=0; }
+            if(Phase==EPhase::Surge && T>=SurgeTime) { Phase=EPhase::Cooldown; T=0; }
+            if(Phase==EPhase::Cooldown && T>=CooldownTime) { Phase=EPhase::Idle; T=0; }
             if(Phase!=EPhase::Surge || Spent || X<-103 || X>103 || Y<-446 || Y>446 || Z>=73 || Z<-100) return false;
             Spent=true;
             return true;

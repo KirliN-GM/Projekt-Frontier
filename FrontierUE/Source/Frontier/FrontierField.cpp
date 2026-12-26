@@ -1,4 +1,5 @@
 #include "FrontierField.h"
+#include "FrontierIdentity.h"
 #include "FrontierMissionPropsView.h"
 #include "FrontierBalance.h"
 #include "FrontierGame.h"
@@ -93,29 +94,42 @@ void FFrontierField::Escort(AFrontierPilot& P,float Dt)
             if (Depth>=End)
             {
                 ++Progress; ConvoySpeed=0;
-                if (Progress==3 && Ambush==INDEX_NONE)
-                {
-                    Ambush=Agents.Num();
-                    for (int32 Side:{-1,1})
-                    {
-                        FAgent& A=Agents.AddDefaulted_GetRef();
-                        A.Id=Side<0?5:25;
-                        A.Home=Road(Depth+6)+FVector(0,Side*315.,0);
-                        FrontierArena::Place(P,A.Home,A.Home);
-                        A.Feet=A.Home;
-                        A.HP=FrontierEncounters::Levels[A.Id][1].Integrity*FrontierCoopStages::Scale(P.CoopSize());
-                        A.Delay=.8f;
-                        A.Notice=8;
-                        Weight+=FrontierEncounters::Species[A.Id].XP;
-                    }
-                }
+                if (Progress==3 && Ambush==INDEX_NONE) SpawnAmbush(P);
             }
         }
     }
     if (Progress!=Old) P.PlayCue(TEXT("Uplink"));
-    if (Progress<5)
+    RefreshEscortTarget();
+}
+
+FString FFrontierField::AmbushId(int32 Side)
+{
+    return FrontierIdentity::Key(2,TEXT("ambush"),FrontierArena::Road(88),Side);
+}
+
+void FFrontierField::SpawnAmbush(AFrontierPilot& P)
+{
+    Ambush=Agents.Num();
+    for (int32 Side:{-1,1})
     {
-        Optional[Progress]=Road(Depth);
+        FAgent& A=Agents.AddDefaulted_GetRef();
+        A.Id=Side<0?5:25;
+        A.ObjectId=AmbushId(Side);
+        A.Home=FrontierArena::Road(88)+FVector(0,Side*315.,0);
+        FrontierArena::Place(P,A.Home,A.Home);
+        A.Feet=A.Home;
+        A.HP=FrontierEncounters::Levels[A.Id][1].Integrity*FrontierCoopStages::Scale(P.CoopSize());
+        A.Delay=.8f;
+        A.Notice=8;
+        Weight+=FrontierEncounters::Species[A.Id].XP;
+    }
+}
+
+void FFrontierField::RefreshEscortTarget()
+{
+    if (Optional.IsValidIndex(Progress))
+    {
+        Optional[Progress]=FrontierArena::Road(Depth);
         if (Progress==3 && Ambush>=0)
             Optional[Progress]=Agents[Ambush].HP>0?Agents[Ambush].Feet:Agents[Ambush+1].Feet;
     }
@@ -309,7 +323,7 @@ void FFrontierField::UnlockCoop(AFrontierPilot& P)
     if (P.CoopStage()!=Stage) return;
     Line.Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Line.Wall->GetOwner()->SetActorHiddenInGame(true);
-    Line.Wall.Reset();
+    // Keep the disabled component addressable for object-state verification.
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_COOP_STAGE map=%d stage=%d"),P.Shared->MapId,Stage);
 }
 
@@ -350,11 +364,16 @@ void FFrontierField::Start(AFrontierPilot& P)
         A.Boss=true;
         A.Id=Map.Boss;
     }
+    for (auto& A:Agents)
+    {
+        A.ObjectId=FrontierIdentity::Key(P.Shared->MapId,A.Boss?TEXT("boss"):TEXT("guard"),A.Home,A.Id);
+        if (A.Boss) P.Shared->BossId=A.ObjectId;
+    }
     Optional=FFrontierColony::Side(P.Shared->MapId);
     if (P.Shared->MapId==2)
     {
         // The two convoy ambushers are the only agents appended during play.
-        // Keep existing target addresses stable for the mission's assist window.
+        // Preallocate their two slots to avoid a reallocation during combat.
         Agents.Reserve(Agents.Num()+2);
         Optional.Init(FrontierArena::Road(47),5);
     }
@@ -598,7 +617,7 @@ bool FFrontierField::SupportFire(AFrontierPilot& P,const FVector& Origin,float P
         const float Armor=P.Shared->Duel.Armor;
         const float PreviousPool=P.Shared->Duel.HP+Armor;
         P.Shared->Duel.Hit(Power);
-        P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,&P.Shared->Duel);
+        P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,P.Shared->BossId);
         P.Shared->WorldFx.BossHit(P,HitPoint,(HitPoint-Origin).GetSafeNormal(),Power,Armor);
         return true;
     }
@@ -624,7 +643,7 @@ void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& En
 {
     const float PreviousPool=Target.HP;
     Target.HP-=DamageValue;
-    P.CreditDamage(PreviousPool,Target.HP,&Target);
+    P.CreditDamage(PreviousPool,Target.HP,Target.ObjectId);
     if (P.HasMissionView()) Target.Figure.Recoil(Ray,DamageValue,false,false,Timer);
     P.Shared->WorldFx.Contact(P,End,Ray,Target.Feet.Z,0,0,Target.HP<=0,false);
     Target.Notice=5;

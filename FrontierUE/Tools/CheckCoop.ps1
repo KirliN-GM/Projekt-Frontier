@@ -3,6 +3,8 @@
 # .\Tools\CheckCoop.ps1 -UI -Travel
 # .\Tools\CheckCoop.ps1 -Life
 # .\Tools\CheckCoop.ps1 -Commands
+# .\Tools\CheckCoop.ps1 -Identity -Headless -Maps (1..15) -Size 3
+# .\Tools\CheckCoop.ps1 -Identity -Solo -MobilePreview -Maps 1,2,6
 # .\Tools\CheckCoop.ps1 -Props -Headless -Maps 1,4,6
 # .\Tools\CheckCoop.ps1 -Route -Headless -Replay -Maps 1,4,6,15
 # .\Tools\CheckCoop.ps1 -Route -Maps 1,4,15 -Size 1,2,3 -ForcePilot 1
@@ -19,6 +21,8 @@ param(
     [switch]$Replay,
     [switch]$Commands,
     [switch]$Props,
+    [switch]$Identity,
+    [switch]$Solo,
     [switch]$Limited,
     [ValidateNotNullOrEmpty()][ValidateRange(1,15)][int[]]$Maps=(1..15),
     [ValidateNotNullOrEmpty()][ValidateRange(1,3)][int[]]$Size=@(3),
@@ -29,7 +33,8 @@ $ErrorActionPreference='Stop'
 if ($Commands) {$Headless=$true}
 if ($Replay -and (!$Route -or !$Headless)) {throw '-Replay requires -Route -Headless.'}
 if ($Headless -and ($UI -or $Life)) {throw 'UI and life overlay probes require a view.'}
-if (@(@($UI,$Life,$Route,$Commands,$Props) | Where-Object {$_}).Count -ne 1) {throw 'Choose exactly one of -UI, -Life, -Route, -Commands or -Props.'}
+if (@(@($UI,$Life,$Route,$Commands,$Props,$Identity) | Where-Object {$_}).Count -ne 1) {throw 'Choose exactly one of -UI, -Life, -Route, -Commands, -Identity or -Props.'}
+if ($Solo -and !$Identity) {throw '-Solo requires -Identity.'}
 if ($Travel -and !$UI) {throw '-Travel requires -UI.'}
 if ($Outcome -ne 'Arrival' -and !$Travel) {throw '-Outcome requires -UI -Travel.'}
 if ($Limited -and !$Route) {throw '-Limited requires -Route.'}
@@ -60,11 +65,13 @@ if ($Headless) {
 }
 
 function Invoke-FrontierCoopCase {
-    param([string]$Name,[string[]]$Options,[string]$PassPattern,[int]$MinFrames=0,[int]$Mission=0,[int]$PartySize=0)
+    param([string]$Name,[string[]]$Options,[string]$PassPattern,[int]$MinFrames=0,[int]$Mission=0,[int]$PartySize=0,[string]$Profile)
     $out=Join-Path $Output $Name
     [void][IO.Directory]::CreateDirectory($out)
     $log=Join-Path $out 'Test.log'
-    $flags=$Options+$common+@(('-UserDir="'+$out+'"'),('-abslog="'+$log+'"'))
+    if (!$Profile) {$Profile=$out}
+    [void][IO.Directory]::CreateDirectory($Profile)
+    $flags=$Options+$common+@(('-UserDir="'+$Profile+'"'),('-abslog="'+$log+'"'))
     $begin=[DateTime]::UtcNow
     $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
     if (!$run.WaitForExit(240000)) {
@@ -119,6 +126,9 @@ function Invoke-FrontierCoopCase {
             return
         }
         if (($stages -join ',') -ne '1,2,3') {throw "Expected checkpoints 1,2,3 in order once each. Check $log"}
+        $objects=[regex]::Matches($report,"FRONTIER_OBJECTS map=$Mission stage=(\d+) bytes=([1-9]\d+)\b") |
+            ForEach-Object {$_.Groups[1].Value}
+        if (($objects -join ',') -ne '1,2,3') {throw "Expected three validated checkpoint object sets. Check $log"}
         foreach ($needle in "FRONTIER_FLIGHT END map=$Mission pickup=0 skipped=0",
                 "FRONTIER_ROUTE arena map=$Mission ","FRONTIER_FLIGHT END map=$Mission pickup=1 skipped=0") {
             if ([regex]::Matches($report,$needle).Count -ne 1) {throw "Expected one $needle in $log"}
@@ -148,6 +158,34 @@ function Invoke-FrontierCoopCase {
 if ($Commands) {
     Invoke-FrontierCoopCase 'Commands' @('/Game/Maps/RedArsenal?Pilot=1?Mission=4?Launch',
         '-FrontierVerify','-FrontierCommandProbe','-seconds=5') 'FRONTIER_COMMAND PASS controllers=0 shots=1 move=1 power=1 kits=1,1,1 idle=1'
+}
+elseif ($Identity) {
+    $sizes=if ($Solo) {0} else {$Size}
+    foreach ($count in $sizes) {
+        foreach ($map in $Maps) {
+            $level=if ($map -eq 1) {'MapOne'} else {'RedArsenal'}
+            $id="Identity-$count-$map"
+            $profile=Join-Path $Output "$id-Profile"
+            $digest=$null
+            foreach ($pass in 0,1) {
+                $argsForCase=@("/Game/Maps/$($level)?Pilot=$($ForcePilot)?Mission=$($map)?Launch",
+                    '-FrontierVerify','-FrontierIdentityTest','-FrontierTraversalTest','-seconds=2','-ResX=640','-ResY=360')
+                if ($count) {$argsForCase+="-FrontierCoopTest=$count"}
+                if ($pass) {$argsForCase+='-FrontierIdentityRead'}
+                $pattern="FRONTIER_IDENTITY PASS map=$map size=$count read=$pass (records=\d+ fresh=\w+ changed=\w+)"
+                Invoke-FrontierCoopCase "$id-$pass" $argsForCase $pattern -Profile $profile
+                $log=[IO.File]::ReadAllText((Join-Path $Output "$id-$pass\Test.log"))
+                foreach ($probe in 'JUMP_AUDIT','TRAVERSAL_AUDIT','WORLD_RESTORE') {
+                    if ([regex]::Matches($log,"FRONTIER_$probe PASS map=$map\b").Count -ne 1) {
+                        throw "Missing $probe in $id-$pass"
+                    }
+                }
+                $manifest=[regex]::Match($log,$pattern).Groups[1].Value
+                if ($pass -and $manifest -cne $digest) {throw "World mismatch $id"}
+                $digest=$manifest
+            }
+        }
+    }
 }
 elseif ($Props) {
     foreach ($map in $Maps) {

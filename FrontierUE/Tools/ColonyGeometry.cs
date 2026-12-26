@@ -279,14 +279,7 @@ static partial class ColonyBake
         if(all.Sum(b=>b.V.Count)>1500000)throw new InvalidDataException("Map exceeds the UE vertex budget");
         using var raw=new MemoryStream();
         using var w=new BinaryWriter(raw);
-        w.Write(geometry.Count);
-        foreach(var b in geometry)
-        {
-            if(b.Size.x<=0||b.Size.y<=0||b.Size.z<=0)throw new InvalidDataException($"Invalid solid {b}");
-            w.Write(b.At.z*100);w.Write(b.At.x*100);w.Write(b.At.y*100);
-            w.Write(b.Size.z);w.Write(b.Size.x);w.Write(b.Size.y);
-            w.Write(b.Yaw);w.Write(b.Pitch);w.Write(b.Ground?1:0);
-        }
+        WriteHulls(w,geometry);
         w.Write(all.Count);
         foreach(var batch in all)batch.Store(w);
         using var packed=new MemoryStream();
@@ -296,5 +289,17 @@ static partial class ColonyBake
             compressor.Write(raw.GetBuffer(),0,checked((int)raw.Length));
         Commit($"Colony{Map:00}.bin",packed.ToArray());
         Console.WriteLine($"{geometry.Count,4} solids | {all.Count,3} chunks | {all.Sum(b=>b.V.Count),7} vertices | {packed.Length,8} bytes");
+    }
+
+    static void WriteHulls(BinaryWriter w,List<Solid> geometry)
+    {
+        w.Write(geometry.Count);
+        foreach(var b in geometry)
+        {
+            if(b.Size.x<=0||b.Size.y<=0||b.Size.z<=0)throw new InvalidDataException($"Invalid solid {b}");
+            w.Write(b.At.z*100);w.Write(b.At.x*100);w.Write(b.At.y*100);
+            w.Write(b.Size.z);w.Write(b.Size.x);w.Write(b.Size.y);
+            w.Write(b.Yaw);w.Write(b.Pitch);w.Write(b.Ground?1:0);
+        }
     }
 }

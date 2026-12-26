@@ -10,9 +10,16 @@ struct FFrontierMotion
     static constexpr float JumpHeightCm = 300.f, JumpSeconds = .7f;
     static constexpr float CameraPitch = -55.f, CameraBackCm = 800.f, CameraHeightCm = 1400.f;
     static constexpr float VerticalFov = 60.3f, TurnRate = 120.f;
-    // For a ballistic fallback with the same flight time and height in UE's 980 cm/s² world.
+    // AFrontierPilot uses ACharacter::Jump() with these values. The sine
+    // curve further below tracks the action phase, not the capsule path.
     static constexpr float JumpSpeedCm = 4.f * JumpHeightCm / JumpSeconds;
     static constexpr float GravityScale = 8.f * JumpHeightCm / (980.f * JumpSeconds * JumpSeconds);
+
+    static constexpr double BallisticHeight(double Seconds)
+    {
+        // Continue below the take-off plane when jumping down from a ledge.
+        return Seconds*(JumpSpeedCm-490.*GravityScale*Seconds);
+    }
 
     struct FInput
     {

@@ -131,7 +131,7 @@ void AFrontierPilot::VerifyCrew()
                 Original->ClassIndex==1 && Successor->ClassIndex==RoleIndex,TEXT("handover identity"))) return;
             const double OwnerDamage=Original->Contribution.Damage;
             const double GuestDamage=Successor->Contribution.Damage;
-            CreditDamage(20.f,0.f,&Shared->Crew);
+            CreditDamage(20.f,0.f,TEXT("probe/crew"));
             if(!Check(Original->Contribution.Damage==OwnerDamage && Successor->Contribution.Damage==GuestDamage+20.,
                 TEXT("handover changed owner score"))) return;
             Shot(TEXT("survivor"));
@@ -197,8 +197,8 @@ void AFrontierPilot::VerifyCrew()
                 auto& Row=Person->Contribution;
                 Row.Damage=Row.Team=Row.Objectives=0.;
             }
-            Shared->RecordHit(1,&Shared->Duel,1000.,510.,490.);
-            Shared->RecordHit(2,&Shared->Duel,490.,490.,0.);
+            Shared->RecordHit(1,TEXT("probe/boss"),1000.,510.,490.);
+            Shared->RecordHit(2,TEXT("probe/boss"),490.,490.,0.);
             Shared->CompleteGoal(2,1001);
             Shared->CompleteGoal(2,1001);
             const int32 Before=Career->ForRole(5).Chests;

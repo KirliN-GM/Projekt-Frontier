@@ -35,9 +35,11 @@ struct FFrontierField
     TArray<FVector> Optional;
 private:
     friend class AFrontierPilot;
+    friend class AFrontierMissionState;
     friend struct FFrontierWorld;
     struct FAgent
     {
+        FString ObjectId;
         FVector Home=FVector::ZeroVector,Feet=FVector::ZeroVector,Lock=FVector::ZeroVector,Start=FVector::ZeroVector;
         int32 Id=0,Sector=0,Step=0,Phase=1,Repeat=0;
         FFrontierCreature Figure;
@@ -73,6 +75,9 @@ private:
     float Depth=47,ConvoySpeed=0;
     bool Waiting=false;
     void Escort(AFrontierPilot& P,float Dt);
+    void SpawnAmbush(AFrontierPilot& P);
+    static FString AmbushId(int32 Side);
+    void RefreshEscortTarget();
     void Render(AFrontierPilot& P);
     void Think(AFrontierPilot& P, FAgent& A, float Dt, TArrayView<FAgent*> Neighbours);
     void Strike(AFrontierPilot& P, FAgent& A);

@@ -72,22 +72,31 @@ static partial class ColonyBake
     static void Main(string[] args)
     {
         CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
-        check=args.Length==1&&args[0]=="--check";
-        if(!check && (args.Length!=1||args[0]!="--write"))throw new ArgumentException("Specify --check or --write");
+        if(args.Length!=1||args[0] is not ("--check" or "--write" or "--check-terrain" or "--write-terrain"))
+            throw new ArgumentException("Specify --check, --write, --check-terrain or --write-terrain");
+        check=args[0] is "--check" or "--check-terrain";
+        bool terrainOnly=args[0] is "--check-terrain" or "--write-terrain";
         var root=Environment.GetEnvironmentVariable("FrontierHangar")??"../Project Frontier/Assets/Campaign/Hangar";
         source=File.ReadAllText(Path.Combine(root,"FieldJobs.cs")).Split("switch(map){")[1].Split("MakeUI();")[0];
         using var buffer=new MemoryStream();
         using var routes=new BinaryWriter(buffer,Encoding.UTF8,true);
         routes.Write("FCR5"u8);
-        for(int id=2;id<=16;id++)
+        var terrain=new TerrainExport();
+        terrain.Ship();
+        for(int id=2;id<=(terrainOnly?15:16);id++)
         {
             Build(id);
             var geometry=Survey();
-            routes.Write(id);
-            WriteRoutes(routes,geometry);
-            if(id<16)WriteMap(geometry);
-            else Console.WriteLine("Map 16 | existing RedArsenal.umap");
+            if(!terrainOnly)
+            {
+                routes.Write(id);
+                WriteRoutes(routes,geometry);
+                if(id<16)WriteMap(geometry);
+                else Console.WriteLine("Map 16 | existing RedArsenal.umap");
+            }
+            if(id<16)terrain.Colony(id,geometry);
         }
-        Commit("ColonyRoutes.bin",buffer.ToArray());
+        if(!terrainOnly)Commit("ColonyRoutes.bin",buffer.ToArray());
+        terrain.Finish();
     }
 }

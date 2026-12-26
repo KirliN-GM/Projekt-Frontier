@@ -9,7 +9,7 @@ Do działania gry wystarczą moduł C++ z wtyczką `ProceduralMeshComponent`, ma
 W katalogu `FrontierUE`, w PowerShell z Node 22.2 lub nowszym, uruchom kolejno
 
 ```powershell
-node --test Tools/Colony.test.cjs
+node --test Tools/Colony.test.cjs Tools/FrontierTerrain.test.cjs
 node Tools/ColonyRender.cjs
 ```
 
@@ -30,7 +30,23 @@ dotnet build Tools\ColonyBake.csproj --artifacts-path $build -c Release --disabl
 dotnet "$build\bin\ColonyBake\release\ColonyBake.dll" --check
 ```
 
-Parametr `--check` odtwarza mapy w pamięci i zgłasza różnice względem plików gry. Parametr `--write` aktualizuje tylko zmienione pliki `Colony*.bin`. Po aktualizacji powtórz `--check` i oba polecenia Node.
+Parametr `--check` odtwarza mapy w pamięci i zgłasza różnice względem plików gry. Parametr `--write` aktualizuje zmienione pliki `Colony*.bin` oraz tabelę typów terenu. Po aktualizacji powtórz `--check` i oba polecenia Node.
+
+## Typy kolizji na mapach 1–15
+
+`Tools/ColonyTerrain.cs` odczytuje nazwy brył i warstwy z Unity. Dla statku oraz mebli i skrzyń ze wspólną nazwą lista `approved` jawnie wskazuje dozwolone obiekty przez numer mapy i środek w centymetrach UE. Po przesunięciu takiego elementu zweryfikuj wpis w tej liście. Osierocone wpisy, niejednoznaczne środki i niedozwolona wysokość przerywają eksport.
+
+W pakiecie FCO5 pozostaje warstwa podłoża. `Source/Frontier/FrontierTerrain.inl` zawiera wyjątki dla niskich przeszkód, pomostów z rampami, ich podpór oraz pokładów statku. Wymiary ograniczają dopuszczalną wysokość skoku. Sam rozmiar mebla nie nadaje mu uprawnienia do przeskoczenia. Nieopisane bryły poza podłożem pozostają stałe. Gra sprawdza sumę kontrolną części kolizyjnej każdego FCO5 przy wczytywaniu mapy. Błąd `FRONTIER_STALE_TERRAIN` oznacza, że trzeba dopasować eksport do danych i ponownie skompilować moduł gry.
+
+Po zmianie samych oznaczeń można sprawdzić zgodność z bieżącym FCO5 i wygenerować wyłącznie tabelę C++ bez zapisu plików map.
+
+```powershell
+dotnet "$build\bin\ColonyBake\release\ColonyBake.dll" --write-terrain
+dotnet "$build\bin\ColonyBake\release\ColonyBake.dll" --check-terrain
+node --test Tools/FrontierTerrain.test.cjs
+```
+
+Po zmianach statku najpierw sprawdź zgodność `MapOne.json` z Unity poleceniem `node Tools/MapOne.cjs --check`. W przypadku rozdzielonych katalogów zmienna `FRONTIER_UNITY_ASSETS` wskazuje folder `Assets`. Po każdej zmianie tabeli skompiluj ponownie moduł gry.
 
 ## Co odtwarza kompilator
 

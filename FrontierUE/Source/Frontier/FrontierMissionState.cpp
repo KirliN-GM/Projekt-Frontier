@@ -22,12 +22,12 @@ bool AFrontierMissionState::BeginFrame(AFrontierPilot& Pilot,uint64 Serial)
     return true;
 }
 
-void AFrontierMissionState::RecordHit(int32 Account,const void* Target,double Before,double Damage,double After)
+void AFrontierMissionState::RecordHit(int32 Account,const FString& Target,double Before,double Damage,double After)
 {
     auto* Attacker=Member(Account);
     if (!Attacker || bFinal || Damage<=0 || !FMath::IsFinite(Damage)) return;
     Attacker->Contribution.Damage+=Damage;
-    if (!Target || Roster.Num()<2) return;
+    if (Target.IsEmpty() || Roster.Num()<2) return;
 
     // One point for a target's full pool of coordinated damage. No repeated
     // credit for a prior hit, no double points for three shooters or pellets.
@@ -200,7 +200,7 @@ int32 AFrontierPilot::ActiveAccount() const
     return Shared->Crew.Seat[CrewSlot].Id;
 }
 
-void AFrontierPilot::CreditDamage(float BeforePool,float AfterPool,const void* Target)
+void AFrontierPilot::CreditDamage(float BeforePool,float AfterPool,const FString& Target)
 {
     if (!Shared || Shared->bFinal || !HasAuthority() || !FMath::IsFinite(BeforePool) || !FMath::IsFinite(AfterPool)) return;
     const int32 Account=Shared->AttackAccount?Shared->AttackAccount:ActiveAccount();

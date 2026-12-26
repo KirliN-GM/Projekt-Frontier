@@ -1,4 +1,5 @@
 #include "FrontierWorld.h"
+#include "FrontierIdentity.h"
 #include "FrontierCareer.h"
 #include "FrontierWorldRules.h"
 #include "FrontierHabitatView.h"
@@ -17,6 +18,10 @@
 #include "Components/PointLightComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Algo/Reverse.h"
+#include "Engine/OverlapResult.h"
+#endif
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -35,6 +40,24 @@ namespace FrontierWeather
         {{58,60,46},{.58f,1.f,.24f},TEXT("Chmura zarodników"),TEXT("Spore cloud")},
         {{240,750,-42},{1.f,.57f,.23f},TEXT("Burza piaskowa"),TEXT("Sandstorm")}
     };
+    // Keep the exported anchor, never the pose of an animated mesh or a
+    // runtime component name. Order in WorldSites and view mode are immaterial.
+    struct FAnchor
+    {
+        FString Id;
+        FVector At=FVector::ZeroVector;
+
+        static FAnchor Site(int32 Map,const TCHAR* Kind,const FVector& Base,int32 Variant=0)
+        {
+            const FVector Origin=Base.GridSnap(1.);
+            return {FrontierIdentity::Key(Map,Kind,Origin,Variant),Origin};
+        }
+        const FFrontierObjectState* Read(const FFrontierObjects& In) const
+        {
+            const auto* Record=In.Find(Id);
+            return Record && Record->At==At ? Record : nullptr;
+        }
+    };
     struct FContainer
     {
         TWeakObjectPtr<UStaticMeshComponent> Skin;
@@ -42,11 +65,14 @@ namespace FrontierWeather
         int32 Kind=0;
         float HP=0;
         TWeakObjectPtr<UBoxComponent> Guard;
-        void Clear()
+        FAnchor Anchor;
+        void SetHealth(float Value)
         {
-            if(Hull.IsValid()) Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            if(Guard.IsValid()) Guard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            if(Skin.IsValid()) Skin->SetVisibility(false);
+            HP=FMath::Max(0.f,Value);
+            const bool Standing=HP>0;
+            if(Hull.IsValid()) Hull->SetCollisionEnabled(Standing?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision);
+            if(Guard.IsValid()) Guard->SetCollisionEnabled(Standing?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+            if(Skin.IsValid()) Skin->SetVisibility(Standing);
         }
     };
     struct FSurge
@@ -54,6 +80,7 @@ namespace FrontierWeather
         FPad Pad;
         FVector Centre;
         TWeakObjectPtr<UStaticMeshComponent> Grid;
+        FAnchor Anchor;
     };
     struct FFragment
     {
@@ -227,6 +254,7 @@ struct FFrontierEnvironment
     FrontierCombatFX::FContact Marker;
     FrontierWeather::FClock Clock;
     FrontierWeather::FVault Vault;
+    FrontierWeather::FAnchor VaultSite;
     TArray<FrontierWeather::FContainer> Props;
     TArray<FrontierWeather::FSun> Suns;
     TArray<FrontierWeather::FSurge> Plates;
@@ -253,6 +281,7 @@ struct FFrontierEnvironment
     }
     void Chamber(FrontierWeather::FWorkshop& W);
     void ChamberView(FrontierWeather::FWorkshop& W);
+    void SyncChamber();
     void Atmosphere(FVector Hero,int32 Quality);
 };
 
@@ -344,6 +373,35 @@ void FFrontierEnvironment::ChamberView(FrontierWeather::FWorkshop& W)
     W.Model(Body.Bake(W.Metal),Room.GetLocation(),Yaw);
 }
 
+// Apply absolute poses and collision in both directions. Restoring a saved
+// chamber must never run the scan, award supplies, trigger a sound or a hit.
+void FFrontierEnvironment::SyncChamber()
+{
+    using FrontierWeather::Ease;
+    const bool Closed=Vault.Door<1;
+    const auto Solid=Closed?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision;
+    if(Lock.IsValid()) Lock->SetCollisionEnabled(Solid);
+    if(LockGuard.IsValid()) LockGuard->SetCollisionEnabled(Closed?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+    if(Ceiling.IsValid()) Ceiling->SetCollisionEnabled(Solid);
+    const double Progress=Ease(Vault.Door);
+    if(Door.IsValid())
+    {
+        Door->SetWorldScale3D({1,1,1-.963*Progress});
+        Door->SetWorldLocation(Room.TransformPosition({-222,0,143.+143*.963*Progress}));
+    }
+    if(Roof.IsValid())
+    {
+        Roof->SetWorldScale3D({1-.938*Progress,1,1});
+        Roof->SetWorldLocation(Room.TransformPosition({240*.938*Progress,0,301}));
+    }
+    if(Lid.IsValid()) Lid->SetWorldRotation(Room.GetRotation()*FRotator(-106*Ease(Vault.Loot*2.35f),0,0).Quaternion());
+    if(Cores.IsValid())
+    {
+        Cores->SetVisibility(Vault.Loot>.27f && Vault.Loot<1);
+        Cores->SetWorldLocation(Room.TransformPosition({115,0,71.+136*Vault.Loot}));
+    }
+}
+
 void FFrontierWorld::Begin(AFrontierPilot& P)
 {
     using namespace FrontierWeather;
@@ -381,6 +439,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         if(Kind<0)
         {
             S.Room=FTransform(Yaw,Base);
+            S.VaultSite=FAnchor::Site(S.Map,TEXT("V"),Base,Entry.Yaw);
             S.Chamber(W);
             continue;
         }
@@ -389,7 +448,8 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         const auto& Spec=Specs[Kind];
         TWeakObjectPtr<UBoxComponent> Guard;
         auto* Hull=W.Solid(Base+FVector(0,0,Spec.Height*.5),FVector(Spec.Length,Spec.Width,Spec.Height),Yaw,&Guard);
-        S.Props.Add(FContainer{Skin,Hull,Kind,float(Spec.Health),Guard});
+        S.Props.Add(FContainer{Skin,Hull,Kind,float(Spec.Health),Guard,
+            FAnchor::Site(S.Map,TEXT("P"),Base,Kind*360+(Entry.Yaw%360+360)%360)});
     }
     if(S.Map>=6 && S.Map<=10)
     {
@@ -412,7 +472,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         for(int32 Sector:{A,B})
         {
             const FVector At=FFrontierColony::Route(S.Map,(Sector-1)*50+6,((S.Map%2)==0)==(Sector==A)?-.44:.44);
-            S.Plates.Add(FSurge{{},At,W.Model(Mesh,At)});
+            S.Plates.Add(FSurge{{},At,W.Model(Mesh,At),FAnchor::Site(S.Map,TEXT("H"),At,Sector)});
         }
     }
     if(!W.Metal)return;
@@ -446,7 +506,208 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     }
 }
 
+void FFrontierWorld::PrepareObjects(AFrontierPilot& P)
+{
+    if(!State) Begin(P);
+}
+
+bool FFrontierWorld::CaptureObjects(FFrontierObjects& Out) const
+{
+    using namespace FrontierWeather;
+    if(!State || !State->HasVault || State->Props.IsEmpty()) return false;
+    const auto& S=*State;
+    const auto& V=S.Vault;
+    if(!V.Valid() || !Out.Add(S.VaultSite.Id,{V.Scan,V.Door,V.Loot,int32(V.Claimed),S.VaultSite.At})) return false;
+    for(const auto& Obj:S.Props)
+        if(!(Obj.HP>=0 && Obj.HP<=Specs[Obj.Kind].Health) ||
+           !Out.Add(Obj.Anchor.Id,{Obj.HP,0,0,0,Obj.Anchor.At})) return false;
+    for(const auto& Grid:S.Plates)
+    {
+        const auto& Pad=Grid.Pad;
+        const int32 Flags=int32(Pad.Phase)|(Pad.Spent?4:0);
+        if(!Pad.Valid() || !Out.Add(Grid.Anchor.Id,{Pad.T,0,0,Flags,Grid.Anchor.At})) return false;
+    }
+    return true;
+}
+
+bool FFrontierWorld::RestoreObjects(AFrontierPilot& P,const FFrontierObjects& In,bool Apply)
+{
+    using namespace FrontierWeather;
+    if(!State || !State->HasVault || State->Props.IsEmpty() || !P.Shared ||
+       State->Map!=(P.Shared->bShip?1:P.Shared->MapId)) return false;
+    auto& S=*State;
+    const auto* Cache=S.VaultSite.Read(In);
+    if(!Cache || Cache->Flags<0 || Cache->Flags>1) return false;
+    const FVault Vault{Cache->X,Cache->Y,Cache->Z,Cache->Flags!=0};
+    if(!Vault.Valid() || !S.Lock.IsValid() || !S.LockGuard.IsValid() || !S.Ceiling.IsValid()) return false;
+    TArray<float,TInlineAllocator<48>> Health;
+    for(const auto& Obj:S.Props)
+    {
+        const auto* Item=Obj.Anchor.Read(In);
+        const auto& Spec=Specs[Obj.Kind];
+        if(!Item || !(Item->X>=0 && Item->X<=Spec.Health) || Item->Y!=0 || Item->Z!=0 || Item->Flags!=0 ||
+           !Obj.Hull.IsValid() || (FrontierTraversal::NeedsGuard(Spec.Height,0.) && !Obj.Guard.IsValid())) return false;
+        Health.Add(Item->X);
+    }
+    TArray<FPad,TInlineAllocator<2>> Pads;
+    for(const auto& Grid:S.Plates)
+    {
+        const auto* Item=Grid.Anchor.Read(In);
+        if(!Item || Item->Y!=0 || Item->Z!=0 || Item->Flags<0 || Item->Flags>7) return false;
+        const FPad Pad{FPad::EPhase(Item->Flags&3),Item->X,(Item->Flags&4)!=0};
+        if(!Pad.Valid()) return false;
+        Pads.Add(Pad);
+    }
+    // Validate the entire set before changing even one live component.
+    if(!Apply) return true;
+    for(int32 I=0;I<S.Props.Num();++I) S.Props[I].SetHealth(Health[I]);
+    for(int32 I=0;I<S.Plates.Num();++I) S.Plates[I].Pad=Pads[I];
+    S.Vault=Vault;
+    S.SyncChamber();
+    return true;
+}
+
 #if WITH_DEV_AUTOMATION_TESTS
+namespace FrontierWeather
+{
+    // Query the live physics scene as well as the component. A disabled
+    // mesh can otherwise hide a stale blocking shape after an import.
+    static bool CheckShape(const UBoxComponent* Box,bool Solid,bool Guard=false)
+    {
+        if(!Box || !Box->IsRegistered() || Box->IsCollisionEnabled()!=Solid) return false;
+        const auto Blocks=[Box](ECollisionChannel Channel)
+        {
+            TArray<FOverlapResult> Hits;
+            Box->GetWorld()->OverlapMultiByChannel(Hits,Box->GetComponentLocation(),FQuat::Identity,
+                Channel,FCollisionShape::MakeSphere(1.f));
+            return Hits.ContainsByPredicate([Box](const FOverlapResult& Hit)
+                {return Hit.bBlockingHit && Hit.GetComponent()==Box;});
+        };
+        return Blocks(ECC_Pawn)==Solid && Blocks(ECC_Visibility)==(Solid && !Guard);
+    }
+
+    static bool CheckProp(const FContainer& Obj,bool Solid)
+    {
+        const bool Tall=FrontierTraversal::NeedsGuard(Specs[Obj.Kind].Height,0.);
+        return (Obj.HP>0)==Solid && (!Obj.Skin.IsValid() || Obj.Skin->IsVisible()==Solid) &&
+            CheckShape(Obj.Hull.Get(),Solid) && (Tall?CheckShape(Obj.Guard.Get(),Solid,true):!Obj.Guard.IsValid());
+    }
+
+    // Make the same choice on each side of a world reload, irrespective
+    // of source row order. Blast splash cannot damage another tank.
+    struct FDamageSample
+    {
+        TArray<const FContainer*> Destroy;
+        const FContainer* Partial=nullptr;
+        explicit FDamageSample(const FFrontierEnvironment& S)
+        {
+            TArray<const FContainer*> Sorted;
+            for(const auto& Obj:S.Props) Sorted.Add(&Obj);
+            Sorted.Sort([](const FContainer& A,const FContainer& B){return A.Anchor.Id.Compare(B.Anchor.Id)<0;});
+            TSet<int32> Floors;
+            TSet<int32> Kinds;
+            for(const auto* Obj:Sorted)
+            {
+                const int32 Floor=FMath::RoundToInt(Obj->Anchor.At.Z);
+                if(!Floors.Contains(Floor) || !Kinds.Contains(Obj->Kind))
+                {
+                    Floors.Add(Floor);
+                    Kinds.Add(Obj->Kind);
+                    Destroy.Add(Obj);
+                }
+                else if(!Partial && Specs[Obj->Kind].Radius>0) Partial=Obj;
+            }
+        }
+    };
+}
+
+bool FFrontierWorld::VerifyRestore(AFrontierPilot& P)
+{
+    using namespace FrontierWeather;
+    FFrontierObjects Original,Changed,Corrupt;
+    if(!CaptureObjects(Original)) return false;
+    auto& S=*State;
+    const int32 Sounds=P.PendingSounds.Num(),Award=Supplies();
+    const float Life=P.PilotGear->Life;
+    bool OK=Original.Num()==S.Props.Num()+S.Plates.Num()+1;
+    // A bad value on the final prop must leave earlier props and the lock
+    // untouched, even when the caller requests an immediate application.
+    OK &= Corrupt.Add(S.VaultSite.Id,{1,1,1,1,S.VaultSite.At});
+    for(const auto& Obj:S.Props)
+        OK &= Corrupt.Add(Obj.Anchor.Id,{&Obj==&S.Props.Last()?-1.f:0.f,0,0,0,Obj.Anchor.At});
+    OK &= !RestoreObjects(P,Corrupt,true) && S.Vault.Scan==0;
+    for(const auto& Obj:S.Props) OK &= Obj.HP==Specs[Obj.Kind].Health;
+    for(auto& Obj:S.Props) Obj.SetHealth(0);
+    S.Vault={1,.5f,0,false};
+    S.SyncChamber();
+    for(auto& Grid:S.Plates) Grid.Pad={FPad::EPhase::Charge,.75f,false};
+    OK &= CaptureObjects(Changed);
+    OK &= RestoreObjects(P,Original,true);
+    OK &= RestoreObjects(P,Changed,false) && S.Vault.Door==0;
+    for(const auto& Obj:S.Props) OK &= CheckProp(Obj,true);
+    Algo::Reverse(S.Props);
+    for(int32 Pass=0;Pass<2;++Pass)
+    {
+        OK &= RestoreObjects(P,Changed,true) && S.Vault.Door==.5f && !S.Vault.Claimed &&
+            CheckShape(S.Lock.Get(),true) && CheckShape(S.LockGuard.Get(),true,true) && CheckShape(S.Ceiling.Get(),true);
+        for(const auto& Obj:S.Props) OK &= CheckProp(Obj,false);
+        for(const auto& Grid:S.Plates) OK &= Grid.Pad.T==.75f && Grid.Pad.Phase==FPad::EPhase::Charge;
+    }
+    // Distinct HP values in the original set must bind by ID after reversal.
+    OK &= RestoreObjects(P,Original,true);
+    Algo::Reverse(S.Props);
+    for(const auto& Obj:S.Props) OK &= CheckProp(Obj,true) && Obj.HP==Specs[Obj.Kind].Health;
+    OK &= P.PendingSounds.Num()==Sounds && Award==Supplies() && Life==P.PilotGear->Life && S.Vault.Scan==0;
+    OK &= !FVault{0,1,0,false}.Valid() && !FVault{1,1,.1f,false}.Valid() &&
+        !FPad{FPad::EPhase::Surge,FPad::SurgeTime,true}.Valid();
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_WORLD_RESTORE %s map=%d props=%d plates=%d view=%d"),
+        OK?TEXT("PASS"):TEXT("FAIL"),S.Map,S.Props.Num(),S.Plates.Num(),int32(P.HasMissionView()));
+    return OK;
+}
+
+bool FFrontierWorld::DamageProbe(AFrontierPilot& P)
+{
+    using namespace FrontierWeather;
+    if(!State || !State->HasVault) return false;
+    auto& S=*State;
+    const FDamageSample Sample(S);
+    if(!Sample.Partial || !Sample.Partial->Hull.IsValid()) return false;
+    Impact(P,Sample.Partial->Hull->GetComponentLocation(),.75f,Sample.Partial->Hull.Get(),false);
+    for(const auto* Obj:Sample.Destroy)
+    {
+        if(!Obj->Hull.IsValid()) return false;
+        if(Obj->HP>0) Impact(P,Obj->Hull->GetComponentLocation(),Obj->HP,Obj->Hull.Get(),false);
+    }
+    S.Vault.Tick(1,-333,0,0);
+    S.Vault.Tick(.8f,0,0,0);
+    if(!S.Vault.Tick(.1f,0,0,0)) return false;
+    S.Vault.Tick(.5f,0,0,0);
+    S.SyncChamber();
+    for(auto& Grid:S.Plates)
+        for(int32 SampleStep=0;SampleStep<21;++SampleStep) Grid.Pad.Tick(.0625f,0,0,0);
+    return CheckDamageProbe();
+}
+
+bool FFrontierWorld::CheckDamageProbe() const
+{
+    using namespace FrontierWeather;
+    if(!State || !State->HasVault) return false;
+    const auto& S=*State;
+    const FDamageSample Sample(S);
+    if(!Sample.Partial || Sample.Partial->HP!=Specs[Sample.Partial->Kind].Health-.75f ||
+       !CheckProp(*Sample.Partial,true)) return false;
+    for(const auto* Obj:Sample.Destroy) if(!CheckProp(*Obj,false)) return false;
+    for(const auto& Grid:S.Plates)
+    {
+        auto Pad=Grid.Pad;
+        if(!Pad.Spent || Pad.Phase!=FPad::EPhase::Surge || Pad.T!=.0625f || Pad.Tick(.025f,0,0,0)) return false;
+    }
+    auto Vault=S.Vault;
+    return Vault.Claimed && Vault.Door==1 && Vault.Loot==.31f && !Vault.Tick(.1f,0,0,0) &&
+        Vault.Award(S.Map)==8+2*S.Map && CheckShape(S.Lock.Get(),false) && CheckShape(S.LockGuard.Get(),false,true) &&
+        CheckShape(S.Ceiling.Get(),false) && (!S.Cores.IsValid() || S.Cores->IsVisible());
+}
+
 void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
 {
     using namespace FrontierWeather;
@@ -654,11 +915,10 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
         const float Last=V.Door;
         const float Loot=V.Loot;
         const bool Claimed=V.Tick(Seconds,D.X,D.Y,D.Z);
-        if(Last<1 && V.Door>=1)
+        if(V.Door!=Last || V.Loot!=Loot)
         {
-            if(S.Lock.IsValid())S.Lock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            if(S.LockGuard.IsValid())S.LockGuard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            if(S.Ceiling.IsValid())S.Ceiling->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(WithView && Last==0 && V.Door>0) P.PlayCue(TEXT("Gate"));
+            S.SyncChamber();
         }
         if(Claimed && WithView)
         {
@@ -667,27 +927,6 @@ void FFrontierWorld::Tick(AFrontierPilot& P,float Seconds)
             S.Notice=3.8f;
             P.PlayCue(TEXT("Uplink"));
             P.PlayCue(TEXT("open_box"));
-        }
-        if(WithView && V.Door>Last && S.Door.IsValid())
-        {
-            if(Last==0)P.PlayCue(TEXT("Gate"));
-            const double Progress=Ease(V.Door);
-            S.Door->SetWorldScale3D({1,1,1-.963*Progress});
-            S.Door->SetWorldLocation(S.Room.TransformPosition({-222,0,143.+143*.963*Progress}));
-            if(S.Roof.IsValid())
-            {
-                S.Roof->SetWorldScale3D({1-.938*Progress,1,1});
-                S.Roof->SetWorldLocation(S.Room.TransformPosition({240*.938*Progress,0,301}));
-            }
-        }
-        if(WithView && V.Loot>Loot)
-        {
-            if(S.Lid.IsValid())S.Lid->SetWorldRotation(S.Room.GetRotation()*FRotator(-106*Ease(V.Loot*2.35f),0,0).Quaternion());
-            if(S.Cores.IsValid())
-            {
-                S.Cores->SetVisibility(V.Loot>.27f && V.Loot<1);
-                S.Cores->SetWorldLocation(S.Room.TransformPosition({115,0,71.+136*V.Loot}));
-            }
         }
     }
 
@@ -915,7 +1154,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
         }
         const FVector Centre=Obj.Hull->GetComponentLocation();
         const int32 Radius=Specs[Obj.Kind].Radius;
-        Obj.Clear();
+        Obj.SetHealth(0);
         if(!Radius)
         {
             if(WithView && !FFrontierFrustum(*P.View).Outside(Centre))
@@ -937,7 +1176,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
             Other.HP-=250;
             if(Other.HP<=0)
             {
-                Other.Clear();
+                Other.SetHealth(0);
                 if(WithView && !FFrontierFrustum(*P.View).Outside(At))
                     Fx.Spray(At,At-Centre,At.Z-Specs[Other.Kind].Height*.5,Obj.Kind==1,true,false,1.3f);
             }
@@ -971,7 +1210,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
                 if(Foe.Boss || Foe.HP<=0 || !Near(Foe.Feet))continue;
                 const float PreviousPool=Foe.HP;
                 Foe.HP-=250;
-                P.CreditDamage(PreviousPool,Foe.HP,&Foe);
+                P.CreditDamage(PreviousPool,Foe.HP,Foe.ObjectId);
                 if(WithView) Foe.Figure.Recoil(Foe.Feet-Centre,250,false,false,P.Shared->Field.Timer);
                 Foe.Notice=5;
                 Foe.Flash=.1f;
@@ -1174,7 +1413,7 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
         const bool Surge=Pad.Phase==FPad::EPhase::Surge;
         if(!Surge && Pad.Phase!=FPad::EPhase::Charge)continue;
         Color=Surge?FLinearColor(1,.09f,.04f):Gold;
-        const double Span=Surge?446.:446.*Pad.T/1.25;
+        const double Span=Surge?446.:446.*Pad.T/FPad::ChargeTime;
         for(double X:{-88.,0.,88.})
             Hud.GroundLine(Grid.Centre+FVector(X,-Span,12),Grid.Centre+FVector(X,Span,12),Color,Surge?8.f:4.f);
         if(Surge)

@@ -1,4 +1,5 @@
 #include "FrontierPatrol.h"
+#include "FrontierGate.h"
 #include "FrontierMissionPropsView.h"
 
 #include "FrontierCareer.h"
@@ -140,6 +141,7 @@ void FFrontierPatrol::BuildShip(AFrontierPilot& P)
         Wall->SetCollisionProfileName(TEXT("BlockAllDynamic"));
         Wall->SetVisibility(false);
         Wall->SetCastShadow(false);
+        FrontierGate::Install(*Wall);
         Door.Wall=Wall;
     }
 }
@@ -221,7 +223,7 @@ void FFrontierPatrol::AdvanceShip(AFrontierPilot& P,float Dt)
         if (Door.Unlocked!=Open)
         {
             Door.Unlocked=Open;
-            Door.Wall->SetCollisionEnabled(Open?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryAndPhysics);
+            FrontierGate::Open(*Door.Wall.Get(),Open);
             P.PlayCue(TEXT("Gate"));
         }
     }

@@ -145,6 +145,19 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& Input,
         if (PilotGear->Life>0) UpdateDuel(Seconds);
     }
     else Shared->Patrol.Tick(*this,Seconds);
+    if (CoopStage()>Shared->CapturedStage && !Shared->bFinal)
+    {
+        TArray<uint8> Snapshot;
+        if (Shared->CaptureObjects(Snapshot))
+        {
+            Shared->CheckpointObjects=MoveTemp(Snapshot);
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_OBJECTS map=%d stage=%d bytes=%d"),
+                Shared->MapId,CoopStage(),Shared->CheckpointObjects.Num());
+        }
+        else
+            UE_LOG(LogTemp,Error,TEXT("FRONTIER_OBJECTS FAIL map=%d stage=%d"),Shared->MapId,CoopStage());
+        Shared->CapturedStage=CoopStage();
+    }
 }
 
 FVector AFrontierPilot::MuzzleLocation() const

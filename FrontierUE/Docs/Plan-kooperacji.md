@@ -9,7 +9,7 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 1 | Zasady kooperacji PvE | 90% | Działają lokalne lobby, drużyna, punkty odrodzenia, status, kary i osobiste nagrody. Sprawdzono skalę 100/140/170%. Pozostają balans trzech żyć i rzeczywista sesja. |
 | 2 | Przebudowa architektury rozgrywki | 96% | Misje 1–15 bez lokalnego kontrolera i prezentacji, kontrola powtórzeń i porównanie przebiegów. Pozostaje rozdzielenie wywołań efektów od obiektów reguł. Wyniki niżej. |
 | 3 | Jeden wspólny świat misji | 96% | Jeden GameState, wspólny wynik, tożsamość każdego pilota i jeden MVP. Pełne przejścia 1–15. Pozostaje zależność wykonania kroku od prowadzącego. |
-| 4 | Identyfikacja wszystkich obiektów | 15% | Sesja i członkowie mają identyfikatory. Nadać trwałe identyfikatory obiektom na obu piętrach i sprawdzić odtwarzanie stanu. |
+| 4 | Identyfikacja wszystkich obiektów | 97% | Klucze, zapis i odczyt, typy przeszkód oraz testy kolizji na 15 mapach. Do rozszerzenia o zgodność po zmianie wersji danych i kontrolę regresji po kolejnych eksportach. |
 | 5 | Walka pod kontrolą serwera | 10% | Lokalne reguły trafień i obrażeń działają. Potrzebne jest niezależne rozstrzyganie i sprawdzanie poleceń przez serwer. |
 | 6 | Zapisy kariery i ekwipunku | 35% | Wspólny lokalny zapis identyfikatora wypłaty i nagrody blokuje duplikat. Do wdrożenia trwałe konta, ponowienia i obsługa konfliktów online. |
 
@@ -17,7 +17,7 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 7 | Kompleksowy balans sześciu klas | 12% | Porównano drużyny ze Szturmowcem i Taranem przed zmianą i po niej. Brakuje 1000 par prób na klasę z apteczkami i bez nich oraz podziału według rozwoju postaci. |
+| 7 | Kompleksowy balans sześciu klas | 12% | Zachowujemy różne role klas. Zmierzyć obrażenia, ukończenia, leczenie i przeżywalność w 1000 parach prób na klasę z apteczkami i bez nich, z podziałem według rozwoju. |
 | 8 | Optymalizacja mobilna | 20% | Podgląd mobilny działa na Windows. Zmierzyć czasy klatek, pamięć, zużycie baterii i temperaturę na telefonach podczas 20 minut gry. |
 
 ## C · Multiplayer
@@ -29,6 +29,52 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 11 | Pełna misja kooperacyjna | 10% | Przećwiczono lokalne połączenie lobby i mapy. Potrzeba pełnego cyklu wieloosobowego, odtworzenia po awarii i rozliczenia kont. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## Punkt 4 · obiekty i przeszkody
+
+**Zakres lokalny** obejmuje mapy 1–15. Klucz przeciwnika powstaje z miejsca pojawienia się, typu i numeru mapy. Ruch, zmiana języka i zmiana prowadzącego nie modyfikują klucza. Zasadzka konwoju ma zarezerwowane dwa miejsca jeszcze przed pojawieniem się przeciwników. Asysty są powiązane z kluczem celu. Współrzędna wysokości rozdziela obiekty nad sobą.
+
+Przy przejściu kolejnych trzech punktów kontrolnych gra zachowuje ostatni kompletny stan obiektów w pamięci misji. Obejmuje on m.in. przeciwników, pancerz, cele, rozwiązane terminale, bramy, śluzy, konwój, skarbiec, płyty elektryczne i zniszczalne obiekty. Na powierzchni zwykli wrogowie nadal mają wspólną pulę wytrzymałości zgodnie z mechaniką walki. Na statku życie i pancerz są osobne.
+
+Odczyt w świeżym świecie wymaga zgodności wersji formatu, mapy, wielkości drużyny i katalogu. Gra sprawdza długość, sumę kontrolną, klucze i wartości przed zmianą stanu. Nie wypłaca nagród ani nie odgrywa eksplozji przy odtwarzaniu. Próby na dysku używają wyłącznie izolowanych profili testowych. Format służy do przenoszenia stanu obiektów między instancjami zgodnej wersji gry. Nie zapewnia uwierzytelnienia danych od klienta. Pełne wznowienie po awarii wymaga jeszcze kont, zapisu pilotów, zegarów walki i wkładu do MVP. Pozostaje w punktach 6 i 11.
+
+**Ruch** korzysta z typów eksportowanych razem z geometrią. Dozwolone są wyznaczone pomosty i rampy oraz skoki na niskie przeszkody. Maksymalne wzniesienie wynosi 300 cm względem miejsca odbicia. Zabezpieczenia uwzględniają podejścia ze wzniesień. Nad zamkniętymi bramami i śluzami dodatkowa kolizja blokuje postać i znika po otwarciu drogi. Kamera oraz strzały korzystają z właściwego kształtu bramy.
+
+**Decyzja o klasach** obowiązuje również w punkcie 7. Zachowujemy większe obrażenia Tytana i Szturmowca od Medyka oraz przewagę Medyka nad Tytanem w przeżywalności. Mierzymy przydatność każdej klasy w swojej roli. Nie dążymy do wyrównania wyników indywidualnych.
+
+### Kontrola odtwarzania i skoków · 26.12.2026
+
+**Wynik testów lokalnych 60/60 (100/100).** Każdy z 30 przypadków zapisu i odczytu wymagał dwóch uruchomień UE. Sprawdzono skład trzyosobowy na mapach 1–15, a na mapach 1, 2, 7, 12 i 15 również drużynę jednoosobową, dwuosobową oraz grę solo z renderowaniem. Do tego doszło 15 audytów fizyki map oraz 15 pełnych przejść z kontrolą punktów odrodzenia. Ocena zaawansowania A4 wynosi 97%. Odtwarzanie dotyczy tej samej wersji danych. Nie ma konwersji między różnymi wydaniami gry.
+
+W każdym teście pary jeden proces zapisał stan początkowy i zmodyfikowany do własnego katalogu prób. Drugi proces wczytał te pliki z odwróconą kolejnością zwykłych przeciwników. Zmiana kolejności elementów zniszczalnych była dodatkowo sprawdzana w obrębie każdego procesu. Kontrola wymaga zgodności całego zapisu bajt po bajcie, braku ponownej wypłaty i poprawnego stanu kolizji. Obejmuje też odrzucenie duplikatu ID i 11 uszkodzonych wariantów pliku, w tym niespójny stan z poprawnie przeliczoną sumą.
+
+| Sprawdzenie | Wynik |
+|---|---|
+| Spis dla trzech graczy | 1546 unikatowych kluczy na mapach 1–15. W tym 753 zwykłe stanowiska przeciwników i strażników, 15 bossów, 2 miejsca w zasadzce, 515 elementów zniszczalnych, 15 skarbców i 10 płyt. |
+| Zniszczenia | Po przeładowaniu 106 obiektów nadal było zniszczonych, 15 zachowało częściowe uszkodzenia. Próbki obejmowały wszystkie typy i wysokości posadowienia na danej mapie. Niezależnie sprawdzono wyłączenie i przywrócenie kolizji wszystkich 515 elementów. |
+| Geometria | 11 481 brył eksportu. Wśród 7985 wysokich przeszkód 6449 zatrzymuje postać samodzielnie, a 1536 ma dodatkową ochronę. Dłuższy zasięg sprawdzania zbocza dał 181 dodatkowych zabezpieczeń. |
+| Fizyka UE | 16 642 próby prostopadłe, 17 421 ukośnych, 33 221 łuków do ścian, w tym 1749 z wyżej położonego terenu, oraz 357 łuków nad osłonami. Łącznie 67 641 prób na 15 mapach, liczonych raz. Powtórzenie dało zgodne wyniki. |
+
+Pierwszy audyt wykrył na mapach 12–15 miejsce oparcia kapsuły na skraju bramy. Nie ustalono, czy postać mogła tam dotrzeć z miejsca startu przy normalnym sterowaniu. Po zmianie wszystkie cztery testy przeszły. Próbkowanie geometrii w Chaos nie wyklucza błędu przy innym torze ruchu lub na innym urządzeniu.
+
+W trójosobowym treningu ponownie ukończono 15 misji. Odczyt i walidacja zapisu podczas gry objęły wszystkie 45 punktów kontrolnych. Próby objęły 160 598 klatek, 18 760 strzałów i 93 zgony prowadzącego. Trening dopuszczał kolejne odrodzenia. Zapisane dla graczy obrażenia, cele, wkład zespołowy, MVP oraz liczba zgonów prowadzącego były takie same jak w A3 na każdej trasie. To porównanie jednego składu, bez oceny skuteczności wszystkich kombinacji klas.
+
+Suma kontrolna przebiegu klatka po klatce zmieniła się względem A3 na dziewięciu trasach. Uwzględnia m.in. pozycje w świecie. W raporcie jednej z tras dystans zmienił się z 1700,26 do 1700,25 m.
+
+### Powtórzenie odbioru z katalogu FrontierUE
+
+Wymagany jest aktualny build Win64 Development z zawartością gry i natywny test `Saved\WindowsQA\Traversal\FrontierTraversal.exe` skompilowany z `Tools\FrontierTraversal.test.cpp`. Każdy zestaw używa własnego profilu w Saved. Przy wariancie dwuosobowym test wczytuje stan areny bossa. W pozostałych wariantach sprawdza pierwszą otwartą bramę i dalszą blokadę.
+
+```powershell
+$qa = 'Saved\WindowsQA\Coop\Identity'
+.\Tools\CheckCoop.ps1 -Identity -Headless -MobilePreview -Size 3 -Maps (1..15) -Output "$qa\Release"
+node Tools\FrontierIdentity.audit.cjs "$qa\Release" 3
+node Tools\FrontierTraversal.audit.cjs --identity=Saved/WindowsQA/Coop/Identity/Release
+.\Tools\CheckCoop.ps1 -Identity -Headless -Size 2 -Maps 1,2,7,12,15 -Output "$qa\Duo"
+.\Tools\CheckCoop.ps1 -Identity -Headless -Size 1 -Maps 1,2,7,12,15 -Output "$qa\One"
+.\Tools\CheckCoop.ps1 -Identity -Solo -MobilePreview -Maps 1,2,7,12,15 -Output "$qa\Solo"
+.\Tools\CheckCoop.ps1 -Route -Size 3 -Replay -Headless -MobilePreview -Maps (1..15) -Output "$qa\Replay"
+```
 
 ## Punkt 3 · jedna misja i jeden MVP
 
