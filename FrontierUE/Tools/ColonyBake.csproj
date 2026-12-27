@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A local geometry compiler. No Unity, engine installation or package feeds. -->
+  <PropertyGroup>
+    <TargetFramework>net$(NETCoreSdkVersion.Split('.')[0]).0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <UseAppHost>false</UseAppHost>
+    <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+    <FrontierHangar Condition="'$(FrontierHangar)'==''">$(MSBuildThisFileDirectory)../../Project Frontier/Assets/Campaign/Hangar</FrontierHangar>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Colony*.cs" />
+    <Compile Include="$(FrontierHangar)/ColonyWorks.cs" />
+    <Compile Include="$(FrontierHangar)/ColonyPath.cs" />
+    <Compile Include="$(FrontierHangar)/ColonyTraversal.cs" />
+    <Compile Include="$(FrontierHangar)/ColonyDeck.cs" />
+    <Compile Include="$(FrontierHangar)/ColonyFacades.cs" />
+    <Compile Include="$(FrontierHangar)/FerrumMachinery.cs" />
+    <Compile Include="$(FrontierHangar)/FerrumStation.cs" />
+    <Compile Include="$(FrontierHangar)/HeliosFurnishings.cs" />
+    <Compile Include="$(FrontierHangar)/HeliosStation.cs" />
+    <Compile Include="$(FrontierHangar)/NeonDistrict.cs" />
+    <Compile Include="$(FrontierHangar)/NeonShops.cs" />
+    <Compile Include="$(FrontierHangar)/PolarStation.cs" />
+    <Compile Include="$(FrontierHangar)/RusthavenRooms.cs" />
+    <Compile Include="$(FrontierHangar)/RusthavenSite.cs" />
+    <Compile Include="$(FrontierHangar)/GantryGuard.cs" />
+    <Compile Include="$(FrontierHangar)/DuneCliffs.cs" />
+    <Compile Include="$(FrontierHangar)/DuneColony.cs" />
+    <Compile Include="$(FrontierHangar)/DuneTerrain.cs" />
+    <Compile Include="$(FrontierHangar)/DuneWorld.cs" />
+    <Compile Include="$(FrontierHangar)/DuneScrub.cs" />
+    <Compile Include="$(FrontierHangar)/KhepriRoute.cs" />
+    <Compile Include="$(FrontierHangar)/NereidaWorld.cs" />
+    <Compile Include="$(FrontierHangar)/NereidaWorks.cs" />
+    <Compile Include="$(FrontierHangar)/StratosWorld.cs" />
+    <Compile Include="$(FrontierHangar)/EdenWorld.cs" />
+    <Compile Include="$(FrontierHangar)/RiftWorld.cs" />
+    <Compile Include="$(FrontierHangar)/HelixWorld.cs" />
+    <Compile Include="$(FrontierHangar)/HelixSlipway.cs" />
+    <Compile Include="$(FrontierHangar)/CoreWorld.cs" />
+    <Compile Include="$(FrontierHangar)/RusthavenWorld.cs" />
+    <Compile Include="$(FrontierHangar)/FieldBays.cs" />
+    <Compile Include="$(FrontierHangar)/CavernPassage.cs" />
+    <Compile Include="$(FrontierHangar)/ColonyMachinery.cs" />
+    <Compile Include="$(FrontierHangar)/AmbushLayout.cs" />
+    <Compile Include="$(FrontierHangar)/OutpostMesh.cs" />
+  </ItemGroup>
+</Project>
