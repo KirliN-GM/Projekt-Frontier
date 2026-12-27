@@ -294,6 +294,15 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
         {
             Target=ObjectiveAim;
             Fire=true;
+            // A clear centre line can still leave the muzzle against a rail.
+            // If repeated shots make no progress, keep aiming while closing the gap.
+            if (Run.DevicePool!=Shared->Field.Breakable)
+            {
+                Run.DevicePool=Shared->Field.Breakable;
+                Run.BlindShots=0;
+            }
+            if (++Run.BlindShots>90 && FVector::Dist2D(Here,Goal)>225.)
+                Approach(Goal,400+Next,220.);
         }
         else
         {

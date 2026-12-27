@@ -24,7 +24,7 @@ namespace FrontierAidCredit
 
     static float AlliedHealing(float Before,float After,float MaxHP,float SelfSeconds)
     {
-        return FMath::Max(0.f,After-FrontierBalance::Heal(Before,MaxHP,SelfSeconds));
+        return FMath::Max(0.f,After-FrontierBalance::HealSelf(Before,MaxHP,SelfSeconds));
     }
 }
 
@@ -61,7 +61,7 @@ bool FFrontierAbilityClockTest::RunTest(const FString&)
             for (int32 I=0;I<Ticks && Body->PowerCooldown>0.f;++I)
             {
                 if (Body->PowerLeft>0.f) ++Pulses;
-                if (K.Id==2) HP=FrontierBalance::Heal(HP,K.HP,FMath::Min(Dt,Body->PowerLeft));
+                if (K.Id==2) HP=FrontierBalance::HealSelf(HP,K.HP,FMath::Min(Dt,Body->PowerLeft));
                 Body->PowerLeft=FrontierAbility::Elapse(Body->PowerLeft,Dt);
                 Body->PowerCooldown=FrontierAbility::Elapse(Body->PowerCooldown,Dt);
                 if (I==Ticks-2) TestTrue(TEXT("No early recast"),Body->PowerCooldown>0.f);
@@ -69,7 +69,7 @@ bool FFrontierAbilityClockTest::RunTest(const FString&)
             TestEqual(TEXT("Ability expires on time"),Pulses,FMath::RoundToInt(K.Duration*Hz));
             TestEqual(TEXT("Ready on the cooldown boundary"),Body->PowerCooldown,0.f);
             if (K.Id==2) TestTrue(TEXT("Healing at fixed rate"),
-                FMath::IsNearlyEqual(HP,FrontierBalance::Heal(10.f,K.HP,K.Duration),.002f));
+                FMath::IsNearlyEqual(HP,FrontierBalance::HealSelf(10.f,K.HP,K.Duration),.002f));
         }
     }
     return !HasAnyErrors();
@@ -89,6 +89,11 @@ bool FFrontierSquadTest::RunTest(const FString&)
     TestFalse(TEXT("Drone radius capped"),InsideField(3,601.*601.,0.));
     TestFalse(TEXT("Assault does not project an aura"),InsideField(1,0.,0.));
     TestEqual(TEXT("Healing uses target maximum"),Heal(50.f,200.f,1.f),56.f);
+    TestEqual(TEXT("Medic moving with pump"),HealSelf(50.f,200.f,1.f),58.f);
+    TestEqual(TEXT("No pump after death"),HealSelf(0.f,200.f,1.f),0.f);
+    TestEqual(TEXT("Cap pump"),HealSelf(99.f,100.f,1.f),100.f);
+    TestEqual(TEXT("No self MVP"),FrontierAidCredit::AlliedHealing(50.f,54.f,100.f,1.f),0.f);
+    TestEqual(TEXT("Team MVP after own final pulse"),FrontierAidCredit::AlliedHealing(50.f,53.5f,100.f,.5f),1.5f);
     TestEqual(TEXT("No resurrection"),Heal(0.f,120.f,1.f),0.f);
     TestEqual(TEXT("No overheal"),Heal(119.f,120.f,1.f),120.f);
     TestEqual(TEXT("Protected ally"),Defence(0,false,true),.75f);
@@ -197,6 +202,9 @@ bool AFrontierPilot::CanSupport(const AFrontierPilot& Ally) const
         !FrontierAbility::Living(Ally.PilotGear->Life,Ally.Campaign.Classes[Ally.RoleIndex].HP) ||
         Deck.bOpen || Ally.Deck.bOpen || Shared->Shuttle || Range.Active() || Ally.Range.Active())
         return false;
+    // The suit pump follows only its wearer. Allied care still requires the
+    // original field, line of sight, same deck and a living, eligible recipient.
+    if (RoleIndex==2 && this==&Ally) return true;
     const FVector Origin=RoleIndex==2 ? FieldAnchor : Feet();
     const FVector Target=Ally.Feet();
     if (!FrontierBalance::InsideField(RoleIndex,FVector::DistSquared(Origin,Target),Target.Z-Origin.Z))
@@ -309,7 +317,10 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
             }
         }
         const float Before=PilotGear->Life;
-        PilotGear->Life=FrontierBalance::Heal(Before,Kit.HP,Exposure);
+        // Never stack fields. A teammate can only fill the remainder of the
+        // tick after the suit's last pulse. MVP excludes the entire self pulse.
+        const float Personal=FrontierBalance::HealSelf(Before,Kit.HP,SelfSeconds);
+        PilotGear->Life=FrontierBalance::Heal(Personal,Kit.HP,Exposure-SelfSeconds);
         if (TotalExposure>0.f && PilotGear->Life>Before)
         {
             const float Help=FrontierAidCredit::AlliedHealing(Before,PilotGear->Life,Kit.HP,SelfSeconds);

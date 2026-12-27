@@ -63,7 +63,7 @@ EClaim UFrontierCareer::Settle(const FGuid& Owner,const FExtraction& Result,
     if (Result.Players!=1 || Result.Deaths!=0 || Result.Objectives<0 || Defeated.Num()>1024)
         return EClaim::Failed;
     for (int32 Id:Defeated)
-        if (Id<0 || Id>=26 || FrontierEncounters::Species[Id].Rank==3) return EClaim::Failed;
+        if (!FrontierEncounters::IsDrop(Id)) return EClaim::Failed;
     PaidMatches.Add(Canonical.Match);
     if (Record(Result.Role,EEvent::Evacuation,Result.XP,Result.Credits,Result.Map,&Defeated,
         Result.Supplies,RewardSlot(Result.Map,ERewardMode::Solo)))

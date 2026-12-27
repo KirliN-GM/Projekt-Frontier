@@ -267,6 +267,7 @@ void FFrontierPatrol::Retry(AFrontierPilot& P)
     for (auto& G:Guards)
     {
         G.Memory=G.Tell=G.Burst=G.Red=G.Stun=0;
+        G.HitAt=-100.f;
         G.TargetSlot=0;
         G.Location=G.Goal=FrontierWatch::Post(G.Post);
         G.Cooldown=1.f;
@@ -294,6 +295,7 @@ void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
     Victim->HP.Hit(Power);
     P.CreditDamage(PreviousPool,Victim->HP.Life+Victim->HP.Armor,Victim->ObjectId);
     Victim->Red=.12f;
+    Victim->HitAt=Time;
     Victim->Memory=5;
     Victim->LastContact=P.GetActorLocation();
     if (Victim->Post.Team>0)
@@ -386,10 +388,7 @@ FString FFrontierPatrol::Order(int32 Sector,bool English) const
     {
         if (Down<Total)
         {
-            const auto& Boss=Guards.Last();
-            return FString::Printf(TEXT("Regent   /   %s %d   /   %s %d   HP %d"),English?TEXT("Phase"):TEXT("Faza"),
-                Regent.Phase,English ? TEXT("ARM"):TEXT("PANC."),
-                FMath::CeilToInt(Boss.HP.Armor),FMath::CeilToInt(Boss.HP.Life));
+            return FString::Printf(TEXT("Regent   /   %s %d"),English?TEXT("Phase"):TEXT("Faza"),Regent.Phase);
         }
         if (Mission.Extracting) return FString::Printf(TEXT("%s %.1f s"),English?TEXT("Extraction"):TEXT("Ewakuacja"),
             FMath::Max(0.f,1.5f-Mission.Extraction));

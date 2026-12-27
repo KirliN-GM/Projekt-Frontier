@@ -117,7 +117,7 @@ void AFrontierPilot::InspectDeck()
         {
             if(!Check(Lobby.FromPvP && Deck.Page==P::Coop && !Deck.bTravel,TEXT("PvP destination"))) return;
 #if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
-            if(!GIsEditor)
+            if(!GIsEditor && !FrontierMobile::Enabled())
             {
                 if(!Check(Lobby.Mode==ECrewUI::Network && LinkParty==6,TEXT("3v3 selected"))) return;
                 Click(A::CrewSize,10);

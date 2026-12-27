@@ -20,6 +20,7 @@ struct FFrontierRange
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canvas) const;
 #if WITH_DEV_AUTOMATION_TESTS
     bool VerifyBench(AFrontierPilot& Pilot);
+    static int32 AuditKeys(int32 W,int32 H,FVector2D Point,TArray<FBox2D>* List=nullptr);
 #endif
 
 private:

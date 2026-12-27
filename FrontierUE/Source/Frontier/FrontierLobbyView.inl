@@ -73,7 +73,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         }
         Button(A::CrewLoot,L(TEXT("NAGRODY  /  PVP"),TEXT("REWARDS  /  PVP")),36,728,284,60);
 #if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
-        if(!Current.Id && !Rules.Ban(Who))
+        if(!Current.Id && !Rules.Ban(Who) && !FrontierMobile::Enabled())
             Button(A::CrewNet,L(TEXT("PvE  /  PvP     ·     PROTOTYP NA JEDNYM PC"),
                 TEXT("PvE  /  PvP     ·     SINGLE-PC PROTOTYPE")),340,728,502,60);
 #endif

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "FrontierMenuSave.h"
 #include "FrontierMotion.h"
+#include "FrontierMobile.h"
 
 // Physical control geometry is shared by the HUD, desktop mouse and individual fingers.
 // Lengths from HangarHudSkin in Unity (reference resolution 1920 x 1080).
@@ -179,7 +180,7 @@ namespace FrontierTouch
 #if PLATFORM_ANDROID || PLATFORM_IOS
             const float Floor=H-22*Scale;
 #else
-            const float Floor=H-82*Scale;
+            const float Floor=H-(FrontierMobile::Enabled()?22:82)*Scale;
 #endif
             const float Right=W-X;
             AidCenter={W*.5,Floor-50*Scale};

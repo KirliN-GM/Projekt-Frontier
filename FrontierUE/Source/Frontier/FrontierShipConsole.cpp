@@ -1,4 +1,5 @@
 #include "FrontierPatrol.h"
+#include "FrontierPlayerController.h"
 
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
@@ -141,7 +142,7 @@ bool AFrontierPilot::TickConsole(APlayerController* PC,float Seconds)
     // standing near a console never opens a panel or consumes that pilot's turn.
     if (!PC) return Active;
     int32 W=0,H=0;
-    PC->GetViewportSize(W,H);
+    const FFrontierSurface InputSurface(*PC,W,H);
     const auto Press=[&](FKey Key) { return PC->WasInputKeyJustPressed(Key); };
     bool Touched=false;
     FVector2D Point(-1,-1);
@@ -152,14 +153,14 @@ bool AFrontierPilot::TickConsole(APlayerController* PC,float Seconds)
         for (int32 I=0;I<FrontierTouch::FSample::Fingers;++I)
         {
             bool Down=false;
-            PC->GetInputTouchState(static_cast<ETouchIndex::Type>(I),X,Y,Down);
+            const bool Began=InputSurface.Contact(I,X,Y,Down);
             Touched|=Down;
-            if (!Press(EKeys::TouchKeys[I])) continue;
+            if (!Began) continue;
             Point=Layout.ToDeck({X,Y});
             Touched=true;
             if (Active || S::Use.Hit(Point)) break;
         }
-        if (!Touched && Press(EKeys::LeftMouseButton) && PC->GetMousePosition(X,Y))
+        if (!Touched && Press(EKeys::LeftMouseButton) && InputSurface.Pointer(X,Y))
             Point=Layout.ToDeck({X,Y});
     }
     if (!Active)

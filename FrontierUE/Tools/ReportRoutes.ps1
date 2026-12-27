@@ -24,7 +24,7 @@ $report = foreach ($id in 1..16) {
         !$log.Contains("FRONTIER_FLIGHT END map=$id pickup=0 skipped=0") -or
         !$log.Contains("FRONTIER_FLIGHT END map=$id pickup=1 skipped=0") -or
         !$log.Contains("FRONTIER_PILOT map=$id class=$pilot ") -or
-        !$log.Contains("FRONTIER_CREATURE rigs=42 frames=51")) {
+        !$log.Contains("FRONTIER_CREATURE rigs=48 frames=51")) {
         throw "Map $id is incomplete"
     }
     [pscustomobject][ordered]@{

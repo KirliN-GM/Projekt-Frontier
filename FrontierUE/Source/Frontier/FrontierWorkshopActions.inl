@@ -27,7 +27,7 @@
     case A::CommitWork:
         if (Deck.Page!=P::Bench || Deck.bPaused || Deck.bCollection || bCheckRun || !Career->GetItems().IsValidIndex(Deck.Item)) break;
 #if WITH_DEV_AUTOMATION_TESTS
-        if (bMenuProbe || bStickProbe) break;
+        if (bStickProbe || (bMenuProbe && (!TouchAudit || !Career->IsTransientCareer()))) break;
 #endif
         if (Action==A::ConfirmWork)
         {

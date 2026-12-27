@@ -54,7 +54,7 @@ namespace
         if (P.Variant || P.XP<0 || P.XP>100000 || P.Credits<0 || P.Credits>100000 ||
             P.Supplies<0 || P.Supplies>46 || P.Objectives<0 || P.Objectives>MaxKills) return false;
         for (int32 Id:P.Kills)
-            if (Id<0 || Id>=26 || FrontierEncounters::Species[Id].Rank==3) return false;
+            if (!FrontierEncounters::IsDrop(Id)) return false;
         return true;
     }
 

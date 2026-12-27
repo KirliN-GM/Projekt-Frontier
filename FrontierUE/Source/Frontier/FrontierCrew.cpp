@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierPlayerController.h"
 #include "FrontierWatch.h"
 #include "FrontierBotRuns.h"
 #include "FrontierCareer.h"
@@ -24,12 +25,10 @@ namespace
     ECrewOverlayInput ReadCrewOverlay(APlayerController& PC,bool Lost,bool Confirm,bool Collapsed)
     {
         int32 W=0,H=0;
-        PC.GetViewportSize(W,H);
+        const FFrontierSurface Surface(PC,W,H);
         const float Scale=FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
         float X=0,Y=0;
-        bool Tap=false;
-        if(PC.WasInputKeyJustPressed(EKeys::TouchKeys[0])) PC.GetInputTouchState(ETouchIndex::Touch1,X,Y,Tap);
-        if(!Tap && PC.WasInputKeyJustPressed(EKeys::LeftMouseButton)) Tap=PC.GetMousePosition(X,Y);
+        const bool Tap=Surface.Tap(X,Y);
         auto Press=[&](float Offset)
         {
             return Tap && FMath::Abs((X-W*.5f)/Scale-Offset)<=98 && FMath::Abs((Y-H*.5f)/Scale-150)<=27;
@@ -358,13 +357,13 @@ bool AFrontierPilot::EndLocalObservation()
         for(const auto& Agent:Shared->Field.Agents)
         {
             const float Pool=Agent.Boss?Shared->Duel.HP+Shared->Duel.Armor:Agent.HP;
-            if(Pool>0) Run.Enemies.Add({Agent.Id,Agent.Sector,Pool,FMath::Max(0.f,Agent.Delay)});
+            if(Pool>0) Run.Enemies.Add({Agent.RecordId(),Agent.Sector,Pool,FMath::Max(0.f,Agent.Delay)});
         }
     }
     Run.Enemies.StableSort([](const auto& A,const auto& B)
     {
         if(A.Sector!=B.Sector) return A.Sector>B.Sector;
-        return FrontierEncounters::Species[A.Id].Rank>FrontierEncounters::Species[B.Id].Rank;
+        return FrontierEncounters::Unit(A.Id).Rank>FrontierEncounters::Unit(B.Id).Rank;
     });
     if(!Run.Valid()) return false;
 #if WITH_DEV_AUTOMATION_TESTS

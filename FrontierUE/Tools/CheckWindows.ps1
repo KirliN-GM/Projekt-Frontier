@@ -204,7 +204,7 @@ if ($Route) {
         $report=[IO.File]::ReadAllText($log)
         $pass=[regex]::Match($report,"FRONTIER_ROUTE PASS map=$id role=$pilot frame=(\d+) deaths=(\d+) sectors=(\d+) jobs=(\d+) deck=(\d+) distance_m=([0-9.]+) max_step_cm=([0-9.]+) plans=(\d+)")
         $retries=[regex]::Matches($report,"FRONTIER_ROUTE respawn map=$id count=").Count
-        if ($KitTrial -ge 0 -and !$report.Contains("FRONTIER_KIT_TRIAL mode=$KitTrial role=$pilot deaths=$retries ")){
+        if ($KitTrial -ge 0 -and (!$report.Contains("FRONTIER_KIT_TRIAL mode=$KitTrial role=$pilot deaths=$retries ") -or !$report.Contains("FRONTIER_TRIAL_BUILD map=$id role=$pilot level="))){
             throw "Kit trial did not complete on map $id"
         }
         if (!$pass.Success -or $retries -ne [int]$pass.Groups[2].Value -or
@@ -213,7 +213,7 @@ if ($Route) {
             throw "Failed route $id. Check $log"
         }
         foreach ($needle in @("FRONTIER_FLIGHT END map=$id pickup=0 skipped=0","FRONTIER_ROUTE arena map=$id ",
-            "FRONTIER_FLIGHT END map=$id pickup=1 skipped=0",'FRONTIER_CREATURE rigs=42 frames=51',
+            "FRONTIER_FLIGHT END map=$id pickup=1 skipped=0",'FRONTIER_CREATURE rigs=48 frames=51',
             "FRONTIER_SHARED PASS map=$id pilots=1 worlds=1 landings=1 exits=1 mvp=1",
             "FRONTIER_MVP map=$id id=1 role=$pilot score=[0-9.]+ players=1 win=1")) {
             if ([regex]::Matches($report,$needle).Count -ne 1) {throw "Expected once: $needle"}
@@ -290,7 +290,7 @@ if ($Armory) {
     Write-Output "PASS armory. 9 families, 6 grades, orbit, zoom and owned copy"
     return
 }
-foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_BREACHER portrait=1024x1536','FRONTIER_MENU_TEST PASS','FRONTIER_CREATURE rigs=42','FRONTIER_MENU_SHOT frame=61 medic','FRONTIER_MENU_SHOT frame=67 classes'){
+foreach($token in 'FRONTIER_PORTRAIT proxy=0','FRONTIER_BREACHER portrait=1024x1536','FRONTIER_MENU_TEST PASS','FRONTIER_CREATURE rigs=48','FRONTIER_MENU_SHOT frame=61 medic','FRONTIER_MENU_SHOT frame=67 classes'){
     if(!$txt.Contains($token)){throw "Missing $token in $log"}
 }
 $count=[regex]::Matches($txt,'FRONTIER_MENU_SHOT frame=').Count
@@ -347,4 +347,4 @@ foreach ($pair in @(@('classes','technicianDetail'),@('breacher','breacherDetail
         if($changed -lt 240){throw "Close-up failed to reframe $($pair[0]), $changed changed samples"}
     } finally { $near.Dispose();$wide.Dispose() }
 }
-Write-Output "PASS cooked Windows game, $count UI views, 6 portraits, 2 detail cameras, 42 rigs, code $($run.ExitCode)"
+Write-Output "PASS cooked Windows game, $count UI views, 6 portraits, 2 detail cameras, 48 rigs, code $($run.ExitCode)"

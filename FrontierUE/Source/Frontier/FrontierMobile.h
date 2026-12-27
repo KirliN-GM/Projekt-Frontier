@@ -60,7 +60,7 @@ namespace FrontierMobile
 
     namespace Guide
     {
-        constexpr int32 Columns=6, Rows=7, Side=256, Width=Columns*Side;
+        constexpr int32 Columns=6, Rows=8, Side=256, Width=Columns*Side;
         constexpr int32 StripBytes=4*Width*Side;
         constexpr int32 AtlasBytes=StripBytes*Rows;
         constexpr int32 SourceRow(int32 Entry,bool Mobile) { return Mobile?Entry/Columns:0; }

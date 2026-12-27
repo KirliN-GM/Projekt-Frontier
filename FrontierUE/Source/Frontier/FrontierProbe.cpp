@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierRoute.h"
+#include "FrontierMobile.h"
 #include "FrontierCareer.h"
 #include "UnrealClient.h"
 #include "FrontierMenuSave.h"
@@ -35,6 +36,63 @@ void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
 void AFrontierPilot::InspectFrame()
 {
     ++FrameIndex;
+    // Development fixture only. No button or input command is injected here.
+    if (bCheckRun && FrontierMobile::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("FrontierVitalsQA")))
+    {
+        const bool Close=FParse::Param(FCommandLine::Get(),TEXT("FrontierCloseQA"));
+        if(Close)
+        {
+            Preferences->ViewMode=2;
+            SetActorRotation(FRotator::ZeroRotator);
+        }
+        if(Shared->bShip)
+        {
+            auto& Patrol=Shared->Patrol;
+            for(auto& G:Patrol.Guards) if(G.Post.Sector==0)
+            {
+                G.Location=G.Goal=Feet()+FVector(430,80,0);
+                G.HP.Life=G.MaxHP*.66f;
+                G.HP.Armor=0;
+                G.HitAt=Patrol.Time;
+                AutoTarget=int32(&G-Patrol.Guards.GetData());
+                break;
+            }
+        }
+        else if(FrameIndex<48)
+        {
+            auto& Field=Shared->Field;
+            auto& A=Field.Agents[0];
+            A.Id=24;
+            A.Skin=43;
+            A.Visible=true;
+            A.Home=A.Feet=Feet()+(Close?FVector(295,48,0):FVector(435,120,0));
+            const auto& T=FrontierEncounters::Levels[A.Id][Shared->MapId-1];
+            A.HP=FrameIndex<28?T.Integrity-T.Armor*.43f:(T.Integrity-T.Armor)*.61f;
+            A.HitAt=Field.Timer;
+            A.Heading=180.f;
+            A.Delay=10;
+            AutoTarget=0;
+        }
+        else
+        {
+            Shared->bCheckpoint=true;
+            auto& Boss=Shared->Duel;
+            const auto& Rule=Campaign.Maps[Shared->MapId-1];
+            Boss.Reset(Rule.HP,Rule.Armor);
+            Boss.bActive=true;
+            Boss.X=Campaign.Boss.Y*.01f;
+            Boss.Z=Campaign.Boss.X*.01f;
+            Boss.Armor=Boss.MaxArmor*.73f;
+            Shared->JobIndex=Campaign.Jobs.Num();
+            Shared->Field.Breakable=0;
+            if(FrameIndex==48)
+                SetActorLocation(Campaign.Boss+FVector(Close?-555:-640,0,100),false,nullptr,ETeleportType::TeleportPhysics);
+        }
+        if(FrameIndex==21 || FrameIndex==41 || FrameIndex==81)
+            CaptureScene(Shared->MapId,FrameIndex==21?TEXT("Engaged"):FrameIndex==41?TEXT("Hull"):TEXT("Leader"));
+        if(FrameIndex==86 || (Shared->bShip && FrameIndex==25)) FPlatformMisc::RequestExit(false);
+        return;
+    }
     if (TestRoute)
     {
         // Optional matching tests. Ordinary routes never spend items. The
@@ -42,8 +100,6 @@ void AFrontierPilot::InspectFrame()
         auto& Trial=*TestRoute;
         if (FrameIndex==1 && bCheckRun && FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),Trial.AidTrial))
         {
-            for(int32 N=0;N<128 && (Career->Kits(0)<2 || Career->Kits(1)<2 || !Career->Kits(2));++N)
-                if(!Career->RecordEvacuation(RoleIndex,0,0,Shared->MapId)) break;
             if(Career->Kits(0)<2 || Career->Kits(1)<2 || !Career->Kits(2))
                 UE_LOG(LogTemp,Error,TEXT("FRONTIER_KIT_TRIAL missing stock"));
         }

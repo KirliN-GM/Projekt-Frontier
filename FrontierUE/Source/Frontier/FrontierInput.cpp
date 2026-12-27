@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierPlayerController.h"
 #include "FrontierCareer.h"
 #include "FrontierRewards.h"
 #include "FrontierFlight.h"
@@ -22,7 +23,15 @@ bool AFrontierPilot::PrepareLocalFrame(float Seconds)
 {
 #if WITH_DEV_AUTOMATION_TESTS
     VerifyCrew();
-    if (bMenuProbe) InspectDeck();
+    if (bMenuProbe)
+    {
+        static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchAudit"));
+        if (Audit)
+        {
+            if (!AuditTouch()) return false;
+        }
+        else InspectDeck();
+    }
     if (bStickProbe && Deck.bOpen && !Deck.bTravel)
     {
         using Page=FrontierDeck::EPage;
@@ -70,7 +79,7 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
     else if (PC) Shared->WorldFx.Fall(*this,Seconds);
     if (!PC) return;
     int32 W=0,H=0;
-    PC->GetViewportSize(W,H);
+    const FFrontierSurface InputSurface(*PC,W,H);
     const float Scale=FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
     auto OnResult=[&](float X,float Y)
     {
@@ -78,14 +87,7 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
     };
     bool Submit=PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Enter);
     float X=0,Y=0;
-    bool Down=false;
-    if (PC->WasInputKeyJustPressed(EKeys::TouchKeys[0]))
-    {
-        PC->GetInputTouchState(ETouchIndex::Touch1,X,Y,Down);
-        Submit|=Down && OnResult(X,Y);
-    }
-    if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && PC->GetMousePosition(X,Y))
-        Submit|=OnResult(X,Y);
+    Submit|=InputSurface.Tap(X,Y) && OnResult(X,Y);
     if (Submit)
     {
         if (Shared->bCleared && FrontierRewards::Skip(bChest,OutcomeAge))
@@ -147,7 +149,7 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
     Controls.bJump = PC->WasInputKeyJustPressed(EKeys::F);
     Controls.bDodge = PC->WasInputKeyJustPressed(EKeys::LeftShift);
     int32 Width = 0, Height = 0;
-    PC->GetViewportSize(Width, Height);
+    const FFrontierSurface InputSurface(*PC,Width,Height);
     if (Width>0 && Height>0)
     {
         FrontierTouch::FLayout Layout(Width,Height,Preferences);
@@ -158,14 +160,13 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
         {
             auto& T=Sample.Contacts[Finger];
             float X=0,Y=0;
-            PC->GetInputTouchState(static_cast<ETouchIndex::Type>(Finger),X,Y,T.Down);
+            T.New=InputSurface.Contact(Finger,X,Y,T.Down);
             T.Point={X,Y};
-            T.New=PC->WasInputKeyJustPressed(EKeys::TouchKeys[Finger]);
             bTouchDown |= T.Down || T.New;
         }
         // Some touch screens also submit a synthetic mouse press.
         float MX=0,MY=0;
-        if (!bTouchDown && PC->GetMousePosition(MX,MY))
+        if (!bTouchDown && InputSurface.Pointer(MX,MY))
         {
             auto& Mouse=Sample.Contacts[FrontierTouch::FSample::Mouse];
             Mouse.Point={MX,MY};
@@ -178,6 +179,9 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
 #endif
         bool bMenuPressed=false, bSettingsPressed=false;
         Pads.Read(Layout,Sample,bSwap,Controls,bFire,bPower,bSwapPressed,bMenuPressed,bCameraPressed,bSettingsPressed,false);
+#if WITH_DEV_AUTOMATION_TESTS
+        if (TouchAudit) AuditTouchControl();
+#endif
         if (bMenuPressed || bSettingsPressed)
         {
             OpenPause(bSettingsPressed);

@@ -271,6 +271,10 @@ private:
     void VerifyAutoBalance();
     bool bMenuProbe = false;
     void InspectDeck();
+    TSharedPtr<struct FFrontierTouchAudit> TouchAudit;
+    bool AuditTouch();
+    void AuditTouchHit(int32 Index);
+    void AuditTouchControl();
     int32 StickFrame = 0;
     bool bStickProbe = false;
     void InspectSticks(const FrontierTouch::FLayout& Layout, FrontierTouch::FSample& Sample);

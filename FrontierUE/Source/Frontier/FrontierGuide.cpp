@@ -15,7 +15,7 @@ void AFrontierHUD::LoadGuide(int32 Entry)
     // Serializing directly into the mip avoids a second full atlas on the heap.
     GuideRow=Row;
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(
-        *(FPaths::ProjectContentDir()/TEXT("FrontierData/CreatureCards.bin"))));
+        *(FPaths::ProjectContentDir()/TEXT("FrontierData/Fauna/Guide.bin"))));
     if (!Reader || Reader->TotalSize()!=AtlasBytes)
     {
         GuideAtlas=nullptr;
@@ -64,13 +64,13 @@ bool FFrontierMobileBudgetTest::RunTest(const FString&)
 
     using namespace FrontierMobile::Guide;
     TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(
-        *(FPaths::ProjectContentDir()/TEXT("FrontierData/CreatureCards.bin"))));
+        *(FPaths::ProjectContentDir()/TEXT("FrontierData/Fauna/Guide.bin"))));
     if (!TestTrue(TEXT("Bestiary atlas available"),Reader && Reader->TotalSize()==AtlasBytes))return false;
     TestEqual(TEXT("One RGBA row on mobile"),Width*Height(true)*4,1572864);
-    TestEqual(TEXT("Full desktop atlas"),Width*Height(false)*4,11010048);
+    TestEqual(TEXT("Full desktop atlas"),Width*Height(false)*4,12582912);
     TArray<uint8> Strip;
     Strip.SetNumUninitialized(StripBytes);
-    for (int32 Row : {0,4,6,3,2,5,1})
+    for (int32 Row : {0,4,6,3,2,7,5,1})
     {
         const int32 Entry=Row*Columns;
         TestEqual(TEXT("Desktop always uses the same atlas"),Offset(Entry,false),0);

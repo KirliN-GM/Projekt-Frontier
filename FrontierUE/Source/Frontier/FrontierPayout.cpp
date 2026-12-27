@@ -39,8 +39,8 @@ void AFrontierPilot::Spot(int32 Id)
 
 void AFrontierPilot::NoteKill(int32 Species)
 {
-    if (CanRecordCareer() && Species>=0 && Species<26) Career->Observe(Species,true);
-    if (Species>=0 && Species<26 && FrontierEncounters::Species[Species].Rank<3) Shared->Defeated.Add(Species);
+    if (CanRecordCareer() && FrontierEncounters::IsUnit(Species)) Career->Observe(Species,true);
+    if (FrontierEncounters::IsDrop(Species)) Shared->Defeated.Add(Species);
 }
 
 void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
@@ -75,7 +75,7 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
             for (const auto& Post:FrontierRangeRules::Posts)
                 Budget+=FrontierEncounters::Species[Post.Id].XP;
         }
-        for (int32 Id:Shared->Defeated) Earned+=FrontierEncounters::Species[Id].XP;
+        for (int32 Id:Shared->Defeated) Earned+=FrontierEncounters::Unit(Id).XP;
         if (Kills>Shared->Defeated.Num()) Earned+=(Kills-Shared->Defeated.Num())*5;
         const int32 XP=Map.MainXP+Map.BossXP+(bSide?Map.SideXP:0)+
             FrontierEncounters::XP(Map.KillXP-Map.BossXP,Budget,Earned);

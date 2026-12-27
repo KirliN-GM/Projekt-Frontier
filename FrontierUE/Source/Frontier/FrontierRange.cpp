@@ -1,4 +1,5 @@
 #include "FrontierRange.h"
+#include "FrontierPlayerController.h"
 #include "FrontierScatter.h"
 #include "FrontierAim.h"
 #include "FrontierReticle.h"
@@ -174,6 +175,16 @@ namespace FrontierBay
         }
     };
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+int32 FFrontierRange::AuditKeys(int32 W,int32 H,FVector2D Point,TArray<FBox2D>* List)
+{
+    const FrontierBay::FLayout Layout(W,H);
+    if (List) for(int32 I=1;I<FrontierBay::Count;++I)
+        List->Emplace(Layout.Keys[I].Min*Layout.Scale,Layout.Keys[I].Max*Layout.Scale);
+    return Layout.Find(Point/Layout.Scale);
+}
+#endif
 
 bool FFrontierRange::Build(AFrontierPilot& Pilot)
 {
@@ -515,7 +526,7 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
 {
     using namespace FrontierBay;
     int32 W=0,H=0;
-    PC.GetViewportSize(W,H);
+    const FFrontierSurface Surface(PC,W,H);
     if (W<=0 || H<=0) { bRunning=false; return; }
     const FLayout Layout(W,H);
     auto Press=[&](FKey Key) { return PC.WasInputKeyJustPressed(Key); };
@@ -539,11 +550,10 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
         float X=0,Y=0;
         if (!Mouse)
         {
-            PC.GetInputTouchState(static_cast<ETouchIndex::Type>(I),X,Y,Down);
-            New=Press(EKeys::TouchKeys[I]);
+            New=Surface.Contact(I,X,Y,Down);
             Touch|=Down || New;
         }
-        else if (!Touch && PC.GetMousePosition(X,Y))
+        else if (!Touch && Surface.Pointer(X,Y))
         {
             Down=PC.IsInputKeyDown(EKeys::LeftMouseButton);
             New=Press(EKeys::LeftMouseButton);
@@ -702,6 +712,7 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
 #if PLATFORM_ANDROID || PLATFORM_IOS
         (EN?TEXT("Use the aiming stick and hold FIRE"):TEXT("Celuj drążkiem i przytrzymaj OGIEŃ")),
 #else
+        FrontierMobile::Enabled() ? (EN?TEXT("Use the aiming stick and hold FIRE"):TEXT("Celuj drążkiem i przytrzymaj OGIEŃ")) :
         (EN?TEXT("WASD   Move    ·    Q/E + Up/Down   Aim    ·    Space   Fire"):TEXT("WASD   Ruch    ·    Q/E + góra/dół   Cel    ·    Spacja   Ogień")),
 #endif
         Mid,H-232,646,12,Paper);

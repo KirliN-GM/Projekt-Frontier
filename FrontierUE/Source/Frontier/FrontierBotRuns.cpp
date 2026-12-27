@@ -42,10 +42,10 @@ bool FFrontierBotRun::Valid() const
             !FrontierWeaponClock::Magazine(B.Capacity,B.Ammo,B.Delay,B.Loading)) return false;
     }
     for(const FEnemy& E:Enemies)
-        if(E.Id<0 || E.Id>=UE_ARRAY_COUNT(FrontierEncounters::Species) || E.Sector<0 ||
+        if(!FrontierEncounters::IsUnit(E.Id) || E.Sector<0 ||
            !(E.HP>0 && FMath::IsFinite(E.HP) && E.Delay>=0 && E.Delay<=60)) return false;
     for(const int32 Id:Defeated)
-        if(Id<0 || Id>=UE_ARRAY_COUNT(FrontierEncounters::Species) || FrontierEncounters::Species[Id].Rank>=3)
+        if(!FrontierEncounters::IsDrop(Id))
             return false;
     return true;
 }
@@ -86,7 +86,7 @@ void FFrontierBotRun::Advance()
                 E.HP-=B.Hit;
                 if(E.HP<=0)
                 {
-                    if(FrontierEncounters::Species[E.Id].Rank<3) Defeated.Add(E.Id);
+                    if(FrontierEncounters::Unit(E.Id).Rank<3) Defeated.Add(E.Id);
                     const int32 Sector=E.Sector;
                     Enemies.Pop(EAllowShrinking::No);
                     if(Enemies.IsEmpty() || Enemies.Last().Sector!=Sector) Transit=2.f;
@@ -98,7 +98,7 @@ void FFrontierBotRun::Advance()
     if(Enemies.IsEmpty())
     {
         int32 Earned=0;
-        for(int32 Id:Defeated) Earned+=FrontierEncounters::Species[Id].XP;
+        for(int32 Id:Defeated) Earned+=FrontierEncounters::Unit(Id).XP;
         Reward.XP+=FrontierEncounters::XP(KillXP,Budget,Earned);
         Reward.Deaths=3;
         Reward.bEligible=true;
@@ -114,11 +114,11 @@ void FFrontierBotRun::Advance()
         if(E.Sector!=Enemies.Last().Sector) break;
         E.Delay=FMath::Max(0.f,E.Delay-BotStep);
         if(E.Delay>0) continue;
-        const auto& Unit=FrontierEncounters::Species[E.Id];
+        const auto& Unit=FrontierEncounters::Unit(E.Id);
         const bool Boss=Unit.Rank==3;
         const auto& Attack=Boss?FrontierEncounters::Finals[Ticket.Map-1].Actions[Action%6]:Unit.Attacks[Action%2];
         const float Hit=Boss?FrontierBalance::BossDamage(Ticket.Map,Attack.Power):Attack.Power;
-        E.Delay=(Boss?1.f:1.55f+float(E.Id%4)*.21f)+Attack.Delay;
+        E.Delay=(Boss?1.f:1.55f+float(FrontierEncounters::BaseId(E.Id)%4)*.21f)+Attack.Delay;
         for(int32 J=0;J<Bots.Num();++J)
         {
             auto& Target=Bots[(Action+J)%Bots.Num()];

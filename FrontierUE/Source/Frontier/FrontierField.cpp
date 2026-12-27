@@ -1,4 +1,5 @@
 #include "FrontierField.h"
+#include "FrontierVitals.h"
 #include "FrontierIdentity.h"
 #include "FrontierMissionPropsView.h"
 #include "FrontierBalance.h"
@@ -383,8 +384,11 @@ void FFrontierField::Start(AFrontierPilot& P)
         A.Boss=true;
         A.Id=Map.Boss;
     }
+    int32 Spawned[26]={};
     for (auto& A:Agents)
     {
+        // Stable in replays and restore. Combat rules and persistent world keys use the original archetype.
+        if (!A.Boss) A.Skin=FrontierEncounters::VariantId(A.Id,Spawned[A.Id]++);
         A.ObjectId=FrontierIdentity::Key(P.Shared->MapId,A.Boss?TEXT("boss"):TEXT("guard"),A.Home,A.Id);
         if (A.Boss) P.Shared->BossId=A.ObjectId;
     }
@@ -441,6 +445,7 @@ void FFrontierField::Retry(AFrontierPilot& P)
         A.Step=A.Repeat=0;
         A.Phase=1;
         A.Action=A.Visible=false;
+        A.HitAt=-100.f;
         A.Wind=A.Flash=A.Notice=A.Kick=0;
         A.Memory=A.CoverTime=A.Radio=A.ThinkDebt=A.CoverCooldown=0;
         A.Pattern.Reset();
@@ -599,15 +604,19 @@ void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& En
     const float PreviousPool=Target.HP;
     Target.HP=FMath::Max(0.f,PreviousPool-DamageValue);
     P.CreditDamage(PreviousPool,Target.HP,Target.ObjectId);
-    if (P.HasMissionView()) Target.Figure.Recoil(Ray,DamageValue,false,false,Timer);
-    P.Shared->WorldFx.Contact(P,End,Ray,Target.Feet.Z,0,0,Target.HP<=0,false);
+    Target.HitAt=Timer;
+    const auto Before=FFrontierVitals::Field(Target.RecordId(),P.Shared->MapId,
+        FrontierCoopStages::Scale(P.CoopSize(),Target.Captain),PreviousPool);
+    const float Left=FMath::Max(0.f,Before.Armor-DamageValue);
+    if (P.HasMissionView()) Target.Figure.Recoil(Ray,DamageValue,Before.Armor>0,Before.Armor>0 && Left==0,Timer);
+    P.Shared->WorldFx.Contact(P,End,Ray,Target.Feet.Z,Before.Armor,Left,Target.HP<=0,false);
     Target.Notice=5;
     Target.LastContact=P.Feet();
     Target.Memory=2.2f;
     Target.Flash=.1f;
     if (Target.HP<=0)
     {
-        P.NoteKill(Target.Id);
+        P.NoteKill(Target.RecordId());
         P.PlayCue(TEXT("Hit"));
         Refresh=0;
     }
@@ -674,7 +683,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     {
         P.Shared->WorldFx.Explosion(P,A.Feet+FVector(0,0,84),float(M.Reach*100.),false);
         A.HP=0;
-        P.NoteKill(A.Id);
+        P.NoteKill(A.RecordId());
     }
     // Windups stay locked to the original telegraph. Each member can dodge,
     // intercept a projectile or be caught in the same area attack.
@@ -752,7 +761,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
     A.CoverCooldown-=Dt;
     if (Seen && !A.Boss)
     {
-        P.Spot(A.Id);
+        P.Spot(A.RecordId());
         A.LastContact=Player;
         A.Memory=2.15f;
         if (A.Radio<=0.f)
@@ -1111,7 +1120,7 @@ void FFrontierField::Render(AFrontierPilot& P)
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
         const float Height=A.Boss?355.f:A.Id==12?82.f:A.Id==23?115.f:134.f+Rank*30.f;
         const float Warn=A.Action?1.f-A.Wind/FMath::Max(.36f,A.Move.Delay):0.f;
-        if(A.Figure.Draw(P,A.Boss?25+P.Shared->MapId:A.Id,A.Feet,A.Heading,Timer,Height,
+        if(A.Figure.Draw(P,A.Boss?25+P.Shared->MapId:A.RecordId(),A.Feet,A.Heading,Timer,Height,
                          Warn,A.Kick/.265f,A.Flash/.1f,FrontierTactics::UpdateInterval(
                              FVector::DistSquared2D(A.Feet,P.Feet()),A.Boss,A.Action || A.Kick>0,A.Flash>0)))continue;
         // A missing cooked asset must not leave the player fighting invisible enemies.

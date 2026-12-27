@@ -1,4 +1,5 @@
 #include "FrontierFlight.h"
+#include "FrontierPlayerController.h"
 #include "FrontierKestrel.inl"
 #include "FrontierGame.h"
 #include "FrontierGlyphs.h"
@@ -262,13 +263,8 @@ namespace FrontierFlight
         if (PC.WasInputKeyJustPressed(EKeys::Enter) || PC.WasInputKeyJustPressed(EKeys::Escape) ||
             PC.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)) return true;
         float X=0,Y=0;
-        bool Down=false;
-        if (PC.WasInputKeyJustPressed(EKeys::TouchKeys[0]))
-        {
-            PC.GetInputTouchState(ETouchIndex::Touch1,X,Y,Down);
-            if (Down && SkipButton(X,Y,W,H)) return true;
-        }
-        return PC.WasInputKeyJustPressed(EKeys::LeftMouseButton) && PC.GetMousePosition(X,Y) && SkipButton(X,Y,W,H);
+        const FFrontierSurface Surface(PC,W,H);
+        return Surface.Tap(X,Y) && SkipButton(X,Y,W,H);
     }
 }
 
@@ -479,7 +475,7 @@ void AFrontierPilot::BeginFlight(bool Pickup)
 #if WITH_DEV_AUTOMATION_TESTS
     // Keep input-only smoke tests on the first playable frame. Traversal QA covers
     // both complete cinematics and still uses the real settlement guard.
-    if (bStickProbe || bMenuProbe || (bCheckRun &&
+    if (bStickProbe || (bMenuProbe && !FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchAudit"))) || (bCheckRun &&
         !FParse::Param(FCommandLine::Get(),TEXT("FrontierTraverse")) &&
         !FParse::Param(FCommandLine::Get(),TEXT("FrontierFlightTest")))) return;
 #endif

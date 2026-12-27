@@ -2,10 +2,11 @@
 #include "CoreMinimal.h"
 
 class AActor;
+namespace FrontierCreature {struct FSkin;}
 class UProceduralMeshComponent;
 
 // One render component per visible actor. Skeletons and immutable bind data are shared.
-// Index 0..25 is FoeCatalog, 26..41 is the boss of map Index-25 (same as the atlas).
+// Index 0..25 is FoeCatalog, 26..41 is the boss of map Index-25 (same as the atlas), 42..47 are variants.
 struct FFrontierCreature
 {
     static bool Available();
@@ -16,6 +17,7 @@ struct FFrontierCreature
 
 private:
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+    TSharedPtr<const FrontierCreature::FSkin> Detail;
     FVector LastFeet=FVector::ZeroVector,Blow=FVector::ZeroVector,Lean=FVector::ZeroVector;
     int32 Model=INDEX_NONE;
     float Last=-1,Death=-1,Step=0,Walk=0,HitAt=-1,Force=0;

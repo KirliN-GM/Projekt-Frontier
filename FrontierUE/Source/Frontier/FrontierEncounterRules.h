@@ -6,9 +6,26 @@ namespace FrontierEncounters
     enum EKind { Cut, Nova, Shot, Dash, Blast, Bomb };
     struct FAttack { EKind Kind; float Reach,Width; int Count; float Delay,Power,Speed,Interval; int Cells,Echo; };
     struct FUnit { int Rank,XP,Threat,Material; FAttack Attacks[2]; };
-    struct FLevel { float Integrity,Speed; };
+    struct FLevel { float Integrity,Speed,Armor; };
     struct FBattle { int Boss,Sectors,Indoor,Optional; FAttack Actions[6]; int Tint[3]; };
     #include "FrontierRoster.inl"
+
+    // Journal and mesh IDs are stable. Boss page 41 stays reserved for retired map 16.
+    constexpr int CatalogCount=48,FirstVariant=42;
+    constexpr int Archetypes[]={22,24,25,7,1,14};
+    constexpr bool IsBossPage(int Id){return Id>=26 && Id<FirstVariant;}
+    constexpr bool IsUnit(int Id){return (Id>=0 && Id<26) || (Id>=FirstVariant && Id<CatalogCount);}
+    constexpr int BaseId(int Id){return Id>=FirstVariant && Id<CatalogCount ? Archetypes[Id-FirstVariant] : Id;}
+    constexpr const FUnit& Unit(int Id){return Species[BaseId(Id)];}
+    constexpr bool IsDrop(int Id){return IsUnit(Id) && Unit(Id).Rank<3;}
+    constexpr bool IsBoss(int Id){return IsBossPage(Id) || (IsUnit(Id) && Unit(Id).Rank==3);}
+    constexpr int VariantId(int Id,int Ordinal)
+    {
+        if(!(Ordinal%2)) for(int I=0;I<CatalogCount-FirstVariant;++I)
+            if(Id==Archetypes[I])return FirstVariant+I;
+        return Id;
+    }
+    constexpr int PageKey(int Slot){return Slot<26?Slot:Slot+16;}
 
     // Basis coordinates in multiples of the Unity blast radius. Lock the frame at wind-up.
     template<class Emit> constexpr void Zones(int Map,int Cells,Emit Add)

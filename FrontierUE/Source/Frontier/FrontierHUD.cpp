@@ -1,4 +1,10 @@
 #include "FrontierGame.h"
+#include "FrontierPlayerController.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "CanvasTypes.h"
+#include "Math/TranslationMatrix.h"
+#include "Misc/ScopeExit.h"
+#endif
 #include "FrontierLink.h"
 #include "FrontierWatch.h"
 #include "FrontierBalance.h"
@@ -6,6 +12,9 @@
 #include "FrontierReactions.h"
 #include "FrontierRewards.h"
 #include "FrontierMVP.h"
+#include "FrontierCodex.h"
+#include "FrontierVitals.h"
+#include "Engine/World.h"
 #include "FrontierMobile.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
@@ -320,6 +329,27 @@ void AFrontierHUD::DrawHUD()
     Super::DrawHUD();
     auto* P = Cast<AFrontierPilot>(GetOwningPawn());
     if (!P || !Canvas || !GEngine) return;
+#if WITH_DEV_AUTOMATION_TESTS
+    // Exercise a real translated and reduced HUD on a desktop mobile preview.
+    static const bool InsetTest = FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchInset")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchAudit")) && FrontierMobile::Enabled();
+    if (InsetTest)
+    {
+        Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(FVector(64,21,0)));
+        Canvas->SizeX-=80; Canvas->SizeY-=32;
+        Canvas->ClipX-=80; Canvas->ClipY-=32;
+    }
+    ON_SCOPE_EXIT
+    {
+        if (InsetTest)
+        {
+            Canvas->Canvas->PopTransform();
+            Canvas->SizeX+=80; Canvas->SizeY+=32;
+            Canvas->ClipX+=80; Canvas->ClipY+=32;
+        }
+    };
+#endif
+    if (auto* Local = Cast<AFrontierPlayerController>(GetOwningPlayerController())) Local->CaptureSurface(*Canvas);
     const float W = Canvas->SizeX, H = Canvas->SizeY;
     const float Scale = FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
     auto Label = [&](const FString& Text, float X, float Y, FLinearColor Color, float Zoom = 1.f)
@@ -495,8 +525,9 @@ void AFrontierHUD::DrawHUD()
     // Touch layout uses 1920x1080 units, this overlay uses 1280x720.
     const float Margin=FMath::Max(334.f,FrontierTouch::FLayout::ToolbarReserve(P->Preferences.Get())*(2.f/3.f));
     const float MissionWidth=Total-336-Margin;
-    Block(336,16,MissionWidth,68,HudPanelTint);
-    Block(336,16,3,68,HudSignalTint);
+#include "FrontierThreat.inl"
+    Block(336,16+Shift,MissionWidth,68,HudPanelTint);
+    Block(336,16+Shift,3,68,HudSignalTint);
     if (InCrew)
     {
         const int32 Remaining=P->Shared->bShip?P->Shared->Patrol.CoopRemaining(*P):P->Shared->Field.CoopRemaining(*P);
@@ -504,21 +535,21 @@ void AFrontierHUD::DrawHUD()
             (EN?TEXT("CHECKPOINTS  3/3"):TEXT("PUNKTY KONTROLNE  3/3")):
             FString::Printf(TEXT("%s  %d/3    ·    %s  %d/3"),EN?TEXT("STAGE"):TEXT("ETAP"),P->CoopStage()+1,
                 EN?TEXT("CHECKPOINT GUARDS"):TEXT("STRAŻ PUNKTU"),Remaining);
-        Text(FString::Printf(TEXT("%02d   %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name)),354,35,(MissionWidth-50)*.4f,11,Ice);
-        Text(StageLabel,354+(MissionWidth-50)*.4f+14,35,(MissionWidth-50)*.6f,11,GateFight?Gold:HudSignalTint,1);
+        Text(FString::Printf(TEXT("%02d   %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name)),354,35+Shift,(MissionWidth-50)*.4f,11,Ice);
+        Text(StageLabel,354+(MissionWidth-50)*.4f+14,35+Shift,(MissionWidth-50)*.6f,11,GateFight?Gold:HudSignalTint,1);
     }
     else Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
-         Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35,MissionWidth-36,11,Ice);
-    Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62,MissionWidth-36,14,HudPaperTint);
+         Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35+Shift,MissionWidth-36,11,Ice);
+    Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62+Shift,MissionWidth-36,14,HudPaperTint);
     if (!P->Shared->bShip && !P->Shared->bCheckpoint && P->Shared->Field.Optional.Num())
     {
         const auto& F=P->Shared->Field;
         const FString Side=P->Shared->MapId==2?F.SideLabel(EN):EN?Arena.SideEN:Arena.Side;
         const FString Progress=F.SideDone()?(EN?TEXT("DONE"):TEXT("GOTOWE")):
             FString::Printf(TEXT("%d/%d   %.0f m"),F.Progress,F.Optional.Num(),FVector::Dist(P->Feet(),F.Optional[F.Progress])*.01);
-        Block(336,86,MissionWidth,32,HudPanelTint);
-        Text(Side,354,102,MissionWidth-165,11,Gold);
-        Text(Progress,Total-Margin-140,102,121,11,F.SideDone()?HudSignalTint:Gold,1);
+        Block(336,86+Shift,MissionWidth,32,HudPanelTint);
+        Text(Side,354,102+Shift,MissionWidth-165,11,Gold);
+        Text(Progress,Total-Margin-140,102+Shift,121,11,F.SideDone()?HudSignalTint:Gold,1);
     }
     // Keep the centre clear for the reticle, especially in the two close views.
     Block(16,102,312,46,HudPanelTint);
@@ -587,7 +618,7 @@ void AFrontierHUD::DrawHUD()
         FrontierStory::Split(Message,TopLine,BottomLine);
         // Offset towards movement so the right-hand jump/fire buttons stay clear.
         // Keep both subtitle lines below the live status panel at 16:9.
-        const float X=Total*.5f-(P->Shared->Crew.Status?266:312),Y=P->Shared->Crew.Status?H/Scale*.5f+217:H/Scale-201;
+        const float X=Total*.5f-(P->Shared->Crew.Status?266:312),Y=P->Shared->Crew.Status?H/Scale*.5f+217:H/Scale-159;
         const auto Accent=StoryReply || P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:HudSignalTint;
         Block(X,Y,532,73,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
         Block(X,Y,3,73,Accent);
@@ -598,7 +629,7 @@ void AFrontierHUD::DrawHUD()
     }
     if (!P->Shared->bCleared && !P->Shared->Crew.Lost && P->RadioTime<=0 && !P->PilotSubtitle.IsEmpty())
     {
-        const float X=Total*.5f-(P->Shared->Crew.Status?250:290),Y=P->Shared->Crew.Status?H/Scale*.5f+217:H/Scale-193;
+        const float X=Total*.5f-(P->Shared->Crew.Status?250:290),Y=P->Shared->Crew.Status?H/Scale*.5f+217:H/Scale-149;
         Block(X,Y,500,63,FLinearColor(.003f,.012f,.026f,.91f));
         const bool Reply=Data.Classes.IsValidIndex(P->ReplySpeaker);
         const auto& Speaker=Reply?Data.Classes[P->ReplySpeaker]:Kit;
@@ -612,6 +643,7 @@ void AFrontierHUD::DrawHUD()
     if (InCrew) DrawCrew(*P,Scale);
     if (CrewOverlay) return;
 #if !PLATFORM_ANDROID && !PLATFORM_IOS
+    if (FrontierMobile::Enabled()) return;
     DrawRect(HudPanelTint,0,H-46*Scale,W,46*Scale);
     const bool bStart = P->CanChoose();
     const TCHAR* Hint=P->Preferences->bAutoAim

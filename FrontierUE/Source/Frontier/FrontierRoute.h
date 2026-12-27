@@ -12,6 +12,8 @@ struct FFrontierRoute
     uint32 Sectors=0, GameplayTrace=0;
     double Distance=0, LongestStep=0;
     bool HavePrevious=false, Crossed=false, Done=false;
+    int32 BlindShots=0;
+    float DevicePool=-1;
     int32 AidTrial=-1,SmallUsed=0,LargeUsed=0;
     void Restart()
     {

@@ -5,7 +5,7 @@
 # hint repeatedly and retries from the game's normal spawn only after dying.
 [CmdletBinding()]
 param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9", [int[]] $Maps = (1..15), [switch] $Traversal, [switch] $Combat,
-    [switch] $Route, [ValidateRange(0,4)][int] $Class)
+    [switch] $Route, [ValidateRange(0,5)][int] $Class)
 # -Combat only assists reaching the arena. From the checkpoint onward aim and
 # steering are automated, firing and damage use the real weapon and attack code.
 if ($Combat) { $Traversal=$true }
@@ -31,7 +31,7 @@ $failed=@()
 foreach ($id in $Maps) {
     if($id -lt 1 -or $id -gt 16){throw 'Map outside campaign'}
     $hostLevel=if($id -eq 1){'MapOne'}else{'RedArsenal'}
-    $pilot=if ($PSBoundParameters.ContainsKey('Class')) {$Class} else {($id-1)%5}
+    $pilot=if ($PSBoundParameters.ContainsKey('Class')) {$Class} else {($id-1)%6}
     $url="/Game/Maps/${hostLevel}?Pilot=${pilot}?Mission=${id}?Launch"
     $kind=if ($Route){'Route'}elseif ($Combat){'Fight'}elseif($Traversal){'Traverse'}else{'Mission'}
     $log="$root\Saved\$kind-$id.log"
@@ -48,7 +48,7 @@ foreach ($id in $Maps) {
     }
     $report = [IO.File]::ReadAllText($log)
     $success=$report.Contains("FRONTIER_PILOT map=$id class=$pilot ") -and ($report -notmatch '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_CREATURE missing')
-    $success=$success -and $report.Contains('FRONTIER_CREATURE rigs=42 frames=51')
+    $success=$success -and $report.Contains('FRONTIER_CREATURE rigs=48 frames=51')
     if ($Route){
         $pass=[regex]::Match($report,"FRONTIER_ROUTE PASS map=$id role=$pilot frame=(\d+) deaths=(\d+) sectors=(\d+) jobs=(\d+) deck=(\d+) distance_m=([0-9.]+) max_step_cm=([0-9.]+) plans=(\d+)")
         $retries=[regex]::Matches($report,"FRONTIER_ROUTE respawn map=$id count=").Count

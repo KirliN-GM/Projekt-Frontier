@@ -146,7 +146,7 @@ bool AFrontierMissionState::ApplyObjects(const FFrontierObjects& In,bool Apply)
     }
     auto Kill=[&](int32 Id)
     {
-        if (Apply && Id>=0 && Id<26 && FrontierEncounters::Species[Id].Rank<3) Defeated.Add(Id);
+        if (Apply && FrontierEncounters::IsDrop(Id)) Defeated.Add(Id);
     };
     if (bShip)
     {
@@ -290,7 +290,7 @@ bool AFrontierMissionState::ApplyObjects(const FFrontierObjects& In,bool Apply)
         {
             const float Limit=FrontierEncounters::Levels[A.Id][MapId-1].Integrity*FrontierCoopStages::Scale(Crew.Count,A.Captain);
             if (!Pool(R,Limit,0)) return false;
-            if (R.X==0) Kill(A.Id);
+            if (R.X==0) Kill(A.RecordId());
         }
         if (Apply)
         {

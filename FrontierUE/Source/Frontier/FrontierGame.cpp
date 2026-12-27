@@ -169,6 +169,20 @@ void AFrontierPilot::BeginPlay()
     bWaitForMapRelease = GetWorld()->URL.HasOption(TEXT("WaitForRelease"));
     const FString Requested = FString(GetWorld()->URL.GetOption(TEXT("Pilot="),TEXT("")));
     if (!Requested.IsEmpty() && Requested.IsNumeric()) RoleIndex = FMath::Clamp(FCString::Atoi(*Requested),0,Campaign.Classes.Num()-1);
+#if WITH_DEV_AUTOMATION_TESTS
+    int32 TrialMode=0;
+    if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),TrialMode))
+    {
+        const int32 Tier=Shared->MapId>=8?1:0;
+        Career=UFrontierCareer::NewSimulatedProfile();
+        if (!Career->EquipTrial(RoleIndex,Tier)) { LoadError=TEXT("Invalid route loadout");return; }
+        RefreshLoadouts();
+        const auto& Approved=Campaign.Classes[RoleIndex];
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TRIAL_BUILD map=%d role=%d level=%d weapon=%s hp=%.5f armor=%.5f"),
+            Shared->MapId,RoleIndex,Career->ForRole(RoleIndex).Level,*Approved.Weapon,Approved.HP,Approved.Armor);
+    }
+#endif
     SetupCoop();
     if (!RegisterTeam()) { LoadError=TEXT("Cannot bind squad to mission"); return; }
     SoloRunId=FGuid::NewGuid();

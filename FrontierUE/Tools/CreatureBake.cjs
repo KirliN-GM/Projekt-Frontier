@@ -1,7 +1,11 @@
-// Bake the project's own rigid skins and movement functions, without running Unity or UE.
-// node Tools/CreatureBake.cjs [path to Unity Assets]
+// Rebuild the live models and cards without Unity, UE, external libraries or downloads.
+// The optional --legacy flag only rebuilds the historical Unity import.
+if (process.argv[2] !== '--legacy') {
+    require('./FaunaBake.cjs').bake();
+    return;
+}
 const fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'..'),assets=process.argv[2]||process.env.FRONTIER_UNITY_ASSETS||path.resolve(root,'../Project Frontier/Assets');
+const root=path.resolve(__dirname,'..'),assets=process.argv[3]||process.env.FRONTIER_UNITY_ASSETS||path.resolve(root,'../Project Frontier/Assets');
 const cache=path.join(root,'Saved/CreatureParts');
 fs.mkdirSync(cache,{recursive:true});
 function take(folder,n){return fs.readFileSync(path.join(assets,folder,n+'.cs'),'utf8').replace(/\r/g,'')}
@@ -30,4 +34,3 @@ const dotnet=(...args)=>require('node:child_process').execFileSync('dotnet',args
  env:{...process.env,DOTNET_CLI_HOME:path.join(root,'Saved/ToolHome'),DOTNET_CLI_TELEMETRY_OPTOUT:'1',DOTNET_GENERATE_ASPNET_CERTIFICATE:'false',DOTNET_ADD_GLOBAL_TOOLS_TO_PATH:'0',DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE:'1'}});
 dotnet('build','Tools/CreatureBake.csproj','--artifacts-path','Saved/CreatureBin','-c','Release','--disable-build-servers','--nologo','-v:q');
 dotnet('Saved/CreatureBin/bin/CreatureBake/release/CreatureBake.dll');
-require('./CreatureCards.cjs').bake();

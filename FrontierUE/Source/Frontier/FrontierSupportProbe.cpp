@@ -131,12 +131,18 @@ bool AFrontierPilot::ProbeSupportAuthority()
     Check(PilotGear->PowerLeft>0 && PilotGear->PowerCooldown>0 && !CanActivatePower() &&
         (RoleIndex==5 ? PilotGear->Ammo==Kit.Capacity && PilotGear->Reload==0.f :
             PilotGear->Ammo==0 && PilotGear->Reload==1.f),TEXT("class effect"));
+    if (RoleIndex==2)
+    {
+        TGuardValue<FVector> Distant(FieldAnchor,Feet()+FVector(800,0,0));
+        Check(CanSupport(*this),TEXT("pump stays active after leaving field"));
+        if (CoopSize()>1) Check(!SupportInRange(Guest),TEXT("ally still needs field"));
+    }
     const float Time=PilotGear->PowerCooldown;
     PilotGear->Ammo=0;
     CastPower();
     Check(PilotGear->PowerCooldown<Time && PilotGear->Ammo==0,TEXT("no recast or second magazine"));
     Check(FMath::IsNearlyEqual(PilotGear->Life,
-        FrontierBalance::Heal(Before,Kit.HP,RoleIndex==2?2*Dt:0.f),.001f),TEXT("medical self pulse"));
+        FrontierBalance::HealSelf(Before,Kit.HP,RoleIndex==2?2*Dt:0.f),.001f),TEXT("medical self pulse"));
     if (CoopSize()>1)
     {
         const auto& Other=CrewLoadout(Guest.Role);

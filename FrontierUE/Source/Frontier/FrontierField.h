@@ -33,6 +33,7 @@ struct FFrontierField
     TArray<FVector> Optional;
 private:
     friend class AFrontierPilot;
+    friend class AFrontierHUD;
     friend class AFrontierMissionState;
     friend struct FFrontierWorld;
     friend struct FFrontierHit;
@@ -41,6 +42,9 @@ private:
         FString ObjectId;
         FVector Home=FVector::ZeroVector,Feet=FVector::ZeroVector,Lock=FVector::ZeroVector,Start=FVector::ZeroVector;
         int32 Id=0,Sector=0,Step=0,Phase=1,Repeat=0;
+        int32 Skin=INDEX_NONE;
+        int32 RecordId() const {return Skin==INDEX_NONE?Id:Skin;}
+        float HitAt=-100.f;
         FFrontierCreature Figure;
         float HP=0,Delay=0,Wind=0,Heading=0,Flash=0,Notice=0,Kick=0;
         bool Boss=false,Action=false,Visible=false;

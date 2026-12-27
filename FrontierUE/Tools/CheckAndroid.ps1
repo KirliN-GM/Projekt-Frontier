@@ -99,7 +99,8 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
     # UE development builds normally leave filenames visible in PAK and IoStore
     # directory indices. These hints are not a substitute for loading each level.
     $pending=@('Campaign.json','MapOne.umap','RedArsenal.umap','Arsenal.json','MapOne.json','Pilots.json',
-               'Media.json','ColonyRoutes.bin','CreatureCards.bin','Creatures.bin','Kestrel.bin','RigWeapons.bin')
+               'Media.json','ColonyRoutes.bin','Guide.bin','Field.bin','Kestrel.bin','RigWeapons.bin')
+    $pending+=@(0..47 | ForEach-Object { '{0:00}.bin' -f $_ })
     $pending+=@(2..15 | ForEach-Object { 'Colony{0:00}.bin' -f $_ })
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
     $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })

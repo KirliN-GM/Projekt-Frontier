@@ -33,6 +33,7 @@ struct FFrontierPatrol
 private:
     friend class AFrontierPilot;
     friend class AFrontierMissionState;
+    friend class AFrontierHUD;
     friend class AFrontierMode;
     friend struct FFrontierWorld;
     friend struct FFrontierHit;
@@ -41,7 +42,7 @@ private:
         FFrontierCreature Figure;
         FrontierRangeRules::FPost Post{};
         FrontierRangeRules::FShield HP;
-        float MaxHP=1, MaxArmor=0;
+        float MaxHP=1, MaxArmor=0, HitAt=-100.f;
         FString ObjectId;
         FVector Location=FVector::ZeroVector, Goal=FVector::ZeroVector, Aim=FVector::ZeroVector;
         FVector LastContact=FVector::ZeroVector;

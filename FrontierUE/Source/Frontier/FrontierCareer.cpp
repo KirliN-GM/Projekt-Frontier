@@ -151,7 +151,7 @@ bool UFrontierCareer::Valid() const
             T.Experience < 0 || (T.Level == T.MaxLevel ? T.Experience != 0 : T.Experience >= T.Threshold()))
             return false;
     }
-    if (!Encounters.IsEmpty() && Encounters.Num()!=42) return false;
+    if (!Encounters.IsEmpty() && Encounters.Num()!=42 && Encounters.Num()!=FrontierEncounters::CatalogCount) return false;
     for (int32 Value:Encounters) if (Value<0) return false;
     for (const FString& Id:PaidMatches) if (!ValidMatch(Id)) return false;
     return ValidStash() && ValidBase() && ValidBuilds();
@@ -317,9 +317,9 @@ bool UFrontierCareer::Store()
 
 void UFrontierCareer::Observe(int32 Id,bool bKill)
 {
-    if (bReadOnly || Id<0 || Id>=42) return;
-    if (Id>=26) Observe(FrontierEncounters::Finals[Id-26].Boss,bKill);
-    if (Encounters.IsEmpty()) Encounters.Init(0,42);
+    if (bReadOnly || Id<0 || Id>=FrontierEncounters::CatalogCount) return;
+    if (FrontierEncounters::IsBossPage(Id)) Observe(FrontierEncounters::Finals[Id-26].Boss,bKill);
+    if (Encounters.Num()<FrontierEncounters::CatalogCount) Encounters.AddZeroed(FrontierEncounters::CatalogCount-Encounters.Num());
     int32& Value=Encounters[Id];
     if (Value==MAX_int32 || (Value && !bKill)) return;
     Value=FMath::Max(1,Value)+(bKill?1:0);
@@ -442,7 +442,7 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimCoop(const FrontierPersonalLo
     if (bReadOnly || Track.Bosses==MAX_int32 || Track.Objectives>MAX_int32-Result.Objectives ||
         Track.Deaths>MAX_int32-Result.Deaths) return EClaim::Failed;
     for (int32 Id:Defeated)
-        if (Id<0 || Id>=26 || FrontierEncounters::Species[Id].Rank==3) return EClaim::Failed;
+        if (!FrontierEncounters::IsDrop(Id)) return EClaim::Failed;
 
     // Co-op counters and field notes are deferred until the participant is
     // eligible. The claim key is persisted in the very same write as the loot.

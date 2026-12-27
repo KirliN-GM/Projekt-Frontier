@@ -74,6 +74,7 @@ namespace FrontierDeck
         FString Report;
         EAction Drag = EAction::None;
         bool bDragTouch = false;
+        int32 PointerFinger = INDEX_NONE;
         static constexpr float BarStart=814.f, BarWidth=392.f;
         bool bEquipError = false;
         FVector2D Pointer = FVector2D(-1,-1);

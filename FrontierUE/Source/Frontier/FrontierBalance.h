@@ -5,6 +5,7 @@
 namespace FrontierBalance
 {
     constexpr float MedicHealPerSecond=.03f; // fraction of maximum HP while inside the field
+    constexpr float MedicSelfPerSecond=.04f; // suit pump works while moving, independently of ally field coverage
     constexpr float TechnicianHP=140.f;
     constexpr float MedicRadius=350.f, DroneRadius=600.f; // cm
 
@@ -29,6 +30,13 @@ namespace FrontierBalance
         if (Life<=0 || Life>=MaxHP || Seconds<=0) return Life;
         const float NewLife=Life+MaxHP*MedicHealPerSecond*Seconds;
         return NewLife<MaxHP ? NewLife : MaxHP;
+    }
+
+    constexpr float HealSelf(float Life,float MaxHP,float Seconds)
+    {
+        if (Life<=0 || Life>=MaxHP || Seconds<=0) return Life;
+        const float Next=Life+MaxHP*MedicSelfPerSecond*Seconds;
+        return Next<MaxHP?Next:MaxHP;
     }
 
     // Reload starts at the last shot, not a full shot interval later.

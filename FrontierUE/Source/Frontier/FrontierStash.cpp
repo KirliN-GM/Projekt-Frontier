@@ -635,8 +635,8 @@ bool UFrontierCareer::RollLoot(int32 Role,int32 Level,int32 MapId,const TArray<i
         if (Defeated->Num()>1024) return false;
         for (int32 Id:*Defeated)
         {
-            if (Id<0 || Id>=26) return false;
-            const auto& Unit=FrontierEncounters::Species[Id];
+            if (!FrontierEncounters::IsUnit(Id)) return false;
+            const auto& Unit=FrontierEncounters::Unit(Id);
             if (Unit.Rank==3) return false;
             Threat+=Unit.Threat;
             if (MapId==1 || FMath::RandRange(0,99)<Unit.Material) Salvage();

@@ -24,7 +24,7 @@ out+=table('FUnit','Species[26]',data.enemies.map((e,i)=>{
   return row([e.rank,data.xpWeights[e.difficulty],data.loot.threatPoints[e.difficulty],data.loot.materialPercent[e.difficulty],row([attack(e.attacks[0]),attack(e.attacks[1])])]);
 }));
 out+=table('FLevel','Levels[26][16]',data.enemies.map(e=>row(e.stats.map((s,i)=>{
-  assert.equal(s.map,i+1);return row([fl(s.hp+s.armor),fl(s.speed)])
+  assert.equal(s.map,i+1);return row([fl(s.hp+s.armor),fl(s.speed),fl(s.armor)])
 }))));
 out+=table('FBattle','Finals[16]',data.maps.map((m,i)=>{
   assert.equal(m.id,i+1);

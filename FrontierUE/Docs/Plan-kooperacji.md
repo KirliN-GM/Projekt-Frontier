@@ -17,8 +17,8 @@ Aktualizacja z 27.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 7 | Kompleksowy balans sześciu klas | 12% | Zachowujemy różne role klas. Zmierzyć obrażenia, ukończenia, leczenie i przeżywalność w 1000 parach prób na klasę z apteczkami i bez nich, z podziałem według rozwoju. |
-| 8 | Optymalizacja mobilna | 20% | Podgląd mobilny, weryfikacja pakietu ARM64 i odtwarzanie ze stałym buforem. Zmierzyć czasy klatek, pamięć, zużycie baterii i temperaturę na telefonach podczas 20 minut gry. |
+| 7 | Kompleksowy balans sześciu klas | 86% | 1000 par na każdą kombinację mapy i klasy, dwa poziomy wyposażenia, dwa tryby celowania, zapasy, próby drużynowe i 15 pełnych tras w UE. Do sprawdzenia trudność późnych bossów w większej liczbie pełnych tras i użycie szarży Tytana. |
+| 8 | Optymalizacja mobilna | 35% | Skorygowano przesunięcie dotyku i obsługę krótkich naciśnięć. Sprawdzono mobilny interfejs UE i dobór szczegółowości modeli z bliskiej kamery. Pozostaje natywny Android oraz pomiary czasu klatek, pamięci, baterii i temperatury przez 20 minut. |
 
 ## C · Multiplayer
 
@@ -29,6 +29,15 @@ Aktualizacja z 27.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 11 | Pełna misja kooperacyjna | 15% | Działają przejścia między mapami i trwałe rozliczenia lokalne. Do wykonania pełna misja przez sieć, powrót po awarii i przenoszenie całego stanu świata. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## B7 · balans, dotyk i przeciwnicy
+
+Wariant z większą presją obnażył problem Medyka. Po wyjściu z pola tracił całe leczenie własne. Od teraz jego umiejętność leczy go również w ruchu, bez podwójnego leczenia w środku pola. Przy niezmienionych obrażeniach uzyskał 99,4 DPS i 0,461 zgonu na próbę wobec 121,6 DPS i 0,801 zgonu u Tytana. Nie przeliczamy wyników na progi obowiązkowe dla graczy. Poziomy trudności w modelu i w grze wymagają dalszej kalibracji.
+
+- [Wyniki klas, map i zespołów](B7-Balance.md) obejmują również drugi zestaw losowań i scenariusz zwiększonego narażenia na ogień.
+- [Pełne trasy i HUD w grze](Proby-B7.md) pokazują sześć śmierci na arenach, 60 małych i 12 dużych apteczek. Pasek u góry pokazuje cel i jego pancerz. Oddzielny test C9 z dwoma procesami potwierdził panel celu fali.
+- [Testy dotyku](Dotyk-B7.md) obejmują 123 rodzaje akcji mobilnego menu, w tym PIN i potwierdzenie wyjścia, oraz dodatkowe zdarzenia w misji.
+- [Modele i bestiariusz](Modele-B7.md) obejmują 48 modeli i 47 aktywnych kart. Sześć nowych wariantów zachowuje ataki i tabelę nagród swoich rodzin. Archiwalna mapa 16 pozostaje wyłączona.
 
 ## Menu i muzyka offline
 

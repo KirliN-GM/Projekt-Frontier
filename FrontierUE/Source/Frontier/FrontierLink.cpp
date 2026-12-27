@@ -1,4 +1,6 @@
 #include "FrontierLink.h"
+#include "FrontierCodex.h"
+#include "FrontierPlayerController.h"
 #include "FrontierMissions.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
@@ -437,6 +439,13 @@ void FFrontierLink::Snapshot(AFrontierPilot& P)
     }
 } // Snapshot
 
+static float WaveHealth(int32 Index,int32 Stage,int32 Players)
+{
+    return (Index==1?470.f:185.f)*(1.f+.15f*Stage)*(Players==3?1.7f:1.4f);
+}
+
+static float WaveArmor(int32 Players) { return Players==3?17.f:14.f; }
+
 void FFrontierLink::Wave(AFrontierPilot& P)
 {
     ++World.Stage;
@@ -446,7 +455,7 @@ void FFrontierLink::Wave(AFrontierPilot& P)
     {
         auto& R=World.Rows[Max+J];
         R.Team=2; R.Role=J==1?3:0; R.Lives=1;
-        R.HP=(J==1?470.f:185.f)*(1.f+.15f*World.Stage)*(World.Count==3?1.7f:1.4f);
+        R.HP=WaveHealth(J,World.Stage,World.Count);
         Attack[J]=Now+1.6+J*.45;
         FVector ChosenPoint=Centre;
         for(int32 K=0;K<24;++K)
@@ -554,7 +563,7 @@ void FFrontierLink::Simulate(AFrontierPilot& P,float Dt)
         if(Victim>=0)
         {
             ++HitCount;
-            const float Armor=PvP()?P.BaseClasses[World.Rows[Victim].Role].Armor:10.f*(World.Count==3?1.7f:1.4f);
+            const float Armor=PvP()?P.BaseClasses[World.Rows[Victim].Role].Armor:WaveArmor(World.Count);
             Hit(P,Victim,Class.Hit*FMath::Clamp(1.f-Armor*.01f,.1f,1.f));
         }
     }
@@ -650,9 +659,8 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
     bool Tap=false;
     if(PC)
     {
-        PC->GetViewportSize(W,H);
-        Tap=Pressed(EKeys::LeftMouseButton) && PC->GetMousePosition(X,Y);
-        if(Pressed(EKeys::TouchKeys[0])) PC->GetInputTouchState(ETouchIndex::Touch1,X,Y,Tap);
+        const FFrontierSurface Surface(*PC,W,H);
+        Tap=Surface.Tap(X,Y);
     }
     const float Scale=FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
     X=(X-.5f*W)/Scale; Y/=Scale;
@@ -913,7 +921,7 @@ void FFrontierLink::Present(AFrontierPilot& P,APlayerController* PC,float Dt)
 bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
 {
     if(!P.Link) return false;
-    const auto& L=*P.Link;
+    auto& L=*P.Link;
     auto& Canvas=*HUD.Canvas;
     const bool EN=P.Preferences->bEnglish;
     const float S=FMath::Max(.01f,FMath::Min(Canvas.SizeX/1280.f,Canvas.SizeY/720.f));
@@ -959,6 +967,44 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
         Label(0,45,490,L.PvP()?FString::Printf(TEXT("PVP   %d v %d    /    %c"),V.Count/2,V.Count/2,R.Team?'B':'A'):
             FString::Printf(TEXT("%s %d / 3"),EN?TEXT("CO-OP   /   WAVE"):TEXT("KOOPERACJA   /   FALA"),V.Stage),Mint,20);
         if(!R.HP) Label(0,338,360,EN?TEXT("RESPAWNING"):TEXT("ODRODZENIE"),Gold);
+        if(!L.PvP() && !L.ConfirmingExit && R.HP>0 && V.Stage>0)
+        {
+            // This prototype uses permanent damage reduction, not a second pool of hit points.
+            int32 Focus=INDEX_NONE;
+            double Best=DBL_MAX;
+            const FVector Aim=FRotator(0,R.Yaw,0).Vector(),Eye(0,0,110);
+            for(int32 J=0;J<Targets;++J)
+            {
+                const auto& T=V.Rows[Max+J];
+                if(!T.Online || T.HP<=0) continue;
+                const FVector Delta=T.At()-R.At();
+                const double Distance=Delta.Size2D();
+                const bool Aligned=Distance<=55 || FVector::DotProduct(Aim,Delta.GetSafeNormal2D())>=.96;
+                const double Score=Distance+(Aligned?0.:1.e8);
+                if(Score>=Best || P.GetWorld()->LineTraceTestByChannel(R.At()+Eye,T.At()+Eye,ECC_Visibility,
+                    FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkTarget),false,&P))) continue;
+                Focus=J; Best=Score;
+            }
+            if(Focus!=INDEX_NONE)
+            {
+                const auto& T=V.Rows[Max+Focus];
+                const auto& Card=FrontierCodex::Records[Focus==1?3:0];
+                const float Limit=WaveHealth(Focus,V.Stage,V.Count),Guard=WaveArmor(V.Count);
+                HUD.DrawRect(Ink,C-245*S,73*S,490*S,50*S);
+                FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("%s    HP %d / %d    %s %d%%"),
+                    EN?Card.English:Card.PL,FMath::CeilToInt(T.HP),FMath::CeilToInt(Limit),
+                    EN?TEXT("ARMOR"):TEXT("PANCERZ"),int32(Guard)),FVector2D(C,87*S),470*S,17*S,Paper,.5f);
+                HUD.DrawRect(Ink,C-235*S,100*S,470*S,18*S);
+                HUD.DrawRect(Red,C-235*S,100*S,470*S*FMath::Clamp(T.HP/Limit,0.f,1.f),8*S);
+                HUD.DrawRect(FLinearColor(.07f,.62f,1.f),C-235*S,111*S,470*S*Guard*.01f,6*S);
+                if(L.Probe && L.CombatProbe && !L.Screen)
+                {
+                    L.Screen=true;
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK THREAT wave=%d target=%d hp=%.1f limit=%.1f guard=%.0f"),V.Stage,Focus,T.HP,Limit,Guard);
+                    FScreenshotRequest::RequestScreenshot(false);
+                }
+            }
+        }
         if(L.ConfirmingExit)
             Label(0,150,980,EN?TEXT("Leave now without a reward and wait 3 minutes? BACKSPACE to cancel."):
                 TEXT("Wyjść bez nagrody z blokadą na 3 min? BACKSPACE anuluje."),Red);

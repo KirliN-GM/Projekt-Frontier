@@ -12,7 +12,7 @@
 #include "Misc/Paths.h"
 #include "FrontierCareer.h"
 #include "FrontierTraining.h"
-#include "FrontierEncounterRules.h"
+#include "FrontierCodex.h"
 #include "CanvasItem.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/Canvas.h"
@@ -76,7 +76,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     const FString Planet=(EN?Map.NameEN:Map.Name).ToUpper();
     FString Skill=EN?PilotClass.AbilityEN:PilotClass.Ability;
     if (D.Role==2)
-        Skill+=FString::Printf(TEXT("  ·  +%.0f%% HP/s"),100.f*FrontierBalance::MedicHealPerSecond);
+        Skill+=FString::Printf(TEXT("  ·  %s +%.0f%%/s, %s +%.0f%%/s"),EN?TEXT("Self"):TEXT("Ty"),
+            100.f*FrontierBalance::MedicSelfPerSecond,EN?TEXT("field"):TEXT("pole"),100.f*FrontierBalance::MedicHealPerSecond);
     const FString Boss=EN?Map.BossEN:Map.Boss;
     const FString Description=EN?Map.DescriptionEN:Map.Description;
     const bool bModal=D.Page==P::Exit || D.Page==P::Leave;

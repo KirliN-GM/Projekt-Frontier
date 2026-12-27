@@ -1,4 +1,6 @@
 #include "FrontierDeck.h"
+#include "FrontierEncounterRules.h"
+#include "FrontierPlayerController.h"
 #include "FrontierMobile.h"
 #include "FrontierInspection.h"
 #include "FrontierGame.h"
@@ -102,14 +104,15 @@ void AFrontierPilot::SetDeckOpen(bool bOpen)
     if (!PC) PC = UGameplayStatics::GetPlayerController(this,0);
     if (PC)
     {
-#if PLATFORM_ANDROID || PLATFORM_IOS
-        PC->bShowMouseCursor=bOpen;
-        if (!bOpen) PC->SetInputMode(FInputModeGameOnly());
-        else
+#if PLATFORM_IOS
+        constexpr bool TouchOnly=true;
 #else
-        // Keep the pointer available to drag the on-screen controls on a PC.
-        PC->bShowMouseCursor=true;
+        const bool TouchOnly=FrontierMobile::Enabled();
 #endif
+        // Keep the pointer available to drag the on-screen controls on a PC.
+        PC->bShowMouseCursor=bOpen || !TouchOnly;
+        if (!bOpen && TouchOnly) PC->SetInputMode(FInputModeGameOnly());
+        else
         {
             FInputModeGameAndUI Mode;
             Mode.SetHideCursorDuringCapture(false);
@@ -300,7 +303,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.Go(P::Guide);
         break;
     case A::Entry:
-        Deck.Entry=FMath::Clamp(Choice,0,25+FrontierMissions::Last);
+        if (FrontierEncounters::IsUnit(Choice) || (Choice>=26 && Choice<=25+FrontierMissions::Last)) Deck.Entry=Choice;
         Deck.Go(P::Guide);
         break;
     case A::GuideMap:
@@ -642,11 +645,28 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         return true;
     }
     int32 W=0, H=0;
-    PC.GetViewportSize(W,H);
+    const FFrontierSurface InputSurface(PC,W,H);
     float X=0,Y=0;
-    bool bTouch = false;
-    PC.GetInputTouchState(ETouchIndex::Touch1,X,Y,bTouch);
-    const bool bTap = PC.WasInputKeyJustPressed(EKeys::TouchKeys[0]);
+    bool bTouch=false, bTap=false, AnyDown=false;
+    // A held movement stick must not make the menu blind to a second finger.
+    // Once a drag starts only that finger can move it.
+    const bool Capture=(Deck.bDragTouch && Deck.Drag!=A::None) || Deck.Page==P::Sticks;
+    int32 NewFinger=INDEX_NONE;
+    for (int32 I=0;I<FrontierTouch::FSample::Fingers;++I)
+    {
+        float U=0,V=0;
+        bool Down=false;
+        const bool New=InputSurface.Contact(I,U,V,Down);
+        AnyDown|=Down;
+        if (I==Deck.PointerFinger && Down && !New) { bTouch=true; X=U; Y=V; }
+        if (New && NewFinger==INDEX_NONE) NewFinger=I;
+    }
+    if (NewFinger!=INDEX_NONE && (!Capture || !bTouch))
+    {
+        Deck.PointerFinger=NewFinger;
+        bTap=InputSurface.Contact(NewFinger,X,Y,bTouch);
+    }
+    if (!bTouch) Deck.PointerFinger=INDEX_NONE;
     const bool bToggle = PC.WasInputKeyJustPressed(EKeys::Escape) || PC.WasInputKeyJustPressed(EKeys::P)
         || PC.WasInputKeyJustPressed(EKeys::Android_Back);
     PaceDeck(bTouch || bTap || bToggle || PC.IsInputKeyDown(EKeys::LeftMouseButton));
@@ -660,7 +680,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         }
         if (Deck.bSuppressFire)
         {
-            Deck.bSuppressFire = PC.IsInputKeyDown(EKeys::LeftMouseButton) || bTouch;
+            Deck.bSuppressFire = PC.IsInputKeyDown(EKeys::LeftMouseButton) || AnyDown;
         }
         return false;
     }
@@ -679,7 +699,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         // extra width outside the 16:9 settings panel on wide phones.
         using Result=FrontierTouch::EStickResult;
         const bool Touch=bTouch || bTap;
-        const bool Mouse=!Touch && PC.GetMousePosition(X,Y);
+        const bool Mouse=!Touch && !AnyDown && InputSurface.Pointer(X,Y);
         const bool Pressed=bTap || (Mouse && PC.WasInputKeyJustPressed(EKeys::LeftMouseButton));
         const bool Down=bTouch || (Mouse && PC.IsInputKeyDown(EKeys::LeftMouseButton));
         const Result Choice=(bToggle || PC.WasInputKeyJustPressed(EKeys::BackSpace)) ?
@@ -722,7 +742,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     };
     if (Deck.Drag!=A::None)
     {
-        const bool HeldPointer=Deck.bDragTouch?bTouch:(PC.IsInputKeyDown(EKeys::LeftMouseButton)&&PC.GetMousePosition(X,Y));
+        const bool HeldPointer=Deck.bDragTouch?(bTouch && !bTap):(PC.IsInputKeyDown(EKeys::LeftMouseButton)&&InputSurface.Pointer(X,Y));
         if (HeldPointer && !bToggle) DragAt(Layout.ToDeck({X,Y}));
         else
         {
@@ -732,7 +752,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
             if (!Spin) SaveChoices();
             if (Fx) PlayCue(TEXT("Uplink"));
         }
-        return true;
+        if (!bTap) return true;
     }
     if (bToggle || PC.WasInputKeyJustPressed(EKeys::BackSpace))
     {
@@ -745,15 +765,18 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         else DeckAction(Deck.Page!=P::Home ? A::Home : (Deck.bPaused ? A::Resume : A::Quit));
         return true;
     }
-    if (bTap || PC.GetMousePosition(X,Y))
+    if (bTap || bTouch || (!AnyDown && InputSurface.Pointer(X,Y)))
     {
         const auto Point=Layout.ToDeck({X,Y});
         if (!Deck.Pointer.Equals(Point,.5)) Deck.bKeyboard=false;
         Deck.Pointer=Point;
-        if (bTap || PC.WasInputKeyJustPressed(EKeys::LeftMouseButton))
+        if (bTap || (!AnyDown && PC.WasInputKeyJustPressed(EKeys::LeftMouseButton)))
         {
             Deck.bKeyboard=false;
             const int32 T=Deck.Hit(Point);
+#if WITH_DEV_AUTOMATION_TESTS
+            if (TouchAudit) AuditTouchHit(T);
+#endif
             if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::InspectOrbit && !Deck.Targets[T].Index && Deck.Inspector)
             {
                 Deck.bDragTouch=bTap;

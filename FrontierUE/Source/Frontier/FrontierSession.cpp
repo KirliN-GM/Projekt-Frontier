@@ -134,7 +134,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
             // On mobile the six PvP rewards remain inspectable without creating a fake session.
             Mode=V::Loot;
 #if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
-            if(!GIsEditor && !Current.Id && !Rules.Ban(Who))
+            if(!GIsEditor && !Current.Id && !Rules.Ban(Who) && !FrontierMobile::Enabled())
             {
                 Mode=V::Network;
                 if(LinkParty!=6 && LinkParty!=10) LinkParty=6;

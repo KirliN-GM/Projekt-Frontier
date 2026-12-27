@@ -6,10 +6,10 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
 $root=Split-Path -Parent $PSScriptRoot
 $maps=(Get-Content -LiteralPath "$root/Content/FrontierData/Campaign.json" -Raw -Encoding UTF8|ConvertFrom-Json).maps
-$bytes=[IO.File]::ReadAllBytes("$root/Content/FrontierData/CreatureCards.bin")
-if ($maps.Count -ne 16 -or $bytes.Length -ne 11010048) {throw 'Bad atlas or campaign length'}
+$bytes=[IO.File]::ReadAllBytes("$root/Content/FrontierData/Fauna/Guide.bin")
+if ($maps.Count -ne 16 -or $bytes.Length -ne 12582912) {throw 'Bad atlas or campaign length'}
 $surface=[Bitmap]::new(1312,1480)
-$atlas=[Bitmap]::new(1536,1792,[PixelFormat]::Format32bppArgb)
+$atlas=[Bitmap]::new(1536,2048,[PixelFormat]::Format32bppArgb)
 $graphics=[Graphics]::FromImage($surface)
 $graphics.TextRenderingHint=[System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
 $graphics.InterpolationMode=[InterpolationMode]::HighQualityBicubic
@@ -21,12 +21,12 @@ $ink=[SolidBrush]::new([Color]::FromArgb(242,247,252))
 $quiet=[SolidBrush]::new([Color]::FromArgb(153,176,195))
 $lime=[SolidBrush]::new([Color]::FromArgb(90,230,212))
 try {
-    $data=$atlas.LockBits([Rectangle]::new(0,0,1536,1792),[ImageLockMode]::WriteOnly,[PixelFormat]::Format32bppArgb)
+    $data=$atlas.LockBits([Rectangle]::new(0,0,1536,2048),[ImageLockMode]::WriteOnly,[PixelFormat]::Format32bppArgb)
     try { [Runtime.InteropServices.Marshal]::Copy($bytes,0,$data.Scan0,$bytes.Length) } finally { $atlas.UnlockBits($data) }
     $graphics.Clear([Color]::FromArgb(6,13,22))
     $graphics.DrawString("P R O J E C T   F R O N T I E R   /   B E S T I A R I U S Z",$small,$lime,37,29)
     $graphics.DrawString("Bossowie kampanii",$title,$ink,34,52)
-    $graphics.DrawString("MODELE 3D    /    MAPY 01—16",$small,$quiet,1002,75)
+    $graphics.DrawString("MAPY 01—15  /  16 ARCHIWUM",$small,$quiet,1002,75)
     foreach($map in $maps){
         $n=[int]$map.id-1
         $x=38+($n%4)*312
@@ -47,7 +47,7 @@ try {
             $graphics.DrawString($map.bossPL,$bold,$ink,($x+13),($y+263))
         } finally { $fill.Dispose(); $grid.Dispose(); $shade.Dispose() }
     }
-    $graphics.DrawString("Karty modeli  •  render CPU  •  geometria z kampanii Unity",$small,$quiet,38,1445)
+    $graphics.DrawString("Modele Frontier  •  render CPU  •  LOD0",$small,$quiet,38,1445)
     $surface.Save("$root/Docs/Bossowie.png",[ImageFormat]::Png)
 } finally {
     foreach ($object in @($graphics,$surface,$atlas,$bold,$small,$title,$ink,$quiet,$lime)) { $object.Dispose() }

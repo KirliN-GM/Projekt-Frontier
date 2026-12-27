@@ -1,4 +1,7 @@
 #include "FrontierCreature.h"
+#include "FrontierEncounterRules.h"
+#include "GameFramework/PlayerController.h"
+#include "Async/Async.h"
 #include "FrontierMobile.h"
 #include "FrontierReaction.h"
 #include "FrontierDeathMotion.h"
@@ -11,7 +14,7 @@
 
 namespace FrontierCreature
 {
-    constexpr int32 Loop=24,Frames=Loop*2+3,Capacity=32,Count=42;
+    constexpr int32 Loop=24,Frames=Loop*2+3,Capacity=32,Count=FrontierEncounters::CatalogCount;
     struct FReader
     {
         TArray<uint8> Bytes;
@@ -33,7 +36,7 @@ namespace FrontierCreature
     // Keep every original corner and triangle, including hard edges. A corner
     // can share its point with one neighbour, its normal with a different one
     // and its material with many more. Each index includes the owning joint.
-    struct FCorner { uint16 Point,Normal,Material; };
+    struct FCorner { int32 Point,Normal,Material; };
     struct FBoundVector
     {
         FVector3f Value;
@@ -57,20 +60,22 @@ namespace FrontierCreature
         float Base=0,Height=0;
         float Upper[Capacity]={};
 
-        bool Read(FReader& In)
+        bool Read(FReader& In,const FSkin* Animation=nullptr)
         {
             if(!In.Fits(12))return false;
             const int32 Vertices=In.Next<int32>(),Triangles=In.Next<int32>();
             Bones=In.Next<int32>();
-            if(Vertices<1 || Vertices>65535 || Triangles<=0 || Triangles>393216 || Triangles%3 ||
-               Bones<1 || Bones>Capacity || !In.Fits(Vertices*20+Triangles*2+Frames*Bones*40))return false;
+            if(Vertices<1 || Vertices>(Animation?360000:65535) || Triangles<=0 || Triangles>(Animation?900000:393216) || Triangles%3 ||
+               Bones<1 || Bones>Capacity || (Animation && Bones!=Animation->Bones) ||
+               !In.Fits(Vertices*20+Triangles*(Animation?4:2)+(Animation?0:Frames*Bones*40)))return false;
             Bind.Reserve(Vertices);
             BaseColors.Reserve(Vertices);
             // Maps are temporary. Runtime only walks dense arrays, without
             // hashing or allocations in the per-vertex loop.
-            TMap<TPair<FVector3f,uint8>,uint16> PositionId;
-            TMap<uint32,uint16> NormalId,PaintId;
-            PositionId.Reserve(Vertices);
+            TMap<TPair<FVector3f,uint8>,int32> PositionId;
+            TMap<uint32,int32> NormalId,PaintId;
+            if(!Animation) PositionId.Reserve(Vertices);
+            else Points.Reserve(Vertices);
             NormalId.Reserve(Vertices/2);
             PaintId.Reserve(Vertices/8);
             for(int32 I=0;I<Vertices;++I)
@@ -82,10 +87,10 @@ namespace FrontierCreature
                 const bool Glow=In.Next<uint8>()>=204;
                 if(Bone>=Bones || Pos.ContainsNaN() || Pos.GetAbsMax()>4096)return false;
                 const TPair<FVector3f,uint8> PositionKey(Pos,Bone);
-                V.Point=PositionId.FindOrAdd(PositionKey,uint16(Points.Num()));
+                V.Point=Animation?Points.Num():PositionId.FindOrAdd(PositionKey,Points.Num());
                 if(V.Point==Points.Num()) Points.Add(FBoundVector{Pos,Bone});
                 const uint32 NormalKey=uint32(Bone)<<24 | uint32(X)<<16 | uint32(Y)<<8 | Z;
-                V.Normal=NormalId.FindOrAdd(NormalKey,uint16(Normals.Num()));
+                V.Normal=NormalId.FindOrAdd(NormalKey,Normals.Num());
                 if(V.Normal==Normals.Num())
                 {
                     FVector3f Normal=FVector3f(float(X-127),float(Y-127),float(Z-127)).GetSafeNormal();
@@ -93,7 +98,7 @@ namespace FrontierCreature
                     Normals.Add(FBoundVector{Normal,Bone});
                 }
                 const uint32 PaintKey=uint32(Bone)<<24 | uint32(Glow)<<31 | uint32(R)<<16 | uint32(G)<<8 | B;
-                V.Material=PaintId.FindOrAdd(PaintKey,uint16(Palette.Num()));
+                V.Material=PaintId.FindOrAdd(PaintKey,Palette.Num());
                 if(V.Material==Palette.Num())
                     Palette.Add(FPaint{FLinearColor::FromSRGBColor(FColor(R,G,B,255)).ToFColor(false),Bone,Glow});
                 BaseColors.Add(Palette[V.Material].Paint);
@@ -101,12 +106,14 @@ namespace FrontierCreature
             Indices.Reserve(Triangles);
             for(int32 I=0;I<Triangles;I+=3)
             {
-                const int32 A=In.Next<uint16>(),B=In.Next<uint16>(),C=In.Next<uint16>();
-                if(A>=Vertices || B>=Vertices || C>=Vertices)return false;
+                auto NextIndex=[&]()->int32{return Animation?In.Next<int32>():int32(In.Next<uint16>());};
+                const int32 A=NextIndex(),B=NextIndex(),C=NextIndex();
+                if(!Bind.IsValidIndex(A) || !Bind.IsValidIndex(B) || !Bind.IsValidIndex(C))return false;
                 Indices.Add(A);Indices.Add(C);Indices.Add(B); // UE clockwise winding
             }
             Poses.Reserve(Frames*Bones);
-            for(int32 I=0;I<Frames*Bones;I++)
+            if(Animation) Poses=Animation->Poses;
+            else for(int32 I=0;I<Frames*Bones;I++)
             {
                 const FVector3f Pos=In.Vector(),Axis=In.Vector();
                 const FQuat4f Q(Axis.X,Axis.Y,Axis.Z,In.Next<float>());
@@ -151,10 +158,9 @@ namespace FrontierCreature
                     Dark.Paint.R=uint8(Dark.Paint.R*74/100);
                     Dark.Paint.G=uint8(Dark.Paint.G*79/100);
                     Dark.Paint.B=uint8(Dark.Paint.B*85/100);
-                    if(Palette.Num()>=65536)return false;
                     Shadow=Palette.Add(Dark);
                 }
-                Corner.Material=uint16(Shadow);
+                Corner.Material=Shadow;
                 BaseColors[I]=Palette[Shadow].Paint;
             }
             // Bone layouts vary between humanoids, drones and beasts. Weight
@@ -170,7 +176,7 @@ namespace FrontierCreature
         static const TArray<FSkin> Skins=[]{
             TArray<FSkin> Data;
             FReader In;
-            const auto File=FPaths::ProjectContentDir()/TEXT("FrontierData/Creatures.bin");
+            const auto File=FPaths::ProjectContentDir()/TEXT("FrontierData/Fauna/Field.bin");
             if(FFileHelper::LoadFileToArray(In.Bytes,*File) && In.Fits(8) &&
                In.Next<int32>()==0x31465243 && In.Next<int32>()==Count)
             {
@@ -183,6 +189,56 @@ namespace FrontierCreature
             return Data;
         }();
         return Skins.IsValidIndex(Index)?&Skins[Index]:nullptr;
+    }
+
+    using FDetail=TSharedPtr<const FSkin>;
+    FDetail ReadDetail(int32 Index,const FSkin& Rig)
+    {
+        FReader Data;
+        const auto Path=FPaths::ProjectContentDir()/FString::Printf(TEXT("FrontierData/Fauna/%02d.bin"),Index);
+        const int64 Length=IFileManager::Get().FileSize(*Path);
+        auto Item=MakeShared<FSkin>();
+        const int32 Minimum=FrontierEncounters::IsBoss(Index)?120000:80000;
+        if(Length<12 || Length>12*1024*1024 || !FFileHelper::LoadFileToArray(Data.Bytes,*Path) ||
+           !Item->Read(Data,&Rig) || Data.Cursor!=Data.Bytes.Num() || Item->Indices.Num()/3<Minimum)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("FRONTIER_CREATURE invalid close model %d, using field mesh"),Index);
+            return {};
+        }
+        return Item;
+    }
+
+    // Only one disk/decoder task at once. Keep the field mesh animated while waiting.
+    // The short hot list never evicts the mesh of a visible actor (shared ownership).
+    FDetail Near(int32 Index)
+    {
+        check(IsInGameThread());
+        struct FHot {int32 Id;FDetail Data;};
+        static TArray<FHot> Cache;
+        static TFuture<FDetail> Pending;
+        static int32 Loading=INDEX_NONE;
+        static bool Missing[Count]={};
+        static TWeakPtr<const FSkin> Resident[Count];
+        if(Pending.IsValid() && Pending.IsReady())
+        {
+            FDetail Loaded=Pending.Get();
+            Pending=TFuture<FDetail>();
+            if(Loaded)
+            {
+                Resident[Loading]=Loaded;
+                if(Cache.Num()>=(FrontierMobile::Enabled()?2:4)) Cache.RemoveAt(0);
+                Cache.Add(FHot{Loading,Loaded});
+            }
+            else Missing[Loading]=true;
+        }
+        if(FDetail Data=Resident[Index].Pin()) return Data;
+        if(!Pending.IsValid() && !Missing[Index])
+        {
+            Loading=Index;
+            const FSkin* Rig=Get(Index);
+            Pending=Async(EAsyncExecution::ThreadPool,[Index,Rig]{return ReadDetail(Index,*Rig);});
+        }
+        return {};
     }
 
     // Only on the game thread. The procedural component copies its dynamic
@@ -251,8 +307,7 @@ namespace FrontierCreature
             const auto& Paint=Expand(Rig,Joints,Warn,Hit,Fall,Cold);
             if(Create)
             {
-                if(FrontierMobile::Enabled()) DetailUV.Reset();
-                else MapDetail(Rig);
+                MapDetail(Rig);
                 Mesh.CreateMeshSection(0,P,Rig.Indices,N,DetailUV,Paint,{},false);
             }
             else Mesh.UpdateMeshSection(0,P,N,{},Paint,{});
@@ -347,12 +402,29 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     const auto* Rig=FrontierCreature::Get(Index);
     if(!Rig)return false;
     auto* Part=Mesh.Get();
-    const bool Create=!Part || Model!=Index;
+    const bool NewActor=!Part || Model!=Index;
+    const bool WasDetailed=Detail.IsValid();
+    if(NewActor) Detail.Reset();
+    if(auto* Controller=Owner.GetWorld()->GetFirstPlayerController())
+    {
+        FVector Eye;
+        FRotator Rotation;
+        Controller->GetPlayerViewPoint(Eye,Rotation);
+        const float NearPlane=Height*(FrontierMobile::Enabled()?2.1f:3.5f);
+        const double DistanceSq=FVector::DistSquared(Eye,Feet+FVector(0,0,Height*.5));
+        if(DistanceSq>FMath::Square(NearPlane*1.28f)) Detail.Reset();
+        else if(!Detail && DistanceSq<FMath::Square(NearPlane)) Detail=FrontierCreature::Near(Index);
+    }
+    const bool Create=NewActor || (WasDetailed!=Detail.IsValid());
+    if(Detail)Rig=Detail.Get();
+#if WITH_DEV_AUTOMATION_TESTS
+    if(Detail && Create && FParse::Param(FCommandLine::Get(),TEXT("FrontierVitalsQA")))
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_NEAR id=%d tris=%d"),Index,Rig->Indices.Num()/3);
+#endif
     if(!Part)
     {
         UMaterialInterface* Paint=nullptr;
-        if(!FrontierMobile::Enabled())
-            Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
+        Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
         if(!Paint)Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
         if(!Paint)return false;
         Part=NewObject<UProceduralMeshComponent>(&Owner,NAME_None,RF_Transient);
@@ -374,7 +446,7 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
         Interval=FMath::Max(Interval,.079f);
 #endif
     if(!Create && Part->IsVisible() && Death<0 && Time-Last<Interval && HitAt<Last)return true;
-    if(Create || !Part->IsVisible() || Death>=0)
+    if(NewActor || !Part->IsVisible() || Death>=0)
     {
         LastFeet=Feet;
         Lean=FVector::ZeroVector;
@@ -387,7 +459,7 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     const FVector Travel=(Feet-LastFeet).GetSafeNormal2D()*Walk;
     Lean=FMath::VInterpTo(Lean,Travel,Dt,7.f);
     const float Age=Time-HitAt;
-    const float Impact=Force*FrontierReaction::Kick(Age)*(Index>=26?.072f:.185f);
+    const float Impact=Force*FrontierReaction::Kick(Age)*(FrontierEncounters::IsBoss(Index)?.072f:.185f);
     const FVector Sway=Lean*((Index==21 || Index==22)?.145:.068)+Blow*Impact;
     const FVector Local=Part->GetComponentQuat().UnrotateVector(Sway);
     const float Spark=FMath::Max(Hit,.9f*(1.f-FrontierReaction::Smooth(Age/.13f)));
@@ -409,10 +481,10 @@ void FFrontierCreature::Hide(float Time,bool Dead)
         const bool Start=Death<0;
         if(Start)Death=Time;
         const float Age=Time-Death;
-        const FrontierReaction::FDown Fall(Age,Model>=26);
+        const FrontierReaction::FDown Fall(Age,FrontierEncounters::IsBoss(Model));
         if(Fall.Sink<1)
         {
-            const auto* Rig=FrontierCreature::Get(Model);
+            const auto* Rig=Detail?Detail.Get():FrontierCreature::Get(Model);
             const double Height=Part->GetComponentScale().Z*Rig->Height;
             if(Start)
             {
@@ -423,7 +495,7 @@ void FFrontierCreature::Hide(float Time,bool Dead)
                     Force=.4f;
                 }
                 Blow=(Blow+Lean*.28).GetSafeNormal2D();
-                SlideLimit=FrontierDeathMotion::FThrow(1.,Height,Force,Model>=26).Slide;
+                SlideLimit=FrontierDeathMotion::FThrow(1.,Height,Force,FrontierEncounters::IsBoss(Model)).Slide;
                 const FVector From=LastFeet+FVector(0,0,Height*.28);
                 FHitResult Hit;
                 if(Part->GetWorld()->SweepSingleByChannel(Hit,From,From+Blow*SlideLimit,FQuat::Identity,
@@ -431,12 +503,12 @@ void FFrontierCreature::Hide(float Time,bool Dead)
                    FCollisionQueryParams(SCENE_QUERY_STAT(FrontierWreck),false,Part->GetOwner())))
                     SlideLimit=FMath::Max(0.,Hit.Distance-1.);
             }
-            const FrontierDeathMotion::FThrow Drift(Age,Height,Force,Model>=26);
+            const FrontierDeathMotion::FThrow Drift(Age,Height,Force,FrontierEncounters::IsBoss(Model));
             Part->SetWorldLocation(LastFeet+Blow*FMath::Min(SlideLimit,Drift.Slide)+
                 FVector(0,0,Drift.Height-Height*1.08*Fall.Sink));
             // Leave a static wreck for a moment, then sink it out of the scene
             // without re-skinning the entire mesh during the hold or cleanup.
-            if(Time-Last>=.028f && Last-Death<=(Model>=26?1.18f:.74f))
+            if(Time-Last>=.028f && Last-Death<=(FrontierEncounters::IsBoss(Model)?1.18f:.74f))
             {
                 Last=Time;
                 const FVector Local=Part->GetComponentQuat().UnrotateVector(Blow);
@@ -452,6 +524,7 @@ void FFrontierCreature::Hide(float Time,bool Dead)
     {
         Part->DestroyComponent();
         Mesh.Reset();
+        Detail.Reset();
     }
 }
 
@@ -478,14 +551,25 @@ bool FFrontierEnemyBudget::RunTest(const FString&)
     FBuffers Indexed,Reference;
     FReader Source;
     if(!TestTrue(TEXT("Creature source"),FFileHelper::LoadFileToArray(Source.Bytes,
-        *(FPaths::ProjectContentDir()/TEXT("FrontierData/Creatures.bin"))) && Source.Fits(8)))return false;
+        *(FPaths::ProjectContentDir()/TEXT("FrontierData/Fauna/Field.bin"))) && Source.Fits(8)))return false;
     Source.Cursor=8;
+    int32 TotalTriangles=0,TotalDetail=0;
     int32 Corners=0,PointCount=0,NormalCount=0,PaintCount=0;
     double FlatMs=0,IndexedMs=0;
     for(int32 Model=0;Model<FrontierCreature::Count;++Model)
     {
         const auto* Rig=FrontierCreature::Get(Model);
         if(!TestNotNull(TEXT("Valid skeleton"),Rig) || !Source.Fits(12))return false;
+        const auto High=ReadDetail(Model,*Rig);
+        if(!TestTrue(TEXT("Detail geometry and rig"),High.IsValid() && High->Poses.Num()==Frames*Rig->Bones))return false;
+        TotalTriangles+=Rig->Indices.Num()/3;
+        TotalDetail+=High->Indices.Num()/3;
+        Indexed.MapDetail(*High);
+        if(!TestTrue(TEXT("Finite detail UVs"),Indexed.DetailUV.Num()==High->Bind.Num() &&
+            !Indexed.DetailUV.ContainsByPredicate([](const FVector2D& UV){return UV.ContainsNaN();})))return false;
+        Indexed.Expand(*High,High->Poses.GetData()+48*High->Bones,.7f,0.f,0.f,false);
+        if(!TestTrue(TEXT("Posed high model"),Indexed.P.Num()==High->Bind.Num() &&
+            !Indexed.P.ContainsByPredicate([](const FVector& V){return V.ContainsNaN();})))return false;
         const int32 Num=Source.Next<int32>(),Indices=Source.Next<int32>(),Bones=Source.Next<int32>();
         if(!TestTrue(TEXT("Same asset"),Num==Rig->Bind.Num() && Indices==Rig->Indices.Num() &&
             Bones==Rig->Bones && Source.Fits(Num*20+Indices*2+Frames*Bones*40)))return false;
@@ -571,7 +655,10 @@ bool FFrontierEnemyBudget::RunTest(const FString&)
                 }
         }
     }
-    TestTrue(TEXT("At least 35 percent fewer transforms"),PointCount+NormalCount<=Corners*1.3);
+    // Authored smooth indexed rings now share adjacent vertices before export.
+    TestTrue(TEXT("Indexed skinning within two transforms per corner"),PointCount+NormalCount<=Corners*2);
+    TestTrue(TEXT("Bounded total field geometry"),Corners<=400000 && TotalTriangles<=700000);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_LOD0 high=%d field=%d"),TotalDetail,TotalTriangles);
     TestTrue(TEXT("At least 70 percent fewer tint operations"),PaintCount<=Corners*.3);
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_ENEMY_BUDGET rigs=%d poses=6 vertices=%d points=%d normals=%d paints=%d flat_ms=%.3f indexed_ms=%.3f"),
         FrontierCreature::Count,Corners,PointCount,NormalCount,PaintCount,FlatMs,IndexedMs);

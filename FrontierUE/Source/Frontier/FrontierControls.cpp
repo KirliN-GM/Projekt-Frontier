@@ -582,7 +582,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         Caption(C+FVector2D(19,-17)*S,I==2?TEXT("80%"):TEXT("50%"),Tint,1.58f,false);
         Bar(-46,5,92,1,FLinearColor(.20f,.30f,.35f));
 #if !PLATFORM_ANDROID && !PLATFORM_IOS
-        Caption(C+FVector2D(-32,24)*S,FString::FromInt(7+I),Tint,1.22f,false);
+        if (!FrontierMobile::Enabled()) Caption(C+FVector2D(-32,24)*S,FString::FromInt(7+I),Tint,1.22f,false);
 #endif
         const FString Amount=!PersonalKits?TEXT("—"):Count>9999?TEXT("9999+"):FString::Printf(TEXT("x%d"),Count);
         Caption(C+FVector2D(14,24)*S,Amount,Count?White:Tint,Count>999?1.18f:1.55f,false);
@@ -616,8 +616,8 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         DrawRect(Dim(Active?FLinearColor(.025f,.24f,.27f,.96f):Back),Origin.X,Origin.Y,468*U,68*U);
         DrawRect(Dim(Active?Aqua:Amber),Origin.X,Origin.Y,5*U,68*U);
         const FString Name=Editing?(EN?TEXT("SWITCH WEAPON"):TEXT("ZMIEŃ BROŃ")):
-            FString::Printf(TEXT("X   /   %s   %s"),Pilot.PilotGear->Magazines.Second?TEXT("I"):TEXT("II"),*Pilot.PilotGear->Holstered.Weapon);
-        const FString Rounds=Editing?TEXT("X"):FString::Printf(TEXT("%d / %d"),Pilot.PilotGear->Magazines.Other,Pilot.PilotGear->Holstered.Capacity);
+            FString::Printf(TEXT("%s%s   %s"),FrontierMobile::Enabled()?TEXT(""):TEXT("X   /   "),Pilot.PilotGear->Magazines.Second?TEXT("I"):TEXT("II"),*Pilot.PilotGear->Holstered.Weapon);
+        const FString Rounds=Editing?(FrontierMobile::Enabled()?TEXT("II"):TEXT("X")):FString::Printf(TEXT("%d / %d"),Pilot.PilotGear->Magazines.Other,Pilot.PilotGear->Holstered.Capacity);
         FrontierDeck::DrawCaption(*Canvas,Name,Origin+FVector2D(19,34)*U,324*U,19.5f*U,Dim(Amber),0);
         FrontierDeck::DrawCaption(*Canvas,Rounds,Origin+FVector2D(343,34)*U,104*U,16.5f*U,Dim(White),1);
     }
