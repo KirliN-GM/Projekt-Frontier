@@ -29,7 +29,7 @@ struct FCrewDesk
     ECrewUI Mode=ECrewUI::Board;
     FString Pin,Notice;
     int32 Target=0,Map=1;
-    bool Locked=false;
+    bool Locked=false,FromPvP=false;
     FFrontierRig Stand[3];
     void Close() { Pin.Reset(); Notice.Reset(); for(auto& Rig:Stand) Rig.ClosePreview(); }
 };

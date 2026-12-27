@@ -126,6 +126,12 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     using A = FDeckAction;
     using P = FDeckPage;
     if (Deck.bTravel || Action == A::None) return;
+    if (Action==A::Track)
+    {
+        if ((Deck.Page==P::Home || Deck.Page==P::Options) && (Choice==-1 || Choice==1))
+            ChangeMusic(Choice);
+        return;
+    }
     if (Action>=A::CrewOpen || Deck.Page==P::Coop)
     {
         CoopAction(Action,Choice);

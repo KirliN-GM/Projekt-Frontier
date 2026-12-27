@@ -17,7 +17,7 @@ namespace FrontierDeck
         Sticks, PilotVoice, VoiceSample, AimPriority, Dialogue, CrewReplies, Battery, Adaptive, Dossier, SuitZoom,
         CrewOpen, CrewBack, CrewBoard, CrewSeat, CrewNew, CrewLock, CrewDigit, CrewCreate, CrewJoin, CrewPin,
         CrewLeave, CrewChoose, CrewKick, CrewInvite, CrewOffer, CrewNick, CrewMap, CrewStart, CrewLoot,
-        CrewNet, CrewSize, CrewChannel, CrewConnect };
+        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track };
 
     struct FTarget
     {
@@ -42,7 +42,8 @@ namespace FrontierDeck
         EPage Page = EPage::Home;
         TArray<FTarget> Targets;
         int32 Role = 4;
-    int32 Destination = FrontierMissions::Last;
+        int32 Destination = FrontierMissions::Last;
+        int32 MatchArtwork = INDEX_NONE;
         int32 Focus = INDEX_NONE;
         int32 Item = 0;
         int32 ImportResult = 0;
@@ -85,6 +86,9 @@ namespace FrontierDeck
     static bool Playable(int32 Id) { return FrontierMissions::Playable(Id); }
         void Go(EPage NewPage)
         {
+            // A stable team composition while browsing. Pick another on the next visit.
+            if (NewPage==EPage::Home && (Page!=NewPage || MatchArtwork==INDEX_NONE))
+                MatchArtwork=MatchArtwork==INDEX_NONE ? FMath::RandRange(0,2) : (MatchArtwork+FMath::RandRange(1,2))%3;
             if (NewPage!=EPage::Inspection) Inspector.Reset();
             if (Page!=NewPage) bDossier=bSuitZoom=false;
             Page = NewPage;

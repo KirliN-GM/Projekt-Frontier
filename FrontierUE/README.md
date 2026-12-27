@@ -1,5 +1,7 @@
 # Project Frontier w Unreal Engine 5.9
 
+**27 grudnia 2026 · Android 0.1.5 (6), Windows i UE** · [Menu, tryby gry i muzyka offline](Docs/Plan-kooperacji.md#menu-i-muzyka-offline) · W lokalnej instalacji plik testowy jest w `Builds\Android\Frontier.apk`.
+
 **25 grudnia 2026** · [Sześć postaci, asysta kierunkowa, przebudowa map 1–15 i wyniki testów](Docs/Roster-25.md)
 
 **Model Tarana i walka** · [Pancerz 3D, sześć klas i testy w UE](Docs/Taran.md#model-3d) · [Bilans 6000 kampanii i nagrody](Docs/Survival-25.md)
@@ -8,7 +10,7 @@
 
 **Windows i edytor UE** · [Profile HUD, reakcje na trafienia, raport z misji i wydajność](Docs/UE-Win64-Gameplay.md)
 
-**Android 0.1.4** · `Builds\Android\Frontier.apk` · [Nowe ustawienia, reakcje fabularne i testy](Docs/UE-0.1.4.md)
+**Poprzednie wydanie Android 0.1.4** · [Ustawienia, reakcje fabularne i testy](Docs/UE-0.1.4.md)
 
 **Otwórz `C:\UNITY GRY\Project Frontier\FrontierUE` i kliknij dwukrotnie `Frontier.cmd`.** Gra uruchamia się w oknie 1280 × 720. Najpierw zobaczysz menu główne. Nowa kariera zaczyna się Tytanem na mapie 1. Kliknij **Graj** lub naciśnij **Enter**, aby od razu zagrać. Możesz też najpierw wybrać klasę i cel wyprawy.
 
@@ -25,6 +27,8 @@
 **Etap 4** • [Ustawienia, konto, animacje, wyposażenie, strzelnica i patrole](Docs/Etap-04.md)
 
 ## Menu główne
+
+Nazwa nad bohaterem otwiera ekran zmiany klasy. **Graj** pod postacią zaczyna misję solo. Nad podglądem mapy wybierz **PvE**, żeby otworzyć lobby, lub **PvP**, żeby sprawdzić tryb drużynowy. Na Androidzie dostępny jest na razie podgląd nagród PvP. Prototyp meczów działa lokalnie w wersji Windows Development.
 
 Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą zaznaczenie, **Enter** zatwierdza. W zakładkach **Backspace** lub **Esc** wraca do ekranu głównego. Na ekranie głównym te klawisze otwierają pytanie o wyjście z gry, a w pauzie wznawiają misję. W edytorze do pauzy używaj **P**, ponieważ **Esc** może zakończyć sesję Play.
 
@@ -103,6 +107,8 @@ Przy dużych rozmiarach gra może odsunąć elementy, żeby ich pola dotyku się
 Wartości w ostatniej kolumnie odpowiadają kolejnym poziomom jakości od Niskiej do Ultra. Interfejs zachowuje pełną rozdzielczość. Tryb oszczędny pamięta wybrany limit i jakość. Po wyłączeniu przywraca je bez ponownej konfiguracji.
 
 ## Dźwięk i odpowiedzi drużyny
+
+Strzałki obok tytułu na górnym pasku menu i w ustawieniach dźwięku zmieniają utwór. Lista przechodzi automatycznie do kolejnych pozycji i zapamiętuje numer ostatniej. Wszystkie dziesięć nagrań znajduje się w instalacji.
 
 Naciśnij **O** lub wybierz **OPCJE** w misji. W sekcji **Dźwięk** przeciągnij suwaki **Efekty w grze**, **Muzyka** i **Dialogi**. Przyciski **−** i **+** zmieniają poziom o 5 punktów procentowych. Na klawiaturze wybierz suwak klawiszem **Tab** i użyj strzałek w lewo i w prawo. **Wycisz efekty** pozostawia dialogi i muzykę włączone.
 

@@ -22,7 +22,12 @@ void AFrontierPilot::Tick(float Seconds)
 #endif
     auto* PC=HasMissionView()?Cast<APlayerController>(GetController()):nullptr;
     if (PC && !PC->IsLocalController()) PC=nullptr;
-    if (Link) { Link->Step(*this,PC,Seconds); return; }
+    if (Link)
+    {
+        if (PC) MixMusic();
+        Link->Step(*this,PC,Seconds);
+        return;
+    }
     if (PC && Deck.bOpen && !Deck.bPaused) FFrontierLink::Poll(*this,Seconds);
     if (NetworkDesk) NetworkDesk->Pump();
     if (PC && !PrepareLocalFrame(Seconds)) return;

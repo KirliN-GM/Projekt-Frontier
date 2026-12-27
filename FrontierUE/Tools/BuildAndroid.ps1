@@ -51,6 +51,19 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:uebp_EngineSavedFolder="$logs\UAT"
 $env:uebp_LogFolder=$env:uebp_FinalLogFolder="$logs\Logs"
 if (!$env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME="$logs\Gradle" }
+# Reuse the project's development certificate, if present, for in-place upgrades.
+# The desktop shortcut can point at a separate local AndroidQA cache under Saved.
+# Never copy the keystore to the project, the staged APK data or version control.
+if (!$env:ANDROID_USER_HOME) {
+    $cache=Split-Path -Parent $env:GRADLE_USER_HOME
+    foreach ($homeDir in "$logs\User","$cache\User") {
+        if ((Split-Path -Leaf (Split-Path -Parent $homeDir)) -eq 'AndroidQA' -and
+            (Test-Path -LiteralPath "$homeDir\debug.keystore" -PathType Leaf)) {
+            $env:ANDROID_USER_HOME=$homeDir
+            break
+        }
+    }
+}
 foreach ($d in $logs,$env:uebp_EngineSavedFolder,$env:uebp_LogFolder,$env:GRADLE_USER_HOME) {
     [void][IO.Directory]::CreateDirectory($d)
 }
@@ -95,7 +108,7 @@ if ($CookOnly) { return }
 $outputs=@(Get-ChildItem -LiteralPath "$root\Binaries\Android" -File -Filter 'Frontier*arm64*.apk' |
     Where-Object { $_.Name -match '^Frontier(?:-Android-Development)?-arm64(?:-es3[12])?\.apk$' })
 if ($outputs.Count -ne 1) { throw "Expected one ARM64 development APK. Found $($outputs.Count)." }
-& "$PSScriptRoot\CheckAndroid.ps1" -Apk $outputs[0].FullName -Sdk $Sdk
+& "$PSScriptRoot\CheckAndroid.ps1" -Apk $outputs[0].FullName -Sdk $Sdk -UnrealRoot $UnrealRoot
 $destination="$root\Builds\Android\Frontier.apk"
 [void][IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
 Copy-Item -LiteralPath $outputs[0].FullName -Destination $destination -Force

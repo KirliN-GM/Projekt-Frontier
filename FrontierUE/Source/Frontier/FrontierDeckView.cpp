@@ -6,6 +6,10 @@
 #include "FrontierMobile.h"
 #include "FrontierStory.h"
 #include "FrontierMenuSave.h"
+#include "FrontierPlaylist.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "FrontierCareer.h"
 #include "FrontierTraining.h"
 #include "FrontierEncounterRules.h"
@@ -199,9 +203,9 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     {
         // Use the full gap between the two panels for the close-up. Trim the
         // lower edge at the navigation bar without stretching the operator.
-        const float Height=bHome?547.f:D.bSuitZoom?632.f:622.f;
+        const float Height=bHome?506.f:D.bSuitZoom?632.f:622.f;
         const float FrameHeight=D.bSuitZoom?708.f:Height, Width=.75f*FrameHeight;
-        const float Mid=bHome?657.f:653.f, Left=Mid-Width*.5f, Top=bHome?91.f:83.f;
+        const float Mid=bHome?650.f:653.f, Left=Mid-Width*.5f, Top=bHome?144.f:83.f;
         // Soft contact shadow projected on the floor, out of the costume capture.
         const float Ground=Top+Height*(D.Role==4?.844f:(D.Role==0 || Breacher)?.866f:.878f);
         if (!D.bSuitZoom && FrontierMobile::Enabled())
@@ -290,10 +294,26 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     Text(TEXT("F R O N T I E R"),Logo+65,41,249,24,White);
     if(!bModal)
     {
-        Box(460,22,1,40,Edge);
-        Text(L(TEXT("POKŁAD"),TEXT("FLIGHT DECK")),488,42,147,13,Ice);
-        Icon(I::Launch,667,42,22,Aqua);
-        Text(D.bPaused?L(TEXT("MISJA WSTRZYMANA"),TEXT("MISSION PAUSED")):TEXT("FRONTIER"),691,42,230,14,Aqua);
+        if(bHome || D.Page==P::Options)
+        {
+            const auto Tint=Pref.MusicLevel?Aqua:Ice;
+            const bool BackHot=Button(A::Track,TEXT(""),432,15,62,54,false,false,-1);
+            const bool NextHot=Button(A::Track,TEXT(""),806,15,62,54,false,false,1);
+            Icon(I::Back,463,42,22,BackHot?White:Tint);
+            Icon(I::Arrow,837,42,19,NextHot?White:Tint);
+            Icon(I::Sound,525,42,26,Tint);
+            Text(FString::Printf(TEXT("%s   %02d / %02d"),Pref.MusicLevel?(EN?TEXT("MUSIC"):TEXT("MUZYKA")):
+                (EN?TEXT("MUTED"):TEXT("WYCISZONO")),Pref.MusicTrack+1,FrontierPlaylist::Count),552,27,246,12,Tint);
+            Text(FrontierPlaylist::Title(Pref.MusicTrack),552,53,246,17,White);
+            if(D.bPaused) Text(EN?TEXT("PAUSED"):TEXT("PAUZA"),884,42,144,14,Gold,.5f);
+        }
+        else
+        {
+            Box(460,22,1,40,Edge);
+            Text(L(TEXT("POKŁAD"),TEXT("FLIGHT DECK")),488,42,147,13,Ice);
+            Icon(I::Launch,667,42,22,Aqua);
+            Text(D.bPaused?L(TEXT("MISJA WSTRZYMANA"),TEXT("MISSION PAUSED")):TEXT("FRONTIER"),691,42,230,14,Aqua);
+        }
         const bool ProfileHot=Hit(A::Profile,0,1084,10,244,64);
         if(ProfileHot) Box(1084,10,244,64,Active);
         Portrait(Pref.Portrait,1094,15,54);
@@ -319,7 +339,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         }
     }
     if (D.bSaveError)
+    {
+        Box(873,16,207,51,Night);
         Text(L(TEXT("Błąd zapisu ustawień"),TEXT("Cannot save settings")),876,42,198,12,Gold);
+    }
 
     if (bHome)
     {
@@ -336,37 +359,66 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Text(Labels[i],98,Y0+27.5f,175,16,Enabled?White:Ice,0,Enabled);
             Icon(Enabled?I::Arrow:I::Lock,299,Y0+27.5f,Enabled?18:16,Hot?Aqua:Faded);
         }
+        const bool ClassHot=Button(D.bPaused?A::Weapons:A::Classes,TEXT(""),461,105,378,54);
+        Icon(I::Classes,495,132,27,Aqua);
+        Text(RoleName,525,132,250,20,White,.5f);
+        Icon(I::Arrow,806,132,20,ClassHot?Aqua:Ice);
         if (!D.bPaused)
         {
-            Button(A::Range,TEXT(""),971,108,206,60);
-            Icon(I::Weapon,1000,138,25,Aqua);
-            Text(L(TEXT("STRZELNICA"),TEXT("FIRING RANGE")),1024,138,141,14,White);
-            Button(A::CrewOpen,TEXT(""),1188,108,217,60,false,true);
-            Icon(I::Classes,1217,138,26,Aqua);
-            Text(L(TEXT("KOOPERACJA"),TEXT("CO-OP")),1241,138,153,16,Aqua);
+            const auto ModeCard=[&](float Left,bool Versus)
+            {
+                constexpr float Top=117,Width=211,Height=142;
+                const FLinearColor Tint=Versus?FLinearColor(1.f,.29f,.14f):Aqua;
+                const bool Hot=Hit(Versus?A::CrewPvP:A::CrewOpen,0,Left,Top,Width,Height);
+                const FString FileName=Versus?FString::Printf(TEXT("Pvp%d"),FMath::Clamp(D.MatchArtwork,0,2)+1):FString(TEXT("Pve"));
+                const FName Key(*FileName);
+                if(!DeckArt.Contains(Key))
+                {
+                    TArray<uint8> Encoded;
+                    const FString File=FPaths::ProjectContentDir()/TEXT("FrontierData/Modes")/(FileName+TEXT(".jpg"));
+                    UTexture2D* ArtTexture=nullptr;
+                    if(FFileHelper::LoadFileToArray(Encoded,*File) && Encoded.Num()<1024*1024)
+                        ArtTexture=FImageUtils::ImportBufferAsTexture2D(Encoded);
+                    DeckArt.Add(Key,ArtTexture);
+                    if(!ArtTexture) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_CARD failed %s"),*FileName); }
+                    else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_CARD %s %dx%d"),*FileName,ArtTexture->GetSizeX(),ArtTexture->GetSizeY()); }
+                }
+                if(auto* Picture=DeckArt.FindChecked(Key).Get())
+                    DrawTexture(Picture,X+Left*S,Y+Top*S,Width*S,Height*S,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+                else Image(TEXT("RoleHangars"),Left,Top,Width,Height,2,3,Versus?1:4);
+                Box(Left,Top+Height-41,Width,41,Hot?Active:FLinearColor(.002f,.008f,.018f,.86f));
+                Box(Left,Top+Height-41,4,41,Tint);
+                Text(Versus?TEXT("PvP"):TEXT("PvE"),Left+16,Top+Height-21,63,21,White);
+                Text(Versus?TEXT("3v3 / 5v5"):(EN?TEXT("CO-OP"):TEXT("KOOPERACJA")),Left+78,Top+Height-20,99,12,Tint,.5f);
+                Icon(I::Arrow,Left+191,Top+Height-21,16,White);
+                EdgeBox(Left,Top,Width,Height,Hot?White:Tint);
+            };
+            ModeCard(971,true);
+            ModeCard(1194,false);
+            const bool RangeHot=Button(A::Range,TEXT(""),971,618,434,56);
+            Icon(I::Weapon,1011,646,27,Aqua);
+            Text(L(TEXT("STRZELNICA"),TEXT("FIRING RANGE")),1044,646,285,16,White,.5f);
+            Icon(I::Arrow,1371,646,19,RangeHot?Aqua:Ice);
         }
-        Box(971,185,434,362,Panel);
-        DestinationArt(971,185,434,167);
-        EdgeBox(971,185,434,362,Edge);
-        Box(971,185,83,4,Aqua);
-        Text(FString::Printf(TEXT("%s   /   %02d"),*L(TEXT("CEL LOTU"),TEXT("DESTINATION")),D.Destination),995,380,377,13,Aqua);
-        Text(Planet,995,423,381,25,White);
-        Text(Description,995,461,384,15,Ice,0,false);
-        Button(D.bPaused?A::Leave:A::Maps,D.bPaused?L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")):L(TEXT("ZMIEŃ MAPĘ"),TEXT("CHANGE MAP")),991,485,394,47);
-        const bool Play=Button(D.bPaused?A::Resume:A::Start,TEXT(""),971,562,434,91,true);
-        Icon(I::Launch,1056,607,34,Night);
-        Text(D.bPaused?L(TEXT("WZNÓW"),TEXT("RESUME")):L(TEXT("GRAJ"),TEXT("PLAY")),1090,607,193,25,Night,.5f);
-        Icon(I::Arrow,1355+(Play?5:0),607,24,Night);
-        const bool Hot=Button(D.bPaused?A::Weapons:A::Classes,TEXT(""),458,606,417,68);
-        Icon(I::Classes,499,640,30,Aqua);
-        Text(RoleName,536,640,249,20,White);
-        Icon(I::Arrow,839,640,23,Hot?Aqua:Ice);
+        const float CardY=D.bPaused?201:275;
+        Box(971,CardY,434,326,Panel);
+        DestinationArt(971,CardY,434,141);
+        EdgeBox(971,CardY,434,326,Edge);
+        Box(971,CardY,83,4,Aqua);
+        Text(FString::Printf(TEXT("%s   /   %02d"),*L(TEXT("CEL LOTU"),TEXT("DESTINATION")),D.Destination),992,CardY+165,390,13,Aqua);
+        Text(Planet,992,CardY+201,390,23,White);
+        Text(Description,992,CardY+236,390,15,Ice,0,false);
+        Button(D.bPaused?A::Leave:A::Maps,D.bPaused?L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")):L(TEXT("ZMIEŃ MAPĘ"),TEXT("CHANGE MAP")),991,CardY+260,394,50);
+        const bool Play=Button(D.bPaused?A::Resume:A::Start,TEXT(""),441,603,418,71,true);
+        Icon(I::Launch,493,638,32,Night);
+        Text(D.bPaused?L(TEXT("WZNÓW"),TEXT("RESUME")):L(TEXT("GRAJ"),TEXT("PLAY")),530,638,240,24,Night,.5f);
+        Icon(I::Arrow,811+(Play?5:0),638,22,Night);
         if(Pilot.CollectionNotice>0 && !D.bPaused)
         {
-            Box(404,107,525,53,Night);
-            Box(404,107,4,53,Aqua);
+            Box(388,542,525,48,Night);
+            Box(388,542,4,48,Aqua);
             Text(FString::Printf(TEXT("%s   × %d"),EN?TEXT("Squad rewards received"):TEXT("Odebrano nagrody drużyny"),
-                Pilot.CollectionCount),415,134,502,18,Aqua,.5f);
+                Pilot.CollectionCount),399,566,502,18,Aqua,.5f);
         }
         return;
     }

@@ -1,6 +1,6 @@
 # Project Frontier · plan kooperacji
 
-Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
+Aktualizacja z 27.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
 
 ## A · Reguły i architektura
 
@@ -18,7 +18,7 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 7 | Kompleksowy balans sześciu klas | 12% | Zachowujemy różne role klas. Zmierzyć obrażenia, ukończenia, leczenie i przeżywalność w 1000 parach prób na klasę z apteczkami i bez nich, z podziałem według rozwoju. |
-| 8 | Optymalizacja mobilna | 20% | Podgląd mobilny działa na Windows. Zmierzyć czasy klatek, pamięć, zużycie baterii i temperaturę na telefonach podczas 20 minut gry. |
+| 8 | Optymalizacja mobilna | 20% | Podgląd mobilny, weryfikacja pakietu ARM64 i odtwarzanie ze stałym buforem. Zmierzyć czasy klatek, pamięć, zużycie baterii i temperaturę na telefonach podczas 20 minut gry. |
 
 ## C · Multiplayer
 
@@ -29,6 +29,16 @@ Aktualizacja z 26.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 11 | Pełna misja kooperacyjna | 15% | Działają przejścia między mapami i trwałe rozliczenia lokalne. Do wykonania pełna misja przez sieć, powrót po awarii i przenoszenie całego stanu świata. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## Menu i muzyka offline
+
+27 grudnia 2026 r. Wersja Android 0.1.5 (6), Windows Development i moduł UE. Oceny A–C pozostają bez zmian. Test pakietu i podgląd mobilny nie mierzą wydajności telefonu.
+
+**Graj** uruchamia misję solo. Karta **PvE** otwiera lokalne lobby. **PvP** w grze Windows prowadzi wprost do składu 3 na 3 lub 5 na 5. Na Androidzie i w edytorze można obejrzeć sześć skrzyń PvP i opis trybu. Na ekranie startowym gra losuje jedną z trzech ilustracji PvP, a po powrocie wybiera inną. Składy i pancerze pozostają częścią ilustracji. Brak dodatkowego renderowania drużyn w czasie rzeczywistym.
+
+Nagrania instrumentalne w kolejności odtwarzania to Ignition Line, Black Circuit, Vector Rush, Solar Hammer, Pulse Runner, Ghost Squadron, Fracture Zone, Zero Horizon, Overpressure i Orbital Dawn. Zawierają 962,15 s dźwięku stereo 32 kHz. Pliki w `Content/FrontierData/Music` zajmują 31 001 516 bajtów. Gra czyta po jednym bloku IMA ADPCM z lokalnej instalacji, a kolejka próbek jednego utworu mieści do 65 088 bajtów. To limit tej kolejki, bez pozostałych buforów miksera. Do słuchania nie potrzeba połączenia. Uszkodzone pozycje są pomijane. Gdy nie da się otworzyć żadnej, gra wraca do wbudowanego motywu.
+
+Próby wykonano na oddzielnych profilach. `Tools/CheckAuthority.ps1 -Mode Suite` zakończył 42 testy, z pominięciem opcjonalnego importu. `Tools/CheckDeckTracks.ps1` sprawdził trafianie w przyciski, obydwa języki, powrót z trybów, cztery grafiki i dziesięć utworów przy 1600 × 900 oraz 1800 × 810. `Tools/CheckWindows.ps1 -DX11 -MobilePreview -PilotAudio` objął 41 widoków i odpowiedzi postaci, a `Tools/CheckCoop.ps1 -UI -MobilePreview` dziewięć widoków lobby. W APK potwierdzono zgodny podpis i porównano nagrania oraz ilustracje z materiałami wejściowymi. Nie uruchamiano gry na telefonie.
 
 ## Punkt 9 · lokalne sesje na mapach 1–15
 

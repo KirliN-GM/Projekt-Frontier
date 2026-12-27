@@ -73,6 +73,8 @@ public:
     UPROPERTY(SaveGame) int32 Quality = 2;
     UPROPERTY(SaveGame) int32 EffectsLevel = 100;
     UPROPERTY(SaveGame) int32 MusicLevel = 35;
+    // Older menu saves have no selected track and keep the first title.
+    UPROPERTY(SaveGame) int32 MusicTrack = 0;
     UPROPERTY(SaveGame) bool bMeter = false;
     UPROPERTY(SaveGame) FString Nick;
     UPROPERTY(SaveGame) int64 CoopBlockedUntil = 0;

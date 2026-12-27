@@ -1,4 +1,5 @@
 #include "FrontierMenuSave.h"
+#include "FrontierPlaylist.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -65,6 +66,7 @@ bool UFrontierMenuSave::HasValidSettings() const
     for (const auto& Layout:OtherHudProfiles)
         if (!ValidHud(Layout)) return false;
     return Quality>=0 && Quality<=3 && MusicLevel>=0 && MusicLevel<=100 && EffectsLevel>=0 && EffectsLevel<=100
+        && FrontierPlaylist::Valid(MusicTrack)
         && DialogueLevel>=0 && DialogueLevel<=100 && AimPriority>=0 && AimPriority<4
         && BatteryMode>=0 && BatteryMode<=2
         && PilotVoice>=0 && PilotVoice<=2
@@ -128,13 +130,14 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 1 && Defaults->FrameRate == 60
         && Defaults->HudSizes.IsEmpty() && Defaults->BatteryMode==1 && Defaults->bAdaptiveResolution
-        && Defaults->ActiveHudProfile==0
+        && Defaults->ActiveHudProfile==0 && Defaults->MusicTrack==0
         && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted
         && Defaults->bAutoAim && Defaults->PilotVoice==0 && Defaults->StickLSize==1.5f && Defaults->StickRSize==1.f);
     TestFalse(TEXT("Reject short name"),Defaults->SetFirstNick(TEXT("  X ")));
     TestTrue(TEXT("Trim nick"),Defaults->SetFirstNick(TEXT("  Vega  ")));
     TestFalse(TEXT("No second change"),Defaults->SetFirstNick(TEXT("Nova")));
     Defaults->MusicLevel=0; Defaults->EffectsLevel=72; Defaults->Quality=3;
+    Defaults->MusicTrack=FrontierPlaylist::Count-1;
     Defaults->InboxRead=1; Defaults->NoticesRead=4;
     Defaults->Portrait = 18;
     Defaults->Role = 0;
@@ -149,6 +152,12 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
 
     TestTrue(TEXT("Independent channels, account and quality"),Saved->MusicLevel==0 && Saved->EffectsLevel==72
         && Saved->Quality==3 && Saved->Nick==TEXT("Vega") && Saved->Unread()==1 && Saved->NoticesRead==4);
+    TestEqual(TEXT("Restore selected track even when muted"),Saved->MusicTrack,FrontierPlaylist::Count-1);
+    Saved->MusicTrack=FrontierPlaylist::Count;
+    TestFalse(TEXT("Reject unknown music track"),Saved->WriteSlot(Slot));
+    Saved->MusicTrack=-1;
+    TestFalse(TEXT("Reject negative music track"),Saved->WriteSlot(Slot));
+    Saved->MusicTrack=0;
     Saved->InboxDeleted=2;
     TestEqual(TEXT("Deleted mail is not unread"),Saved->Unread(),0);
     Saved->EffectsLevel=101;

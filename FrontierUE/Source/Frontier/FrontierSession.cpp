@@ -123,11 +123,27 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     auto& Mode=Lobby.Mode;
     auto SelectDesk=[&](){Mode=Rules.RoomOf(Who)?V::Lobby:V::Board;Lobby.Pin.Reset();};
     Lobby.Notice.Reset();
-    if(Action==A::CrewOpen && Deck.Page==P::Home)
+    if((Action==A::CrewOpen || Action==A::CrewPvP) && Deck.Page==P::Home)
     {
         Lobby.Map=Deck.Destination;
+        Lobby.FromPvP=Action==A::CrewPvP;
         if(!Rules.RoomOf(1)) Service.Choice[1]=Deck.Role;
         SelectDesk();
+        if(Lobby.FromPvP)
+        {
+            // On mobile the six PvP rewards remain inspectable without creating a fake session.
+            Mode=V::Loot;
+#if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
+            if(!GIsEditor && !Current.Id && !Rules.Ban(Who))
+            {
+                Mode=V::Network;
+                if(LinkParty!=6 && LinkParty!=10) LinkParty=6;
+            }
+            else if(Current.Id) Lobby.Notice=EN?TEXT("Leave your co-op lobby before entering PvP."):
+                TEXT("Aby zagrać w PvP, opuść lobby kooperacji.");
+            else if(Rules.Ban(Who)) Lobby.Notice=FString(EN?TEXT("Rejoin in "):TEXT("Blokada dołączenia przez "))+FString::FromInt(Rules.Ban(Who))+TEXT(" s");
+#endif
+        }
         Deck.Go(P::Coop);
         return;
     }
@@ -136,8 +152,9 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     switch(Action)
     {
     case A::Home: case A::CrewBack:
-        if(Mode==V::Board)
+        if(Mode==V::Board || Lobby.FromPvP)
         {
+            Lobby.FromPvP=false;
             Lobby.Close();
             Deck.Go(P::Home);
             return;
@@ -165,7 +182,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
         }
         break;
     case A::CrewSize:
-        if(Mode==V::Network && (N==2 || N==3 || N==6 || N==10))
+        if(Mode==V::Network && ((!Lobby.FromPvP && (N==2 || N==3)) || N==6 || N==10))
         {
             LinkParty=N;
             OK=true;
@@ -180,6 +197,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
         break;
     case A::CrewConnect:
         if(Mode!=V::Network || Current.Id || Rules.Ban(Who) || (N!=0 && N!=1) ||
+           (Lobby.FromPvP && LinkParty!=6 && LinkParty!=10) ||
            Channel<1 || Channel>8 || !FrontierMissions::Playable(Lobby.Map) ||
            !Campaign.Classes.IsValidIndex(Deck.Role) ||
            (LinkParty!=2 && LinkParty!=3 && LinkParty!=6 && LinkParty!=10)) break;

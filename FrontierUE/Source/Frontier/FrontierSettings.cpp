@@ -1,10 +1,10 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
-#include "FrontierScore.h"
+#include "FrontierPlaylist.h"
+#include "Engine/GameInstance.h"
 #include "FrontierMobile.h"
 #include "FrontierGlyphs.h"
 #include "Fonts/SlateFontInfo.h"
-#include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
 #include "ImageUtils.h"
@@ -13,10 +13,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "Kismet/GameplayStatics.h"
 #include "Scalability.h"
 #include "HAL/IConsoleManager.h"
-#include "Sound/SoundWaveProcedural.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SMultiLineEditableTextBox.h"
@@ -266,40 +264,25 @@ bool FFrontierBatteryModeTest::RunTest(const FString&)
 }
 #endif
 
-void AFrontierPilot::MixMusic()
+void AFrontierPilot::ChangeMusic(int32 Direction)
 {
-    if (!Preferences || !FApp::CanEverRenderAudio() || bCheckRun) return;
-    if (Preferences->MusicLevel==0)
+    if (Direction==-1 || Direction==1) MixMusic(Direction);
+}
+
+void AFrontierPilot::MixMusic(int32 Step)
+{
+    if (!Preferences || !HasMissionView() || bCheckRun || IsCrewProxy()) return;
+    int32 Selected=FrontierPlaylist::Step(Preferences->MusicTrack,Step);
+    if (FApp::CanEverRenderAudio() && GEngine && GEngine->UseSound() && GetGameInstance())
     {
-        if (MusicPlayer && MusicPlayer->IsPlaying()) MusicPlayer->Stop();
-        return;
+        if (!MusicPlayer) MusicPlayer=GetGameInstance()->GetSubsystem<UFrontierPlaylist>();
+        if (MusicPlayer) Selected=MusicPlayer->Pump(Selected,Preferences->MusicLevel,Step);
     }
-    const float Gain=.005f*Preferences->MusicLevel;
-    if (!MusicLoop)
+    if (Selected!=Preferences->MusicTrack)
     {
-        MusicLoop=NewObject<USoundWaveProcedural>(this);
-        MusicLoop->SetSampleRate(FrontierScore::Rate);
-        MusicLoop->NumChannels=1;
-        MusicLoop->Duration=INDEFINITELY_LOOPING_DURATION;
-        MusicLoop->bLooping=false;
-        MusicPlayer=UGameplayStatics::CreateSound2D(this,MusicLoop,Gain,1.f,0.f,nullptr,false,false);
+        Preferences->MusicTrack=Selected;
+        SaveChoices();
     }
-    if (!MusicPlayer) return;
-    if (MusicLoop->GetAvailableAudioByteCount()<FrontierScore::Rate/2)
-    {
-        int16 Samples[2048];
-        for (int32 Block=0;Block<6 && MusicLoop->GetAvailableAudioByteCount()<FrontierScore::Rate;++Block)
-        {
-            for (int16& Sample:Samples)
-            {
-                Sample=FrontierScore::Sample(MusicCursor);
-                MusicCursor=(MusicCursor+1)%FrontierScore::Length;
-            }
-            MusicLoop->QueueAudio(reinterpret_cast<const uint8*>(Samples),sizeof(Samples));
-        }
-    }
-    if (!FMath::IsNearlyEqual(MusicPlayer->VolumeMultiplier,Gain)) MusicPlayer->SetVolumeMultiplier(Gain);
-    if (!MusicPlayer->IsPlaying()) MusicPlayer->FadeIn(.32f);
 }
 
 void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
@@ -307,7 +290,7 @@ void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
     Link.Reset();
     SetMenuBackdropHidden(false);
     CloseAccountEditor();
-    if (MusicPlayer) MusicPlayer->Stop();
+    MusicPlayer=nullptr; // The owning game instance keeps playback across level travel.
     RadioVoice.Reset();
     if (RestoreGraphics) RestoreGraphics();
     SuitRig.ClosePreview();

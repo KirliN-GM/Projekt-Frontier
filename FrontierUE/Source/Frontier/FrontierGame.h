@@ -230,15 +230,14 @@ private:
     bool bDeckLimited = false;
     void PaceDeck(bool Active);
     TWeakObjectPtr<class UGameViewportClient> HiddenBackdrop;
-    void MixMusic();
+    void MixMusic(int32 Step=0);
+    void ChangeMusic(int32 Direction);
     void EditAccount(bool bName);
     void CloseAccountEditor();
     void RebuildInventory();
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     TSharedPtr<class SWidget> TextOverlay;
-    UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
-    UPROPERTY() TObjectPtr<class USoundWaveProcedural> MusicLoop;
-    int32 MusicCursor = 0;
+    UPROPERTY(Transient) TObjectPtr<class UFrontierPlaylist> MusicPlayer;
     bool bGraphicsApplied = false;
     TFunction<void()> RestoreGraphics;
     UPROPERTY() TObjectPtr<UFrontierMenuSave> Preferences;

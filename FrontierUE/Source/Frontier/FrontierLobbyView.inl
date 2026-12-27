@@ -18,9 +18,10 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
     Box(0,80,1440,2,Edge);
     Box(0,80,286,2,Aqua);
     const bool Prototype=Desk.Mode==V::Network;
-    Text(Prototype?L(TEXT("GRA LOKALNA"),TEXT("LOCAL MATCH")):
+    Text(Desk.FromPvP?TEXT("PvP"):Prototype?L(TEXT("GRA LOKALNA"),TEXT("LOCAL MATCH")):
         L(TEXT("KOOPERACJA"),TEXT("CO-OP")),38,29,270,24,White);
-    Text(Prototype?L(TEXT("PROTOTYP   /   WINDOWS"),TEXT("PROTOTYPE   /   WINDOWS")):
+    Text(Desk.FromPvP && !Prototype?L(TEXT("PODGLĄD NAGRÓD"),TEXT("REWARD PREVIEW")):
+        Prototype?L(TEXT("PROTOTYP   /   WINDOWS"),TEXT("PROTOTYPE   /   WINDOWS")):
         L(TEXT("PvE    /    LOKALNIE  +  SI"),TEXT("PvE    /    LOCAL  +  AI")),40,59,260,14,Aqua);
     Text(L(TEXT("TWÓJ PILOT"),TEXT("YOUR PILOT")),326,39,140,14,Ice);
     Text(Callsign(Who),479,39,350,20,White);
@@ -87,8 +88,8 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         Text(L(TEXT("TRYB WALKI"),TEXT("MATCH TYPE")),68,158,710,23,White);
         const int32 Counts[]={2,3,6,10};
         const TCHAR* Labels[]={TEXT("PvE   /   2"),TEXT("PvE   /   3"),TEXT("PvP   /   3v3"),TEXT("PvP   /   5v5")};
-        for(int32 N=0;N<4;++N)
-            Button(A::CrewSize,Labels[N],68+N*189,197,174,64,false,Pilot.LinkParty==Counts[N],Counts[N]);
+        for(int32 N=Desk.FromPvP?2:0;N<4;++N)
+            Button(A::CrewSize,Labels[N],68+(Desk.FromPvP?(N-2)*378:N*189),197,Desk.FromPvP?363:174,64,false,Pilot.LinkParty==Counts[N],Counts[N]);
         Text(L(TEXT("MAPA"),TEXT("MAP")),68,313,694,17,Ice);
         Box(68,344,741,67,Glass);
         Button(A::CrewMap,TEXT("<"),68,344,76,67,false,false,-1);
@@ -228,7 +229,12 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
             Text(FrontierPersonalLoot::PvPChest(N,EN),x+131,y+67,261,21,White);
             Text(FrontierPersonalLoot::PvPItem(N,EN),x+131,y+112,261,16,Aqua);
         }
-        Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,671,1281,18,Ice,.5f);
+        if(Desk.FromPvP)
+        {
+            Text(L(TEXT("Mecze 3v3 i 5v5 są dostępne w testowej wersji Windows na jednym PC."),
+                TEXT("3v3 and 5v5 matches are available in the Windows test build on a single PC.")),81,635,1281,18,Gold,.5f);
+        }
+        Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,667,1281,17,Ice,.5f);
     }
     if(!Desk.Notice.IsEmpty())
     {

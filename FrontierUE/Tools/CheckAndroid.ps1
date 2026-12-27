@@ -3,9 +3,14 @@
 param(
     [Parameter(Mandatory=$true)][string]$Apk,
     [string]$Sdk=$env:ANDROID_HOME,
-    [string]$ExpectedPackage='com.kirlingm.frontier'
+    [string]$ExpectedPackage='com.kirlingm.frontier',
+    # For a fresh, trusted local build, also verify media against the source files.
+    [string]$UnrealRoot
 )
 $ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$tracks=@(1..10 | ForEach-Object { 'Music/{0:00}.bin' -f $_ })
+$cards=@('Modes/Pvp1.jpg','Modes/Pvp2.jpg','Modes/Pvp3.jpg','Modes/Pve.jpg')
 if (!(Test-Path -LiteralPath $Apk -PathType Leaf)) { throw "APK not found: $Apk" }
 $Apk=(Get-Item -LiteralPath $Apk).FullName
 if (!$Sdk) { throw 'Specify -Sdk or set ANDROID_HOME.' }
@@ -32,6 +37,55 @@ if ($LASTEXITCODE -ne 0) { throw 'zipalign check failed (16 KB native pages, 4-b
 
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
+    # Only open our own staged PAK with UnrealPak. Never extract paths from
+    # an arbitrary APK supplied to the stand-alone checker.
+    $name='Frontier/Content/Paks/Frontier-Android_ETC2.pak'
+    $pak=Join-Path $root "Saved\StagedBuilds\Android_ETC2\$name"
+    $entries=@($Archive.Entries | Where-Object { $_.FullName -ceq $name })
+    if ($entries.Count -ne 1) { throw "Expected one embedded $name" }
+    $stream=$entries[0].Open()
+    try { $embedded=(Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+    finally { $stream.Dispose() }
+    if ($embedded -ne (Get-FileHash -LiteralPath $pak -Algorithm SHA256).Hash) {
+        throw 'Staged and embedded Android archives differ.'
+    }
+
+    $program=Join-Path $UnrealRoot 'Engine\Binaries\Win64\UnrealPak.exe'
+    $scratch=Join-Path $qa ('Media-' + [guid]::NewGuid().ToString('N').Substring(0,12))
+    if (Test-Path -LiteralPath $scratch) { throw "Scratch folder already exists: $scratch" }
+    [void][IO.Directory]::CreateDirectory($scratch)
+    try {
+        foreach ($kind in 'Music','Modes') {
+            & $program $pak -Extract $scratch "-Filter=*FrontierData/$kind/*" "-abslog=$qa\Inspect-$kind.log" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
+            if ($LASTEXITCODE) { throw "UnrealPak could not extract $kind." }
+        }
+        $distinct=@{}
+        foreach ($relative in $tracks+$cards) {
+            $inputFile=Join-Path $root "Content\FrontierData\$relative"
+            $outputFile=Join-Path $scratch "Frontier\Content\FrontierData\$relative"
+            $hash=(Get-FileHash -LiteralPath $outputFile -Algorithm SHA256).Hash
+            if ((Get-Item -LiteralPath $outputFile).Length -le 0 -or
+                $hash -ne (Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash) {
+                throw "Empty or stale Android media: $relative"
+            }
+            if ($distinct.ContainsKey($hash)) { throw "Repeated media file: $relative" }
+            $distinct[$hash]=$relative
+        }
+        Write-Output "PASS Offline APK media: $($tracks.Count) songs, $($cards.Count) menu images, all distinct and byte-matched."
+    } finally {
+        $actual=(Resolve-Path -LiteralPath $scratch).Path
+        if ($actual -ne [IO.Path]::GetFullPath($scratch) -or
+            (Split-Path -Parent $actual) -ne (Resolve-Path -LiteralPath $qa).Path -or
+            (Split-Path -Leaf $actual) -notmatch '^Media-[0-9a-f]{12}$' -or
+            ((Get-Item -LiteralPath $actual).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            (Get-ChildItem -LiteralPath $actual -Recurse -Force -Attributes ReparsePoint)) {
+            throw 'Unexpected scratch path. Inspect the AndroidQA folder.'
+        }
+        Remove-Item -LiteralPath $actual -Recurse -Force
+    }
+}
+
 function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
     $files=@($Archive.Entries | Where-Object { $_.Length -gt 0 })
     $names=@($files.FullName)
@@ -48,7 +102,10 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
                'Media.json','ColonyRoutes.bin','CreatureCards.bin','Creatures.bin','Kestrel.bin','RigWeapons.bin')
     $pending+=@(2..15 | ForEach-Object { 'Colony{0:00}.bin' -f $_ })
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
-    $pending+=@(0..4 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })
+    $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })
+    $pending+='Gunshots.bin'
+    $mediaNames=@($tracks+$cards | ForEach-Object { [IO.Path]::GetFileName($_) })
+    $pending+=$mediaNames
     $pending+=@('RobotoRegular.ufont','RobotoBold.ufont','Roboto.uasset')
     $expectedCount=$pending.Count
     $pending=@($pending | Where-Object { $names -notcontains $_ -and !($names -like "*/$_") })
@@ -61,13 +118,24 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
             $tail=''
             while ($pending.Count -and ($n=$stream.Read($buffer,0,$buffer.Length)) -gt 0) {
                 $chunk=$tail+[Text.Encoding]::ASCII.GetString($buffer,0,$n)
-                $pending=@($pending | Where-Object { $chunk.IndexOf($_,[StringComparison]::OrdinalIgnoreCase) -lt 0 })
+                $pending=@($pending | Where-Object {
+                    if ($_ -in $mediaNames) {
+                        # The UE 5.9 development PAK stores separate directory and
+                        # length-prefixed UTF-8 filenames. A bare substring "01.bin"
+                        # would incorrectly pass for a voice file "RadioEN01.bin".
+                        $prefix=[Text.Encoding]::ASCII.GetString([BitConverter]::GetBytes([int]$_.Length))
+                        $chunk.IndexOf(($prefix+$_),[StringComparison]::OrdinalIgnoreCase) -lt 0
+                    } else {
+                        $chunk.IndexOf($_,[StringComparison]::OrdinalIgnoreCase) -lt 0
+                    }
+                })
                 $tail=$chunk.Substring([Math]::Max(0,$chunk.Length-32))
             }
         } finally { $stream.Dispose() }
     }
     if ($pending.Count) { throw "Required names not confirmed in UE development containers: $($pending -join ', ')" }
-    else { Write-Output "Found all $expectedCount required map, campaign, pilot voice and font filenames in embedded content." }
+    else { Write-Output "Found all $expectedCount required campaign, audio, mode art and font filenames in embedded content." }
+    if ($UnrealRoot) { Test-FrontierOfflineMedia $Archive }
     Write-Output "OBB files=$($files.Count) PAK/UTOC containers=$($indices.Count)"
 }
 

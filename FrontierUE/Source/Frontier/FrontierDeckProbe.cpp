@@ -11,6 +11,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "FrontierMenuSave.h"
+#include "FrontierPlaylist.h"
 #include "FrontierPilotVoice.h"
 #include "FrontierReactions.h"
 #include "Engine/Engine.h"
@@ -78,6 +79,70 @@ void AFrontierPilot::InspectDeck()
         return;
     }
     if (!Check(Preferences && bReady && !Shared->bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDeckTracks")))
+    {
+        // Exercise the real targets on the previous rendered frame in an isolated profile.
+        if(MenuFrame==4)
+        {
+            const auto At=[&](double X,double Y,A Action)
+            {
+                const int32 Hit=Deck.Hit({X,Y});
+                return Deck.Targets.IsValidIndex(Hit) && Deck.Targets[Hit].Action==Action;
+            };
+            if(!Check(At(650,132,A::Classes) && At(650,638,A::Start) && At(1076,186,A::CrewPvP)
+                && At(1299,186,A::CrewOpen) && At(1189,561,A::Maps) && At(1188,646,A::Range)
+                && At(463,42,A::Track) && At(837,42,A::Track),TEXT("home layout hit tests"))) return;
+            Deck.MatchArtwork=0;
+        }
+        if(MenuFrame==8) Shot(P::Home,TEXT("home1"));
+        if(MenuFrame==10) Deck.MatchArtwork=1;
+        if(MenuFrame==14) Shot(P::Home,TEXT("home2"));
+        if(MenuFrame==16) Deck.MatchArtwork=2;
+        if(MenuFrame==20) Shot(P::Home,TEXT("home3"));
+        if(MenuFrame>=22 && MenuFrame<=58 && (MenuFrame-22)%4==0)
+        {
+            const int32 Before=Preferences->MusicTrack;
+            Click(A::Track,1);
+            if(!Check(Preferences->MusicTrack==FrontierPlaylist::Step(Before,1) && !Deck.bSaveError &&
+                Deck.Page==P::Home,TEXT("next local track"))) return;
+        }
+        if(MenuFrame==60) Click(A::Track,-1);
+        if(MenuFrame==62 && Check(Preferences->MusicTrack==9,TEXT("previous wrap"))) Click(A::Options);
+        if(MenuFrame==64) Click(A::Track,1);
+        if(MenuFrame==66 && Check(Preferences->MusicTrack==0,TEXT("options track wrap"))) Click(A::Language);
+        if(MenuFrame==68) Click(A::Home);
+        if(MenuFrame==74) Shot(P::Home,TEXT("homeEN"));
+        if(MenuFrame==76) Click(A::CrewPvP);
+        if(MenuFrame==78)
+        {
+            if(!Check(Lobby.FromPvP && Deck.Page==P::Coop && !Deck.bTravel,TEXT("PvP destination"))) return;
+#if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
+            if(!GIsEditor)
+            {
+                if(!Check(Lobby.Mode==ECrewUI::Network && LinkParty==6,TEXT("3v3 selected"))) return;
+                Click(A::CrewSize,10);
+                CoopAction(A::CrewSize,2);
+                if(!Check(LinkParty==10,TEXT("PvP format filter"))) return;
+            }
+            else
+#endif
+            if(!Check(Lobby.Mode==ECrewUI::Loot,TEXT("offline PvP preview"))) return;
+        }
+        if(MenuFrame==80) Shot(P::Coop,TEXT("pvp"));
+        if(MenuFrame==82) Click(A::CrewBack);
+        if(MenuFrame==84 && Check(Deck.Page==P::Home,TEXT("PvP back"))) Click(A::CrewOpen);
+        if(MenuFrame==87 && Check(!Lobby.FromPvP && Lobby.Mode==ECrewUI::Board,TEXT("PvE board")))
+            Shot(P::Coop,TEXT("pve"));
+        if(MenuFrame==90) Click(A::CrewBack);
+        if(MenuFrame==94 && Check(Deck.Page==P::Home && Preferences->bEnglish &&
+            !Deck.bTravel && !Deck.bSaveError,TEXT("home restored")))
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_DECK_TRACKS PASS cards=4 modes=2 tracks=10"));
+            MenuFrame=-1;
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierShowSuits")))
     {
         static const TCHAR* Names[]={TEXT("Pathfinder"),TEXT("Vanguard"),TEXT("Lifeline"),TEXT("Relay"),TEXT("Bulwark"),TEXT("Breacher")};
