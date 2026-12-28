@@ -32,6 +32,20 @@ namespace FrontierWeather
     static constexpr FSite Sites[]={
 #include "FrontierWorldSites.inl"
     };
+    // The local session runs identical exports on all peers. A slot in its
+    // destruction mask is the ordinal of a non-vault site within this map.
+    // Never silently drop a new object when regenerating WorldSites.
+    static constexpr int32 LinkSlots=64;
+    static_assert([]() constexpr
+    {
+        int32 Counts[17]={};
+        for(const auto& Site:Sites)
+        {
+            if(Site.Map<1 || Site.Map>=int32(UE_ARRAY_COUNT(Counts)))return false;
+            if(Site.Kind>=0 && ++Counts[Site.Map]>LinkSlots)return false;
+        }
+        return true;
+    }(),"Extend the network prop mask before adding more sites");
     struct FLook { FVector Velocity; FLinearColor Hue; const TCHAR* Polish; const TCHAR* English; };
     const FLook Looks[]={
         {{83,170,-35},{.79f,.84f,.67f},TEXT("Awaria filtrów"),TEXT("Filter failure")},
@@ -256,6 +270,8 @@ struct FFrontierEnvironment
     FrontierWeather::FVault Vault;
     FrontierWeather::FAnchor VaultSite;
     TArray<FrontierWeather::FContainer> Props;
+    uint64 LinkPresented=0;
+    int32 LinkQuality=0;
     TArray<FrontierWeather::FSun> Suns;
     TArray<FrontierWeather::FSurge> Plates;
     TArray<FrontierWeather::FFragment> Bursts;
@@ -490,6 +506,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     S.Blast=W.Flash(P.Feet(),FLinearColor::White,770);
     auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     S.Impacts.Init(*Site,W.Metal,Glow,P.RoleIndex,P.Shared->Debrief.Shots);
+    if(P.Preferences) S.LinkQuality=P.Preferences->Quality;
     if(P.Cube && Glow)
     {
         auto* Snow=NewObject<UInstancedStaticMeshComponent>(Site);
@@ -509,6 +526,137 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
 void FFrontierWorld::PrepareObjects(AFrontierPilot& P)
 {
     if(!State) Begin(P);
+}
+
+UStaticMeshComponent* FFrontierWorld::ShowFuel(AFrontierPilot& P,const FVector& At)
+{
+    if(!P.HasMissionView()) return nullptr;
+    FrontierWeather::FWorkshop Workshop{&P,LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"))};
+    return Workshop.Metal?Workshop.Model(FrontierWeather::ContainerMesh(Workshop.Metal,0),At):nullptr;
+}
+
+void FFrontierWorld::LinkTrace(FVector Muzzle,FVector End,int32 Role)
+{
+    if(State) State->Impacts.Shot(Muzzle,End,Role);
+}
+
+int32 FFrontierWorld::LinkBlock(AFrontierPilot& P,FVector From,FVector To,double& Limit) const
+{
+    if(!State || !P.GetWorld() || From.ContainsNaN() || To.ContainsNaN() || Limit<=0.) return INDEX_NONE;
+    FHitResult Hit;
+    if(!P.GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,
+        FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkBlock),false,&P)) || Hit.Distance>Limit) return INDEX_NONE;
+    Limit=Hit.Distance;
+    const auto* Surface=Hit.GetComponent();
+    if(!Surface) return INDEX_NONE;
+    const int32 Count=FMath::Min(State->Props.Num(),FrontierWeather::LinkSlots);
+    for(int32 I=0;I<Count;++I)
+    {
+        const auto& Obj=State->Props[I];
+        if(Obj.HP>0 && Obj.Hull.Get()==Surface) return I;
+    }
+    return INDEX_NONE;
+}
+
+uint64 FFrontierWorld::LinkDamage(const float* Damage,TFunctionRef<void(FVector,float)> Blast)
+{
+    if(!State || !Damage) return 0;
+    const int32 Count=FMath::Min(State->Props.Num(),FrontierWeather::LinkSlots);
+    uint64 Broken=0;
+    // Resolve direct damage for the whole volley before any blast line-of-sight
+    // check. Damage is cumulative, while the callback fires once per rupture.
+    for(int32 I=0;I<Count;++I)
+    {
+        auto& Obj=State->Props[I];
+        if(Obj.HP<=0 || !Obj.Hull.IsValid() || Damage[I]<=0 || !FMath::IsFinite(Damage[I])) continue;
+        Obj.SetHealth(Obj.HP-Damage[I]);
+        if(Obj.HP<=0) Broken|=uint64(1)<<I;
+    }
+    if(!Broken) return 0;
+    float Splash[FrontierWeather::LinkSlots]={};
+    for(int32 I=0;I<Count;++I)
+    {
+        if(!(Broken&(uint64(1)<<I))) continue;
+        const auto& Obj=State->Props[I];
+        const auto& Spec=FrontierWeather::Specs[Obj.Kind];
+        if(!Spec.Radius) continue;
+        const FVector Centre=Obj.Hull->GetComponentLocation();
+        Blast(Centre,float(Spec.Radius));
+        // As in solo, a blast breaks nearby unshielded, non-explosive
+        // containers. None of these can expose another in this same volley.
+        UWorld* World=Obj.Hull->GetWorld();
+        if(!World) continue;
+        for(int32 J=0;J<Count;++J)
+        {
+            const auto& Other=State->Props[J];
+            if(Other.HP<=0 || !Other.Hull.IsValid() || FrontierWeather::Specs[Other.Kind].Radius) continue;
+            const FVector At=Other.Hull->GetComponentLocation();
+            if(FVector::DistSquared(Centre,At)>FMath::Square(double(Spec.Radius))) continue;
+            FHitResult Cover;
+            if(World->LineTraceSingleByChannel(Cover,Centre,At,ECC_Visibility,
+                FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkBlast),false)) &&
+                Cover.GetComponent()!=Other.Hull.Get()) continue;
+            Splash[J]+=250.f;
+        }
+    }
+    for(int32 I=0;I<Count;++I)
+    {
+        if(Splash[I]<=0) continue;
+        auto& Obj=State->Props[I];
+        Obj.SetHealth(Obj.HP-Splash[I]);
+        if(Obj.HP<=0) Broken|=uint64(1)<<I;
+    }
+    return Broken;
+}
+
+void FFrontierWorld::LinkBroken(AFrontierPilot& P,uint64 Changed)
+{
+    if(!State) return;
+    // The listen host has already disabled its own colliders in LinkDamage.
+    // Deduplicate presentation separately from health, including repeat snapshots.
+    Changed&=~State->LinkPresented;
+    if(!Changed) return;
+    const int32 Count=FMath::Min(State->Props.Num(),FrontierWeather::LinkSlots);
+    for(int32 I=0;I<Count;++I)
+    {
+        const uint64 Bit=uint64(1)<<I;
+        if(!(Changed&Bit)) continue;
+        auto& Obj=State->Props[I];
+        if(Obj.HP>0) Obj.SetHealth(0);
+        State->LinkPresented|=Bit;
+        if(!Obj.Hull.IsValid() || !P.HasMissionView() || !P.View) continue;
+        const FVector Centre=Obj.Hull->GetComponentLocation();
+        const auto& Spec=FrontierWeather::Specs[Obj.Kind];
+        if(Spec.Radius)
+        {
+            Explosion(P,Centre,float(Spec.Radius),Obj.Kind==1);
+            P.PlayCue(Obj.Kind==1?TEXT("OrbBurst"):TEXT("Wave"));
+        }
+        else
+        {
+            if(!FFrontierFrustum(*P.View).Outside(Centre))
+                State->Impacts.Spray(Centre,FVector::UpVector,Centre.Z-Spec.Height*.5,Obj.Kind==4,true,false,1.3f);
+            P.PlayCue(TEXT("Hit"));
+        }
+    }
+}
+
+void FFrontierWorld::LinkAdvance(float Dt)
+{
+    if(!State || !State->Impacts.Ready()) return;
+    State->Impacts.Advance(Dt,State->LinkQuality);
+}
+
+void FFrontierWorld::LinkFX(AFrontierPilot& P,float Seconds)
+{
+    // The local view consumes server events without advancing any solo hazards.
+    if(!State || !P.HasMissionView() || !P.View) return;
+    State->FadeBurst(Seconds);
+    auto& Pool=State->Impacts;
+    if(!Pool.Ready()) return;
+    if(P.Preferences) State->LinkQuality=P.Preferences->Quality;
+    Pool.Render(FFrontierFrustum(*P.View),P.Feet(),P.Feet(),P.GetActorForwardVector(),false,true);
 }
 
 bool FFrontierWorld::CaptureObjects(FFrontierObjects& Out) const
@@ -793,6 +941,12 @@ void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
     OK &= S.Plates.Num()==((S.Map>=6 && S.Map<=10)?2:0);
     for (const auto& Plate:S.Plates) OK &= Plate.Grid.IsValid()==P.HasMissionView();
     const FCollisionQueryParams Params(SCENE_QUERY_STAT(FrontierBeltQA),false,&P);
+    // Rays must stop at an ordinary bulkhead without consuming a prop slot.
+    double Limit=400.;
+    bool LinkOK=LinkBlock(P,S.Room.TransformPosition({0,0,168}),S.Room.TransformPosition({340,0,168}),
+                          Limit)==INDEX_NONE && Limit>0. && Limit<340.;
+    int32 Linked=0,Blasts=0;
+    uint64 Tested=0;
     // Trace an actual surface, not the box centre. First try all sides to
     // account for adjacent walls. Break non-explosives before testing blasts.
     for(int Kind=4;Kind>=0;--Kind)
@@ -811,6 +965,35 @@ void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
         if(!Found) continue;
         ++Seen;
         const float Before=Obj.HP;
+        // Exercise the real slot, collider, host FX and client mask on every
+        // site. As in the solo case the non-explosive neighbours go first.
+        const int32 Slot=int32(&Obj-S.Props.GetData());
+        const uint64 Bit=uint64(1)<<Slot;
+        Limit=FVector::Dist(Hit.TraceStart,At);
+        LinkOK &= LinkBlock(P,Hit.TraceStart,At,Limit)==Slot && FMath::Abs(Limit-Hit.Distance)<.1;
+        float Volley[LinkSlots]={};
+        const int32 PriorBlasts=Blasts;
+        const auto Blast=[&](FVector Point,float Range)
+        {
+            ++Blasts;
+            LinkOK &= Point.Equals(At,.1) && Range==Specs[Kind].Radius && Range>0;
+        };
+        Volley[Slot]=1.f;
+        LinkOK &= LinkDamage(Volley,Blast)==0 && Obj.HP==Before-1.f && Blasts==PriorBlasts;
+        Volley[Slot]=Before;
+        LinkOK &= LinkDamage(Volley,Blast)==Bit && CheckProp(Obj,false);
+        LinkOK &= LinkDamage(Volley,Blast)==0 && Blasts==PriorBlasts+int32(Specs[Kind].Radius>0);
+        LinkBroken(P,Bit); // listen host already has zero HP
+        LinkOK &= (S.LinkPresented&Bit)!=0;
+        Obj.SetHealth(Before);
+        S.LinkPresented&=~Bit;
+        LinkBroken(P,Bit); // remote view still has full HP
+        LinkOK &= CheckProp(Obj,false) && (S.LinkPresented&Bit)!=0;
+        Obj.SetHealth(Before);
+        LinkBroken(P,Bit); // duplicate must have no further side effects
+        LinkOK &= CheckProp(Obj,true) && Obj.HP==Before;
+        Tested|=Bit;
+        ++Linked;
         Impact(P,Hit.ImpactPoint,1,nullptr,false);
         Impact(P,Hit.ImpactPoint,1,Hit.GetComponent(),true);
         OK &= Obj.HP==Before;
@@ -824,7 +1007,11 @@ void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
             ++Removed; Types|=1<<Kind;
         }
     }
-    OK &= Removed==S.Props.Num() && Types==31;
+    LinkOK &= Linked==S.Props.Num() && Tested==S.LinkPresented && Blasts>0;
+    S.LinkPresented=0;
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK_PROPS %s map=%d tested=%d blasts=%d view=%d"),
+        LinkOK?TEXT("PASS"):TEXT("FAIL"),S.Map,Linked,Blasts,int32(P.HasMissionView()));
+    OK &= LinkOK && Removed==S.Props.Num() && Types==31;
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_RESCUE %s map=%d role=%d props=%d visible=%d cleared=%d types=%d"),
         OK?TEXT("PASS"):TEXT("FAIL"),S.Map,P.RoleIndex,S.Props.Num(),Seen,Removed,Types);
 }

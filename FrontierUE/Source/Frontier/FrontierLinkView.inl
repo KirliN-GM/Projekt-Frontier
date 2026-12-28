@@ -1,0 +1,191 @@
+// The last rendered snapshot is independent of the last received one. Several
+// datagrams can arrive in one UE tick, without replaying one-shot FX per packet.
+void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
+{
+    if(!P.HasMissionView() || !View.Started) return;
+    auto& Fx=P.Shared->WorldFx;
+    Fx.LinkAdvance(Dt);
+    if(View.Broken()!=Presented.Broken()) Fx.LinkBroken(P,View.Broken()&~Presented.Broken());
+    const auto& V=View;
+    const float Clock=float(Now-Born);
+    if(!PvP())
+    {
+        if(V.Fuel.HP>0 && !Tank.IsValid()) Tank=Fx.ShowFuel(P,V.Fuel.At());
+        if(Tank.IsValid()) Tank->SetVisibility(V.Fuel.HP>0);
+        if(V.Fuel.Bursts>LastBurst)
+        {
+            LastBurst=V.Fuel.Bursts;
+            Fx.Explosion(P,V.Fuel.At()+FVector(0,0,92),float(FrontierWeather::Specs[0].Radius),false);
+            P.PlayCue(TEXT("Wave"));
+        }
+        for(int32 J=0;J<Targets;++J)
+        {
+            const auto& R=V.Rows[Max+J];
+            const auto& Old=Presented.Rows[Max+J];
+            const bool Same=Presented.Started && V.Stage==Presented.Stage && V.FinalBoss==Presented.FinalBoss;
+            const bool HitNow=Same && R.HP+R.Armor<Old.HP+Old.Armor;
+            const bool Strike=Same && R.Fire>Old.Fire;
+            if(HitNow)
+            {
+                const auto Direction=R.At()-V.Rows[Self].At();
+                const bool Broken=R.Armor<=0 && Old.Armor>0;
+                Foes[J].Recoil(Direction,(Old.HP+Old.Armor)-(R.HP+R.Armor),Old.Armor>0,Broken,Clock);
+                Fx.Contact(P,R.At()+FVector(0,0,110),Direction,R.Z,Old.Armor,R.Armor,!R.HP,V.FinalBoss!=0);
+            }
+            if(R.HP<=0) { Foes[J].Hide(Clock,true); continue; }
+            if(Strike)
+            {
+                const auto A=FrontierLinked::Move(V.Map,V.FinalBoss!=0,R.Role,Old.Ammo);
+                if(A.Kind==FrontierEncounters::Blast)
+                    FrontierLinked::Zones(Old,V.Map,V.FinalBoss!=0,A,[&](FVector Point)
+                    { Fx.Explosion(P,Point+FVector(0,0,92),A.Width*100.f,false); });
+                else Fx.LinkTrace(R.At()+FVector(0,0,122),Old.Anchor()+FVector(0,0,90),3);
+            }
+            const float Wind=R.PowerLeft>0?1.f-R.PowerLeft/FMath::Max(.01f,R.PowerCooldown):0.f;
+            Foes[J].Draw(P,R.Role,R.At(),R.Yaw,Clock,V.FinalBoss?335.f:J==0?223.f:169.f,Wind,Strike?1.f:0.f,HitNow?.85f:0.f);
+        }
+    }
+    for(int32 I=0;I<V.Joined;++I)
+    {
+        const auto& R=V.Rows[I];
+        const auto& Old=Presented.Rows[I];
+        if(R.Role==3)
+        {
+            const bool Flying=FrontierLinked::Live(R) && R.PowerLeft>0;
+            if(Flying && !Guardians[I][0].IsValid())
+            {
+                auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+                for(int32 Part=0;Part<6;++Part)
+                {
+                    const FVector Size=Part==0?FVector(.51,.66,.38):Part==1?FVector(.16):
+                        Part%2?FVector(.42,.39,.17):FVector(.47,.43,.09);
+                    auto* Body=P.Marker(FName(*FString::Printf(TEXT("LinkedDrone_%d_%d"),I,Part)),
+                        (Part==1 || Part==2 || Part==4)?FColor(67,176,255):FColor(74,91,112),Size);
+                    if(Sphere) Body->SetStaticMesh(Sphere);
+                    Guardians[I][Part]=Body;
+                }
+            }
+            for(int32 Part=0;Part<6;++Part) if(auto* Body=Guardians[I][Part].Get())
+            {
+                Body->SetVisibility(Flying);
+                if(!Flying) continue;
+                const FRotator TurnTo(0,R.Yaw,0);
+                const FVector Offset(-52+(Part==1?22:0),66+(Part<2?0:Part<4?-43:43),236+8*FMath::Sin(4*Clock+I));
+                Body->SetWorldLocationAndRotation(Models[I].At+TurnTo.RotateVector(Offset),TurnTo);
+            }
+        }
+        if(!FrontierLinked::Live(R)) continue;
+        if(R.PowerLeft>0 && Old.PowerLeft<=0 && R.Team==V.Rows[Self].Team)
+            P.PlayCue(R.Role==4?TEXT("SpinUp"):TEXT("OrbCast"));
+        if(R.Fire>Old.Fire && !(R.Team!=V.Rows[Self].Team && FrontierLinked::Hidden(R)))
+        {
+            const auto Axis=FRotator(0,R.Yaw,0).Vector();
+            const auto Muzzle=Models[I].At+Axis*75.+FVector(0,0,119);
+            FVector End=Models[I].At+Axis*R.TraceCm+FVector(0,0,110);
+            FHitResult Contact;
+            if(P.GetWorld()->LineTraceSingleByChannel(Contact,Muzzle,End,ECC_Visibility,
+                FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkTrace),false,&P))) End=Contact.ImpactPoint;
+            Fx.LinkTrace(Muzzle,End,R.Role);
+            P.QueueReport(R.Role,P.BaseClasses[R.Role],I==Self?0:R.Y<V.Rows[Self].Y?1:2);
+        }
+    }
+    Fx.LinkFX(P,Dt);
+    Presented=V;
+}
+
+void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
+{
+    if(Self<0 || !View.Started) return;
+    const auto& V=View;
+    const auto& R=V.Rows[Self];
+    auto& Canvas=*HUD.Canvas;
+    const bool EN=P.Preferences->bEnglish;
+    const float S=FMath::Max(.01f,FMath::Min(Canvas.SizeX/1280.f,Canvas.SizeY/720.f)),C=Canvas.SizeX*.5f;
+    const FLinearColor Ink(.009f,.018f,.035f,.94f),Mint(.09f,1,.72f),Gold(1.f,.63f,.19f),Paper(.9f,.95f,1.f),Red(1.f,.21f,.1f),Sky(.09f,.64f,1.f);
+    auto* PC=Cast<APlayerController>(P.GetController());
+    if(!PC) return;
+    const auto Ring=[&](FVector At,float Radius,FLinearColor Hue)
+    {
+        FVector2D From=FVector2D::ZeroVector,To=FVector2D::ZeroVector;
+        bool Prior=false;
+        for(int32 N=0;N<=40;++N)
+        {
+            const FVector Offset=FRotator(0,9.*N,0).Vector()*Radius;
+            const bool Good=PC->ProjectWorldLocationToScreen(At+Offset+FVector(0,0,8),To);
+            if(Good && Prior) HUD.DrawLine(From.X,From.Y,To.X,To.Y,Hue,2*S);
+            Prior=Good;
+            if(Good) From=To;
+        }
+    };
+    for(int32 I=0;I<V.Joined;++I)
+    {
+        const auto& T=V.Rows[I];
+        if(!FrontierLinked::Live(T) || T.Team!=R.Team || T.PowerLeft<=0) continue;
+        if(T.Role==2 || T.Role==3)
+            Ring(T.Role==2?T.Anchor():T.At(),FrontierBalance::SupportRadius,T.Role==2?Mint:Sky);
+        else Ring(T.At(),65,Gold);
+    }
+    if(!PvP())
+    {
+        int32 Focus=INDEX_NONE;
+        double Best=DBL_MAX;
+        const FVector Aim=FRotator(0,R.Yaw,0).Vector();
+        for(int32 J=0;J<Targets;++J)
+        {
+            const auto& T=V.Rows[Max+J];
+            if(T.HP<=0) continue;
+            const FVector Delta=T.At()-R.At();
+            const double Score=Delta.Size2D()+(FVector::DotProduct(Aim,Delta.GetSafeNormal2D())<.96?1.e8:0.);
+            if(Score<Best && (V.FinalBoss || ClearPath(P,R.At(),T.At()))) { Focus=J; Best=Score; }
+            if(T.PowerLeft<=0) continue;
+            const auto A=FrontierLinked::Move(V.Map,V.FinalBoss!=0,T.Role,T.Ammo);
+            if(A.Kind==FrontierEncounters::Blast)
+                FrontierLinked::Zones(T,V.Map,V.FinalBoss!=0,A,[&](FVector Point){ Ring(Point,A.Width*100.f,Red); });
+            else if(A.Kind==FrontierEncounters::Shot || A.Kind==FrontierEncounters::Dash)
+                Ring(T.Anchor(),A.Kind==FrontierEncounters::Shot?60.f:A.Width*100.f,Red);
+            else Ring(T.At(),A.Reach*100.f,Red);
+        }
+        if(Focus!=INDEX_NONE && R.Lives)
+        {
+            const auto& T=V.Rows[Max+Focus];
+            const auto& Card=FrontierCodex::Records[T.Role];
+            const auto Cap=FrontierLinked::Health(P.Campaign.Maps[V.Map-1],V.Count,T.Role,V.FinalBoss!=0,Focus==0,ShortFixture());
+            HUD.DrawRect(Ink,C-251*S,73*S,502*S,54*S);
+            FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("%s    HP %d / %d    %s %d"),
+                EN?Card.English:Card.PL,FMath::CeilToInt(T.HP),FMath::CeilToInt32(Cap.X),
+                EN?TEXT("ARMOR"):TEXT("PANCERZ"),FMath::CeilToInt(T.Armor)),FVector2D(C,87*S),485*S,17*S,Paper,.5f);
+            HUD.DrawRect(Red,C-240*S,101*S,480*S*float(T.HP/Cap.X),9*S);
+            if(Cap.Y>0) HUD.DrawRect(Sky,C-240*S,113*S,480*S*float(T.Armor/Cap.Y),6*S);
+            if(Probe && CombatProbe && !Screen && (!Trial || (V.FinalBoss && T.HP+T.Armor<.8*(Cap.X+Cap.Y))))
+            {
+                Screen=true;
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK THREAT wave=%d target=%d hp=%.1f limit=%.1f guard=%.0f"),V.Stage,Focus,T.HP,Cap.X,T.Armor);
+                FScreenshotRequest::RequestScreenshot(false);
+            }
+        }
+        if(V.Fuel.HP>0)
+        {
+            FVector2D At;
+            if(PC->ProjectWorldLocationToScreen(V.Fuel.At()+FVector(0,0,249),At))
+                FrontierDeck::DrawCaption(Canvas,EN?TEXT("FUEL"):TEXT("PALIWO"),At,105*S,14*S,Gold,.5f);
+        }
+    }
+    if(!R.Lives || R.HP<=0) return;
+    const auto& Kit=P.BaseClasses[R.Role];
+    const auto Text=[&](float X,float Y,float Width,const FString& Line,FLinearColor Color)
+    {
+        FrontierDeck::DrawCaption(Canvas,Line,FVector2D(C+X*S,Y*S),Width*S,17*S,Color,.5f);
+    };
+    const FLinearColor Accent=R.PowerLeft>0?Mint:R.PowerCooldown>0?Gold:Sky;
+    HUD.DrawRect(Ink,C+380*S,620*S,234*S,68*S);
+    HUD.DrawRect(Accent,C+380*S,620*S,234*S*FMath::Clamp(R.PowerLeft>0?R.PowerLeft/Kit.Duration:1-R.PowerCooldown/Kit.Cooldown,0.f,1.f),4*S);
+    Text(497,642,218,FString::Printf(TEXT("C   /   %s"),*(EN?Kit.AbilityEN:Kit.Ability)),Accent);
+    Text(497,669,212,R.PowerCooldown>0?FString::Printf(TEXT("%s  %.1f s"),
+        R.PowerLeft>0?(EN?TEXT("ACTIVE"):TEXT("AKTYWNA")):(EN?TEXT("COOLDOWN"):TEXT("ODNOWA")),
+        R.PowerLeft>0?R.PowerLeft:R.PowerCooldown):(EN?TEXT("READY"):TEXT("GOTOWA")),Paper);
+    HUD.DrawRect(Ink,C-136*S,650*S,272*S,38*S);
+    Text(0,669,249,R.Reload>0?FString::Printf(TEXT("%s   %.1f s"),EN?TEXT("RELOAD"):TEXT("PRZEŁADOWANIE"),R.Reload):
+        FString::Printf(TEXT("%s    %d / %d"),*Kit.Weapon,int32(R.Ammo),Kit.Capacity),Paper);
+    if(R.Effects&FrontierLinked::Care) Text(-503,614,240,EN?TEXT("+  HEALING"):TEXT("+  LECZENIE"),Mint);
+    if(R.Effects&FrontierLinked::Drone) Text(-503,640,240,EN?TEXT("DRONE   /   -25%"):TEXT("DRON   /   -25%"),Sky);
+}

@@ -25,14 +25,18 @@ Aktualizacja z 28.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 9 | Prototyp sieci na mapach 1–15 | 95% | Windows na jednym PC. Gospodarz i klient oraz oddzielny serwer z trzema, sześcioma lub dziesięcioma klientami. Ruch, korekty, obserwacja i osobiste rozliczenia. Brakuje długiej sesji z ręcznym sterowaniem i testu przerwania procesu serwera. |
-| 10 | Wspólna walka i umiejętności drużynowe | 20% | Krótkie starcia rozstrzygają trafienia i eliminację na serwerze. Do integracji walka z kampanii, bossowie, zdolności, efekty, wsparcie Medyka i Technika oraz wybuchy. |
+| 10 | Wspólna walka i umiejętności drużynowe | 89% | [34 zgodne rozstrzygnięcia](C10-Walka.md) na lokalnym serwerze Windows. Drużyny dwu- i trzyosobowe na mapach 1–15, PvP 3v3 i 5v5, umiejętności, ostrzał, eksplozje i status. Pozostają ruchome pociski AI, ręczne próby z ludźmi i pełna wytrzymałość na dalszych mapach. |
 | 11 | Pełna misja kooperacyjna | 15% | Działają przejścia między mapami i trwałe rozliczenia lokalne. Do wykonania pełna misja przez sieć, powrót po awarii i przenoszenie całego stanu świata. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
 
+## 28.12.2026 · C10 i lądownik
+
+[Raport i polecenia testowe](C10-Walka.md) opisują zakres potyczek Windows, 97 rozliczeń osobistych, 515 testów obiektów na mapach i scenę lądowania. Kestrel ma ruchome, osobno animowane strugi i pył reagujący na ciąg. Zmiany dotyczą projektu UE i gry Windows. Istniejąca paczka Android pozostaje z wcześniejszej wersji.
+
 ## 28.12.2026 · Ares, dialogi i otoczenie map
 
-[Wdrożenie i próby](Ares-28.md) obejmują 119 rozbudów, 36 kombinacji głosowych, 30 prób trójek i 15 pełnych tras. Pole Medyka oraz dron Technika mają promień 10 m. Oceny B7, B8 i C10 pozostają odpowiednio 95%, 60% i 20%. Wciąż potrzebne są próby z ludźmi, pomiary na Androidzie i przeniesienie wsparcia na pełne sesje serwera.
+[Wdrożenie i próby](Ares-28.md) obejmują 119 rozbudów, 36 kombinacji głosowych, 30 prób trójek i 15 pełnych tras. Pole Medyka oraz dron Technika mają promień 10 m. Wciąż potrzebne są próby z ludźmi i pomiary na Androidzie.
 
 ## B7 · balans, dotyk i przeciwnicy
 
@@ -83,7 +87,7 @@ Zwykłe uruchomienie drugiego okna na tym samym profilu nie tworzy drugiego grac
 .\Tools\StartLocalPilot.ps1 -Seat 3 -Map 4 -Party 3 -Channel 1 -Class 5
 ```
 
-Warianty liczby graczy to 2 i 3 dla PvE oraz 6 i 10 dla PvP. Klasy mają indeksy 0–5. Opcja `-Menu` otwiera dany profil w menu. Sterowanie odbywa się w aktywnym oknie. Ruch obsługują WASD, obrót Q/E lub prawy przycisk myszy, a strzał spacja albo lewy przycisk. W prototypie używane są podstawowe statystyki klas. PvE to trzy fale na obszarze lądowania. W PvP gracze są przypisywani naprzemiennie do drużyn i walczą do utraty żyć przez drużynę lub do końca limitu 15 minut. W tym wariancie nie ma jeszcze terminali, pełnych celów kampanii, całej oprawy walki ani wyposażenia z kariery. Do gry z SI nadal służy **Utwórz lobby**.
+Warianty liczby graczy to 2 i 3 dla PvE oraz 6 i 10 dla PvP. Klasy mają indeksy 0–5. Opcja `-Menu` otwiera dany profil w menu. Sterowanie odbywa się w aktywnym oknie. Ruch obsługują WASD, obrót Q/E lub prawy przycisk myszy, a strzał spacja albo lewy przycisk. Klawisz C lub przycisk zdolności uruchamia umiejętność. Esc otwiera status bez zatrzymywania walki. W prototypie używane są podstawowe statystyki klas. Od C10 PvE obejmuje trzy fale i bossa na obszarze lądowania. W PvP gracze są przypisywani naprzemiennie do drużyn i walczą do utraty żyć przez drużynę lub do końca limitu 15 minut. W tym wariancie nie ma jeszcze terminali, pełnych celów kampanii ani wyposażenia z kariery. Do gry z SI nadal służy **Utwórz lobby**.
 
 ### Obserwacja i nagrody
 

@@ -263,7 +263,8 @@ namespace FrontierImpact
                 Rim.Emplace(Wheel.Jet[I],Centre,FVector(.01*Reach*Pulse,.024*Width*Pulse,.024*Width*Pulse));
             }
         }
-        void Render(const FFrontierFrustum& Camera,const FVector& Muzzle,const FVector& Feet,const FVector& Forward,bool FirstPerson)
+        void Render(const FFrontierFrustum& Camera,const FVector& Muzzle,const FVector& Feet,const FVector& Forward,
+                    bool FirstPerson,bool UseTraceOrigin=false)
         {
             if(!Ready())return;
             for(auto& Layer:Batch)Layer.Transforms.Reset();
@@ -277,7 +278,8 @@ namespace FrontierImpact
             for(const auto& T:Traces)
             {
                 const double Age=T.Age/T.Life;
-                const FVector Start=T.Age==0 || T.Beam ? Muzzle : T.Start;
+                // In a shared view each tracer belongs to a different muzzle.
+                const FVector Start=(!UseTraceOrigin && (T.Age==0 || T.Beam)) ? Muzzle : T.Start;
                 const FVector Axis=T.End-Start;
                 const double Length=Axis.Size();
                 if(Length<4)continue;

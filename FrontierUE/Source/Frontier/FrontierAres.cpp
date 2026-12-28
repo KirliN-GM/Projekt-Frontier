@@ -1,4 +1,5 @@
 #include "FrontierAres.h"
+#include "FrontierJet.inl"
 #include "FrontierStudioCapture.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Components/PointLightComponent.h"

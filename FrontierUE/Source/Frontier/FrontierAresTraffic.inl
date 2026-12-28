@@ -150,6 +150,34 @@ void Airframe(FKit& K)
     K.Box(V(.938,0,2.85),V(.405,.491,.174),Amber);
 }
 
+// Simplified GSE view of the same four independent engine pressures as
+// the mission lander. Keep all faces in the animated traffic section.
+void Plume(FKit& K,V Mount,unsigned J,double Time,double Alt,double Throttle)
+{
+    const double P=FrontierJet::Pressure(Time,J);
+    const double Reach=FMath::Min(.88+17.*Alt,Throttle*P*1.78);
+    const double Width=.325*FMath::Sqrt(Throttle);
+    struct FRow { V Root,Waist,Tip; };
+    auto Rim=[&](int I)
+    {
+        const double Angle=(I%8)*45.;
+        const double Shear=FrontierJet::Pulse(Time*6.7,J*17+I%8);
+        const V Root=Mount+Polar(Width,Angle);
+        const V Waist=Mount+Polar(Width*(.68+.21*Shear),Angle,-Reach*(.39+.10*Shear));
+        const V Tip=Mount+Polar(Width*(.53+.25*Shear),Angle+16,-Reach*(.71+.28*Shear));
+        return FRow{Root,Waist,Tip};
+    };
+    auto Prev=Rim(0);
+    for(int I=1;I<=8;++I)
+    {
+        const auto Next=Rim(I);
+        K.Quad(Prev.Waist,Next.Waist,Next.Root,Prev.Root,Cyan);
+        K.Tri(Prev.Waist,Prev.Tip,Next.Waist,Amber);
+        K.Tri(Prev.Waist,Mount-Up*Reach,Next.Waist,Amber);
+        Prev=Next;
+    }
+}
+
 void Shuttle(FKit& K,double Time)
 {
     // One uninterrupted flight. The ground shadow stays inside the landing
@@ -182,11 +210,17 @@ void Shuttle(FKit& K,double Time)
         K.Box(V(1.174,Y,2.078),V(.055,.784,.114),Cyan);
         K.Box(V(-2.363,Y,1.961),V(.095,.852,.653),Dark);
         K.Box(V(-2.414,Y,1.973),V(.044,.633,.374),Cyan);
+        K.Box(V(-.632,Y,2.568),V(2.237,.735,.074),Dark);
+        for(int I=0;I<5;++I) K.Box(V(-1.41+I*.369,Y,2.634),V(.19,.62,.066),Steel,6.);
+        K.Box(V(.853,Y,2.542),V(.206,.734,.123),Side<0?Amber:Cyan);
+        K.Box(V(-1.73,Y+Side*.551,1.908),V(.16,.095,.743),Iron);
+        K.Box(V(.583,Y+Side*.551,1.908),V(.16,.095,.743),Iron);
         for(double X : {-1.664,.447})
         {
-            const double Flame=.05+Smooth(Alt*4.)*(.711+.09*FMath::Sin(Time*13.+Side+X));
+            const double Throttle=Smooth((T-6.57)/.79)*(1.-Smooth((T-40.59)/.41));
             K.Drum(V(X,Y,.949),.436,.561,.491,Dark,8);
-            K.Drum(V(X,Y,.95-Flame),.139,.359,Flame,Cyan,8);
+            K.Drum(V(X,Y,1.00),.477,.49,.092,Steel,8);
+            Plume(K,V(X,Y,.949),unsigned((Side>0?1:0)+(X>0?2:0)),Time,Alt,Throttle);
             const V Foot(X+.442*(1.-Gear),Side*.923,.088+(1.-Gear)*.609);
             K.Beam(V(X,Side*.731,.982),Foot,.166,.178,Steel);
             K.Box(Foot,V(.814,.388,.176),Dark);

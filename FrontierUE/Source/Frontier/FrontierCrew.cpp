@@ -267,7 +267,7 @@ void AFrontierPilot::PresentCompanion(FCrewSeat& Seat,const FVector& Previous,fl
     }
     if(auto* Actor=Seat.Avatar.Get())
     {
-        const auto& Kit=CrewLoadout(Seat.Role);
+        const auto& Kit=Link.IsValid()?BaseClasses[Seat.Role]:CrewLoadout(Seat.Role);
         if(Fired) Seat.Gait.Fired=true;
         const FVector Heading=Seat.Flash>0 || Seat.Wait>.15f?Seat.End-Seat.At:GetActorForwardVector();
         const FRotator Facing=FMath::RInterpTo(Actor->GetActorRotation(),FRotator(0,Heading.Rotation().Yaw,0),Seconds,16.f);

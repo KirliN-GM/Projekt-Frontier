@@ -1,4 +1,12 @@
 #include "FrontierLink.h"
+#include "FrontierAbility.h"
+#include "FrontierBalance.h"
+#include "FrontierCoopStages.h"
+#include "FrontierScatter.h"
+#include "FrontierTitanRush.h"
+#include "FrontierWeaponClock.h"
+#include "FrontierWorldRules.h"
+#include "Components/StaticMeshComponent.h"
 #include "FrontierCodex.h"
 #include "FrontierPlayerController.h"
 #include "FrontierMissions.h"
@@ -158,6 +166,8 @@ bool FFrontierLink::Boot(AFrontierPilot& P)
     auto& L=*P.Link;
     L.Probe=LinkTestDir();
     L.CombatProbe=L.Probe && FParse::Param(FCommandLine::Get(),TEXT("FrontierMatchProbe"));
+    L.Trial=L.CombatProbe && FParse::Param(FCommandLine::Get(),TEXT("FrontierC10"));
+    L.FullTrial=FParse::Param(FCommandLine::Get(),TEXT("FrontierFullEncounter"));
     L.Born=L.Last=L.Now=FPlatformTime::Seconds();
     L.Headless=Side==TEXT("Server");
     L.Authority=L.Headless || Side==TEXT("Host");
@@ -194,6 +204,7 @@ bool FFrontierLink::Boot(AFrontierPilot& P)
     }
     if(!L.StartSocket(L.Port))
     { L.Fail(TEXT("Local port unavailable")); return true; }
+    P.Shared->WorldFx.PrepareObjects(P);
     P.GetCharacterMovement()->DisableMovement();
     P.SetActorEnableCollision(false);
     // Hide the local suit only. Enemy meshes use the pilot as their component owner.
@@ -265,7 +276,7 @@ void FFrontierLink::Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSh
     Row.Role=Role; Row.Team=PvP()?I%2:0;
     Row.Yaw=Row.Team?180.f:0.f;
     Row.HP=P.BaseClasses[Role].HP;
-    S.Ammo=P.BaseClasses[Role].Capacity;
+    Row.Ammo=uint16(P.BaseClasses[Role].Capacity);
     S.Origin=P.Campaign.Spawn;
     const auto Offset=PvP()?FVector(Row.Team?350.:-350.,(I/2-World.Count/4)*110.,0):FVector(0,110.*(I==2?-1:I),0);
     for(double Multiplier:{1.,.75,.5,.25,0.})
@@ -288,6 +299,7 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
     auto& S=Seats[I];
     auto& R=World.Rows[I];
     if(D.Run!=World.Run || D.Key!=S.Key || D.Sequence<=S.Ack || (S.Confirmed && D.Op!=Confirm) ||
+       D.Menu>1 || (D.Op==Input && (D.Seat!=-1 || D.Firing<0 || D.Firing>1 || D.Cast<S.Cast || D.Cast-S.Cast>64)) ||
        !FMath::IsFinite(D.Forward) || !FMath::IsFinite(D.Right) || !FMath::IsFinite(D.Angle) ||
        FMath::Abs(D.Angle)>360.f || FMath::Abs(D.Forward)>1.f || FMath::Abs(D.Right)>1.f)
     { ++Rejected; return; }
@@ -320,7 +332,16 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
         if(R.Lives>0) R.HP=0; // Forfeits do not become three deaths.
         return;
     }
-    if(D.Op!=Input || !World.Started || Finish || R.HP<=0 || !R.Online || !R.Lives) return;
+    if(D.Op!=Input || !World.Started || Finish || S.Departed) return;
+    const bool Pressed=D.Cast>S.Cast;
+    S.Cast=D.Cast;
+    S.Menu=D.Menu!=0;
+    if(S.Menu || R.HP<=0 || !R.Online || !R.Lives)
+    {
+        S.Motion=FVector::ZeroVector; S.Fire=S.PendingCast=false;
+        return;
+    }
+    S.PendingCast|=Pressed;
     S.Motion=FVector(D.Forward,D.Right,0).GetClampedToMaxSize(1.);
     R.Yaw=FRotator::NormalizeAxis(D.Angle);
     S.Fire=D.Firing==1;
@@ -331,6 +352,10 @@ void FFrontierLink::Accept(AFrontierPilot& P,const FPacket& D)
     if(D.Op!=State || D.Sequence<=View.Sequence || D.Joined<1 || D.Joined>World.Count ||
        D.Seat<0 || D.Seat>=D.Joined || !D.Key.IsValid() || !D.Run.IsValid() ||
        D.Stage<0 || D.Stage>3 || D.Winner< -1 || D.Winner>2 || !(D.Mask&(1u<<D.Seat)) ||
+       D.FinalBoss>1 || D.BossKills>D.FinalBoss || D.Fuel.Bursts>1 || D.Fuel.Bursts<View.Fuel.Bursts ||
+       (View.Broken()&~D.Broken())!=0 ||
+       D.Fuel.At().ContainsNaN() || D.Fuel.At().GetAbsMax()>1.e7 || !(D.Fuel.HP>=0 && D.Fuel.HP<=50) ||
+       (D.Fuel.Bursts && D.Fuel.HP>0) || (D.FinalBoss && (PvP() || D.Stage!=3)) ||
        (View.Key.IsValid() && (D.Key!=View.Key || D.Seat!=Self || D.Run!=View.Run))) return;
     for(int32 I=0;I<Max+Targets;++I)
     {
@@ -339,6 +364,10 @@ void FFrontierLink::Accept(AFrontierPilot& P,const FPacket& D)
         if(!FMath::IsFinite(R.X) || !FMath::IsFinite(R.Y) || !FMath::IsFinite(R.Z) ||
            !FMath::IsFinite(R.Yaw) || !FMath::IsFinite(R.HP) || R.HP<0 || R.HP>1.e7f ||
            R.At().GetAbsMax()>1.e7 || FMath::Abs(R.Yaw)>360 || R.Lives<0 || R.Lives>3 ||
+           R.Anchor().ContainsNaN() || R.Anchor().GetAbsMax()>1.e7 || R.Fire<0 || !(R.TraceCm>=0 && R.TraceCm<1.e7f) ||
+           !(R.PowerLeft>=0 && R.PowerLeft<=120 && R.PowerCooldown>=0 && R.PowerCooldown<=120 &&
+             R.Reload>=0 && R.Reload<=60 && R.Armor>=0 && R.Armor<=1.e7f) || R.Ammo>1024 ||
+           (I>=Max && R.HP>0 && !(D.FinalBoss ? I==Max && R.Role==D.Map+25 : FrontierEncounters::IsUnit(R.Role))) ||
            (R.Online!=0 && R.Online!=1) || (I<Max && (R.Team!=(PvP()?I%2:0) ||
              !P.BaseClasses.IsValidIndex(R.Role)))) return;
     }
@@ -425,10 +454,14 @@ void FFrontierLink::Snapshot(AFrontierPilot& P)
             if(J>=World.Joined && J<Max) continue;
             if(J>=Max && PvP()) continue;
             const auto& R=World.Rows[J];
+            const auto& Previous=LastSent.Rows[J];
+            const bool Changed=Previous.Effects!=R.Effects || Previous.Lives!=R.Lives || Previous.Fire!=R.Fire ||
+                (Previous.HP>0)!=(R.HP>0) || (R.PowerLeft>0)!=(Previous.PowerLeft>0);
             const bool Distant=FVector::DistSquared2D(World.Rows[I].At(),R.At())>FMath::Square(Probe?165.:1600.);
             // Only active opponents at distance may have their movement throttled.
             // Death, departure, friendly observer targets, roster and results are immediate.
-            if(J!=I && Distant && R.HP>0 && R.Online && World.Started && !Finish && Frame>6 &&
+            if(J!=I && !Changed && Distant && R.HP>0 && R.Online && World.Started && !Finish && Frame>6 &&
+               (PvP() || (Probe && !CombatProbe)) &&
                (J>=Max || (R.Team!=World.Rows[I].Team && World.Rows[I].Lives)) && Frame%6!=0)
             { D.Rows[J]=FRow{}; ++Skipped; continue; }
             D.Mask|=1u<<J;
@@ -437,49 +470,28 @@ void FFrontierLink::Snapshot(AFrontierPilot& P)
         if(S.Address) Send(D,*S.Address);
         else Accept(P,D);
     }
+    LastSent=World;
 } // Snapshot
 
-static float WaveHealth(int32 Index,int32 Stage,int32 Players)
-{
-    return (Index==1?470.f:185.f)*(1.f+.15f*Stage)*(Players==3?1.7f:1.4f);
-}
-
-static float WaveArmor(int32 Players) { return Players==3?17.f:14.f; }
-
-void FFrontierLink::Wave(AFrontierPilot& P)
-{
-    ++World.Stage;
-    const auto Centre=P.Campaign.Spawn;
-    const double Heading=FMath::DegreesToRadians(double(FrontierMissions::LandingYaw(World.Map,false)));
-    for(int32 J=0;J<Targets;++J)
-    {
-        auto& R=World.Rows[Max+J];
-        R.Team=2; R.Role=J==1?3:0; R.Lives=1;
-        R.HP=WaveHealth(J,World.Stage,World.Count);
-        Attack[J]=Now+1.6+J*.45;
-        FVector ChosenPoint=Centre;
-        for(int32 K=0;K<24;++K)
-        {
-            const double Angle=Heading+.66*(J-1)+K*2.4;
-            FVector Candidate=Centre+FVector(FMath::Cos(Angle),FMath::Sin(Angle),0)*(K<10?720.:K<18?470.:260.);
-            if(StepOnGround(P,Centre,Candidate)) { ChosenPoint=Candidate; break; }
-        }
-        R.Place(ChosenPoint);
-        R.Yaw=float((Centre-ChosenPoint).Rotation().Yaw);
-    }
-}
+#include "FrontierLinkBattle.inl"
+#include "FrontierLinkRush.inl"
+#include "FrontierLinkEnemies.inl"
 
 void FFrontierLink::Hit(AFrontierPilot& P,int32 Target,float Damage)
 {
     auto& R=World.Rows[Target];
     if(R.HP<=0 || R.Lives<=0 || !R.Online) return;
-    R.HP=FMath::Max(0.f,R.HP-Damage);
+    const float Taken=FMath::Min(R.Armor,Damage);
+    R.Armor-=Taken;
+    R.HP=FMath::Max(0.f,R.HP-(Damage-Taken));
     if(R.HP>0) return;
     --R.Lives;
-    if(Target>=Max) return;
+    R.PowerLeft=0; R.Effects=0;
+    if(Target>=Max) { if(World.FinalBoss) ++World.BossKills; return; }
     auto& S=Seats[Target];
-    S.Respawn=Now+(Probe?.35:2.5);
-    S.Motion=FVector::ZeroVector; S.Fire=false;
+    S.RushLeft=0;
+    S.Respawn=Now+(Probe && !FullTrial?.35:2.5);
+    S.Motion=FVector::ZeroVector; S.Fire=S.PendingCast=false;
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK DEATH seat=%d team=%d lives=%d"),Target,R.Team,R.Lives);
 }
 
@@ -523,50 +535,11 @@ void FFrontierLink::Simulate(AFrontierPilot& P,float Dt)
         if(World.Joined!=World.Count) return;
         for(int32 I=0;I<World.Count;++I) if(!Seats[I].ReadyToPlay) return;
         World.Started=1; Start=Now;
+        if(Trial && !VerifyFields(P)) { Fail(TEXT("Support recipients")); return; }
         if(!PvP()) Wave(P);
     }
     const double Age=Now-Start;
-    for(int32 I=0;I<World.Count;++I)
-    {
-        auto& S=Seats[I]; auto& R=World.Rows[I];
-        if(S.Departed) continue;
-        if(Now-S.Last>30.) { R.Online=0; S.Departed=true; continue; }
-        R.Online=Now-S.Last<2.?1:0;
-        if(!R.Online || R.Lives==0) continue;
-        const auto& Class=P.BaseClasses[R.Role];
-        if(R.HP<=0 && Now>=S.Respawn)
-        {
-            R.HP=Class.HP; R.Place(S.Origin);
-            S.Ammo=Class.Capacity; S.NextShot=Now+.15;
-        }
-        if(R.HP<=0 || Now-S.Last>.30) continue;
-        FVector Next=R.At()+S.Motion*(100.f*Class.Speed*Dt);
-        if(!S.Motion.IsNearlyZero() && StepOnGround(P,R.At(),Next)) R.Place(Next);
-        if(!S.Fire || S.NextShot>Now || (Probe && !CombatProbe)) continue;
-        S.NextShot=Now+1./FMath::Max(.2f,Class.Rate);
-        if(--S.Ammo<=0) { S.NextShot=Now+Class.Reload; S.Ammo=Class.Capacity; }
-        ++R.Fire;
-        const FVector Dir=FRotator(0,R.Yaw,0).Vector(), Eye(0,0,110);
-        int32 Victim=-1;
-        double Best=Class.Range*100;
-        for(int32 T=PvP()?0:Max;T<(PvP()?World.Count:Max+Targets);++T)
-        {
-            const auto& Other=World.Rows[T];
-            if(Other.HP<=0 || R.Team==Other.Team || !Other.Online) continue;
-            const FVector Offset=Other.At()-R.At();
-            const auto Length=Offset.Size2D();
-            if(Length>Best || (Length>55 && FVector::DotProduct(Dir,Offset.GetSafeNormal2D())<.96) ||
-                P.GetWorld()->LineTraceTestByChannel(R.At()+Eye,Other.At()+Eye,ECC_Visibility,
-                   FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkFire),false,&P))) continue;
-            Best=Length; Victim=T;
-        }
-        if(Victim>=0)
-        {
-            ++HitCount;
-            const float Armor=PvP()?P.BaseClasses[World.Rows[Victim].Role].Armor:WaveArmor(World.Count);
-            Hit(P,Victim,Class.Hit*FMath::Clamp(1.f-Armor*.01f,.1f,1.f));
-        }
-    }
+    Engage(P,Dt);
     if(Probe && !CombatProbe)
     {
         // Fixed test events run only in isolated profiles. Inputs and movement still use the real transport.
@@ -583,31 +556,10 @@ void FFrontierLink::Simulate(AFrontierPilot& P,float Dt)
     { End(P,Survivors[0]?0:(Survivors[1]?1:2)); return; }
     if(Age>900.) { End(P,2); return; }
     if(PvP()) return;
-    bool Remaining=false;
-    for(int32 J=0;J<Targets;++J)
-    {
-        auto& Enemy=World.Rows[Max+J];
-        if(!Enemy.Lives) continue;
-        Remaining=true;
-        if(Now<Attack[J]) continue;
-        double Nearest=DBL_MAX;
-        int32 Selected=INDEX_NONE;
-        for(int32 I=0;I<World.Count;++I)
-        {
-            auto& R=World.Rows[I];
-            const double Range=FVector::Dist2D(Enemy.At(),R.At());
-            if(!R.Online || R.HP<=0 || Range>=Nearest) continue;
-            if(P.GetWorld()->LineTraceTestByChannel(Enemy.At()+FVector(0,0,110),R.At()+FVector(0,0,110),
-                ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkBot),false,&P))) continue;
-            Selected=I; Nearest=Range;
-        }
-        Attack[J]=Now+1.35;
-        if(Selected<0) continue;
-        const auto& R=World.Rows[Selected];
-        Enemy.Yaw=float((R.At()-Enemy.At()).Rotation().Yaw);
-        Hit(P,Selected,(J==1?24.f:14.f)*FMath::Clamp(1.f-P.BaseClasses[R.Role].Armor*.01f,.1f,1.f));
-    }
-    if(!Remaining) { if(World.Stage==3) End(P,0); else Wave(P); }
+    if(!Trial || FirstVolley) EnemyTurn(P,Dt);
+    for(int32 J=0;J<Targets;++J) if(World.Rows[Max+J].Lives) return;
+    if(World.FinalBoss) End(P,0);
+    else Wave(P,World.Stage==3);
 } // Simulate
 
 void FFrontierLink::Return(AFrontierPilot& P,bool Final)
@@ -682,8 +634,28 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
         if(!Probe && (Exit || Pressed(EKeys::Enter))) Return(P,true);
         return;
     }
-    if(Exit && View.Winner<0) { Return(P,false); return; }
-    if(ConfirmingExit && Pressed(EKeys::BackSpace)) ConfirmingExit=false;
+    bool InterfaceTap=Tap && X>=423 && X<=622 && Y>=16 && Y<=74;
+    if(View.Winner<0)
+    {
+        const bool LeaveTap=Tap && FMath::Abs(X)<180 && Y>=399 && Y<=457;
+        const bool Resume=Tap && FMath::Abs(X)<180 && Y>=328 && Y<=386;
+        if(Exit && !View.Started) { Return(P,false); return; }
+        if(Status && (LeaveTap || Pressed(EKeys::Enter))) { Return(P,false); return; }
+        if(Exit || (Status && (Resume || Pressed(EKeys::BackSpace))))
+        {
+            Status=!Status; ConfirmingExit=false; SkillTap=false; InterfaceTap=true;
+        }
+        const bool Action=Tap && X>=380 && X<=614 && Y>=620 && Y<=688;
+        InterfaceTap|=Action;
+        if(!Held(EKeys::LeftMouseButton)) MouseCaptured=false;
+        if(InterfaceTap || Status)
+        {
+            MouseCaptured=Held(EKeys::LeftMouseButton);
+            FireTap=false;
+        }
+        if(!Status && !Probe && View.Started && Self>=0 && View.Rows[Self].HP>0 &&
+            (Pressed(EKeys::C) || Action)) SkillTap=true;
+    }
     if(Self<0)
     {
         if(Now-LastSend<.2) return;
@@ -715,7 +687,7 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
             const auto& Other=View.Rows[J];
             Choices.Add({J,Other.Team,Other.HP>0 && Other.Lives>0,Other.Online==1});
         }
-        const int32 Direction=Probe?(Switches<(World.Count==10?4:2)?1:0):Tap?FrontierWatch::TapDirection(X,Y):
+        const int32 Direction=Status?0:Probe?(Switches<(World.Count==10?4:2)?1:0):Tap?FrontierWatch::TapDirection(X,Y):
             int32(Pressed(EKeys::E))-int32(Pressed(EKeys::Q));
         const int32 Next=FrontierWatch::Select(Choices,Self,R.Team,Watched,Direction);
         if(Next!=INDEX_NONE && (Next==Self || View.Rows[Next].Team!=R.Team || !Choices[Next].Alive || !Choices[Next].Connected))
@@ -731,22 +703,9 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
         { Return(P,false); return; }
     }
     FPacket D; D.Op=Input; D.Key=View.Key; D.Run=View.Run;
-    if(View.Started && R.Lives && R.HP>0)
+    if(View.Started && R.Lives && R.HP>0 && !Status)
     {
-        if(CombatProbe)
-        {
-            double Best=DBL_MAX;
-            for(int32 J=PvP()?0:Max;J<(PvP()?View.Joined:Max+Targets);++J)
-            {
-                const auto& T=View.Rows[J];
-                if(T.HP<=0 || R.Team==T.Team || !T.Online) continue;
-                const FVector Delta=T.At()-R.At();
-                if(Delta.SizeSquared()>=Best) continue;
-                Best=Delta.SizeSquared();
-                CurrentYaw=float(Delta.Rotation().Yaw);
-                D.Firing=R.Team==0;
-            }
-        }
+        if(CombatProbe) CastInput(P,D);
         else if(Probe)
         {
             const double T=Now-Start;
@@ -765,16 +724,21 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
                 if(PC->DeprojectMousePositionToWorld(Origin,Ray) && Ray.Z<-.01)
                     CurrentYaw=float((Origin+Ray*((R.Z+90.-Origin.Z)/Ray.Z)-R.At()).Rotation().Yaw);
             }
-            D.Firing=!ConfirmingExit && !Tap && (Held(EKeys::SpaceBar)||Held(EKeys::LeftMouseButton));
+            FireTap|=!InterfaceTap && (Pressed(EKeys::LeftMouseButton) || Pressed(EKeys::SpaceBar));
+            D.Firing=!InterfaceTap && (FireTap || Held(EKeys::SpaceBar) || (Held(EKeys::LeftMouseButton) && !MouseCaptured));
         }
         D.Angle=CurrentYaw;
         if(!Probe)
         {
-            FVector Next=Predicted+FVector(D.Forward,D.Right,0).GetClampedToMaxSize(1.)*(P.BaseClasses[R.Role].Speed*100.f*Dt);
-            if(StepOnGround(P,Predicted,Next)) Predicted=Next;
+            Predicted=Walk(P,View,R,Predicted,FVector(D.Forward,D.Right,0).GetClampedToMaxSize(1.),Dt);
         }
     }
+    if(!Probe) D.Menu=Status?1u:0u;
     if(Now-LastSend<.025) return;
+    if(SkillTap && View.Started && R.HP>0 && !D.Menu) { ++CastSerial; LastCast=Now; }
+    SkillTap=false;
+    FireTap=false;
+    D.Cast=CastSerial;
     D.Sequence=++Serial;
     if(Authority) Command(P,D,Self); else Send(D,*ServerAddress);
     if(Probe && Serial%10==0)
@@ -799,6 +763,7 @@ void FFrontierLink::Report(AFrontierPilot& P)
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK METRICS seat=%d cm=%.1f yaw=%.1f corrected=%d received=%d camera=%d switches=%d snapshots=%d skipped=%d rejected=%d"),
         Self,Distance,Turn,int32(Fixed),Seen,Watched,Switches,Sent,Skipped,Rejected);
     if(!ClientOK || !ServerOK) { Fail(TEXT("Motion, correction, camera or authority check failed")); return; }
+    if(Trial) CombatAudit();
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK PASS map=%d party=%d"),World.Map,World.Count);
     if(LastMap>World.Map)
     {
@@ -852,7 +817,7 @@ void FFrontierLink::Step(AFrontierPilot& P,APlayerController* PC,float Dt)
     if(Returning || Failed) return;
     if(PC && View.Key.IsValid()) Present(P,PC,Dt);
     if(!Start && Now-Born>(Probe?130.:Headless?180.:Self<0?22.:185.)) { Fail(TEXT("Connection timeout")); return; }
-    if(Probe && Start && Now-Start>(CombatProbe?80.:19.)) { Fail(TEXT("Test session timeout")); return; }
+    if(Probe && Start && Now-Start>(CombatProbe?(FullTrial?450.:105.):19.)) { Fail(TEXT("Test session timeout")); return; }
     if(!Authority && !Collected && LastState && Now-LastState>30.) { Fail(TEXT("Server timeout")); return; }
     if(!Finish) return;
     if(Authority)
@@ -884,7 +849,7 @@ void FFrontierLink::Present(AFrontierPilot& P,APlayerController* PC,float Dt)
     {
         const auto& Row=View.Rows[I];
         auto& M=Models[I];
-        const bool Shown=Row.HP>0 && Row.Online;
+        const bool Shown=Row.HP>0 && Row.Online && !(Row.Team!=R.Team && Row.Role==0 && Row.PowerLeft>0);
         if(auto* Actor=M.Avatar.Get()) Actor->SetActorHiddenInGame(!Shown);
         if(!Shown) continue;
         const FVector Before=M.Age>0?M.At:Row.At();
@@ -892,25 +857,29 @@ void FFrontierLink::Present(AFrontierPilot& P,APlayerController* PC,float Dt)
         M.At=I==Self?Focus:FMath::VInterpTo(Before,Row.At(),Dt,19.f);
         M.Flash=.1f;
         M.End=M.At+FRotator(0,Row.Yaw,0).Vector()*1000;
-        M.Ammo=1;
+        M.Ammo=Row.Ammo; M.Wait=Row.Reload;
         P.PresentCompanion(M,Before,Dt,M.Shots!=Row.Fire);
         M.Shots=Row.Fire;
-    }
-    if(!PvP())
-    {
-        for(int32 J=0;J<Targets;++J)
-        {
-            const auto& Enemy=View.Rows[Max+J];
-            if(Enemy.HP<=0) Foes[J].Hide(float(Now-Born),true);
-            else Foes[J].Draw(P,J==1?3:0,Enemy.At(),Enemy.Yaw,float(Now-Born),J==1?215.f:162.f,0,0,0);
-        }
     }
     P.UpdateCeiling(false);
     if(World.Map>1) FFrontierColony::Cutaway(*P.GetWorld(),Focus,true);
     int32 W=0,H=0; PC->GetViewportSize(W,H);
-    const auto Eye=Focus+FVector(-FFrontierMotion::CameraBackCm,0,FFrontierMotion::CameraHeightCm);
-    P.View->SetWorldLocationAndRotation(Eye,(Focus+FVector(0,0,85)-Eye).Rotation());
+    FVector Offset=FVector::ZeroVector;
+    int32 Alive=0;
+    if(!PvP() && View.Started)
+        for(int32 J=Max;J<Max+Targets;++J) if(View.Rows[J].HP>0)
+        {
+            Offset+=View.Rows[J].At()-Focus;
+            ++Alive;
+        }
+    Offset.Z=0;
+    if(Alive) Offset=(Offset/Alive).GetClampedToMaxSize(850.)*(View.FinalBoss?.35:.27);
+    Framing=FMath::VInterpTo(Framing,Offset,Dt,4.f);
+    const FVector Framed=Focus+Framing;
+    const auto Eye=Framed+FVector(-FFrontierMotion::CameraBackCm,0,FFrontierMotion::CameraHeightCm);
+    P.View->SetWorldLocationAndRotation(Eye,(Framed+FVector(0,0,85)-Eye).Rotation());
     P.View->SetFieldOfView(FFrontierMotion::HorizontalFov(H>0?float(W)/H:16.f/9.f));
+    PresentCombat(P,Dt);
     if(Probe && !Screen && Watching && Now-Start>=4.0)
     {
         Screen=true;
@@ -934,8 +903,8 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
     };
     const auto& V=L.View;
     const auto& R=V.Rows[FMath::Max(0,L.Self)];
-    Label(522,45,190,L.ConfirmingExit?(EN?TEXT("CONFIRM"):TEXT("POTWIERDŹ")):
-        (EN?TEXT("MENU  /  ESC"):TEXT("MENU  /  ESC")),L.ConfirmingExit?Red:Paper);
+    Label(522,45,190,L.Status && !L.Collected?(EN?TEXT("RESUME"):TEXT("WRÓĆ")):
+        V.Started && !L.Collected?(EN?TEXT("PAUSE  /  ESC"):TEXT("PAUZA  /  ESC")):TEXT("MENU  /  ESC"),Paper);
     if(!L.Error.IsEmpty()) { Label(0,322,725,L.Error,Red); return true; }
     if(!V.Started)
     {
@@ -965,49 +934,8 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
     else
     {
         Label(0,45,490,L.PvP()?FString::Printf(TEXT("PVP   %d v %d    /    %c"),V.Count/2,V.Count/2,R.Team?'B':'A'):
-            FString::Printf(TEXT("%s %d / 3"),EN?TEXT("CO-OP   /   WAVE"):TEXT("KOOPERACJA   /   FALA"),V.Stage),Mint,20);
-        if(!R.HP) Label(0,338,360,EN?TEXT("RESPAWNING"):TEXT("ODRODZENIE"),Gold);
-        if(!L.PvP() && !L.ConfirmingExit && R.HP>0 && V.Stage>0)
-        {
-            // This prototype uses permanent damage reduction, not a second pool of hit points.
-            int32 Focus=INDEX_NONE;
-            double Best=DBL_MAX;
-            const FVector Aim=FRotator(0,R.Yaw,0).Vector(),Eye(0,0,110);
-            for(int32 J=0;J<Targets;++J)
-            {
-                const auto& T=V.Rows[Max+J];
-                if(!T.Online || T.HP<=0) continue;
-                const FVector Delta=T.At()-R.At();
-                const double Distance=Delta.Size2D();
-                const bool Aligned=Distance<=55 || FVector::DotProduct(Aim,Delta.GetSafeNormal2D())>=.96;
-                const double Score=Distance+(Aligned?0.:1.e8);
-                if(Score>=Best || P.GetWorld()->LineTraceTestByChannel(R.At()+Eye,T.At()+Eye,ECC_Visibility,
-                    FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkTarget),false,&P))) continue;
-                Focus=J; Best=Score;
-            }
-            if(Focus!=INDEX_NONE)
-            {
-                const auto& T=V.Rows[Max+Focus];
-                const auto& Card=FrontierCodex::Records[Focus==1?3:0];
-                const float Limit=WaveHealth(Focus,V.Stage,V.Count),Guard=WaveArmor(V.Count);
-                HUD.DrawRect(Ink,C-245*S,73*S,490*S,50*S);
-                FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("%s    HP %d / %d    %s %d%%"),
-                    EN?Card.English:Card.PL,FMath::CeilToInt(T.HP),FMath::CeilToInt(Limit),
-                    EN?TEXT("ARMOR"):TEXT("PANCERZ"),int32(Guard)),FVector2D(C,87*S),470*S,17*S,Paper,.5f);
-                HUD.DrawRect(Ink,C-235*S,100*S,470*S,18*S);
-                HUD.DrawRect(Red,C-235*S,100*S,470*S*FMath::Clamp(T.HP/Limit,0.f,1.f),8*S);
-                HUD.DrawRect(FLinearColor(.07f,.62f,1.f),C-235*S,111*S,470*S*Guard*.01f,6*S);
-                if(L.Probe && L.CombatProbe && !L.Screen)
-                {
-                    L.Screen=true;
-                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK THREAT wave=%d target=%d hp=%.1f limit=%.1f guard=%.0f"),V.Stage,Focus,T.HP,Limit,Guard);
-                    FScreenshotRequest::RequestScreenshot(false);
-                }
-            }
-        }
-        if(L.ConfirmingExit)
-            Label(0,150,980,EN?TEXT("Leave now without a reward and wait 3 minutes? BACKSPACE to cancel."):
-                TEXT("Wyjść bez nagrody z blokadą na 3 min? BACKSPACE anuluje."),Red);
+            V.FinalBoss?TEXT("BOSS"):FString::Printf(TEXT("%s %d / 3"),EN?TEXT("CO-OP   /   WAVE"):TEXT("KOOPERACJA   /   FALA"),V.Stage),Mint,20);
+        if(!R.HP && !L.Status) Label(0,338,360,EN?TEXT("RESPAWNING"):TEXT("ODRODZENIE"),Gold);
     }
     int32 Slot=0;
     for(int32 I=0;I<V.Joined;++I)
@@ -1025,8 +953,23 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
         FVector2D At;
         if(Row.HP<=0 || !Row.Online || !PC->ProjectWorldLocationToScreen(Row.At()+FVector(0,0,228),At) || At.Y<80*S) continue;
         const bool Friendly=Row.Team==R.Team;
+        if(!Friendly && I<Max && Row.Role==0 && Row.PowerLeft>0) continue;
         HUD.DrawRect(Friendly?Mint:Red,At.X-15*S,At.Y,30*S,3*S);
         if(Friendly) FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("%02d"),I+1),At-FVector2D(0,13*S),42*S,14*S,Paper,.5f);
     }
+    L.DrawCombat(HUD,P);
+    if(L.Status)
+    {
+        HUD.DrawRect(Ink,C-251*S,222*S,502*S,266*S);
+        Label(0,263,480,EN?TEXT("MATCH IN PROGRESS"):TEXT("MECZ TRWA"),Gold,21);
+        int32 Living=0; for(int32 I=0;I<V.Joined;++I) if(V.Rows[I].Online && V.Rows[I].Team==R.Team && V.Rows[I].HP>0) ++Living;
+        Label(0,303,480,FString::Printf(TEXT("%s %02d   /   %s %d   /   %s %d"),EN?TEXT("Sector"):TEXT("Sektor"),
+            V.Map,EN?TEXT("Team alive"):TEXT("Żywi w drużynie"),Living,EN?TEXT("Lives"):TEXT("Życia"),R.Lives),Paper);
+        Label(0,357,360,EN?TEXT("RESUME  /  ESC"):TEXT("WRÓĆ  /  ESC"),Mint,19);
+        Label(0,428,360,L.ConfirmingExit && R.Lives?(EN?TEXT("CONFIRM  /  NO REWARD, 3 MIN"):TEXT("POTWIERDŹ  /  BEZ NAGRODY, 3 MIN")):
+            EN?TEXT("LEAVE  /  ENTER"):TEXT("WYJDŹ  /  ENTER"),Red,17);
+    }
     return true;
 } // Draw
+
+#include "FrontierLinkView.inl"

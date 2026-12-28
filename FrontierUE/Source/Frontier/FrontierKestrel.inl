@@ -2,7 +2,7 @@
 #include "FrontierFlight.h"
 #include "FrontierLanding.inl"
 
-// Kestrel 07, second airframe. Add the aeroshell to the original pressure
+// Kestrel 07, third airframe. Add the aeroshell to the original pressure
 // vessel, suspension and door in their own local spaces. All dimensions in cm.
 // The same geometry stream is checked by Tools/FrontierFlight.test.cpp.
 namespace FrontierKestrel
@@ -22,14 +22,14 @@ struct FShot
 // Face() immediately reads positions to determine winding. Submit a complete
 // ring before referencing any of its vertices, including the wraparound seam.
 constexpr int JetSides=16;
-template<class Mesh> void JoinJetRing(Mesh& Output,int VertexCount)
+template<class Mesh> void JoinJetRing(Mesh& Output,int VertexCount,int Sides=JetSides)
 {
-    const int Start=VertexCount-JetSides;
-    for (int J=0;J<JetSides;++J)
+    const int Start=VertexCount-Sides;
+    for (int J=0;J<Sides;++J)
     {
-        const int K=Start+J,Next=Start+(J+1)%JetSides;
-        Output.Face(K-JetSides,K,Next);
-        Output.Face(K-JetSides,Next,Next-JetSides);
+        const int K=Start+J,Next=Start+(J+1)%Sides;
+        Output.Face(K-Sides,K,Next);
+        Output.Face(K-Sides,Next,Next-Sides);
     }
 }
 inline FShot Frame(int Map,bool Pickup,float Time,const FrontierFlight::FCourse& P)
@@ -235,6 +235,29 @@ template<class Writer> struct TAirframe
         }
         Beam({-292,Side*54,293},{-141,Side*54,293},5,5,Warning);
         Beam({-290,Side*48,301},{-127,Side*48,301},3,4,Cold);
+        // Twin orange umbilicals disappear through strain-relief collars
+        // on the aft shoulder. Keep all service lines outside the airlock.
+        const auto Point=[&](double Across,double Height){return V(-325,Side*Across,Height);};
+        for(double K:{0.,6.})
+        {
+            const auto Tint=K>0?Edge:Rescue;
+            Beam(Point(119+K,140),Point(119+K,168),4,4,Tint);
+            Beam(Point(119+K,168),Point(134+K,184),4,4,Tint);
+            Beam(Point(134+K,184),Point(134+K,256),4,4,Tint);
+            Beam(Point(134+K,256),Point(117+K,277),4,4,Tint);
+        }
+        for(double H:{140.,188.,249.,277.})
+        {
+            const double Centre=H>150&&H<270?137:120;
+            Beam(Point(Centre-8,H)+X*3,Point(Centre+8,H)+X*3,14,8,Composite);
+            Beam(Point(Centre-6,H)-X*4,Point(Centre+6,H)-X*4,2,3,Edge);
+        }
+        // Thin light traps and alternating rescue markers on the top arch.
+        for(int I=0;I<3;++I)
+        {
+            const double V0=97.+I*8.;
+            Beam(Point(V0,316)+X*7,Point(V0+9,330)+X*7,5,3,I==1?Warning:Composite);
+        }
     }
     void Hull()
     {
@@ -272,6 +295,33 @@ template<class Writer> struct TAirframe
                 Beam({J*12.-6,S*370,-8},{J*12.+5,S*370,-31},6,7,Composite);
             Beam({-68,S*322,72},{61,S*322,61},16,7,Composite);
             Beam({-66,S*322,76},{-25,S*322,74},10,4,S<0?Hot:Cold);
+            // Stencilled 07 on both gimbal fairings. The engine is rotated
+            // ninety degrees on approach so local X is now the vertical.
+            Beam({-2,S*329,68},{34,S*329,68},37,10,Socket);
+            auto Mark=[&](double A,double B,double D,double E,Paint PaintCode=Panel)
+            {
+                Beam({A,S*329-B,74},{D,S*329-E,74},3,3,PaintCode);
+            };
+            Mark(29,12,29,1); Mark(29,12,7,12); Mark(29,1,7,1); Mark(7,12,7,1);
+            Mark(29,-3,29,-16); Mark(29,-16,7,-8);
+            Mark(2,12,2,-16,Rescue);
+            // Recessed heat fins and the two side latches are attached to
+            // the motor, so they also stay in place during the pivot.
+            for(double K:{-1.,1.})
+            {
+                const double Q=C+K*32;
+                Beam({-32,Q,68},{15,Q,68},5,8,Edge);
+                Beam({-34,Q,73},{-21,Q,73},5,3,Warning);
+                Beam({-66,Q,51},{-50,Q,57},6,7,Composite);
+                Beam({-66,Q,55},{-59,Q,58},3,2,Panel);
+            }
+            for(int J=0;J<6;++J)
+            {
+                const double T=FrontierLanding::Turn*J/6.;
+                const V D(0,std::cos(T),std::sin(T)),E(0,-std::sin(T),std::cos(T));
+                const V O(-129,C,0);
+                Beam(O+D*55-E*9,O+D*55+E*9,4,4,J%2?Edge:Rescue);
+            }
             for (int J=0;J<12;++J)
             {
                 const double T=FrontierLanding::Turn*J/12.;
@@ -279,6 +329,21 @@ template<class Writer> struct TAirframe
                 Beam(O-X*90+D*45,O-X*129+D*55,8,6,J%3?Titanium:Panel);
                 Beam(O-X*110+D*52,O-X*122+D*55,3,3,J%3?Edge:Warning);
             }
+        }
+    }
+    void Suspension()
+    {
+        for(double Side:{-1.,1.})
+        for(int J=0;J<2;++J)
+        {
+            const V Foot(J?214.4:-215.7,Side*(J?103.4:123.8),0);
+            for(double D:{-1.,1.})
+            {
+                const V Rod=Foot+X*(D*16.5);
+                Beam(Rod+Z*28,Rod+Z*32,16,16,Rescue);
+                Beam(Rod+Z*44,Rod+Z*48,15,15,Edge);
+            }
+            Beam(Foot-X*33+Y*(Side*23)+Z*8,Foot+X*33+Y*(Side*23)+Z*8,3,3,Warning);
         }
     }
     void Ramp()

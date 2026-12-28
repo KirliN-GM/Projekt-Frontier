@@ -10,7 +10,7 @@ class APlayerController;
 class FSocket;
 class FInternetAddr;
 
-// C9 uses localhost only. Network input never contains a target seat or position.
+// Windows skirmishes use localhost only. Network input never contains a target seat or position.
 // The server and clients are the same build. No platform ABI is used for online play.
 struct FFrontierLink
 {
@@ -27,26 +27,46 @@ private:
     {
         float X=0,Y=0,Z=0,Yaw=0,HP=0;
         int32 Role=0,Lives=3,Team=0,Online=1,Fire=0;
+        // Pilot: cast anchor, remaining time and cooldown. Hostile: locked attack point and tell.
+        float AX=0,AY=0,AZ=0,PowerLeft=0,PowerCooldown=0,Armor=0,Reload=0;
+        uint16 Ammo=0,Effects=0;
+        float TraceCm=0;
         FVector At() const { return FVector(X,Y,Z); }
+        FVector Anchor() const { return FVector(AX,AY,AZ); }
+        void Lock(FVector V){ AX=V.X; AY=V.Y; AZ=V.Z; }
         void Place(FVector V){ X=V.X; Y=V.Y; Z=V.Z; }
+    };
+    struct FCanister
+    {
+        float X=0,Y=0,Z=0,HP=0;
+        uint32 Bursts=0;
+        FVector At() const { return FVector(X,Y,Z); }
     };
     struct FPacket
     {
-        uint32 Magic=0x46523903,Op=0,Sequence=0,Ack=0,Mask=0;
+        uint32 Magic=0x46523A02,Op=0,Sequence=0,Ack=0,Mask=0;
         FGuid Run,Key;
         int32 Map=0,Count=0,Seat=-1,Joined=0,Started=0,Winner=-1,Stage=0;
         float Forward=0,Right=0,Angle=0;
         int32 Firing=0;
+        uint32 Cast=0,Menu=0,FinalBoss=0,BossKills=0;
+        FCanister Fuel;
+        uint32 BrokenLo=0,BrokenHi=0;
+        uint64 Broken() const { return (uint64(BrokenHi)<<32)|BrokenLo; }
         FRow Rows[Max+Targets];
     };
     struct FSeat
     {
         FGuid Owner,Key;
         TSharedPtr<FInternetAddr> Address;
-        double Last=0,NextShot=0,Respawn=0;
-        uint32 Ack=0;
+        double Last=0,Respawn=0;
+        uint32 Ack=0,Cast=0;
         FVector Motion=FVector::ZeroVector,Origin=FVector::ZeroVector;
-        int32 Ammo=0;
+        float Delay=0;
+        float RushLeft=0;
+        FVector RushAxis=FVector::ZeroVector;
+        uint32 Contacts=0;
+        bool PendingCast=false,Menu=false;
         bool Fire=false,Departed=false,Published=false,Confirmed=false,ReadyToPlay=false;
     };
     FSocket* Socket=nullptr;
@@ -55,7 +75,21 @@ private:
     FSeat Seats[Max];
     FCrewSeat Models[Max];
     FFrontierCreature Foes[Targets];
-    double Attack[Targets]={};
+    struct FBrain { float Delay=0; int32 Step=0,Phase=0,Remaining=0; bool Echo=false; };
+    FBrain Brains[Targets];
+    bool Status=false,SkillTap=false,Trial=false,FullTrial=false;
+    uint32 CastSerial=0,LastBurst=0,Casters=0,BarrelShooters=0,BossShooters=0;
+    int32 PausedShots=0,Heals=0,Shields=0;
+    bool TrialHit=false,FirstVolley=false,BossGate=false;
+    bool MouseCaptured=false,FireTap=false;
+    int32 BestVolley=0;
+    FVector Framing=FVector::ZeroVector;
+    FPacket LastSent;
+    double SawBurst=0,LastCast=0;
+    bool ShortFixture() const { return CombatProbe && !FullTrial; }
+    TWeakObjectPtr<class UStaticMeshComponent> Tank;
+    TWeakObjectPtr<class UStaticMeshComponent> Guardians[Max][6];
+    FPacket Presented;
     int32 LastMap=0,Port=0;
     bool WaitingForTeam=false,CombatProbe=false,Receipt=false;
     double AllConfirmedAt=0;
@@ -83,7 +117,20 @@ private:
     void Command(AFrontierPilot& P,const FPacket& Data,int32 Index);
     void Snapshot(AFrontierPilot& P);
     void Simulate(AFrontierPilot& P,float Dt);
-    void Wave(AFrontierPilot& P);
+    void Wave(AFrontierPilot& P,bool Boss=false);
+    bool ClearPath(AFrontierPilot& P,FVector From,FVector To,double Height=110.) const;
+    void ProjectFields(AFrontierPilot& P,float Dt);
+    void Engage(AFrontierPilot& P,float Dt);
+    void Rush(AFrontierPilot& P,float Dt);
+    FVector Walk(AFrontierPilot& P,const FPacket& V,const FRow& R,FVector From,FVector Motion,float Dt) const;
+    void EnemyTurn(AFrontierPilot& P,float Dt);
+    void CastInput(AFrontierPilot& P,FPacket& D);
+    void PresentCombat(AFrontierPilot& P,float Dt);
+    void DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P);
+    void CombatAudit();
+    bool VerifyFields(AFrontierPilot& P);
+    void ShootVolley(AFrontierPilot& P,float Dt);
+    void DamagePilot(AFrontierPilot& P,int32 Target,float Damage);
     void Hit(AFrontierPilot& P,int32 Target,float Damage);
     void End(AFrontierPilot& P,int32 WinningTeam);
     void Controls(AFrontierPilot& P,APlayerController* PC,float Dt);

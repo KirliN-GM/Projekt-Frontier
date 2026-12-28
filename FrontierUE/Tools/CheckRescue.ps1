@@ -28,8 +28,9 @@ foreach($pilot in $Roles){
     }elseif($Transport){
         $flags+=@('-FrontierTraverse','-FrontierVisual','-seconds=32')
         $checks=@("FRONTIER_FLIGHT END map=$Map pickup=0 skipped=0","FRONTIER_FLIGHT END map=$Map pickup=1 skipped=0",
-            "FRONTIER_KESTREL map=$Map pickup=0 added_triangles=4168","FRONTIER_KESTREL map=$Map pickup=1 added_triangles=4168")
+            "FRONTIER_KESTREL map=$Map pickup=0 added_triangles=5392","FRONTIER_KESTREL map=$Map pickup=1 added_triangles=5392")
         $shots=0..3|ForEach-Object {"Map$Map-Drop$_.png"; "Map$Map-Pickup$_.png"}
+        $shots+=@("Map$Map-DropWash.png","Map$Map-PickupWash.png")
     }else{
         $flags+=@('-FrontierDeathAudit',"-FrontierDeathView=$view",'-seconds=7')
         $checks=@("FRONTIER_DEATH PASS map=$Map role=$pilot captures=4")
@@ -42,6 +43,19 @@ foreach($pilot in $Roles){
     if($run.ExitCode -ne 0 -or (Get-Item $log).LastWriteTime -lt $begin -or
        $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure'){throw "Check $log"}
     foreach($check in $checks){if(!$report.Contains($check)){throw "Missing $check in $log"}}
+    if ($Transport -and !$Audit){
+        if ([regex]::Matches($report,'FRONTIER_EXHAUST nozzles=4 triangles=2480 glow=1 heated=1').Count -ne 2){
+            throw "Expected a working exhaust system on both flights in $log"
+        }
+        $jets=[regex]::Matches($report,"FRONTIER_DOWNWASH map=$Map peak=(\d+) limit=148 cleared_walk=1 departure=(\d+)")
+        if ($jets.Count -ne 2 -or [int]$jets[0].Groups[2].Value -ne 0 -or
+            [int]$jets[1].Groups[2].Value -notin (1..148)){
+            throw "Missing or stale takeoff dust in $log"
+        }
+        foreach($sample in $jets){
+            if ([int]$sample.Groups[1].Value -notin (24..148)){throw "Invalid landing dust in $log"}
+        }
+    }
     foreach($name in $shots){
         $png=Get-Item -LiteralPath (Join-Path $out "Saved\Screenshots\Windows\$name")
         if($png.LastWriteTime -lt $begin -or $png.Length -lt 4096){throw "Missing or stale $name"}

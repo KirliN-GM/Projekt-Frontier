@@ -101,15 +101,16 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         Text(L(TEXT("Każdy gracz wybiera ten sam tryb, mapę i kanał."),
             TEXT("All players must select the same match type, map and channel.")),68,618,741,18,White,0,false);
         Text(L(TEXT("JEDEN KOMPUTER"),TEXT("ONE COMPUTER")),905,158,460,22,Gold);
-        Text(L(TEXT("Krótka walka na wybranej mapie."),TEXT("A skirmish on the selected map.")),905,210,460,18,White,0,false);
+        Text(Pilot.LinkParty<=3?L(TEXT("3 fale i boss wybranej mapy."),TEXT("3 waves and the sector boss.")):
+            L(TEXT("Potyczka drużynowa. Trzy życia."),TEXT("Team battle. Three lives.")),905,210,460,18,White,0,false);
         Text(L(TEXT("Uruchom grę osobno dla każdego gracza."),TEXT("Launch one game process per player.")),905,250,460,17,White,0,false);
         Text(L(TEXT("Każdy potrzebuje własnego profilu."),TEXT("Each player needs a separate profile.")),905,284,460,17,White,0,false);
         Text(L(TEXT("Założyciel uruchamia serwer w tle."),TEXT("The host starts a background server.")),905,318,460,17,White,0,false);
         Box(905,360,464,1,Edge);
         Text(L(TEXT("STEROWANIE"),TEXT("CONTROLS")),905,406,460,17,Ice);
-        const TCHAR* Keys[]={TEXT("WASD"),TEXT("Q  /  E"),EN?TEXT("SPACE"):TEXT("SPACJA"),TEXT("ESC")};
-        const TCHAR* PLControls[]={TEXT("Ruch"),TEXT("Obrót / zmiana obserwowanego"),TEXT("Strzał"),TEXT("Wyjście")};
-        const TCHAR* ENControls[]={TEXT("Move"),TEXT("Turn / switch teammate"),TEXT("Fire"),TEXT("Leave")};
+        const TCHAR* Keys[]={TEXT("WASD"),TEXT("Q  /  E"),EN?TEXT("SPACE / C"):TEXT("SPACJA / C"),TEXT("ESC")};
+        const TCHAR* PLControls[]={TEXT("Ruch"),TEXT("Obrót / zmiana obserwowanego"),TEXT("Strzał / zdolność klasowa"),TEXT("Status i wyjście  ·  gra trwa")};
+        const TCHAR* ENControls[]={TEXT("Move"),TEXT("Turn / switch teammate"),TEXT("Fire / class ability"),TEXT("Status and exit  ·  game stays live")};
         for(int32 N=0;N<4;++N)
         {
             Text(Keys[N],905,458+N*53,108,16,Aqua);

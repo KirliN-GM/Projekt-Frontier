@@ -29,6 +29,15 @@ struct FFrontierWorld
                  float Damage,float ArmorBefore);
     void ArmorHit(AFrontierPilot& Pilot,const FVector& From,float Damage=10.f);
     void Explosion(AFrontierPilot& Pilot,const FVector& Centre,float Radius,bool Cold);
+    class UStaticMeshComponent* ShowFuel(AFrontierPilot& Pilot,const FVector& At);
+    // Both endpoints are at muzzle height, Limit counts centimetres from From.
+    // Any solid limits travel. Only destructible surfaces return a slot.
+    int32 LinkBlock(AFrontierPilot& Pilot,FVector From,FVector To,double& Limit) const;
+    uint64 LinkDamage(const float* Damage,TFunctionRef<void(FVector,float)> Blast);
+    void LinkBroken(AFrontierPilot& Pilot,uint64 Changed);
+    void LinkAdvance(float Dt);
+    void LinkFX(AFrontierPilot& Pilot,float Seconds);
+    void LinkTrace(FVector Muzzle,FVector End,int32 Role);
     void Fall(AFrontierPilot& Pilot,float Seconds);
     void ResetFeedback(AFrontierPilot& Pilot);
     float DownAge=0,DownSide=0;

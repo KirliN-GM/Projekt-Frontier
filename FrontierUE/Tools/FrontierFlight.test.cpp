@@ -2,6 +2,7 @@
 #include "../Source/Frontier/FrontierScore.h"
 #include "../Source/Frontier/FrontierLanding.inl"
 #include "../Source/Frontier/FrontierKestrel.inl"
+#include "../Source/Frontier/FrontierJet.inl"
 #include <cassert>
 #include <cstdio>
 #include <cstdint>
@@ -83,27 +84,59 @@ void CheckJetRings()
     using namespace FrontierKestrel;
     struct FMesh
     {
-        int Count=0,Triangles=0,Seams=0;
+        int Count=0,Triangles=0,Seams=0,Sides=0;
         void Face(int A,int B,int C)
         {
             // Mirrors the immediate point reads in FShuttleGeometry::Face.
-            for (int I:{A,B,C}) assert(I>=Count-2*JetSides && I>=0 && I<Count);
+            for (int I:{A,B,C}) assert(I>=Count-2*Sides && I>=0 && I<Count);
             assert(A!=B && B!=C && C!=A);
-            if (B==Count-1 && C==Count-JetSides) ++Seams;
+            if (B==Count-1 && C==Count-Sides) ++Seams;
             ++Triangles;
         }
     };
-    for (int Rings:{3,6}) // core and tail
+    int TotalVertices=0,TotalTriangles=0;
+    for (int Layer=0; Layer<FrontierJet::Streams; ++Layer)
     {
         FMesh Mesh;
-        for (int R=0;R<Rings;++R)
+        Mesh.Sides=FrontierJet::Sides(Layer);
+        for (int R=0;R<FrontierJet::Rings(Layer);++R)
         {
-            Mesh.Count+=JetSides;
-            if (Mesh.Count>JetSides) JoinJetRing(Mesh,Mesh.Count);
-            assert(Mesh.Triangles==R*2*JetSides && Mesh.Seams==R);
+            Mesh.Count+=Mesh.Sides;
+            if (Mesh.Count>Mesh.Sides) JoinJetRing(Mesh,Mesh.Count,Mesh.Sides);
+            assert(Mesh.Triangles==R*2*Mesh.Sides && Mesh.Seams==R);
         }
+        TotalVertices+=Mesh.Count;
+        TotalTriangles+=Mesh.Triangles;
     }
-    std::puts("PASS: jet core and tail face indices valid at emission, both seams closed");
+    assert(TotalVertices==FrontierJet::Vertices && TotalTriangles==FrontierJet::Triangles);
+    std::set<std::uint64_t> Shapes;
+    // At a fixed time pressure and turbulent geometry are deterministic,
+    // while streams remain distinct between nozzles and consecutive frames.
+    for (unsigned Jet=0;Jet<4;++Jet)
+    for (int Step=0;Step<240;++Step)
+    {
+        const double T=Step/30.;
+        const double Power=FrontierJet::Pressure(T,Jet);
+        assert(Power>.65 && Power<1.35);
+        assert(std::abs(Power-FrontierJet::Pressure((Step*4)/120.,Jet))<1.e-9);
+        int N=0;
+        std::uint64_t Signature=0;
+        auto Write=[&](V P,bool Core,double Temperature,double Ripple)
+        {
+            assert(Core==(N<FrontierJet::Rings(0)*FrontierJet::Sides(0)));
+            assert(std::isfinite(P.Length()) && P.X>=0. && P.X<=241. && std::hypot(P.Y,P.Z)<100.);
+            assert(Temperature>=0 && Temperature<=1 && std::abs(Ripple)<=1.55);
+            if(N<FrontierJet::Sides(0)) assert(P.X==0. && std::abs(P.Length()-39.68)<1.e-7);
+            Signature=Signature*65599u+unsigned(int(std::round(P.Y*100.)));
+            ++N;
+        };
+        FrontierJet::Flow(Write,T,Jet,222.,40.,0.);
+        assert(N==TotalVertices && Shapes.insert(Signature).second);
+        N=0;
+        FrontierJet::Flow(Write,T,Jet,60.,40.,1.);
+        assert(N==TotalVertices);
+    }
+    std::printf("PASS: four jets, %zu unique frames, %d triangles, all plume seams closed\n",Shapes.size(),4*TotalTriangles);
 }
 V Tilt(V P,double Angle)
 {
@@ -114,11 +147,12 @@ void CheckAirframe()
 {
     using namespace FrontierFlight;
     using Model=FrontierKestrel::TAirframe<FAssembly>;
-    FAssembly Hull,Jets,Door,Lights;
+    FAssembly Hull,Jets,Door,Lights,Skids;
     Model{Hull}.Hull(); Model{Jets}.Turbines(); Model{Door}.Ramp(); Model{Lights}.Status();
-    const int Added=Hull.Triangles+Jets.Triangles+Door.Triangles+Lights.Triangles;
+    Model{Skids}.Suspension();
+    const int Added=Hull.Triangles+Jets.Triangles+Door.Triangles+Lights.Triangles+Skids.Triangles;
     assert(Hull.Triangles>600 && Jets.Triangles>300 && Door.Triangles>100 && Lights.Triangles>0);
-    assert(Added<5400);
+    assert(Added==5392 && Added<5400 && Skids.Triangles>0);
     for (const auto& Part:{&Hull,&Lights}) for (V P:Part->Points)
     {
         // The aisle floor, doorway and headroom are clear at every station.
@@ -142,10 +176,11 @@ void CheckAirframe()
         for (V P:Jets.Points) Check(Tilt(P,State.Hover()*90.*Radians)+V(-214,0,202.5));
         for (V P:Door.Points) Check(Tilt(P,State.Angle())+V(-300,0,92));
         for (V P:Lights.Points) Check(P);
+        for (V P:Skids.Points) Check(P+V(0.,0.,100.*State.Retract()));
         for (double S:{-1.,1.}) for (double X:{-259.,258.})
             Check({X,S*144.,100.*State.Retract()});
     }
-    std::printf("PASS: Kestrel Mk II, %d added triangles, airlock, landing struts and swept volumes\n",Added);
+    std::printf("PASS: Kestrel Mk III, %d added triangles, airlock, landing struts and swept volumes\n",Added);
 }
 void CheckCamera(int Map,bool Pickup,float T,const FrontierFlight::FCourse& P)
 {

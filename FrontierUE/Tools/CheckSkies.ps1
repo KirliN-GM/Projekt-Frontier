@@ -27,7 +27,7 @@ $common+=$ini
 $cameras=@('SkyTop','SkyShoulder','SkyEyes','SkyUp')
 if ($Flights){
     $common+=@('-FrontierFlightTest','-FrontierVisual')
-    $cameras+=@('Drop0','Drop1','Drop2','Drop3')
+    $cameras+=@('Drop0','DropWash','Drop1','Drop2','Drop3')
 }
 Add-Type -AssemblyName System.Drawing
 foreach($id in $Maps){
@@ -42,7 +42,7 @@ foreach($id in $Maps){
     if (!$run.WaitForExit(150000)){$run.Kill(); throw "Sky timeout $id"}
     $report=[IO.File]::ReadAllText($log)
     if ($run.ExitCode -ne 0 -or (Get-Item -LiteralPath $log).LastWriteTimeUtc -lt $start -or
-        $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_SKY FAIL|Failed to compile Material|Failed to find shader|Failed to find object.*M_Dock|FRONTIER_FLIGHT missing' -or
+        $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_SKY FAIL|Failed to compile Material|Failed to find shader|Failed to find object.*(?:M_Dock|Widget3DPassThrough_Translucent)|FRONTIER_FLIGHT missing' -or
         $report -notmatch "FRONTIER_SKY PASS map=$id indoor=$indoor components=(\d+) triangles=(\d+)"){
         throw "Failed environment check on map $id. Check $log"
     }
@@ -50,6 +50,16 @@ foreach($id in $Maps){
     $triangles=[int]$Matches[2]
     if ($Flights -and !$report.Contains("FRONTIER_FLIGHT END map=$id pickup=0 skipped=0")){
         throw "Landing did not complete on map $id in $log"
+    }
+    if ($Flights){
+        if (!$report.Contains('FRONTIER_EXHAUST nozzles=4 triangles=2480 glow=1 heated=1')){
+            throw "Incomplete engine geometry or missing exhaust material on map $id in $log"
+        }
+        $limit=if($Desktop){148}else{92}
+        if ($report -notmatch "FRONTIER_DOWNWASH map=$id peak=(\d+) limit=$limit cleared_walk=1 departure=0\b" -or
+            [int]$Matches[1] -lt 24 -or [int]$Matches[1] -gt $limit){
+            throw "Dust missing, over budget or still active at the end of the walk on map $id in $log"
+        }
     }
     if ((!$indoor -and $components -ne 8) -or ($indoor -and $components -lt 6) -or $triangles -lt 2000){
         throw "Incomplete geometry for map $id in $log"
