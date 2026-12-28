@@ -63,8 +63,18 @@
             const double Step=FVector::Dist2D(Here,Run.Previous);
             Run.LongestStep=FMath::Max(Run.LongestStep,Step);
             Run.Distance+=Step;
-            // The test runs at a fixed 30 Hz without jumping, dodging or dashing.
-            if (Step>50. || FMath::Abs(Here.Z-Run.Previous.Z)>80.)
+            // At 30 Hz a rush moves at most 101.63 cm per simulation tick.
+            // The preceding normal motor step is separately bounded to 50 cm.
+            bool Continuous=Step<=50.;
+            if(Run.RushStep && RoleIndex==4 && Run.AidTrial>=0)
+            {
+                const double Delta=FVector::Dist2D(Here,Run.RushStart);
+                const double Before=FVector::Dist2D(Run.RushStart,Run.Previous);
+                Continuous=Before<=50. && Delta<=102. &&
+                    (Delta<=.01 || (FVector::Dist2D(Run.RushStart+Run.SurveyHeading*Delta,Here)<.5 &&
+                    Run.ClearRush(*this,Run.RushStart,Run.SurveyHeading,Delta)));
+            }
+            if (!Continuous || FMath::Abs(Here.Z-Run.Previous.Z)>80.)
             {
                 UE_LOG(LogTemp,Error,TEXT("FRONTIER_ROUTE discontinuity map=%d from=%s to=%s"),
                     Shared->MapId,*Run.Previous.ToCompactString(),*Here.ToCompactString());
@@ -108,8 +118,28 @@
         if (Shared->bCheckpoint && !Run.Crossed)
         {
             Run.Crossed=true;
+            Run.ArenaStart=Shared->Debrief.ActiveSeconds;
+            Run.BossPool=Shared->bShip ? Shared->Patrol.Guards.Last().HP.Life+Shared->Patrol.Guards.Last().HP.Armor :
+                Shared->Duel.HP+Shared->Duel.Armor;
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE arena map=%d frame=%d pos=%s"),Shared->MapId,FrameIndex,*Here.ToCompactString());
         }
+        const bool FightingBoss=Shared->bCheckpoint && Run.BossSeconds<0.;
+        if(FightingBoss) Run.BossDeaths+=Shared->Deaths-Run.LastDeaths;
+        Run.LastDeaths=Shared->Deaths;
+        // Count casts committed by the authority rather than buttons pressed.
+        if(PilotGear->PowerCooldown>Run.LastCooldown)
+        {
+            ++Run.Powers;
+            if(FightingBoss) ++Run.BossPowers;
+            if(RoleIndex==4 && Run.RushStep && FVector::Dist2D(Run.RushStart,Here)>.01)
+            {
+                ++Run.Rushes;
+                if(FightingBoss) ++Run.BossRushes;
+            }
+        }
+        Run.LastCooldown=PilotGear->PowerCooldown;
+        if(FightingBoss && (Shared->bShip ? Shared->Patrol.Guards.Last().HP.Life<=0 : Shared->Duel.HP<=0))
+            Run.BossSeconds=Shared->Debrief.ActiveSeconds-Run.ArenaStart;
         if (Shared->bCleared && !Run.Done)
         {
             Run.Done=true;
@@ -135,8 +165,20 @@
                     Shared->MapId,FrameIndex,Shared->Debrief.Shots,ReplayChecks,ReplayPanels);
             }
             if(Run.AidTrial>=0)
+            {
+                const auto* PilotEntry=Shared->Member(ActiveAccount());
+                if(!PilotEntry || Run.BossSeconds<=0 || Run.BossPool<=0)
+                {
+                    UE_LOG(LogTemp,Error,TEXT("FRONTIER_B7_ROUTE incomplete metrics"));
+                    return;
+                }
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_B7_ROUTE map=%d role=%d deaths=%d boss_deaths=%d powers=%d boss_powers=%d rushes=%d boss_rushes=%d small=%d large=%d boss_kits=%d kit_hp=%.2f damage=%.2f boss_damage=%.2f boss_s=%.3f boss_dps=%.2f active_s=%.3f"),
+                    Shared->MapId,RoleIndex,Shared->Deaths,Run.BossDeaths,Run.Powers,Run.BossPowers,Run.Rushes,Run.BossRushes,
+                    Run.SmallUsed,Run.LargeUsed,Run.BossKits,Run.KitHP,PilotEntry->Contribution.Damage,Run.BossPool,Run.BossSeconds,
+                    Run.BossPool/Run.BossSeconds,Shared->Debrief.ActiveSeconds);
                 UE_LOG(LogTemp,Display,TEXT("FRONTIER_KIT_TRIAL mode=%d role=%d deaths=%d small=%d large=%d"),
                     Run.AidTrial,RoleIndex,Shared->Deaths,Run.SmallUsed,Run.LargeUsed);
+            }
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE PASS map=%d role=%d frame=%d deaths=%d sectors=%d jobs=%d deck=%d distance_m=%.2f max_step_cm=%.2f plans=%d"),
                 Shared->MapId,RoleIndex,FrameIndex,Shared->Deaths,Required,Shared->bShip?2:Shared->JobIndex,Run.DeckJobs,Run.Distance*.01,Run.LongestStep,Run.Plans);
         }

@@ -65,6 +65,22 @@ if(win){
     execFileSync(path.join(tools,'cl.exe'),['/nologo','/std:c++17','/W4','/WX','/EHsc','/utf-8','/O2',src,'/Fe:'+exe],{cwd:out,env,stdio:'inherit'});
 }else execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror','-O2',src,'-o',exe],{cwd:out,stdio:'inherit'});
 const fields='mode sample map tier assist leader role won field boss shots hits small large bossKits kills jobs elapsed arena useful bossDmg healed overflow self given prevented hurt'.split(' ');
+const range=execFileSync(exe,['--range'],{input:input.join('\n')+'\n',encoding:'utf8'}).trim().split(/\r?\n/).map(line=>line.split(',').map(Number));
+const rangeRows=['# Zasięg i skuteczność broni w B7','',
+    'Cel nieruchomy o promieniu 56 cm i wysokości 198 cm, bez pancerza i osłon. Każda komórka pokazuje średni DPS z 64 minutowych serii z przeładowaniem i błędem celowania. Wszystkie klasy korzystają z tych samych losowań umiejętności gracza. Bez mocy klasowych, leczenia, ruchu i czasu dojścia. Zero oznacza odległość poza zasięgiem. To pomiar modelu broni z wyposażeniem, nie prognoza wyniku misji.',
+    '', 'Ziarno '+seed+'. Odtworzenie przez `node Tools/B7.cjs '+seed+' 4 4`.',''];
+assert.equal(range.length,144);
+for(const tier of [0,1]) for(const aim of [1,0]){
+    rangeRows.push('## Poziom '+(tier?15:1)+' · '+(aim?'asysta':'ręczne Pro'),'',
+        '| Klasa | 4 m | 9 m | 12 m | 20 m | 28 m | 40 m |','|---|---:|---:|---:|---:|---:|---:|');
+    for(const [role,name] of ['Zwiadowca','Szturmowiec','Medyk','Technik','Tytan','Taran'].entries()){
+        const row=range.filter(([t,a,r])=>t===tier&&a===aim&&r===role);
+        assert.deepEqual(row.map(x=>x[3]),[4,9,12,20,28,40]);
+        rangeRows.push('| '+name+' | '+row.map(x=>x[4].toFixed(1).replace('.',',')).join(' | ')+' |');
+    }
+    rangeRows.push('');
+}
+fs.writeFileSync(path.join(out,'B7-Zasieg.md'),rangeRows.join('\n'));
 console.time('B7 native');
 const result=execFileSync(exe,flags,{input:input.join('\n')+'\n',encoding:'utf8',maxBuffer:128*1024*1024});
 console.timeEnd('B7 native');

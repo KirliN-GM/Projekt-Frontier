@@ -1,7 +1,7 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
 param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..15),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1,
-    [switch]$Roster,[switch]$SuitQA,[switch]$Tour,[ValidateRange(-1,1)][int]$KitTrial=-1,
+    [switch]$Roster,[switch]$SuitQA,[switch]$Tour,[ValidateRange(-1,1)][int]$KitTrial=-1,[switch]$PressureQA,
     [ValidateRange(0,18)][float]$PoseTime,[switch]$WeaponFX,[switch]$ActionPoses)
 if ($ActionPoses -and $WeaponFX){throw 'Use separate runs for action keyframes and live weapon effects.'}
 if ($ActionPoses){$FieldArms=$true}
@@ -195,6 +195,10 @@ if ($Route) {
             '-FrontierVerify','-FrontierRoute','-FrontierFlightTest','-FrontierCombat','-seconds=1800',
             '-dx11','-ResX=640','-ResY=360','-NoVSync','-ExecCmds="showflag.Rendering 0"',('-abslog="'+$log+'"'))+$common
         if ($KitTrial -ge 0) { $flags+="-FrontierKitTrial=$KitTrial" }
+        if ($PressureQA) {
+            if ($KitTrial -ne 1){throw 'Pressure requires a full equipped trial.'}
+            $flags+='-FrontierPressureQA'
+        }
         $begin=Get-Date
         $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
         if (!$run.WaitForExit(240000)){ $run.Kill(); throw "Route timeout $id" }

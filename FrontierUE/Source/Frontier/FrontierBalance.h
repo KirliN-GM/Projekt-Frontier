@@ -5,7 +5,7 @@
 namespace FrontierBalance
 {
     constexpr float MedicHealPerSecond=.03f; // fraction of maximum HP while inside the field
-    constexpr float MedicSelfPerSecond=.04f; // suit pump works while moving, independently of ally field coverage
+    constexpr float MedicSelfPerSecond=.06f; // eight seconds at most, independent of ally field coverage
     constexpr float TechnicianHP=140.f;
     constexpr float MedicRadius=350.f, DroneRadius=600.f; // cm
 

@@ -653,17 +653,45 @@ struct Run
     }
 };
 
+// A stationary target in open space isolates range, spread and reload
+// from movement, enemy RNG, powers and pathfinding in a mission.
+void rangeTest(uint32_t seed)
+{
+    constexpr int repeats=64, ticks=1200;
+    constexpr float seconds=dt*ticks;
+    for(int tier:{0,1}) for(int assist:{0,1}) for(int role=0;role<Roles;++role)
+    for(float distance:{4.f,9.f,12.f,20.f,28.f,40.f})
+    {
+        double total=0;
+        const Body target{{},56.,198.};
+        for(int i=1;i<=repeats;++i)
+        {
+            RNG random(seed^(0x9E3779B9u*uint32_t(i)));
+            Actor actor;
+            const float accuracy=.08f+.9f*random.unit();
+            actor.start(loadouts[tier][role],accuracy,random.next());
+            actor.aim=0;
+            for(int step=0;step<ticks;++step)
+                total+=actor.shoot(distance,target,assist!=0,false,true);
+        }
+        REQUIRE(std::isfinite(total) && (distance>loadouts[tier][role].range?total==0:total>0));
+        std::cout<<tier<<','<<assist<<','<<role<<','<<distance<<','<<total/(repeats*seconds)<<'\n';
+    }
+}
+
 int main(int argc,char** argv)
 {
+    bool rangeOnly=false;
     for(int i=1;i<argc;++i)
     {
         if(std::string(argv[i])=="--exposed") stressed=true;
         else if(std::string(argv[i])=="--legacy-medic") oldMedic=true;
+        else if(std::string(argv[i])=="--range") rangeOnly=true;
         else REQUIRE(false);
     }
     static_assert(FrontierBalance::HealSelf(0.f,100.f,1.f)==0.f &&
         FrontierBalance::HealSelf(99.f,100.f,1.f)==100.f &&
-        FrontierBalance::HealSelf(20.f,100.f,1.f)==24.f &&
+        FrontierBalance::HealSelf(20.f,100.f,1.f)==26.f &&
         FrontierBalance::Heal(20.f,100.f,1.f)==23.f);
     std::ios::sync_with_stdio(false);std::cin.tie(nullptr);
     std::cout<<std::fixed<<std::setprecision(3);
@@ -671,6 +699,7 @@ int main(int argc,char** argv)
     REQUIRE(std::cin>>samples>>teams>>seed);
     REQUIRE(samples>0 && samples%4==0 && samples<=1000 && teams>0 && teams%4==0 && teams<=samples && seed);
     read();
+    if(rangeOnly){rangeTest(seed);return 0;}
     for(int sample=0;sample<samples;++sample)
     {
         for(auto& map:maps)

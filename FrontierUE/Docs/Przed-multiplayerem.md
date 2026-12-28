@@ -2,7 +2,7 @@
 
 Stan z 26 grudnia 2026 r. Zakres obejmuje kampanię 1–15. [Plan kooperacji](Plan-kooperacji.md) zawiera bieżące oceny i decyzje oraz opis lokalnego wariantu PvE. Poniżej są kryteria odbioru kolejnych prac.
 
-**Kolejny krok sieciowy to C10.** Przenieść do wspólnej symulacji walkę z kampanii i umiejętności sześciu klas. B7 i B8 pozostają otwarte. W B7 [zmierzono przeżywalność](B7-Balance.md) i wykonano [pełne trasy w UE](Proby-B7.md). Potrzebne są dodatkowe przejścia późnych map z różnymi zachowaniami graczy.
+**Kolejny krok sieciowy to C10.** Przenieść do wspólnej symulacji walkę z kampanii i umiejętności sześciu klas. W B7 [zmierzono przeżywalność](B7-Balance.md), ukończono [90 pełnych tras w UE](B7-Przejscia.md) i [18 powtórzeń z zaburzeniami celowania](B7-Pozne-mapy.md). Pozostają testy z ludźmi i pomiary B8 na urządzeniach.
 
 ## Co już mamy
 

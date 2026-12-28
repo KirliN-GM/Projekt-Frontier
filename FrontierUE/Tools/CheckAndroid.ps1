@@ -5,12 +5,15 @@ param(
     [string]$Sdk=$env:ANDROID_HOME,
     [string]$ExpectedPackage='com.kirlingm.frontier',
     # For a fresh, trusted local build, also verify media against the source files.
-    [string]$UnrealRoot
+    [string]$UnrealRoot,
+    [ValidateRange(1,2100000000)][int]$ExpectedVersionCode,
+    [ValidateNotNullOrEmpty()][string]$ExpectedVersionName
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $tracks=@(1..10 | ForEach-Object { 'Music/{0:00}.bin' -f $_ })
 $cards=@('Modes/Pvp1.jpg','Modes/Pvp2.jpg','Modes/Pvp3.jpg','Modes/Pve.jpg')
+$fauna=@('Fauna/Field.bin','Fauna/Guide.bin') + @(0..47 | ForEach-Object { 'Fauna/{0:00}.bin' -f $_ })
 if (!(Test-Path -LiteralPath $Apk -PathType Leaf)) { throw "APK not found: $Apk" }
 $Apk=(Get-Item -LiteralPath $Apk).FullName
 if (!$Sdk) { throw 'Specify -Sdk or set ANDROID_HOME.' }
@@ -26,6 +29,16 @@ $badging=& "$tools\aapt.exe" dump badging $Apk
 if ($LASTEXITCODE -ne 0) { throw "aapt could not read $Apk" }
 $package=[regex]::Match(($badging -join [Environment]::NewLine),"(?m)^package: name='([^']+)'").Groups[1].Value
 if (!$package -or $package -cne $ExpectedPackage) { throw "Expected $ExpectedPackage, got '$package'." }
+$manifest=@($badging | Where-Object { $_ -cmatch '^package: ' })
+if ($manifest.Count -ne 1) { throw 'Expected a single package declaration.' }
+if ($PSBoundParameters.ContainsKey('ExpectedVersionCode') -and
+    [regex]::Match($manifest[0]," versionCode='(\d+)'").Groups[1].Value -cne [string]$ExpectedVersionCode) {
+    throw "Android versionCode does not match $ExpectedVersionCode."
+}
+if ($PSBoundParameters.ContainsKey('ExpectedVersionName') -and
+    [regex]::Match($manifest[0]," versionName='([^']+)'").Groups[1].Value -cne $ExpectedVersionName) {
+    throw "Android versionName does not match $ExpectedVersionName."
+}
 if (!($badging -match "^launchable-activity: name='[^']+'")) { throw 'Missing launcher activity.' }
 if (!($badging -match "^targetSdkVersion:'36'")) { throw 'Unexpected target SDK. Expected API 36.' }
 if (!($badging -match "^native-code:.*'arm64-v8a'")) { throw 'No arm64-v8a support in package.' }
@@ -37,6 +50,27 @@ if ($LASTEXITCODE -ne 0) { throw 'zipalign check failed (16 KB native pages, 4-b
 
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Test-FrontierUniqueEntries([IO.Compression.ZipArchive]$Archive) {
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($entry in $Archive.Entries) {
+        if (!$seen.Add($entry.FullName)) { throw "Repeated archive path: $($entry.FullName)" }
+    }
+}
+
+function Test-FrontierAssetIndex([string]$ListFile) {
+    # Match the full, case-sensitive UFS paths. Music and Fauna share basenames.
+    $paths=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($line in [IO.File]::ReadAllLines($ListFile)) {
+        if ($line -notmatch 'LogPakFile: Display: "Frontier/Content/FrontierData/([^"]+)" offset:') { continue }
+        $relative=$Matches[1]
+        if ($relative -in 'Creatures.bin','CreatureCards.bin') { throw "Obsolete file in Android PAK: $relative" }
+        if (!$paths.Add($relative)) { throw "Repeated Android PAK path: $relative" }
+    }
+    foreach ($relative in $tracks+$cards+$fauna) {
+        if (!$paths.Contains($relative)) { throw "Missing or misnamed Android asset: $relative" }
+    }
+}
+
 function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
     # Only open our own staged PAK with UnrealPak. Never extract paths from
     # an arbitrary APK supplied to the stand-alone checker.
@@ -56,23 +90,28 @@ function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
     if (Test-Path -LiteralPath $scratch) { throw "Scratch folder already exists: $scratch" }
     [void][IO.Directory]::CreateDirectory($scratch)
     try {
-        foreach ($kind in 'Music','Modes') {
+        $listFile=Join-Path $scratch 'Index.log'
+        & $program $pak -List "-abslog=$listFile" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
+        if ($LASTEXITCODE) { throw 'UnrealPak could not list the staged Android package.' }
+        Test-FrontierAssetIndex $listFile
+        foreach ($kind in 'Music','Modes','Fauna') {
             & $program $pak -Extract $scratch "-Filter=*FrontierData/$kind/*" "-abslog=$qa\Inspect-$kind.log" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
             if ($LASTEXITCODE) { throw "UnrealPak could not extract $kind." }
         }
         $distinct=@{}
-        foreach ($relative in $tracks+$cards) {
+        foreach ($relative in $tracks+$cards+$fauna) {
             $inputFile=Join-Path $root "Content\FrontierData\$relative"
             $outputFile=Join-Path $scratch "Frontier\Content\FrontierData\$relative"
             $hash=(Get-FileHash -LiteralPath $outputFile -Algorithm SHA256).Hash
             if ((Get-Item -LiteralPath $outputFile).Length -le 0 -or
                 $hash -ne (Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash) {
-                throw "Empty or stale Android media: $relative"
+                throw "Empty or stale Android asset: $relative"
             }
-            if ($distinct.ContainsKey($hash)) { throw "Repeated media file: $relative" }
+            if ($distinct.ContainsKey($hash)) { throw "Duplicate Android assets: $relative and $($distinct[$hash])" }
             $distinct[$hash]=$relative
         }
         Write-Output "PASS Offline APK media: $($tracks.Count) songs, $($cards.Count) menu images, all distinct and byte-matched."
+        Write-Output "PASS Offline APK fauna: $($fauna.Count) exact paths and byte matches, no legacy creature bundles."
     } finally {
         $actual=(Resolve-Path -LiteralPath $scratch).Path
         if ($actual -ne [IO.Path]::GetFullPath($scratch) -or
@@ -87,6 +126,7 @@ function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
 }
 
 function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
+    Test-FrontierUniqueEntries $Archive
     $files=@($Archive.Entries | Where-Object { $_.Length -gt 0 })
     $names=@($files.FullName)
     $indices=@($files | Where-Object { $_.FullName -match '\.(pak|utoc)$' })
@@ -99,13 +139,12 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
     # UE development builds normally leave filenames visible in PAK and IoStore
     # directory indices. These hints are not a substitute for loading each level.
     $pending=@('Campaign.json','MapOne.umap','RedArsenal.umap','Arsenal.json','MapOne.json','Pilots.json',
-               'Media.json','ColonyRoutes.bin','Guide.bin','Field.bin','Kestrel.bin','RigWeapons.bin')
-    $pending+=@(0..47 | ForEach-Object { '{0:00}.bin' -f $_ })
+               'Media.json','ColonyRoutes.bin','Kestrel.bin','RigWeapons.bin')
     $pending+=@(2..15 | ForEach-Object { 'Colony{0:00}.bin' -f $_ })
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
     $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })
     $pending+='Gunshots.bin'
-    $mediaNames=@($tracks+$cards | ForEach-Object { [IO.Path]::GetFileName($_) })
+    $mediaNames=@($tracks+$cards+$fauna | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object -Unique)
     $pending+=$mediaNames
     $pending+=@('RobotoRegular.ufont','RobotoBold.ufont','Roboto.uasset')
     $expectedCount=$pending.Count
@@ -135,13 +174,15 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
         } finally { $stream.Dispose() }
     }
     if ($pending.Count) { throw "Required names not confirmed in UE development containers: $($pending -join ', ')" }
-    else { Write-Output "Found all $expectedCount required campaign, audio, mode art and font filenames in embedded content." }
+    else { Write-Output "Found all $expectedCount distinct campaign, audio, fauna, mode art and font filenames in embedded content." }
     if ($UnrealRoot) { Test-FrontierOfflineMedia $Archive }
+    else { Write-Output 'Filename hints only. Supply -UnrealRoot on the build machine to verify exact media and fauna paths and bytes.' }
     Write-Output "OBB files=$($files.Count) PAK/UTOC containers=$($indices.Count)"
 }
 
 $zip=[IO.Compression.ZipFile]::OpenRead($Apk)
 try {
+    Test-FrontierUniqueEntries $zip
     foreach ($name in 'AndroidManifest.xml','classes.dex','lib/arm64-v8a/libUnreal.so','assets/main.obb.png') {
         $entries=@($zip.Entries | Where-Object { $_.FullName -ceq $name })
         if ($entries.Count -ne 1 -or $entries[0].Length -le 0) { throw "Missing, empty or duplicate entry: $name" }

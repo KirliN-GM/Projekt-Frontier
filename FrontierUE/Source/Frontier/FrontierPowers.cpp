@@ -89,11 +89,12 @@ bool FFrontierSquadTest::RunTest(const FString&)
     TestFalse(TEXT("Drone radius capped"),InsideField(3,601.*601.,0.));
     TestFalse(TEXT("Assault does not project an aura"),InsideField(1,0.,0.));
     TestEqual(TEXT("Healing uses target maximum"),Heal(50.f,200.f,1.f),56.f);
-    TestEqual(TEXT("Medic moving with pump"),HealSelf(50.f,200.f,1.f),58.f);
+    TestEqual(TEXT("Medic moving with pump"),HealSelf(50.f,200.f,1.f),62.f);
+    TestEqual(TEXT("Full self pulse restores 48 percent"),HealSelf(10.f,100.f,8.f),58.f);
     TestEqual(TEXT("No pump after death"),HealSelf(0.f,200.f,1.f),0.f);
     TestEqual(TEXT("Cap pump"),HealSelf(99.f,100.f,1.f),100.f);
-    TestEqual(TEXT("No self MVP"),FrontierAidCredit::AlliedHealing(50.f,54.f,100.f,1.f),0.f);
-    TestEqual(TEXT("Team MVP after own final pulse"),FrontierAidCredit::AlliedHealing(50.f,53.5f,100.f,.5f),1.5f);
+    TestEqual(TEXT("No self MVP"),FrontierAidCredit::AlliedHealing(50.f,56.f,100.f,1.f),0.f);
+    TestEqual(TEXT("Team MVP after own final pulse"),FrontierAidCredit::AlliedHealing(50.f,54.5f,100.f,.5f),1.5f);
     TestEqual(TEXT("No resurrection"),Heal(0.f,120.f,1.f),0.f);
     TestEqual(TEXT("No overheal"),Heal(119.f,120.f,1.f),120.f);
     TestEqual(TEXT("Protected ally"),Defence(0,false,true),.75f);

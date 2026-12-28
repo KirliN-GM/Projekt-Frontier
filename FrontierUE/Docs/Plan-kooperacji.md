@@ -1,6 +1,6 @@
 # Project Frontier · plan kooperacji
 
-Aktualizacja z 27.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
+Aktualizacja z 28.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
 
 ## A · Reguły i architektura
 
@@ -17,8 +17,8 @@ Aktualizacja z 27.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 7 | Kompleksowy balans sześciu klas | 86% | 1000 par na każdą kombinację mapy i klasy, dwa poziomy wyposażenia, dwa tryby celowania, zapasy, próby drużynowe i 15 pełnych tras w UE. Do sprawdzenia trudność późnych bossów w większej liczbie pełnych tras i użycie szarży Tytana. |
-| 8 | Optymalizacja mobilna | 35% | Skorygowano przesunięcie dotyku i obsługę krótkich naciśnięć. Sprawdzono mobilny interfejs UE i dobór szczegółowości modeli z bliskiej kamery. Pozostaje natywny Android oraz pomiary czasu klatek, pamięci, baterii i temperatury przez 20 minut. |
+| 7 | Kompleksowy balans sześciu klas | 95% | W UE 90/90 pełnych tras, 18/18 dodatkowych prób z gorszym celowaniem i 80 szarż Tytana w głównej serii. Sparowane próby z wyposażeniem i apteczkami potwierdziły role. Pozostaje weryfikacja z ludźmi, m.in. składy bez wsparcia i dominacja Tarana w zwarciu. |
+| 8 | Optymalizacja mobilna | 60% | Zmniejszono koszt animacji. W 12 przebiegach Windows zmierzono czasy klatek, CPU, GPU, pamięć i zapis. Nadal brakuje 20-minutowych sesji na słabszym i mocniejszym Androidzie, temperatury, zużycia energii i profilowania zacięć na urządzeniach. |
 
 ## C · Multiplayer
 
@@ -32,12 +32,29 @@ Aktualizacja z 27.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 
 ## B7 · balans, dotyk i przeciwnicy
 
-Wariant z większą presją obnażył problem Medyka. Po wyjściu z pola tracił całe leczenie własne. Od teraz jego umiejętność leczy go również w ruchu, bez podwójnego leczenia w środku pola. Przy niezmienionych obrażeniach uzyskał 99,4 DPS i 0,461 zgonu na próbę wobec 121,6 DPS i 0,801 zgonu u Tytana. Nie przeliczamy wyników na progi obowiązkowe dla graczy. Poziomy trudności w modelu i w grze wymagają dalszej kalibracji.
+W pełnych trasach Medyk ginął częściej od Tytana, mimo przewagi w symulacji. Podniesienie osobistego leczenia z 4 do 6% maksymalnego HP na sekundę zmieniło wynik Medyka z 7 zgonów do 2 na 15 tras. Tytan również zginął dwa razy. Przy większej presji w modelu przewaga Medyka jest wyraźna, ale w zwykłym modelu zginął zaledwie 2 razy na 15 000 prób. Trzeba sprawdzić, czy sprawny gracz nie będzie zbyt samowystarczalny. Leczenie drużyny, obrażenia i ochrona pozostałych klas pozostają bez zmian.
 
-- [Wyniki klas, map i zespołów](B7-Balance.md) obejmują również drugi zestaw losowań i scenariusz zwiększonego narażenia na ogień.
-- [Pełne trasy i HUD w grze](Proby-B7.md) pokazują sześć śmierci na arenach, 60 małych i 12 dużych apteczek. Pasek u góry pokazuje cel i jego pancerz. Oddzielny test C9 z dwoma procesami potwierdził panel celu fali.
+- [Wyniki klas i drużyn](B7-Balance.md), [zwiększona presja](B7-Presja.md), [powtarzalność](B7-Powtarzalnosc.md) i [zasięg broni](B7-Zasieg.md). Wyniki drużyn pochodzą z modelu.
+- [90 pełnych tras](B7-Przejscia.md) i [18 porównań z zaburzonym celowaniem](B7-Pozne-mapy.md) w UE. Wszystkie 16 zgonów w serii głównej nastąpiło na arenie. Zużyto 348 małych i 55 dużych apteczek. Pierwsze próby Tytana na mapach 1 i 2 blokowały osłony. Bot uwzględnia teraz tor strzału i szuka nowego stanowiska po 6 sekundach bez trafienia. W pilotażowej serii zakłóceń 15 z 18 logów zawierało odrzucone polecenia. Po ograniczeniu wychylenia osi bota powtórzono wszystkie 18 prób. Walidacja ruchu graczy pozostała bez zmian.
+- [Wcześniejszy test HUD](Proby-B7.md) dokumentuje widok celu i pancerza. Wyniki starszych tras pochodzą sprzed korekty samoleczenia.
 - [Testy dotyku](Dotyk-B7.md) obejmują 123 rodzaje akcji mobilnego menu, w tym PIN i potwierdzenie wyjścia, oraz dodatkowe zdarzenia w misji.
 - [Modele i bestiariusz](Modele-B7.md) obejmują 48 modeli i 47 aktywnych kart. Sześć nowych wariantów zachowuje ataki i tabelę nagród swoich rodzin. Archiwalna mapa 16 pozostaje wyłączona.
+
+## B8 · mobilna ścieżka renderowania
+
+28 grudnia 2026 r. [Raport porównawczy](B8-Pomiary.md) obejmuje sześć par uruchomień ze stałym krokiem symulacji. [Pomiar telefonu](B8-Android.md) ma osobną procedurę. W tej serii nie podłączano ani nie odpytywano urządzeń.
+
+- Modele w ruchu aktualizują położenie w każdej klatce. Animację szkieletu przeciwnika obliczamy od 8 do 24 razy na sekundę zależnie od odległości, stanu i znaczenia. Początek trafienia oraz zmiana fazy ataku wymuszają przeliczenie. Dwa miejsca na pełną geometrię żywych celów mają pierwszeństwo dla bossa i obiektów zajmujących dużą część obrazu. W zbliżeniu potwierdzono 84 514 trójkątów u przeciwnika i 125 038 oraz 125 242 u bossów map 4 i 15.
+- Przy 60 Hz P95 w tłumie spadło z 11,24 do 6,50 ms, a podczas zbliżenia na bossa z 16,91 do 9,08 ms. Dla lądowania P95 wzrosło o około 0,1 ms. Przy jednoczesnym pojawieniu się 24 modeli najdłuższa klatka po zmianach trwała 51,32 ms. Jeden z zapisów apteczki zajął 31,50 ms. Nie należy rozluźniać zabezpieczeń zapisu. Do sprawdzenia na urządzeniu pozostają stopniowe przygotowanie modeli i czas zapisu dziennika.
+- W UE przeszły 44 testy automatyczne, opcjonalny import pominięto. Ponowiono 12 testów walki i wsparcia na mapach 1, 4 i 15 oraz sześć uruchomień z zakłóceniem zapisu kariery. Osiem przebiegów interfejsu dotykowego Slate obejmowało 1611 dotknięć, w tym statek, kooperację i lobby z PIN. To testy Windows.
+- Po zmianach B8 ponownie rozegrano mapę 15 wszystkimi klasami. W 6 z 6 przypadków zapis przebiegu symulacji, statystyki walki i końcowy raport trasy były identyczne z wynikiem B7. To porównanie reguł gry bez pomiaru czasu renderowania.
+- Odtworzenie pomiarów w PowerShell 7 z katalogu projektu wymaga wersji Windows Development. Uruchom `./Tools/MeasureB8.ps1 -Output ./Saved/NowyPomiar`, następnie `./Tools/Report-B8.ps1 -InputPath ./Saved/NowyPomiar -OutputFile ./Saved/Wyniki.md`. Dla następnego przebiegu wybierz wolny katalog.
+
+## Android 0.1.6 · wersja 7
+
+Pakiet testowy Development ARM64 w `Builds/Android/Frontier.apk` ma 499 917 926 bajtów. Suma SHA-256 wynosi `8DC68EC9A356B98FF3A10911DAEBAA3B531BA9230C757260F410AF60D41AEA21`. Pakiet `com.kirlingm.frontier` zachowuje certyfikat wersji 6. Zweryfikowano podpis, wyrównanie 16 KiB, numer wersji, zasoby wbudowane w APK i zgodność zbudowanej biblioteki ARM64.
+
+W indeksie PAK poprzedniego instalatora 0.1.5 nie było plików Fauna. Wersja 7 zawiera 48 modeli, siatki polowe i atlas bestiariusza. Wszystkie 50 plików, 10 utworów i cztery grafiki menu porównano bajtowo ze źródłem. Dwa archiwalne pliki bestiariusza pominięto przy pakowaniu. Rozmiar APK wzrósł o 40 158 224 bajty. Nie instalowano gry na urządzeniu ani w emulatorze.
 
 ## Menu i muzyka offline
 

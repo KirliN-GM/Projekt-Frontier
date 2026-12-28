@@ -326,6 +326,9 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
     void InspectFlight(bool Pickup,float Elapsed,float Duration);
     int32 TestCaptures=0, TestBossFrames=0;
+    TArray<FFrontierCreature> PerfCrowd;
+    float PerfTime=0;
+    int32 PerfKits=0;
     bool bTestRetried=false;
     TSharedPtr<struct FFrontierRoute> TestRoute;
     void DriveRoute(FFrontierIntent& Input);

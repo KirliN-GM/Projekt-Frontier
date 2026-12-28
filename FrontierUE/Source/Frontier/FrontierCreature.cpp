@@ -1,4 +1,5 @@
 #include "FrontierCreature.h"
+#include "FrontierCreatureMetrics.h"
 #include "FrontierEncounterRules.h"
 #include "GameFramework/PlayerController.h"
 #include "Async/Async.h"
@@ -50,6 +51,7 @@ namespace FrontierCreature
     };
     struct FSkin
     {
+        double DecodeMs=0;
         TArray<FCorner> Bind;
         TArray<FBoundVector> Points,Normals;
         TArray<FPaint> Palette;
@@ -194,6 +196,7 @@ namespace FrontierCreature
     using FDetail=TSharedPtr<const FSkin>;
     FDetail ReadDetail(int32 Index,const FSkin& Rig)
     {
+        const double Started=FrontierCreatureMetrics::Recording()?FPlatformTime::Seconds():0.;
         FReader Data;
         const auto Path=FPaths::ProjectContentDir()/FString::Printf(TEXT("FrontierData/Fauna/%02d.bin"),Index);
         const int64 Length=IFileManager::Get().FileSize(*Path);
@@ -205,40 +208,124 @@ namespace FrontierCreature
             UE_LOG(LogTemp,Warning,TEXT("FRONTIER_CREATURE invalid close model %d, using field mesh"),Index);
             return {};
         }
+        if(FrontierCreatureMetrics::Recording()) Item->DecodeMs=(FPlatformTime::Seconds()-Started)*1000.;
         return Item;
     }
 
     // Only one disk/decoder task at once. Keep the field mesh animated while waiting.
     // The short hot list never evicts the mesh of a visible actor (shared ownership).
-    FDetail Near(int32 Index)
+    struct FDetailCache
     {
-        check(IsInGameThread());
         struct FHot {int32 Id;FDetail Data;};
-        static TArray<FHot> Cache;
-        static TFuture<FDetail> Pending;
-        static int32 Loading=INDEX_NONE;
-        static bool Missing[Count]={};
-        static TWeakPtr<const FSkin> Resident[Count];
-        if(Pending.IsValid() && Pending.IsReady())
+        TArray<FHot> Cache;
+        TFuture<FDetail> Pending;
+        int32 Loading=INDEX_NONE;
+        bool Missing[Count]={};
+        TWeakPtr<const FSkin> Resident[Count];
+
+        void Complete()
         {
+            if(!Pending.IsValid() || !Pending.IsReady()) return;
             FDetail Loaded=Pending.Get();
             Pending=TFuture<FDetail>();
             if(Loaded)
             {
+                if(FrontierCreatureMetrics::Recording()) FrontierCreatureMetrics::Current().DecodeMs+=Loaded->DecodeMs;
                 Resident[Loading]=Loaded;
                 if(Cache.Num()>=(FrontierMobile::Enabled()?2:4)) Cache.RemoveAt(0);
                 Cache.Add(FHot{Loading,Loaded});
             }
             else Missing[Loading]=true;
         }
-        if(FDetail Data=Resident[Index].Pin()) return Data;
-        if(!Pending.IsValid() && !Missing[Index])
+        FDetail Near(int32 Index)
         {
-            Loading=Index;
-            const FSkin* Rig=Get(Index);
-            Pending=Async(EAsyncExecution::ThreadPool,[Index,Rig]{return ReadDetail(Index,*Rig);});
+            Complete();
+            if(FDetail Data=Resident[Index].Pin()) return Data;
+            if(!Pending.IsValid() && !Missing[Index])
+            {
+                Loading=Index;
+                const FSkin* Rig=Get(Index);
+                Pending=Async(EAsyncExecution::ThreadPool,[Index,Rig]{return ReadDetail(Index,*Rig);});
+            }
+            return {};
         }
-        return {};
+    };
+    FDetailCache& Details()
+    {
+        check(IsInGameThread());
+        static FDetailCache State;
+        return State;
+    }
+
+    bool MobileBudget()
+    {
+        return FrontierMobile::Enabled() && !FrontierCreatureMetrics::Baseline();
+    }
+
+    // Use the previous frame's winners so actor iteration order cannot oscillate
+    // the two mobile high-detail slots. Tie breaks favour the current occupant.
+    // No actor references survive the frame, just component IDs for arbitration.
+    struct FSelection
+    {
+        struct FCandidate { uint32 Id=MAX_uint32; double Score=DBL_MAX; };
+        FCandidate Best[2];
+        uint32 Chosen[2]={MAX_uint32,MAX_uint32};
+        uint64 Frame=0;
+        bool Submit(uint64 Now,uint32 Id,double DistanceRatioSq,bool Boss)
+        {
+            if(Frame!=Now)
+            {
+                for(int32 I=0;I<2;++I)
+                {
+                    // A suspended world can skip an arbitrary number of
+                    // render frames. Keep the prior selection across a pause.
+                    Chosen[I]=Best[I].Id;
+                    Best[I]=FCandidate{};
+                }
+                Frame=Now;
+            }
+            const bool Selected=Chosen[0]==Id || Chosen[1]==Id;
+            const FCandidate Slot{Id,DistanceRatioSq*(Selected?.64:1.)-(Boss?4.:0.)};
+            if(Slot.Score<Best[0].Score)
+            {
+                if(Best[0].Id!=Id) Best[1]=Best[0];
+                Best[0]=Slot;
+            }
+            else if(Slot.Score<Best[1].Score && Best[0].Id!=Id) Best[1]=Slot;
+            return Selected;
+        }
+    };
+    bool InCloseSet(UWorld* World,uint32 Id,double DistanceRatioSq,bool Boss)
+    {
+        check(IsInGameThread());
+        // Keep simultaneous local worlds (including PIE) independent.
+        struct FCamera { TWeakObjectPtr<UWorld> Key; FSelection Selection; };
+        static TArray<FCamera> Views;
+        for(int32 I=Views.Num()-1;I>=0;--I)
+        {
+            if(Views[I].Key==World)
+                return Views[I].Selection.Submit(GFrameCounter,Id,DistanceRatioSq,Boss);
+            if(!Views[I].Key.IsValid()) Views.RemoveAtSwap(I);
+        }
+        auto& View=Views.AddDefaulted_GetRef();
+        View.Key=World;
+        return View.Selection.Submit(GFrameCounter,Id,DistanceRatioSq,Boss);
+    }
+
+    // Spread work across absolute-time slots, not "one every N frames".
+    // A 24 Hz pose track must also run at 24 Hz on a 30 Hz display.
+    bool Due(float Time,float Last,uint32 Id,int32 Rate)
+    {
+        if(Time<Last || Time-Last>=1.f/Rate) return true;
+        const float Shift=float((Id*2654435761u)>>16)/65536.f;
+        return FMath::FloorToInt(Time*Rate+Shift)>FMath::FloorToInt(Last*Rate+Shift);
+    }
+    int32 RateFor(float Interval,bool Priority,bool Idle,bool Responding)
+    {
+        if(Responding) return 24;
+        if(Idle) return Priority?12:9;
+        if(Priority) return 24;
+        return Interval>=.12f?8:Interval>=.09f?10:Interval>=.06f?15:18;
     }
 
     // Only on the game thread. The procedural component copies its dynamic
@@ -265,6 +352,7 @@ namespace FrontierCreature
         void Skin(UProceduralMeshComponent& Mesh,const FSkin& Rig,float Idle,float Phase,float Move,
                   float Warn,float Snap,float Hit,float Fall,bool Create,FVector3f Bend,bool Cold)
         {
+            const double Started=FrontierCreatureMetrics::Recording()?FPlatformTime::Seconds():0.;
             FTransform3f Joints[Capacity];
             const float Angle=Bend.Size();
             const FVector3f Axis=FVector3f::CrossProduct(FVector3f::UpVector,Bend).GetSafeNormal();
@@ -282,12 +370,10 @@ namespace FrontierCreature
             for(int32 I=0;I<Rig.Bones;++I)
             {
                 auto& J=Joints[I];
-#if PLATFORM_ANDROID
                 // Idle and full stride need just one of the two animation tracks.
-                if(Move==0.f) J=Sample(I,0,Idle);
-                else if(Move==1.f) J=Sample(I,Loop,Phase);
+                if(FrontierMobile::Enabled() && Move==0.f) J=Sample(I,0,Idle);
+                else if(FrontierMobile::Enabled() && Move==1.f) J=Sample(I,Loop,Phase);
                 else
-#endif
                 {
                     J.Blend(Sample(I,0,Idle),Sample(I,Loop,Phase),Move);
                 }
@@ -311,6 +397,17 @@ namespace FrontierCreature
                 Mesh.CreateMeshSection(0,P,Rig.Indices,N,DetailUV,Paint,{},false);
             }
             else Mesh.UpdateMeshSection(0,P,N,{},Paint,{});
+            if(FrontierCreatureMetrics::Recording())
+            {
+                auto& Frame=FrontierCreatureMetrics::Current();
+                Frame.SkinMs+=(FPlatformTime::Seconds()-Started)*1000.;
+                ++Frame.Skinned;
+                Frame.Created+=int32(Create);
+                Frame.Vertices+=Rig.Bind.Num();
+                Frame.Triangles+=Rig.Indices.Num()/3;
+                Frame.UploadBytes+=int64(Rig.Bind.Num())*int64(sizeof(FProcMeshVertex));
+                if(Create) Frame.UploadBytes+=int64(Rig.Indices.Num())*int64(sizeof(int32));
+            }
         }
 
         const TArray<FColor>& Expand(const FSkin& Rig,const FTransform3f* Joints,
@@ -382,6 +479,22 @@ namespace FrontierCreature
     }
 }
 
+void FrontierCreatureMetrics::CountDetail(FFrame& Result)
+{
+    const auto& State=FrontierCreature::Details();
+    Result.Pending=int32(State.Pending.IsValid());
+    Result.Cached=State.Cache.Num();
+    // Count each LOD0 once, even when shared between several active actors
+    // or when a displayed model has left the short cache.
+    for(const auto& Weak:State.Resident)
+    {
+        if(const auto Rig=Weak.Pin())
+            Result.SkinBytes+=int64(sizeof(FrontierCreature::FSkin)+Rig->Bind.GetAllocatedSize()+
+                Rig->Points.GetAllocatedSize()+Rig->Normals.GetAllocatedSize()+Rig->Palette.GetAllocatedSize()+
+                Rig->BaseColors.GetAllocatedSize()+Rig->Indices.GetAllocatedSize()+Rig->Poses.GetAllocatedSize());
+    }
+}
+
 bool FFrontierCreature::Available()
 {
     return FrontierCreature::Get(0)!=nullptr &&
@@ -404,6 +517,8 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     auto* Part=Mesh.Get();
     const bool NewActor=!Part || Model!=Index;
     const bool WasDetailed=Detail.IsValid();
+    const bool Budget=FrontierCreature::MobileBudget();
+    const bool Heavy=FrontierEncounters::IsBoss(Index);
     if(NewActor) Detail.Reset();
     if(auto* Controller=Owner.GetWorld()->GetFirstPlayerController())
     {
@@ -412,8 +527,12 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
         Controller->GetPlayerViewPoint(Eye,Rotation);
         const float NearPlane=Height*(FrontierMobile::Enabled()?2.1f:3.5f);
         const double DistanceSq=FVector::DistSquared(Eye,Feet+FVector(0,0,Height*.5));
-        if(DistanceSq>FMath::Square(NearPlane*1.28f)) Detail.Reset();
-        else if(!Detail && DistanceSq<FMath::Square(NearPlane)) Detail=FrontierCreature::Near(Index);
+        const double EnterSq=FMath::Square(NearPlane);
+        const bool Candidate=Detail?DistanceSq<=FMath::Square(NearPlane*1.28f):DistanceSq<EnterSq;
+        if(!Candidate || (Budget && (!Part || !FrontierCreature::InCloseSet(
+            Owner.GetWorld(),Part->GetUniqueID(),DistanceSq/EnterSq,FrontierEncounters::IsBossPage(Index)))))
+            Detail.Reset();
+        else if(!Detail) Detail=FrontierCreature::Details().Near(Index);
     }
     const bool Create=NewActor || (WasDetailed!=Detail.IsValid());
     if(Detail)Rig=Detail.Get();
@@ -438,14 +557,35 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     }
     const float Scale=Height/Rig->Height;
     Part->SetWorldTransform(FTransform(FRotator(0,Yaw,0),Feet,FVector(Scale)));
-#if PLATFORM_ANDROID
-    // Keep root motion, attack tells, damage and stagger at their original cadence.
-    // Only the breathing loop of an already stationary creature can wait.
-    if(Windup<=0 && Strike<=0 && Hit<=0 && Time-HitAt>.4f && Walk<.01f &&
-       Feet.Equals(LastFeet,.01) && Lean.IsNearlyZero(.01))
-        Interval=FMath::Max(Interval,.079f);
-#endif
-    if(!Create && Part->IsVisible() && Death<0 && Time-Last<Interval && HitAt<Last)return true;
+    const bool Idle=Windup<=0 && Strike<=0 && Hit<=0 && Time-HitAt>.4f && Walk<.01f &&
+        Feet.Equals(LastFeet,.01) && Lean.IsNearlyZero(.01);
+    const uint8 Cues=uint8((Windup>0?1:0) | (Strike>0?2:0) | (Hit>0?4:0));
+    const bool Reuse=!Create && Part->IsVisible() && Death<0 && Time>=Last;
+    bool Skip=false;
+    if(Reuse && Budget)
+    {
+        // Every motion, change of facing, hit onset, windup and strike edge
+        // is presented immediately; throttle only subsequent bone uploads.
+        const auto Rate=FrontierCreature::RateFor(Interval,Heavy||Detail.IsValid(),Idle,
+                                                   Cues!=0 || Time-HitAt<.30f);
+        Skip=Cues==LastCues && HitAt<=Last &&
+            !FrontierCreature::Due(Time,Last,Part->GetUniqueID(),Rate);
+    }
+    else if(Reuse)
+    {
+        if(FrontierMobile::Enabled() && Idle) Interval=FMath::Max(Interval,.079f);
+        Skip=Time-Last<Interval && HitAt<Last;
+    }
+    if(FrontierCreatureMetrics::Recording())
+    {
+        auto& Frame=FrontierCreatureMetrics::Current();
+        ++Frame.Draws;
+        Frame.Skipped+=int32(Skip);
+        Frame.VisibleDetail+=int32(Detail.IsValid());
+        Frame.DetailSkins+=int32(Detail.IsValid() && !Skip);
+    }
+    if(Skip)return true;
+    LastCues=Cues;
     if(NewActor || !Part->IsVisible() || Death>=0)
     {
         LastFeet=Feet;
@@ -508,10 +648,21 @@ void FFrontierCreature::Hide(float Time,bool Dead)
                 FVector(0,0,Drift.Height-Height*1.08*Fall.Sink));
             // Leave a static wreck for a moment, then sink it out of the scene
             // without re-skinning the entire mesh during the hold or cleanup.
-            if(Time-Last>=.028f && Last-Death<=(FrontierEncounters::IsBoss(Model)?1.18f:.74f))
+            const bool Heavy=FrontierEncounters::IsBoss(Model);
+            const float End=Heavy?1.18f:.74f;
+            const bool Update=FrontierCreature::MobileBudget()?
+                (Start || Age>=End || FrontierCreature::Due(Time,Last,Part->GetUniqueID(),(Heavy||Detail)?24:18)):
+                Time-Last>=.028f;
+            if(Update && Last-Death<End)
             {
                 Last=Time;
                 const FVector Local=Part->GetComponentQuat().UnrotateVector(Blow);
+                if(FrontierCreatureMetrics::Recording())
+                {
+                    auto& Frame=FrontierCreatureMetrics::Current();
+                    ++Frame.DeathSkins;
+                    Frame.DetailSkins+=int32(Detail.IsValid());
+                }
                 FrontierCreature::Scratch().Skin(*Part,*Rig,
                     Time*12+Model,Step,Walk,0,0,1-FMath::Min(1.f,Age*8),Fall.Drop,false,
                     FVector3f(Local)*Drift.Bend,Cold);
@@ -520,7 +671,7 @@ void FFrontierCreature::Hide(float Time,bool Dead)
         }
     }
     Part->SetVisibility(false);
-    if(Dead || Time-Last>2.f)
+    if(Dead || Time-Last>(Detail && FrontierCreature::MobileBudget()?.30f:2.f))
     {
         Part->DestroyComponent();
         Mesh.Reset();
@@ -538,6 +689,44 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierEnemyBudget,"Frontier.Data.EnemyBudget
 bool FFrontierEnemyBudget::RunTest(const FString&)
 {
     using namespace FrontierCreature;
+    for(int32 DisplayRate:{30,60,90,120})
+    {
+        for(int32 Rate:{8,9,10,12,15,18,24})
+        {
+            for(uint32 Id=0;Id<32;++Id)
+            {
+                float Latest=0;
+                int32 Counted=0;
+                bool Late=false;
+                for(int32 Tick=1;Tick<=4*DisplayRate;++Tick)
+                {
+                    const float Current=float(Tick)/float(DisplayRate);
+                    Late|=Current-Latest>1.f/Rate+1.f/DisplayRate+.0001f;
+                    if(Due(Current,Latest,Id,Rate)) { ++Counted; Latest=Current; }
+                }
+                if(Late || Counted!=4*Rate)
+                {
+                    AddError(FString::Printf(TEXT("Pose rate %d Hz display %d Hz got %d late=%d"),Rate,DisplayRate,Counted,int32(Late)));
+                    return false;
+                }
+            }
+        }
+    }
+    FSelection Slots;
+    Slots.Submit(1,10,.4,false);
+    Slots.Submit(1,20,.5,false);
+    Slots.Submit(1,30,.8,true);
+    TestTrue(TEXT("Close boss wins a detail slot"),Slots.Submit(2,30,1.1,true));
+    TestFalse(TEXT("Crowd cannot take a third slot"),Slots.Submit(2,20,.38,false));
+    TestTrue(TEXT("Closest non-boss wins second slot"),Slots.Submit(2,10,.4,false));
+    TestTrue(TEXT("Small range change does not cause flicker"),Slots.Submit(3,10,.4,false));
+    TestFalse(TEXT("Ordering does not affect the current frame"),Slots.Submit(3,20,.1,false));
+    TestTrue(TEXT("Clearly closer model wins after one frame"),Slots.Submit(4,20,.1,false));
+    TestTrue(TEXT("No forced re-creation after a pause"),Slots.Submit(400,20,.1,false));
+    TestTrue(TEXT("Clock reset immediately refreshes the pose"),Due(0,20,1,24));
+    TestTrue(TEXT("Motion between 18 and 24 Hz, urgent cues override distance"),
+             RateFor(0,false,false,false)==18 && RateFor(0,true,false,false)==24 &&
+             RateFor(.13f,false,false,true)==24 && RateFor(.13f,false,false,false)==8);
     // Independent flat reference from the original asset. Exercise the old
     // mobile fast path as well, so plain walking isn't charged for tinting.
     struct FFlat

@@ -272,7 +272,7 @@ module.exports=function report({out,seed,samples,teams,campaign,fields,rows,buil
     if(!legacy){
         line('## Reguła leczenia Medyka');
         line();
-        line('W czasie działania umiejętności Medyk odzyskuje 4% swojego maksymalnego HP na sekundę również po wyjściu z pola. Przez 8 sekund daje to do 32% HP. Sojusznicy nadal otrzymują 3% na sekundę w promieniu 3,5 m. Po śmierci leczenie ustaje. Nie zwiększono obrażeń Medyka.');
+        line('W czasie działania umiejętności Medyk odzyskuje 6% swojego maksymalnego HP na sekundę również po wyjściu z pola. Przez 8 sekund daje to do 48% HP. Sojusznicy nadal otrzymują 3% na sekundę w promieniu 3,5 m. Po śmierci leczenie ustaje. Nie zwiększono obrażeń Medyka.');
         line();
     }
     const compareOld=!legacy&&!exposed&&process.env.B7_LEGACY_DIR;

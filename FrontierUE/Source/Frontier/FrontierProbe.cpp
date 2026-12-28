@@ -2,6 +2,10 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierRoute.h"
+#include "FrontierTactics.h"
+#include "FrontierCreatureMetrics.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+#include "Engine/World.h"
 #include "FrontierMobile.h"
 #include "FrontierCareer.h"
 #include "UnrealClient.h"
@@ -12,6 +16,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
+CSV_DEFINE_CATEGORY(FrontierB8,true);
 namespace
 {
     void CaptureScene(int32 Id,const TCHAR* Caption)
@@ -23,6 +28,10 @@ namespace
 }
 void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
 {
+    if(bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierPerfQA")))
+    {
+        CSV_CUSTOM_STAT(FrontierB8,Phase,1,ECsvCustomStatOp::Set);
+    }
     if (!FParse::Param(FCommandLine::Get(),TEXT("FrontierVisual"))) return;
     const float Times[]={1.65f,3.52f,4.90f,Duration-(Pickup?1.6f:.5f)};
     const int32 Index=TestCaptures-(Pickup?4:0);
@@ -36,6 +45,11 @@ void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
 void AFrontierPilot::InspectFrame()
 {
     ++FrameIndex;
+    if (bCheckRun && FrontierMobile::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("FrontierPerfQA")))
+    {
+#include "FrontierPerf.inl"
+        return;
+    }
     // Development fixture only. No button or input command is injected here.
     if (bCheckRun && FrontierMobile::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("FrontierVitalsQA")))
     {
@@ -111,12 +125,18 @@ void AFrontierPilot::InspectFrame()
                 PilotGear->Life<=Max*.30f && !Trial.LargeUsed?2:INDEX_NONE;
             if(Slot!=INDEX_NONE)
             {
+                const float BeforeAid=PilotGear->Life;
                 if (!Career->UseKit(Slot,PilotGear->Life,Max))
                 {
                     UE_LOG(LogTemp,Error,TEXT("FRONTIER_KIT_TRIAL use failed"));
                 }
-                else if(Slot==2) ++Trial.LargeUsed;
-                else ++Trial.SmallUsed;
+                else
+                {
+                    if(Slot==2) ++Trial.LargeUsed;
+                    else ++Trial.SmallUsed;
+                    Trial.KitHP+=PilotGear->Life-BeforeAid;
+                    if(Shared->bCheckpoint && Trial.BossSeconds<0) ++Trial.BossKits;
+                }
             }
         }
 #include "FrontierRouteAudit.inl"

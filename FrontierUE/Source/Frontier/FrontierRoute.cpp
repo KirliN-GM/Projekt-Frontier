@@ -1,6 +1,8 @@
 #include "FrontierRoute.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierGame.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Engine/World.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -186,6 +188,23 @@ namespace FrontierRoute
     }
 }
 
+// Only ask for a ground charge over traversable floor. Independently sweep
+// the same corridor again on each charge step when auditing the actual path.
+bool FFrontierRoute::ClearRush(AFrontierPilot& Pilot,const FVector& Here,const FVector& Entry,double Length) const
+{
+    if(!Entry.IsNormalized() || Length<=0. || Length>1000.1) return false;
+    FrontierRoute::FSurvey Survey(Pilot,1.f);
+    FVector From=Here;
+    const int32 Count=FMath::CeilToInt(Length/32.);
+    for(int32 I=1;I<=Count;++I)
+    {
+        FVector To=Here+Entry*(Length*I/Count);
+        if(!Survey.Step(From,To) || FMath::Abs(To.Z-From.Z)>12.) return false;
+        From=To;
+    }
+    return true;
+}
+
 // Steering and target selection only. This probe cannot move the capsule, deal
 // damage, grant health, mark objectives complete, or change encounter state.
 void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
@@ -212,6 +231,8 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
     };
     Fire=false;
     Power=false;
+    Run.RushStep=IsRushing();
+    Run.RushStart=Here;
     // The first WorldFx.Tick installs physical cover after the input phase.
     // Wait a frame so the very first route search already sees those boxes.
     if (FrameIndex==0) return;
@@ -233,6 +254,47 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
             else if (Gap<550) Move=-Aim*.6;
             if (Gap<Reach+320) Move+=FVector(-Aim.Y,Aim.X,0)*((FrameIndex/84)%2?.68:-.68);
             Fire=true;
+            if(Run.AidTrial>=0)
+            {
+                // A lateral rush can leave both combatants on opposite sides
+                // of a pillar. If a full reload has passed without a hit,
+                // leave the strafe loop and walk around cover to reacquire.
+                const float Pool=Shared->bShip ?
+                    Shared->Patrol.Guards.Last().HP.Life+Shared->Patrol.Guards.Last().HP.Armor :
+                    Shared->Duel.HP+Shared->Duel.Armor;
+                Run.BossDryFrames=Pool==Run.PreviousBossPool ? Run.BossDryFrames+1 : 0;
+                Run.PreviousBossPool=Pool;
+                if(Run.BossDryFrames>=180 && !Run.RushStep)
+                {
+                    if(Run.BossDryFrames==180)
+                        UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE reacquire map=%d role=%d frame=%d"),Shared->MapId,RoleIndex,FrameIndex);
+                    Approach(Boss,900,180.);
+                    FVector Exposed;
+                    if(FrontierRoute::GuardShot(*GetWorld(),Sight,Origin,Boss,Kit.Range*100.,Exposed))
+                        Target=Exposed;
+                }
+            }
+            // Titan rush follows the movement stick, not the reticle.
+            // Restrict the test to a sealed fight: don't outrun a console,
+            // captain or other mission objective. Favour contact, otherwise
+            // reposition with a lateral charge and fire under the shield.
+            if(RoleIndex==4 && Run.AidTrial>=0 && CanActivatePower() &&
+                GetCharacterMovement()->IsMovingOnGround() && Gap<1650. && Gap>1. && Visible(Target))
+            {
+                for(double Angle:{0.,35.,-35.,65.,-65.,90.,-90.})
+                {
+                    const FVector Along=Aim.RotateAngleAxis(Angle,FVector::UpVector);
+                    const FVector End=Here+Along*1000.;
+                    if(FVector::Dist2D(End,Boss)<330. || FVector::Dist2D(End,Boss)>1650. ||
+                       (Shared->bShip ? !Shared->Patrol.CanRushTo(Here,End) || End.Y<=FrontierShip::Depths[3]+100. :
+                           End.X<=Campaign.Gate.X+100.) ||
+                       !Run.ClearRush(*this,Here,Along,1000.)) continue;
+                    Run.SurveyHeading=Along;
+                    Run.RushStep=Power=true;
+                    Move=Along;
+                    break;
+                }
+            }
         }
     }
     else if (Shared->bShip)
@@ -246,9 +308,33 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
         {
             const auto& G=Shared->Patrol.Guards[I];
             if (G.Post.Sector!=Sector || !G.Alive()) continue;
-            const FVector Point=G.Location+FVector(0,0,105);
+            FVector Point=G.Location+FVector(0,0,105);
+            bool Clear=Visible(Point);
+            if(Run.AidTrial>=0)
+            {
+                // The ship bot stops walking as soon as it can shoot. Over
+                // railings a clear reticle can leave a long muzzle buried in
+                // cover. Check the same three paths as FFrontierHit::Select
+                // before stopping. The actual shot still goes through Trace.
+                const auto Body=Shared->Patrol.AimTarget(I,Sector);
+                Clear=false;
+                for(double Height:{105.,145.,64.,32.})
+                {
+                    const FVector Candidate=G.Location+FVector(0,0,Height);
+                    if(!Visible(Candidate)) continue;
+                    const auto Ray=(Candidate-Origin).GetSafeNormal();
+                    const double Distance=Body.Contact(Origin,Ray,Kit.Range*100.);
+                    if(Distance<0.) continue;
+                    const FVector Muzzle=Origin+Ray.Rotation().RotateVector(Kit.Muzzle-FVector(0,0,123));
+                    const FVector Contact=Origin+Ray*Distance;
+                    if(GetWorld()->LineTraceTestByChannel(Origin,Muzzle,ECC_Visibility,Sight) ||
+                       GetWorld()->LineTraceTestByChannel(Muzzle,Contact,ECC_Visibility,Sight)) continue;
+                    Point=Candidate;
+                    Clear=true;
+                    break;
+                }
+            }
             const double D=FVector::DistSquared(Here,Point);
-            const bool Clear=Visible(Point);
             if ((Found && !Clear) || (Found==Clear && D>=Near)) continue;
             Found=Clear;
             Best=I;
@@ -343,7 +429,30 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
     const FVector Forward=Input.DirectAim?FRotator(0,Input.Yaw,0).Vector():GetActorForwardVector();
     Input.Forward=FVector::DotProduct(Forward,Move);
     Input.Right=FVector::DotProduct(FVector(-Forward.Y,Forward.X,0),Move);
-    Power=RoleIndex!=4 && PilotGear->PowerCooldown<=0 && PilotGear->PowerLeft<=0 &&
-          ((RoleIndex==2 && PilotGear->Life<Kit.HP*.88f) || (RoleIndex!=2 && Fire));
+    if(RoleIndex!=4)
+        Power=PilotGear->PowerCooldown<=0 && PilotGear->PowerLeft<=0 &&
+              ((RoleIndex==2 && PilotGear->Life<Kit.HP*.88f) || (RoleIndex!=2 && Fire));
+    // Alternate verification policy. Lose the target for 0.6s every 3s,
+    // then track with a small angular error. Keep movement and charges
+    // in the original world directions. No changes to damage or time.
+    static const bool Hesitate=FParse::Param(FCommandLine::Get(),TEXT("FrontierPressureQA"));
+    if(Hesitate && bCheckRun && Shared->bCheckpoint && Run.AidTrial==1 && Fire && Input.DirectAim)
+    {
+        if(FrameIndex%90<18)
+        {
+            if(FrameIndex%90==0) UE_LOG(LogTemp,Display,TEXT("FRONTIER_PRESSURE pause frame=%d"),FrameIndex);
+            Fire=false;
+        }
+        const float Error=3.5f*FMath::Sin(float(FrameIndex)*.113f);
+        Input.Yaw=FRotator::NormalizeAxis(Input.Yaw+Error);
+        const FVector Axis=FRotator(0,Input.Yaw,0).Vector();
+        const double Along=FVector::DotProduct(Axis,Move);
+        const double Across=FVector::DotProduct(FVector(-Axis.Y,Axis.X,0),Move);
+        // Changing the aim can rotate a diagonal stick onto a single axis.
+        // Keep the intended travel direction without exceeding legal inputs.
+        const double Scale=FMath::Max3(1.,FMath::Abs(Along),FMath::Abs(Across));
+        Input.Forward=float(Along/Scale);
+        Input.Right=float(Across/Scale);
+    }
 }
 #endif

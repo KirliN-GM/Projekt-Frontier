@@ -535,8 +535,8 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     TestEqual(TEXT("Heavy boost duration"),Data.Classes[4].Duration,6.f);
     TestEqual(TEXT("Medic recharge"),Data.Classes[2].Cooldown,26.f);
     TestEqual(TEXT("Technician solo HP"),Data.Classes[3].HP,140.f);
-    TestTrue(TEXT("Medic suit heals 32% over eight seconds"),
-        FMath::IsNearlyEqual(Data.Classes[2].Duration*FrontierBalance::MedicSelfPerSecond,.32f));
+    TestTrue(TEXT("Medic suit heals 48% over eight seconds"),
+        FMath::IsNearlyEqual(Data.Classes[2].Duration*FrontierBalance::MedicSelfPerSecond,.48f));
     TestTrue(TEXT("Medic field heals allies for 24% over eight seconds"),
         FMath::IsNearlyEqual(Data.Classes[2].Duration*FrontierBalance::MedicHealPerSecond,.24f));
     TestEqual(TEXT("Pilot weapon"), Data.Classes[4].Weapon, FString(TEXT("Cyclone")));
