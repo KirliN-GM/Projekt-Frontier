@@ -309,6 +309,10 @@ struct Run
         const auto& p=a[owner];
         if(!p.alive() || p.active<=0 || !a[recipient].alive() || (owner!=recipient && !aid)) return false;
         const double distance=p.k.role==Med?drift[recipient]-float(p.anchor):drift[recipient]-drift[owner];
+        // --legacy-medic replays the historical self-heal that required
+        // standing inside the original 3.5 m zone. Do not silently give it
+        // the larger radius when comparing the old rule to the suit pump.
+        if (oldMedic && owner==recipient && p.k.role==Med) return std::abs(distance)<=350.;
         return FrontierBalance::InsideField(p.k.role,distance*distance,0.);
     }
     void hurt(int seat,float raw)

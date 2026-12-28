@@ -100,27 +100,27 @@ Każdy skład obejmuje wskazaną klasę, Medyka i Technika. Na każdą mapę i s
 
 | Trzecia klasa | Wygrane | Zgony | Zgony kontroli | Apteczki | Apteczki kontroli | Leczenie drużyny HP / misję | Ochrona HP / misję |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Zwiadowca | 1500 / 1500 | 8 | 304 | 1442 | 6344 | 233,5 | 23,7 |
-| Szturmowiec | 1500 / 1500 | 2 | 171 | 660 | 5459 | 259,3 | 22,1 |
-| Tytan | 1500 / 1500 | 0 | 103 | 485 | 4821 | 275,2 | 22,5 |
-| Taran | 1500 / 1500 | 0 | 19 | 471 | 4164 | 212,6 | 19,1 |
+| Zwiadowca | 1500 / 1500 | 0 | 304 | 666 | 6344 | 270,4 | 31,9 |
+| Szturmowiec | 1500 / 1500 | 0 | 171 | 266 | 5459 | 287,3 | 29,9 |
+| Tytan | 1500 / 1500 | 0 | 103 | 194 | 4821 | 300,8 | 30,6 |
+| Taran | 1500 / 1500 | 0 | 19 | 175 | 4164 | 237,7 | 25,6 |
 
-Sojusznicy odzyskali średnio 245,1 HP na misję, a dron zapobiegł utracie 21,9 HP. W tych samych składach zużycie apteczek wyniosło 20788 w kontroli i 3058 przy włączonym wsparciu.
+Sojusznicy odzyskali średnio 274,1 HP na misję, a dron zapobiegł utracie 29,5 HP. W tych samych składach zużycie apteczek wyniosło 20788 w kontroli i 1301 przy włączonym wsparciu.
 
 | Klasa | Udziałów | DPS | Obrażenia na bossie / udział | Wykonane cele | Cele / udział | Samoleczenie HP / udział |
 |---|---:|---:|---:|---:|---:|---:|
-| Zwiadowca | 1500 | 140,6 | 13747 | 3244 | 2,16 | 0,00 |
-| Szturmowiec | 1500 | 123,9 | 13255 | 3244 | 2,16 | 0,00 |
-| Medyk | 6000 | 102,8 | 10283 | 11824 | 1,97 | 170,22 |
-| Technik | 6000 | 104,8 | 10208 | 12400 | 2,07 | 0,00 |
-| Tytan | 1500 | 125,7 | 12786 | 3244 | 2,16 | 0,00 |
-| Taran | 1500 | 159,4 | 12209 | 3244 | 2,16 | 0,00 |
+| Zwiadowca | 1500 | 140,6 | 13728 | 3244 | 2,16 | 0,00 |
+| Szturmowiec | 1500 | 123,9 | 13271 | 3244 | 2,16 | 0,00 |
+| Medyk | 6000 | 102,8 | 10284 | 11824 | 1,97 | 165,64 |
+| Technik | 6000 | 104,8 | 10211 | 12400 | 2,07 | 0,00 |
+| Tytan | 1500 | 125,7 | 12771 | 3244 | 2,16 | 0,00 |
+| Taran | 1500 | 159,4 | 12211 | 3244 | 2,16 | 0,00 |
 
 Cele przydziela się losowo żyjącym członkom zespołu. Na mapach 2 i 3 wykonawca ostrzeliwuje urządzenie, zużywając amunicję. Pozostałe interakcje uwzględniają czas podtrzymania z kampanii, a rozwiązanie zagadki przyjęto jako skuteczne. Są to założone zachowania drużyny. Nie oceniają zdolności klasy do rozwiązywania zadań.
 
-## Reguła leczenia Medyka
+## Zasięg leczenia i ochrony
 
-W czasie działania umiejętności Medyk odzyskuje 6% swojego maksymalnego HP na sekundę również po wyjściu z pola. Przez 8 sekund daje to do 48% HP. Sojusznicy nadal otrzymują 3% na sekundę w promieniu 3,5 m. Po śmierci leczenie ustaje. Nie zwiększono obrażeń Medyka.
+Medyk odzyskuje 6% maksymalnego HP na sekundę przez 8 sekund, także po wyjściu z pola. To maksymalnie 48% HP. Pole pozostaje w miejscu aktywacji i leczy sojuszników w promieniu 10 m o 3% ich maksymalnego HP na sekundę. Dron podąża za Technikiem i zmniejsza obrażenia sojuszników w promieniu 10 m o 25%. W grze przeszkody i różnica wysokości powyżej 1,45 m odcinają wsparcie. W modelu uczestnicy są na jednym poziomie bez przeszkód.
 
 ## Zakres weryfikacji
 

@@ -30,9 +30,13 @@ Aktualizacja z 28.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
 
+## 28.12.2026 · Ares, dialogi i otoczenie map
+
+[Wdrożenie i próby](Ares-28.md) obejmują 119 rozbudów, 36 kombinacji głosowych, 30 prób trójek i 15 pełnych tras. Pole Medyka oraz dron Technika mają promień 10 m. Oceny B7, B8 i C10 pozostają odpowiednio 95%, 60% i 20%. Wciąż potrzebne są próby z ludźmi, pomiary na Androidzie i przeniesienie wsparcia na pełne sesje serwera.
+
 ## B7 · balans, dotyk i przeciwnicy
 
-W pełnych trasach Medyk ginął częściej od Tytana, mimo przewagi w symulacji. Podniesienie osobistego leczenia z 4 do 6% maksymalnego HP na sekundę zmieniło wynik Medyka z 7 zgonów do 2 na 15 tras. Tytan również zginął dwa razy. Przy większej presji w modelu przewaga Medyka jest wyraźna, ale w zwykłym modelu zginął zaledwie 2 razy na 15 000 prób. Trzeba sprawdzić, czy sprawny gracz nie będzie zbyt samowystarczalny. Leczenie drużyny, obrażenia i ochrona pozostałych klas pozostają bez zmian.
+W pełnych trasach Medyk ginął częściej od Tytana, mimo przewagi w symulacji. Podniesienie osobistego leczenia z 4 do 6% maksymalnego HP na sekundę zmieniło wynik Medyka z 7 zgonów do 2 na 15 tras. Tytan również zginął dwa razy. Przy większej presji w modelu przewaga Medyka jest wyraźna, ale w zwykłym modelu zginął zaledwie 2 razy na 15 000 prób. Trzeba sprawdzić, czy sprawny gracz nie będzie zbyt samowystarczalny. W kolejnej aktualizacji promienie obu efektów wsparcia wzrosły do 10 m. Siła leczenia drużyny i redukcja obrażeń pozostały bez zmian.
 
 - [Wyniki klas i drużyn](B7-Balance.md), [zwiększona presja](B7-Presja.md), [powtarzalność](B7-Powtarzalnosc.md) i [zasięg broni](B7-Zasieg.md). Wyniki drużyn pochodzą z modelu.
 - [90 pełnych tras](B7-Przejscia.md) i [18 porównań z zaburzonym celowaniem](B7-Pozne-mapy.md) w UE. Wszystkie 16 zgonów w serii głównej nastąpiło na arenie. Zużyto 348 małych i 55 dużych apteczek. Pierwsze próby Tytana na mapach 1 i 2 blokowały osłony. Bot uwzględnia teraz tor strzału i szuka nowego stanowiska po 6 sekundach bez trafienia. W pilotażowej serii zakłóceń 15 z 18 logów zawierało odrzucone polecenia. Po ograniczeniu wychylenia osi bota powtórzono wszystkie 18 prób. Walidacja ruchu graczy pozostała bez zmian.

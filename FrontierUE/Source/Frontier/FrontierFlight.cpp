@@ -293,7 +293,7 @@ struct FFrontierShuttle
         Parts.Add(Item);
         return Item;
     }
-    bool Stage(AFrontierPilot& Pilot,int32 Map)
+    bool Stage(AFrontierPilot& Pilot,int32 Map,bool Indoor)
     {
         using namespace FrontierFlight;
         if (Map<1 || Map>int32(UE_ARRAY_COUNT(FrontierLanding::Profiles))) return false;
@@ -326,8 +326,14 @@ struct FFrontierShuttle
             Shape.Bake(Part(Pilot,J<Dock),J==Dock?Metal:Armor);
         }
         if (In.Cursor!=In.Data.Num()) return false;
-        FShuttleGeometry Sky;
-        Sky.SkyDome(Map); Sky.Bake(Part(Pilot,false),Armor);
+        // Indoor facilities have an exterior approach. Open maps share the
+        // live orbital view with gameplay, including during extraction.
+        if (Indoor)
+        {
+            FShuttleGeometry Sky;
+            Sky.SkyDome(Map); Sky.Bake(Part(Pilot,false),Armor);
+        }
+        else Parts.AddDefaulted(); // reserve the slot before the four jets
         FShuttleGeometry Cone,Tail;
         Cone.Exhaust(false);
         Tail.Exhaust(true);
@@ -491,7 +497,7 @@ void AFrontierPilot::BeginFlight(bool Pickup)
     GetCharacterMovement()->SetComponentTickEnabled(false);
     if (HasMissionView())
     {
-        S.Staged=S.Stage(*this,Shared->MapId);
+        S.Staged=S.Stage(*this,Shared->MapId,Campaign.Maps[Shared->MapId-1].bIndoor);
         if (!S.Staged)
         {
             S.Remove();
@@ -610,6 +616,7 @@ void AFrontierPilot::PresentFlight(float Previous,float Dt,int32 W,int32 H)
     const FVector Target(Shot.Target.X,Shot.Target.Y,Shot.Target.Z);
     const float Vertical=Shot.Vertical;
     View->SetWorldLocationAndRotation(S.Ground+Eye,(Target-Eye).Rotation());
+    UpdateCeiling(!Campaign.Maps[Shared->MapId-1].bIndoor);
     const float Aspect=(W>0 && H>0)?float(W)/H:16.f/9.f;
     View->SetFieldOfView(FMath::Clamp(2.f*FMath::RadiansToDegrees(
         FMath::Atan(FMath::Max(1.38f,Aspect)*FMath::Tan(FMath::DegreesToRadians(Vertical*.5f)))),42.f,123.f));

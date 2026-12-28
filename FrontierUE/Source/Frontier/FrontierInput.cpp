@@ -295,7 +295,6 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
     const float Z=PilotGear->PilotMotion.CameraZ(Feet().Z,Grounded,Seconds);
     const float Aspect=Width>0 && Height>0 ? float(Width)/Height : 16.f/9.f;
     const int32 Mode=Preferences->ViewMode;
-    UpdateCeiling(Mode!=0 && Campaign.Maps[Shared->MapId-1].bIndoor);
     if (Shared->MapId>=2 && Shared->MapId<=15) FFrontierColony::Cutaway(*GetWorld(),Feet(),Mode==0);
     if (Mode==0)
     {
@@ -332,6 +331,7 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
         View->SetFieldOfView(2.f*FMath::RadiansToDegrees(FMath::Atan(Aspect*FMath::Tan(HalfAngle))));
         AimEnd=TraceAim();
     }
+    UpdateCeiling(Mode!=0);
     bEyes=Mode==2 || (Mode==1 && bCloseCamera);
     // Keep cloak visibility independent. A freshly spawned class can change the set of parts.
     SuitRig.SetView(*this);

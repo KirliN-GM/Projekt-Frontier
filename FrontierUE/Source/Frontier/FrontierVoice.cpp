@@ -134,15 +134,11 @@ void AFrontierPilot::SpeakRadioLine()
             Voice.Channel=Player;
             Voice.Clip=Wave;
             RadioTime=FMath::Max(RadioTime,Wave->Duration/Pitch+.18f);
-            if(Scripted)
-            {
-                Voice.Pilot.Director.Gap=FMath::Max(Voice.Pilot.Director.Gap,RadioTime+2.f);
 #if WITH_DEV_AUTOMATION_TESTS
-                if(bMenuProbe && Player->IsPlaying())
-                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_EVENT_AUDIO PASS map=%d cue=%d"),Shared->MapId,RadioEvent);
+            if(Scripted && bMenuProbe && Player->IsPlaying())
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_EVENT_AUDIO PASS map=%d cue=%d"),Shared->MapId,RadioEvent);
 #endif
-            }
-            else UE_LOG(LogTemp,Display,TEXT("FRONTIER_VOICE en map=%d cue=%d"),Shared->MapId,RadioEvent);
+            if(!Scripted) UE_LOG(LogTemp,Display,TEXT("FRONTIER_VOICE en map=%d cue=%d"),Shared->MapId,RadioEvent);
         }
     }
 }
@@ -174,11 +170,16 @@ void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
 void AFrontierPilot::TickVoice()
 {
     ReplySpeaker=INDEX_NONE;
-    if(FrontierStory::Extra(RadioEvent) && (PilotGear->Life<=0 || Shared->bCleared || !Preferences->bCrewReplies))
+    const bool Interrupted=Deck.bOpen || Deck.bPaused || Shared->Patrol.Panel!=INDEX_NONE ||
+        Shared->Crew.Status || Shared->Crew.Spectating || Shared->Crew.Lost ||
+        PilotGear->Life<=0 || Shared->bCleared || Shared->Shuttle || bPractice || Range.Active();
+    if(Interrupted)RadioCadence.Discard();
+    if(FrontierStory::Extra(RadioEvent) && (Interrupted || !Preferences->bCrewReplies))
     {
         if(RadioVoice){RadioVoice->Stop(); RadioVoice->StoryBank={};}
         RadioTime=0;
         RadioEvent=FrontierStory::None;
+        RadioCadence.Reserve(0.f);
     }
     const bool InMission=!Deck.bOpen && !Deck.bPaused && PilotGear->Life>0 && !Shared->bCleared &&
         !Shared->Shuttle && !bPractice && !Range.Active();
@@ -204,26 +205,28 @@ void AFrontierPilot::TickVoice()
     }
     const float Dt=GetWorld()->GetDeltaSeconds();
     const bool Options=Deck.bOpen && Deck.Page==FrontierDeck::EPage::Options;
-    const bool Free=InMission && RadioTime<=0 && Shared->Patrol.Panel==INDEX_NONE;
+    const bool Free=InMission && !Interrupted && RadioTime<=0;
     auto& Chatter=RadioVoice->Pilot;
     Chatter.Update(Dt,Options,Free,Options?Deck.Role:RoleIndex,Preferences->bEnglish,
         Preferences->PilotVoice,Gain,PilotSubtitle);
-    Chatter.UpdateReply(this,Dt,Free && Preferences->bCrewReplies,RoleIndex,Preferences->PilotVoice,
-        Preferences->bEnglish,Gain,PilotSubtitle);
-    ReplySpeaker=Chatter.ReplyRole;
-    if(!InMission)
+    if(Interrupted)
     {
+        Chatter.CancelReply();
         Chatter.Director.Tracking=false;
         return;
     }
     const FrontierPilotVoice::FSnapshot State{PilotGear->Life,Shared->Defeated.Num(),PilotGear->Ammo,PilotGear->PowerLeft>0,PilotGear->Reload>0,
         PilotGear->PilotMotion.Dodging(),PilotGear->Magazines.Second};
-    const int32 Line=Chatter.Director.Advance(State,Dt,Free && Chatter.Remaining<=0 && !Chatter.Exchange.Next.Valid());
+    const int32 Line=Chatter.Observe(State,Dt,Free && RadioCadence.Rest<=0,RadioCadence.Latest!=FrontierStory::None);
+    Chatter.UpdateReply(this,Dt,Free && Preferences->bCrewReplies,RoleIndex,Preferences->PilotVoice,
+        Preferences->bEnglish,Gain,PilotSubtitle);
+    ReplySpeaker=Chatter.ReplyRole;
     if(Line!=INDEX_NONE)
     {
         Chatter.Play(this,RoleIndex,Preferences->bEnglish,Preferences->PilotVoice,Line,Gain,false,PilotSubtitle);
         Chatter.RespondLater(Preferences->bCrewReplies,Line);
     }
+    if(Chatter.Remaining>0.f)RadioCadence.Reserve(Chatter.Remaining);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -246,6 +249,44 @@ bool FFrontierVoiceQA::RunTest(const FString&)
         }
     }
     TestFalse(TEXT("Unsupported chapter"),Voice.Load(17));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierDialogueBurstQA,"Frontier.Audio.DialogueBurst",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
+bool FFrontierDialogueBurstQA::RunTest(const FString&)
+{
+    using namespace FrontierPilotVoice;
+    for(int32 Role=0;Role<6;++Role)for(bool English:{true,false})for(int32 Voice=0;Voice<Voices;++Voice)
+    {
+        FPlayback Playback;
+        Playback.Director.Random.Initialize(3517);
+        FSnapshot State{100,0,20,false,false,false,false};
+        Playback.Observe(State,.01f,true,false);
+        State.Powered=true;
+        const int32 Call=Playback.Observe(State,.01f,true,false);
+        if(!TestTrue(TEXT("Start one skill call"),Call==0 || Call==1))return false;
+        Playback.Exchange.Plan(Response(Role,Call,Voice,0),Role,Voice,English,.15f);
+        Playback.Remaining=1.f;
+        int32 ExtraLines=0;
+        // 30 consecutive frames: kills, reloads, dodges, shots, hits and power.
+        for(int32 I=0;I<30;++I)
+        {
+            State={99.f-I,I+1,19-I%20,(I%2)!=0,(I%3)!=0,(I%4)!=0,false};
+            ExtraLines+=Playback.Observe(State,1.f/30.f,true,false)!=INDEX_NONE;
+            if(I==0)TestFalse(TEXT("New action cancels response before playback"),Playback.Exchange.Next.Valid());
+        }
+        Playback.Remaining=0;
+        for(int32 I=0;I<1200;++I)ExtraLines+=Playback.Observe(State,1.f/30.f,true,false)!=INDEX_NONE;
+        TestEqual(TEXT("No queued reactions in 40 seconds of silence"),ExtraLines,0);
+        Playback.Exchange.Plan(Response(Role,Call,Voice,1),Role,Voice,English,.15f);
+        Playback.Observe(State,.01f,true,true);
+        TestFalse(TEXT("Mission update cancels squad response"),Playback.Exchange.Next.Valid());
+        State.Powered=false;
+        Playback.Observe(State,.05f,true,false);
+        State.Powered=true;
+        TestEqual(TEXT("Fresh reactions still work after a burst"),Playback.Observe(State,.05f,true,false),Call^1);
+    }
     return true;
 }
 

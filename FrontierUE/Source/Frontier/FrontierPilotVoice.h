@@ -117,7 +117,7 @@ namespace FrontierPilotVoice
     {
         FRandomStream Random{int32(FPlatformTime::Cycles())};
         FSnapshot Last;
-        bool Tracking=false;
+        bool Tracking=false, NewAction=false;
         int32 LastLine=INDEX_NONE;
         float Gap=0, SinceShot=2, Cooldown[Actions]{};
 
@@ -128,16 +128,19 @@ namespace FrontierPilotVoice
             SinceShot+=Dt;
             const FSnapshot Prev=Last;
             Last=Now;
+            NewAction=false;
             if(!Tracking){Tracking=true;return INDEX_NONE;}
             const bool Shot=Now.Ammo<Prev.Ammo && Now.Secondary==Prev.Secondary;
             const bool OpeningFire=Shot && SinceShot>=1.2f;
             if(Shot)SinceShot=0;
-            if(!Available || Gap>0)return INDEX_NONE;
-
             const bool Started[Actions]={
                 Now.Powered && !Prev.Powered, Now.Reloading && !Prev.Reloading,
                 Now.Kills>Prev.Kills, Now.Dodging && !Prev.Dodging, Now.HP<Prev.HP, OpeningFire
             };
+            // Observe edges even while busy. A previously planned squad
+            // response is stale as soon as the situation has changed.
+            for(bool Began:Started) NewAction|=Began;
+            if(!Available || Gap>0)return INDEX_NONE;
             constexpr float Chance[Actions]={1.f,.72f,.55f,.52f,.37f,.48f};
             for(int32 Action=0;Action<Actions;Action++)
             {
@@ -226,6 +229,19 @@ namespace FrontierPilotVoice
         int32 Style=0;
         float Remaining=0;
 
+        void CancelReply()
+        {
+            Exchange.Clear();
+            Loading={};
+        }
+
+        int32 Observe(const FSnapshot& State,float Dt,bool OpenMic,bool NewReport)
+        {
+            const int32 Line=Director.Advance(State,Dt,OpenMic && !NewReport && Remaining<=0 && !Exchange.Next.Valid());
+            if(Exchange.Next.Valid() && (Director.NewAction || NewReport)) CancelReply();
+            return Line;
+        }
+
         void Stop()
         {
             if(auto* Player=Channel.Get())Player->Stop();
@@ -233,13 +249,13 @@ namespace FrontierPilotVoice
             Remaining=0;
             Preview=false;
             ReplyRole=INDEX_NONE;
-            Exchange.Clear();
-            Loading={};
+            CancelReply();
         }
 
         void RespondLater(bool Enabled,int32 Line)
         {
-            if(!Enabled || Preview || Remaining<=0 || ReplyCooldown>0.f || !Channel.IsValid())return;
+            if(!Enabled || Preview || Remaining<=0 || ReplyCooldown>0.f || !Channel.IsValid() ||
+                Exchange.Next.Valid() || ReplyRole!=INDEX_NONE)return;
             const int32 Action=Line/2;
             if(Director.Random.FRand()>(Action==Hurt || Action==Reload?.80f:.50f))return;
             int32 Variant=Director.Random.RandRange(0,1);
@@ -257,13 +273,13 @@ namespace FrontierPilotVoice
             if(!Exchange.Matches(Free,Role,Voice,English))
             {
                 if(ReplyRole!=INDEX_NONE){Stop();Subtitle.Reset();}
-                else {Exchange.Clear();Loading={};}
+                else CancelReply();
                 return;
             }
             if(!Exchange.Next.Valid())return;
             Exchange.Wait-=Dt;
             if(Exchange.Wait>0.f || Remaining>0.f)return;
-            if(Exchange.Wait<-.6f || !Loading.IsValid()){Exchange.Clear();Loading={};return;}
+            if(Exchange.Wait<-.25f || !Loading.IsValid()){CancelReply();return;}
             if(!Loading.IsReady())return;
             const FReply Reply=Exchange.Next;
             Exchange.Next={};

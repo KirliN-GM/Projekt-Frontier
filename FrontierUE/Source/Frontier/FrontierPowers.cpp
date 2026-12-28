@@ -82,11 +82,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierSquadTest, "Frontier.Data.SquadRules",
 bool FFrontierSquadTest::RunTest(const FString&)
 {
     using namespace FrontierBalance;
-    TestTrue(TEXT("Medic radius includes the edge"),InsideField(2,350.*350.,0.));
-    TestFalse(TEXT("Medic radius excludes distant allies"),InsideField(2,351.*351.,0.));
-    TestFalse(TEXT("Separate decks do not share healing"),InsideField(2,150.*150.,-150.));
-    TestTrue(TEXT("Drone reaches 6m"),InsideField(3,600.*600.,0.));
-    TestFalse(TEXT("Drone radius capped"),InsideField(3,601.*601.,0.));
+    for (const int32 SupportRole : {2,3})
+    {
+        TestTrue(TEXT("Ally at 8 m is now covered"),InsideField(SupportRole,800.*800.,0.));
+        TestTrue(TEXT("10 m diagonal is included"),InsideField(SupportRole,600.*600.+800.*800.,0.));
+        TestFalse(TEXT("1 cm beyond 10 m is excluded"),InsideField(SupportRole,1001.*1001.,0.));
+        TestTrue(TEXT("Ramp at the deck limit"),InsideField(SupportRole,900.*900.+145.*145.,145.));
+        TestFalse(TEXT("Separate decks above"),InsideField(SupportRole,146.*146.,146.));
+        TestFalse(TEXT("Separate decks below"),InsideField(SupportRole,146.*146.,-146.));
+        TestFalse(TEXT("Invalid support distance"),InsideField(SupportRole,std::numeric_limits<double>::quiet_NaN(),0.));
+        TestFalse(TEXT("Invalid deck height"),InsideField(SupportRole,10.,std::numeric_limits<double>::quiet_NaN()));
+    }
     TestFalse(TEXT("Assault does not project an aura"),InsideField(1,0.,0.));
     TestEqual(TEXT("Healing uses target maximum"),Heal(50.f,200.f,1.f),56.f);
     TestEqual(TEXT("Medic moving with pump"),HealSelf(50.f,200.f,1.f),62.f);

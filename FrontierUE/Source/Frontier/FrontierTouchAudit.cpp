@@ -106,7 +106,12 @@ struct FFrontierTouchAudit
         Push(A::Quit); Push(A::Home);
         Push(A::Profile); Push(A::Import); Push(A::ImportConfirm); Push(A::Profile); Push(A::Home);
         if(Extended) Panel(Fixture);
-        Push(A::Base); Push(A::BaseSite,2);
+        Push(A::Base); Push(A::BaseCamera,1); Push(A::BaseCamera,2); Push(A::BaseCamera,-2);
+        Push(A::BaseCamera,-1); Push(A::BaseCamera,0);
+        Push(A::BaseSite,0); Push(A::BaseService,0);
+        Push(A::BaseSite,3);
+        if(Extended) { Push(A::BaseScan,1); Push(A::BaseScan,-1); }
+        Push(A::BaseSite,2);
         if(Extended) Push(A::Develop);
         Push(A::BaseTab,1); Push(A::BaseRole,5); Push(A::BaseRole,3); Push(A::BaseSlot,0);
         if(Extended) Push(A::Research);
@@ -373,7 +378,7 @@ bool AFrontierPilot::AuditTouch()
             const auto& T=Deck.Targets[K];
             if(T.Action==Step.Action && (Id==Q::Any || T.Index==Id) && Index==INDEX_NONE) Index=K;
             QA.Actions.Add(int32(T.Action));
-            const bool Backdrop=(T.Action==A::Rotate && !T.Index) || (T.Action==A::InspectOrbit && !T.Index) ||
+            const bool Backdrop=T.Action==A::BaseOrbit || (T.Action==A::Rotate && !T.Index) || (T.Action==A::InspectOrbit && !T.Index) ||
                 (T.Action==A::Dossier && T.Index==1);
             Scan(Rect(T),[&](FVector2D Pixel)
             {

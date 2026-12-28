@@ -3,6 +3,7 @@
 #include "FrontierPlayerController.h"
 #include "FrontierMobile.h"
 #include "FrontierInspection.h"
+#include "FrontierAres.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
 #include "FrontierUnity.h"
@@ -727,6 +728,12 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     };
     auto DragAt=[&](FVector2D Pos)
     {
+        if (Deck.Drag==A::BaseOrbit)
+        {
+            Deck.BaseYaw=FMath::UnwindDegrees(Deck.BaseYaw-float(Pos.X-Deck.DragX)*.3f);
+            Deck.DragX=Pos.X;
+            return;
+        }
         if (Deck.Drag==A::InspectOrbit)
         {
             if (Deck.Inspector) Deck.Inspector->Drag(Pos);
@@ -747,7 +754,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         else
         {
             const bool Fx=Deck.Drag==A::Effects;
-            const bool Spin=Deck.Drag==A::Rotate || Deck.Drag==A::InspectOrbit;
+            const bool Spin=Deck.Drag==A::Rotate || Deck.Drag==A::InspectOrbit || Deck.Drag==A::BaseOrbit;
             Deck.Drag=A::None;
             if (!Spin) SaveChoices();
             if (Fx) PlayCue(TEXT("Uplink"));
@@ -783,6 +790,12 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
                 Deck.Drag=A::InspectOrbit;
                 Deck.Inspector->Previous=Point;
             }
+            else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::BaseOrbit)
+            {
+                Deck.bDragTouch=bTap;
+                Deck.Drag=A::BaseOrbit;
+                Deck.DragX=Point.X;
+            }
             else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::Rotate && Deck.Targets[T].Index==0)
             {
                 Deck.bDragTouch=bTap;
@@ -799,6 +812,11 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
             else Invoke(T);
             return true;
         }
+    }
+    if (Deck.Page==P::Base && Deck.BaseTab==0)
+    {
+        const float Wheel=PC.GetInputAnalogKeyState(EKeys::MouseWheelAxis);
+        if (Wheel!=0) DeckAction(A::BaseCamera,Wheel>0?1:-1);
     }
     if (Deck.Page==P::Inspection && Deck.Inspector)
     {

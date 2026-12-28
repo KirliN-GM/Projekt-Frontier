@@ -15,6 +15,6 @@ W obu próbach Medyk i Technik ustępują obrażeniami Tytanowi i Szturmowcowi, 
 
 Ukończenia solo przy najwyżej dwóch zgonach z apteczkami wyniosły 86,95 / 86,84%, bez apteczek 63,61 / 63,31%. To próg analityczny. Solo pozwala na kolejne podejścia.
 
-W 6000 trójkach na serię zarejestrowano 10 / 24 zgonów przy aktywnym wsparciu i 597 / 708 po wyłączeniu pomocy innym. Zużycie apteczek wyniosło odpowiednio 3058 / 3305 i 20788 / 20877. Porównanie dotyczy tych samych składów, nie drużyn bez Medyka i Technika.
+W 6000 trójkach na serię zarejestrowano 0 / 3 zgonów przy aktywnym wsparciu i 597 / 708 po wyłączeniu pomocy innym. Zużycie apteczek wyniosło odpowiednio 1301 / 1471 i 20788 / 20877. Porównanie dotyczy tych samych składów, nie drużyn bez Medyka i Technika.
 
 Do odtworzenia uruchom dla obu ziaren `node Tools/B7.cjs ZIARNO 1000 100 --exposed`, następnie `node Tools/B7Compare.cjs A/metrics.json B/metrics.json wynik.md`. A i B to katalogi wyników pod Saved/B7.

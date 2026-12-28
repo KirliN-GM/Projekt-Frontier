@@ -98,20 +98,20 @@ Każdy skład obejmuje wskazaną klasę, Medyka i Technika. Na każdą mapę i s
 
 | Trzecia klasa | Wygrane | Zgony | Zgony kontroli | Apteczki | Apteczki kontroli | Leczenie drużyny HP / misję | Ochrona HP / misję |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Zwiadowca | 1500 / 1500 | 0 | 3 | 47 | 1401 | 74,7 | 9,2 |
-| Szturmowiec | 1500 / 1500 | 0 | 2 | 8 | 1176 | 78,5 | 9,0 |
-| Tytan | 1500 / 1500 | 0 | 2 | 10 | 1034 | 85,6 | 9,6 |
-| Taran | 1500 / 1500 | 0 | 0 | 14 | 579 | 57,2 | 7,0 |
+| Zwiadowca | 1500 / 1500 | 0 | 3 | 38 | 1401 | 78,0 | 9,1 |
+| Szturmowiec | 1500 / 1500 | 0 | 2 | 3 | 1176 | 82,7 | 9,1 |
+| Tytan | 1500 / 1500 | 0 | 2 | 5 | 1034 | 89,4 | 9,7 |
+| Taran | 1500 / 1500 | 0 | 0 | 10 | 579 | 61,3 | 7,1 |
 
-Sojusznicy odzyskali średnio 74,0 HP na misję, a dron zapobiegł utracie 8,7 HP. W tych samych składach zużycie apteczek wyniosło 4190 w kontroli i 79 przy włączonym wsparciu.
+Sojusznicy odzyskali średnio 77,9 HP na misję, a dron zapobiegł utracie 8,7 HP. W tych samych składach zużycie apteczek wyniosło 4190 w kontroli i 56 przy włączonym wsparciu.
 
 | Klasa | Udziałów | DPS | Obrażenia na bossie / udział | Wykonane cele | Cele / udział | Samoleczenie HP / udział |
 |---|---:|---:|---:|---:|---:|---:|
-| Zwiadowca | 1500 | 177,0 | 13547 | 3244 | 2,16 | 0,00 |
-| Szturmowiec | 1500 | 148,1 | 12246 | 3244 | 2,16 | 0,00 |
-| Medyk | 6000 | 134,4 | 10330 | 11824 | 1,97 | 45,23 |
+| Zwiadowca | 1500 | 177,1 | 13554 | 3244 | 2,16 | 0,00 |
+| Szturmowiec | 1500 | 148,1 | 12244 | 3244 | 2,16 | 0,00 |
+| Medyk | 6000 | 134,4 | 10328 | 11824 | 1,97 | 44,98 |
 | Technik | 6000 | 136,2 | 10493 | 12400 | 2,07 | 0,00 |
-| Tytan | 1500 | 148,9 | 12136 | 3244 | 2,16 | 0,00 |
+| Tytan | 1500 | 148,9 | 12133 | 3244 | 2,16 | 0,00 |
 | Taran | 1500 | 213,4 | 12743 | 3244 | 2,16 | 0,00 |
 
 Cele przydziela się losowo żyjącym członkom zespołu. Na mapach 2 i 3 wykonawca ostrzeliwuje urządzenie, zużywając amunicję. Pozostałe interakcje uwzględniają czas podtrzymania z kampanii, a rozwiązanie zagadki przyjęto jako skuteczne. Są to założone zachowania drużyny. Nie oceniają zdolności klasy do rozwiązywania zadań.
@@ -149,11 +149,11 @@ Wariant zwiększa wskaźnik błędu zejścia z linii ataku o 18 punktów procent
 | 14. Nocny Pasaż | 6322 | 5739 | 71,08% | 39,02% | 173,5 / 232,0 | 4,61 | 0,68 |
 | 15. Stacja Polarna | 8544 | 5231 | 67,53% | 34,93% | 178,7 / 229,9 | 4,79 | 0,50 |
 
-Przy większej ekspozycji odnotowano 83178 zgonów w 90000 próbach solo z apteczkami, a bez ich użycia 220832. W trzech życiach ukończono 86,95% prób z apteczkami i 63,61% prób kontrolnych. Zużyto 330418 apteczek, w tym 95705 przy bossach. Liczba zgonów w trójkach wyniosła 10 z aktywnym wsparciem sojuszników i 597 w kontroli.
+Przy większej ekspozycji odnotowano 83178 zgonów w 90000 próbach solo z apteczkami, a bez ich użycia 220832. W trzech życiach ukończono 86,95% prób z apteczkami i 63,61% prób kontrolnych. Zużyto 330418 apteczek, w tym 95705 przy bossach. Liczba zgonów w trójkach wyniosła 0 z aktywnym wsparciem sojuszników i 597 w kontroli.
 
-## Reguła leczenia Medyka
+## Zasięg leczenia i ochrony
 
-W czasie działania umiejętności Medyk odzyskuje 6% swojego maksymalnego HP na sekundę również po wyjściu z pola. Przez 8 sekund daje to do 48% HP. Sojusznicy nadal otrzymują 3% na sekundę w promieniu 3,5 m. Po śmierci leczenie ustaje. Nie zwiększono obrażeń Medyka.
+Medyk odzyskuje 6% maksymalnego HP na sekundę przez 8 sekund, także po wyjściu z pola. To maksymalnie 48% HP. Pole pozostaje w miejscu aktywacji i leczy sojuszników w promieniu 10 m o 3% ich maksymalnego HP na sekundę. Dron podąża za Technikiem i zmniejsza obrażenia sojuszników w promieniu 10 m o 25%. W grze przeszkody i różnica wysokości powyżej 1,45 m odcinają wsparcie. W modelu uczestnicy są na jednym poziomie bez przeszkód.
 
 ## Zakres weryfikacji
 

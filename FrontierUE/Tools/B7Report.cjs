@@ -135,7 +135,7 @@ module.exports=function report({out,seed,samples,teams,campaign,fields,rows,buil
         line();
     }
     if(legacy){
-        line('Historyczna reguła Medyka. Leczenie własne wymaga przebywania w polu i wynosi 3% maksymalnego HP na sekundę.');
+        line('Historyczna reguła Medyka. Leczenie własne wymaga przebywania w pierwotnym polu o promieniu 3,5 m i wynosi 3% maksymalnego HP na sekundę. Obie umiejętności wsparcia sojuszników mają obecny zasięg 10 m.');
         line();
     }
     line('## Wnioski');
@@ -270,9 +270,9 @@ module.exports=function report({out,seed,samples,teams,campaign,fields,rows,buil
         }
     }
     if(!legacy){
-        line('## Reguła leczenia Medyka');
+        line('## Zasięg leczenia i ochrony');
         line();
-        line('W czasie działania umiejętności Medyk odzyskuje 6% swojego maksymalnego HP na sekundę również po wyjściu z pola. Przez 8 sekund daje to do 48% HP. Sojusznicy nadal otrzymują 3% na sekundę w promieniu 3,5 m. Po śmierci leczenie ustaje. Nie zwiększono obrażeń Medyka.');
+        line('Medyk odzyskuje 6% maksymalnego HP na sekundę przez 8 sekund, także po wyjściu z pola. To maksymalnie 48% HP. Pole pozostaje w miejscu aktywacji i leczy sojuszników w promieniu 10 m o 3% ich maksymalnego HP na sekundę. Dron podąża za Technikiem i zmniejsza obrażenia sojuszników w promieniu 10 m o 25%. W grze przeszkody i różnica wysokości powyżej 1,45 m odcinają wsparcie. W modelu uczestnicy są na jednym poziomie bez przeszkód.');
         line();
     }
     const compareOld=!legacy&&!exposed&&process.env.B7_LEGACY_DIR;

@@ -45,6 +45,16 @@ void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
 void AFrontierPilot::InspectFrame()
 {
     ++FrameIndex;
+    if (bCheckRun && HasMissionView() && FParse::Param(FCommandLine::Get(),TEXT("FrontierSkyQA")))
+    {
+        InspectCanopy();
+        if (FrameIndex==7) CaptureScene(Shared->MapId,TEXT("SkyTop"));
+        if (FrameIndex==18) CaptureScene(Shared->MapId,TEXT("SkyShoulder"));
+        if (FrameIndex==29) CaptureScene(Shared->MapId,TEXT("SkyEyes"));
+        if (FrameIndex==46) CaptureScene(Shared->MapId,TEXT("SkyUp"));
+        if (FrameIndex>=56) FPlatformMisc::RequestExit(false);
+        return;
+    }
     if (bCheckRun && FrontierMobile::Enabled() && FParse::Param(FCommandLine::Get(),TEXT("FrontierPerfQA")))
     {
 #include "FrontierPerf.inl"

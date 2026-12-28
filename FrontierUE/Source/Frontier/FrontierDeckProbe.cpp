@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "FrontierArsenal.h"
 #include "FrontierInspection.h"
+#include "FrontierAres.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "FrontierMenuSave.h"
@@ -79,6 +80,168 @@ void AFrontierPilot::InspectDeck()
         return;
     }
     if (!Check(Preferences && bReady && !Shared->bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDialogueProbe")))
+    {
+        if(MenuFrame<4)return;
+        if(!Check(Career && Career->IsTransientCareer() && Campaign.Classes.Num()==6,TEXT("isolated dialogue profile")))return;
+        // One class / language / voice per frame. Use the actual mixer and
+        // partner bank loader, advancing only the playback clock in this probe.
+        const int32 Sample=MenuFrame-4;
+        const int32 Id=Sample/(2*FrontierPilotVoice::Voices);
+        const int32 Style=Sample%FrontierPilotVoice::Voices;
+        const bool English=(Sample/FrontierPilotVoice::Voices)%2!=0;
+        FrontierPilotVoice::FPlayback Test;
+        FString Caption;
+        for(int32 I=0;I<FrontierPilotVoice::Voices;++I)
+        {
+            const auto Old=Test.Channel;
+            Test.Play(this,Id,English,(Style+I)%FrontierPilotVoice::Voices,0,.8f,true,Caption);
+            Test.RespondLater(true,0);
+            if(!Check(!Caption.IsEmpty() && Test.Channel.IsValid() && Test.Channel->IsPlaying() &&
+                (!Old.IsValid() || !Old->IsPlaying()) && !Test.Loading.IsValid(),TEXT("exclusive preview")))return;
+        }
+        Test.Update(.01f,false,true,Id,English,Style,.8f,Caption);
+        if(!Check(Caption.IsEmpty() && !Test.Channel.IsValid(),TEXT("leave preview")))return;
+        Test.Director.Random.Initialize(3517);
+        FrontierPilotVoice::FSnapshot Situation{100,0,20,false,false,false,false};
+        Test.Observe(Situation,.01f,true,false);
+        Situation.Powered=true;
+        const int32 Call=Test.Observe(Situation,.01f,true,false);
+        if(!Check(Call==0 || Call==1,TEXT("fresh call")))return;
+        auto StartExchange=[&](int32 Cue)
+        {
+            Test.Director.Random.Initialize(128);
+            Test.Play(this,Id,English,Style,Cue,.8f,false,Caption);
+            for(int32 Retry=0;Retry<8 && !Test.Loading.IsValid();++Retry)Test.RespondLater(true,Cue);
+            return Check(!Caption.IsEmpty() && Test.Channel.IsValid() && Test.Channel->IsPlaying() &&
+                Test.Exchange.Next.Valid() && Test.Loading.IsValid() &&
+                Test.Loading.WaitFor(FTimespan::FromSeconds(3)),TEXT("caller and async partner"));
+        };
+        if(!StartExchange(Call))return;
+        constexpr float Step=1.f/30.f;
+        for(int32 I=0;I<1230;++I)
+        {
+            if(I<30)Situation={99.f-I,I+1,19-I%20,(I%2)!=0,(I%3)!=0,(I%4)!=0,false};
+            Test.Update(Step,false,true,Id,English,Style,.8f,Caption);
+            const int32 Reaction=Test.Observe(Situation,Step,true,false);
+            Test.UpdateReply(this,Step,true,Id,Style,English,.8f,Caption);
+            if(!Check(Reaction==INDEX_NONE && Test.ReplyRole==INDEX_NONE &&
+                !Test.Loading.IsValid() && !Test.Exchange.Next.Valid(),TEXT("stale reaction during burst or silence")))return;
+        }
+        if(!Check(Caption.IsEmpty() && !Test.Channel.IsValid(),TEXT("silent after burst")))return;
+        // Positive control: normal speech and one matching crew response survive.
+        Situation.Powered=false;
+        Test.Observe(Situation,Step,true,false);
+        Situation.Powered=true;
+        const int32 Fresh=Test.Observe(Situation,Step,true,false);
+        if(!Check(Fresh==(Call^1),TEXT("fresh call after silence")) || !StartExchange(Fresh))return;
+        const auto Expected=Test.Exchange.Next;
+        const float Delay=Test.Exchange.Wait+.01f;
+        Test.Update(Delay,false,true,Id,English,Style,.8f,Caption);
+        Test.UpdateReply(this,Delay,true,Id,Style,English,.8f,Caption);
+        Test.RespondLater(true,Fresh);
+        if(!Check(Test.ReplyRole==Expected.Role && Test.ReplyRole!=Id && Test.Channel.IsValid() &&
+            Test.Channel->IsPlaying() && !Caption.IsEmpty() && !Test.Exchange.Next.Valid(),TEXT("one fresh reply")))return;
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_DIALOGUE sample=%d role=%d en=%d voice=%d"),Sample,Id,int32(English),Style);
+        if(Sample+1==Campaign.Classes.Num()*2*FrontierPilotVoice::Voices)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_DIALOGUE PASS samples=%d burst=30 idle=1200 stale=0"),Sample+1);
+            MenuFrame=-1;
+        }
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierAresQA")))
+    {
+        if(!Check(Career && Career->IsTransientCareer(),TEXT("isolated Ares profile"))) return;
+        if(MenuFrame==4)
+        {
+            Career->Materials.Init(50000,6);
+            Career->Credits=500000;
+            Click(A::Base);
+        }
+        if(MenuFrame==11)
+        {
+            if(!Check(Deck.Ares && Deck.Ares->Frames>=2 && Deck.BaseSite==1 && !Career->DevelopBase(2,0),TEXT("first plot"))) return;
+            Shot(P::Base,TEXT("foundation"));
+        }
+        if(MenuFrame==14) Click(A::Develop,0);
+        if(MenuFrame==18)
+        {
+            const auto Cost=Career->GetColony();
+            if(!Check(Deck.Ares && Deck.Ares->IsBuilding() && Cost.Levels[1]==1 && Cost.Credits==499920 &&
+                Cost.Stock[0]==49990 && !Career->DevelopBase(1,0),TEXT("single debit"))) return;
+        }
+        if(MenuFrame==28) Shot(P::Base,TEXT("assembly"));
+        if(MenuFrame==74)
+        {
+            if(!Check(Deck.Ares && !Deck.Ares->IsBuilding(),TEXT("assembly finished"))) return;
+            Click(A::BaseService,1);
+        }
+        if(MenuFrame==76)
+        {
+            if(!Check(Deck.Page==P::Storage && !Deck.Ares,TEXT("warehouse service and release"))) return;
+            for(int32 Target=1;Target<=20;++Target)
+            {
+                for(int32 I=0;I<6;++I)
+                {
+                    if(I>Target) continue;
+                    while(Career->GetColony().Levels[I]<Target)
+                        if(!Check(Career->DevelopBase(I,Career->GetColony().Levels[I]),TEXT("progression"))) return;
+                }
+            }
+            for(int32 I=0;I<6;++I)
+                if(!Check(Career->GetColony().Levels[I]==20 && !Career->DevelopBase(I,20),TEXT("level cap"))) return;
+            DeckAction(A::Base,0);
+        }
+        if(MenuFrame==86) Shot(P::Base,TEXT("colony"));
+        if(MenuFrame==90) Click(A::BaseSite,3);
+        if(MenuFrame==92) Click(A::BaseScan,1);
+        if(MenuFrame==93) Click(A::BaseScan,-1);
+        if(MenuFrame==94) Click(A::BaseCamera,2);
+        if(MenuFrame>=95 && MenuFrame<=98) Click(A::BaseCamera,1);
+        if(MenuFrame==105)
+        {
+            if(!Check(Deck.BaseZoom>2 && Deck.BaseYaw!=24 && Deck.BaseScanMap==Deck.Destination,TEXT("zoom and scan"))) return;
+            Shot(P::Base,TEXT("radar"));
+        }
+        if(MenuFrame==107) Click(A::BaseCamera,0);
+        if(MenuFrame==108) Click(A::BaseService,3);
+        if(MenuFrame==110)
+        {
+            if(!Check(Deck.Page==P::Guide && Deck.Entry==25+Deck.BaseScanMap && !Deck.Ares,TEXT("target dossier"))) return;
+            DeckAction(A::Base,0);
+        }
+        if(MenuFrame==114) Click(A::BaseSite,4);
+        if(MenuFrame==116) Click(A::BaseService,4);
+        if(MenuFrame==118)
+        {
+            if(!Check(Deck.BaseTab==1 && !Deck.Ares,TEXT("laboratory"))) return;
+            Click(A::BaseTab,0);
+        }
+        if(MenuFrame==121) Click(A::BaseSite,5);
+        if(MenuFrame==123) Click(A::BaseService,5);
+        if(MenuFrame==125)
+        {
+            if(!Check(Deck.BaseTab==2 && !Deck.Ares,TEXT("fort"))) return;
+            Click(A::BaseTab,0);
+        }
+        if(MenuFrame==127) Click(A::BaseSite,2);
+        if(MenuFrame==129) Click(A::BaseService,2);
+        if(MenuFrame==131)
+        {
+            if(!Check(Deck.Page==P::Stash && !Deck.Ares,TEXT("armory"))) return;
+            DeckAction(A::Base,0);
+        }
+        if(MenuFrame==136) Click(A::BaseService,0);
+        if(MenuFrame==138)
+        {
+            if(!Check(Deck.BaseSite==1 && Deck.Ares,TEXT("command center"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES PASS upgrades=119 sites=6 services=6"));
+            MenuFrame=-1;
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDeckTracks")))
     {
         // Exercise the real targets on the previous rendered frame in an isolated profile.

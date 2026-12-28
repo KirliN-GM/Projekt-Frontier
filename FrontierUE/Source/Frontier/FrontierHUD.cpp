@@ -405,7 +405,7 @@ void AFrontierHUD::DrawHUD()
     if (P->PilotGear->PowerLeft>0)
     {
         const FLinearColor Tints[] = {{.12f,.85f,1},{1,.34f,.09f},{.18f,1,.48f},{.26f,.58f,1},{1,.14f,.02f},{1,.56f,.085f}};
-        const float Radius=P->RoleIndex==2 ? FrontierBalance::MedicRadius : P->RoleIndex==3 ? FrontierBalance::DroneRadius : 78.f;
+        const float Radius=(P->RoleIndex==2 || P->RoleIndex==3) ? FrontierBalance::SupportRadius : 78.f;
         Arc((P->RoleIndex==2 ? P->FieldAnchor : P->Feet())+FVector(0,0,9),Radius,0,2*PI,Tints[P->RoleIndex]);
         if (P->RoleIndex==5 && P->Preferences->ViewMode==0)
         {
@@ -557,7 +557,9 @@ void AFrontierHUD::DrawHUD()
     Text(P->PilotGear->Reload>0 ? FString::Printf(TEXT("%.1f s"),P->PilotGear->Reload) : FString::Printf(TEXT("%d / %d"),P->PilotGear->Ammo,Kit.Capacity),
          217,116,97,11,P->PilotGear->Reload>0?Gold:HudSignalTint,1);
     const float Clock=P->PilotGear->PowerLeft>0?P->PilotGear->PowerLeft:P->PilotGear->PowerCooldown;
-    const FString Ability=EN?Kit.AbilityEN:Kit.Ability;
+    FString Ability=EN?Kit.AbilityEN:Kit.Ability;
+    if (P->PilotGear->PowerLeft>0 && (P->RoleIndex==2 || P->RoleIndex==3))
+        Ability+=FString::Printf(TEXT("  ·  %d m"),FrontierBalance::SupportMetres);
     const FString Status=Clock>0?FString::Printf(TEXT("%s  %.1f s"),*Ability,Clock):Ability;
     Text(Status,29,135,182,10,P->PilotGear->PowerLeft>0?Gold:Ice);
     Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),InCrew?P->CoopOwnerDeaths():P->Shared->Deaths),216,135,98,10,Ice,1);

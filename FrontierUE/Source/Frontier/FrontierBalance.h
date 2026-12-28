@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 // Applied once to freshly validated campaign data. Never rescale a character on
 // respawn, weapon switch or loading a save. Original Unity stats remain intact.
 namespace FrontierBalance
@@ -7,7 +9,10 @@ namespace FrontierBalance
     constexpr float MedicHealPerSecond=.03f; // fraction of maximum HP while inside the field
     constexpr float MedicSelfPerSecond=.06f; // eight seconds at most, independent of ally field coverage
     constexpr float TechnicianHP=140.f;
-    constexpr float MedicRadius=350.f, DroneRadius=600.f; // cm
+    // Both allied effects cover the same radius. The Medic's field is fixed
+    // at the cast point, while the drone follows the Technician.
+    constexpr int SupportMetres=10;
+    constexpr float SupportRadius=SupportMetres*100.f; // Unreal centimetres
 
     constexpr float WeaponDamage(int Role,bool Active)
     {
@@ -20,10 +25,13 @@ namespace FrontierBalance
         const float Personal=!Active ? 1.f : Role==5 ? .65f : Role==4 ? .4f : Role==3 ? .5f : Role==1 ? .75f : 1.f;
         return Protected && Personal>.75f ? .75f : Personal;
     }
-    constexpr bool InsideField(int Role,double DistanceSq,double Height)
+    inline bool InsideField(int Role,double DistanceSq,double Height)
     {
-        const double Radius=Role==2 ? MedicRadius : Role==3 ? DroneRadius : 0.;
-        return Radius>0 && DistanceSq>=0 && DistanceSq<=Radius*Radius && Height>=-145. && Height<=145.;
+        // Explicit validation is needed when optimized floating-point comparisons
+        // are allowed to assume that both operands are ordered.
+        return (Role==2 || Role==3) && std::isfinite(DistanceSq) && std::isfinite(Height) &&
+            DistanceSq>=0 && DistanceSq<=SupportRadius*SupportRadius &&
+            Height>=-145. && Height<=145.;
     }
     constexpr float Heal(float Life,float MaxHP,float Seconds)
     {

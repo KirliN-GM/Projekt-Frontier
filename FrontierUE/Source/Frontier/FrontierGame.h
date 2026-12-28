@@ -19,6 +19,7 @@
 #include "FrontierLoadoutRules.h"
 #include "FrontierWorld.h"
 #include "FrontierRenderBudget.h"
+#include "FrontierRadio.h"
 #include "FrontierDebrief.h"
 #include "FrontierSession.h"
 #include "FrontierMissionState.h"
@@ -30,7 +31,6 @@ class UFrontierMenuSave;
 class UFrontierCareer;
 class UTexture2D;
 class UCameraComponent;
-class UInstancedStaticMeshComponent;
 class UChildActorComponent;
 class USoundBase;
 class UStaticMesh;
@@ -199,6 +199,7 @@ private:
     // Per-sortie radio state survives a retry, never leaks into the next map.
     int32 RadioEvent=0,RadioHeard=0;
     float RadioTime=0;
+    FrontierStory::FCadence RadioCadence;
     void UpdateRadio(float Seconds);
     TSharedPtr<struct FFrontierVoice> RadioVoice;
     void SpeakRadioLine();
@@ -252,7 +253,7 @@ private:
     void OpenPause(bool bOptions = false);
     void CycleCamera();
     void UpdateCeiling(bool Enabled);
-    UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Ceiling;
+    TSharedPtr<struct FFrontierCanopy> Canopy;
     float ShoulderArm = 1.f;
     bool bCloseCamera = false;
     bool bEyes = false;
@@ -309,6 +310,9 @@ private:
     bool CanChoose() const;
     int32 SectorIndex() const;
     void InspectFrame();
+#if WITH_DEV_AUTOMATION_TESTS
+    void InspectCanopy();
+#endif
     bool bWaitForMapRelease = false;
     bool bCheckRun = false;
     int32 FrameIndex = 0;

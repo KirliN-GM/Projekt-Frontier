@@ -122,7 +122,7 @@
         }
 
         const FString SiteNames[]={L(TEXT("Centrala"),TEXT("Command")),L(TEXT("Magazyn"),TEXT("Warehouse")),
-            L(TEXT("Zbrojownia"),TEXT("Armory")),L(TEXT("Radar gildii"),TEXT("Guild radar")),
+            L(TEXT("Zbrojownia"),TEXT("Armory")),L(TEXT("Radar orbitalny"),TEXT("Orbital radar")),
             L(TEXT("Technologia"),TEXT("Technology")),L(TEXT("Fortyfikacje"),TEXT("Fortifications"))};
         const I SiteGlyphs[]={I::Base,I::Crate,I::Weapon,I::Orbit,I::Settings,I::Shield};
         const FString Supplies[]={L(TEXT("Złom"),TEXT("Scrap")),L(TEXT("Stopy"),TEXT("Alloys")),
@@ -135,29 +135,30 @@
         const auto Bill=bStudy?FrontierBase::Laboratory(Colony,ResearchRole,NodeId,BuildMask):FrontierBase::Construction(Colony,Site);
         const bool bCapped=Bill.Gate==EGate::Maximum;
         const bool bDeployLock=!bStudy && (Site==0 || Site==5) && (!Assault.Done() || (Assault.Won() && !Assault.Paid));
+        if(!bStudy)
+        {
+#include "FrontierAresView.inl"
+        }
         FString InvoiceTitle, PreviousStudy;
         BasePanel(35,179,330,515);
         BasePanel(379,179,538,515);
         BasePanel(931,179,474,515);
-        Text(bStudy?L(TEXT("KLASY"),TEXT("CLASSES")):L(TEXT("BUDYNKI"),TEXT("FACILITIES")),56,212,285,18,White);
-        for (int32 N=0;N<(bStudy?Data.Classes.Num():6);++N)
+        Text(L(TEXT("KLASY"),TEXT("CLASSES")),56,212,285,18,White);
+        for (int32 N=0;N<Data.Classes.Num();++N)
         {
             const float Pos=244+N*73;
             const float Span=63;
-            const bool bMarked=N==(bStudy?ResearchRole:Site);
-            const bool Hot=Button(bStudy?A::BaseRole:A::BaseSite,TEXT(""),51,Pos,298,Span,false,bMarked,N);
-            const FString Title=bStudy?(EN?Data.Classes[N].NameEN:Data.Classes[N].Name):SiteNames[N];
+            const bool bMarked=N==ResearchRole;
+            const bool Hot=Button(A::BaseRole,TEXT(""),51,Pos,298,Span,false,bMarked,N);
+            const FString Title=EN?Data.Classes[N].NameEN:Data.Classes[N].Name;
             const FLinearColor Ink=Hot || bMarked?Aqua:White;
-            Icon(bStudy?I::Pilot:SiteGlyphs[N],83,Pos+Span*.5f,28,Ink);
+            Icon(I::Pilot,83,Pos+Span*.5f,28,Ink);
             Text(Title,109,Pos+Span*.5f-7,167,16,Ink);
             int32 TotalRanks=0;
-            if (bStudy)
-                for (int32 K=0;K<6;++K) TotalRanks+=FrontierBase::Rank(Colony.Research[N],K);
-            else TotalRanks=Colony.Levels[N];
-            Text(FString::Printf(TEXT("%d/%d"),TotalRanks,bStudy?18:20),277,Pos+Span*.5f-7,58,14,Ice,1);
-            BaseBar(109,Pos+Span*.5f+12,226,4,TotalRanks,bStudy?18:20,Aqua);
+            for (int32 K=0;K<6;++K) TotalRanks+=FrontierBase::Rank(Colony.Research[N],K);
+            Text(FString::Printf(TEXT("%d/%d"),TotalRanks,18),277,Pos+Span*.5f-7,58,14,Ice,1);
+            BaseBar(109,Pos+Span*.5f+12,226,4,TotalRanks,18,Aqua);
         }
-        if (bStudy)
         {
             const FString Projects[]={
                 L(TEXT("Lekki krok"),TEXT("Light feet")),
@@ -241,77 +242,6 @@
                 L(TEXT("Każdy rząd rozwijaj od lewej do prawej."),TEXT("Progress from left to right in either row.")),
                 402,663,490,14,Trained<Before?Signal:Ice,0,false);
         }
-        else
-        {
-            InvoiceTitle=SiteNames[Site];
-            Text(L(TEXT("PLAN BAZY"),TEXT("BASE LAYOUT")),402,211,217,18,White);
-            Text(FString::Printf(TEXT("%s %d"),*SiteNames[0],Colony.Levels[0]),620,211,270,16,Aqua,1);
-            for (int32 K=0;K<=14;++K) Box(410+34*K,244,1,258,Glass);
-            for (int32 K=0;K<=8;++K) Box(410,244+32*K,477,1,Glass);
-            EdgeBox(425,253,447,230,Site==5?Aqua:Colony.Levels[5]?Ice:Edge);
-            Box(648,287,2,163,Edge);
-            Box(481,368,330,2,Edge);
-            const float SlotX[]={648,648,497,799,648,799};
-            const float SlotY[]={368,453,368,368,284,453};
-            for (int32 N=0;N<6;++N)
-            {
-                const float cx=SlotX[N], cy=SlotY[N];
-                const bool Hot=Button(A::BaseSite,TEXT(""),cx-55,cy-28,110,56,false,Site==N,N);
-                const auto Ink=Hot || Site==N?Aqua:Colony.Levels[N]?White:Faded;
-                Icon(SiteGlyphs[N],cx-20,cy,30,Ink);
-                Text(FString::FromInt(Colony.Levels[N]),cx+1,cy,43,17,Ink,.5f);
-            }
-            Box(402,515,490,1,Edge);
-            auto Pair=[](int32 Now,int32 Future)
-            {
-                return Now==Future?FString::FromInt(Now):FString::Printf(TEXT("%d  →  %d"),Now,Future);
-            };
-            const int32 After=FMath::Min(20,Before+1);
-            if (Site==0)
-            {
-                int32 Count=0;
-                for (int32 Level:Colony.Levels) Count+=int32(Level>0);
-                BaseValue(L(TEXT("Limit budynków"),TEXT("Building level cap")),Pair(Before,After),551);
-                BaseValue(L(TEXT("Kolejny budynek"),TEXT("Next facility")),Before<5?SiteNames[Before+1]:L(TEXT("Wszystkie odblokowane"),TEXT("All unlocked")),601);
-                BaseValue(L(TEXT("Wybudowane"),TEXT("Facilities built")),FString::Printf(TEXT("%d / 6"),Count),651);
-            }
-            else if (Site==1)
-            {
-                const int64 Used=Career.StorageUsed();
-                const int32 Limit=FrontierBase::Capacity(Before);
-                BaseValue(L(TEXT("Pojemność"),TEXT("Capacity")),Pair(Limit,FrontierBase::Capacity(After)),551);
-                BaseValue(L(TEXT("Zajęte miejsca"),TEXT("Used slots")),FString::Printf(TEXT("%lld / %d"),Used,Limit),601);
-                Button(A::Storage,L(TEXT("DOSTAWY"),TEXT("DELIVERIES")),402,632,490,44);
-            }
-            else if (Site==2)
-            {
-                BaseValue(L(TEXT("Broń i pancerze"),TEXT("Weapons & armor")),L(TEXT("Ulepszanie"),TEXT("Upgrades")),551);
-                BaseValue(L(TEXT("Dodatki"),TEXT("Attachments")),TEXT("1  /  3  /  6"),601);
-                BaseValue(L(TEXT("Malowanie"),TEXT("Liveries")),TEXT("1  /  4  /  8  /  12  /  16"),651);
-            }
-            else if (Site==3)
-            {
-                BaseValue(L(TEXT("Zasięg radaru"),TEXT("Radar level")),Pair(Before,After),551);
-                BaseValue(L(TEXT("Limit członków"),TEXT("Member limit")),Pair(Before?Before+3:0,After+3),601);
-                BaseValue(L(TEXT("Sieć gildii"),TEXT("Guild network")),L(TEXT("Niedostępna"),TEXT("Offline")),651);
-            }
-            else if (Site==4)
-            {
-                BaseValue(L(TEXT("Projekty na klasę"),TEXT("Projects per class")),TEXT("6"),551);
-                BaseValue(L(TEXT("Rangi badań"),TEXT("Research ranks")),TEXT("I   /   II   /   III"),601);
-                Button(A::BaseTab,L(TEXT("URUCHOM LABORATORIUM"),TEXT("OPEN LABORATORY")),402,632,490,44,false,false,1);
-            }
-            else
-            {
-                const auto Now=FrontierBase::Fort(Colony.Levels[0],Before);
-                const auto Future=FrontierBase::Fort(Colony.Levels[0],After);
-                BaseValue(L(TEXT("Wytrzymałość"),TEXT("Wall HP")),Pair(Now.Health,Future.Health),541);
-                BaseValue(L(TEXT("Pancerz / Obrona"),TEXT("Armor / Defense")),Pair(Now.Armor,Future.Armor)+TEXT("   /   ")+Pair(Now.Defense,Future.Defense)+TEXT("%"),583);
-                BaseValue(L(TEXT("Działa / Atak"),TEXT("Guns / Attack")),Pair(Now.Guns,Future.Guns)+TEXT("   /   ")+Pair(Now.Attack,Future.Attack),625);
-                Text(L(TEXT("Broń bazy w zakładce Obrona."),TEXT("Fight raids in the Defense tab.")),402,664,490,14,Ice,0,false);
-            }
-        }
-
         Text(InvoiceTitle,956,216,284,21,White);
         Text(bCapped?TEXT("MAX"):FString::Printf(TEXT("%s %d → %d"),*L(TEXT("POZ."),TEXT("LV")),Before,Before+1),1247,216,131,15,Gold,1);
         Box(956,248,424,1,Edge);
@@ -328,7 +258,7 @@
             Text(FString::FromInt(Have),1217,Pos,161,15,Price>Have?Signal:Ice,1);
         }
         Box(956,516,424,1,Edge);
-        const FString Summary=bStudy && !bCapped?
+        const FString Summary=!bCapped?
             FString::Printf(TEXT("%s %d    /    %s %d    /    %s %d"),*L(TEXT("Laboratorium"),TEXT("Lab")),Bill.Minimum,
                 *L(TEXT("Talent"),TEXT("Talent")),Before+1,*L(TEXT("Materiały"),TEXT("Materials")),Bill.Total):
             bCapped?L(TEXT("Osiągnięto maksymalny poziom"),TEXT("Maximum level reached")):
@@ -343,8 +273,7 @@
         case EGate::Previous: Reason=FString::Printf(TEXT("%s %s %d"),*L(TEXT("Wymaga"),TEXT("Requires")),*PreviousStudy,FMath::Min(2,Before+1)); break;
         case EGate::Materials: Reason=L(TEXT("Brakuje materiałów"),TEXT("Insufficient materials")); break;
         case EGate::Funds: Reason=L(TEXT("Brakuje zasobów"),TEXT("Insufficient resources")); break;
-        case EGate::Ready: Reason=bStudy?L(TEXT("Zużycie od najniższej rzadkości"),TEXT("Lowest rarity consumed first")):
-            L(TEXT("Wszystkie wymagania spełnione"),TEXT("All requirements met")); break;
+        case EGate::Ready: Reason=L(TEXT("Zużycie od najniższej rzadkości"),TEXT("Lowest rarity consumed first")); break;
         default: break;
         }
         if (bDeployLock) Reason=L(TEXT("Najpierw zakończ obronę i odbierz nagrodę"),TEXT("Finish the raid and claim the reward first"));
@@ -353,8 +282,7 @@
         if (D.BaseStatus>0) Reason=L(TEXT("Zapisano.  "),TEXT("Saved.  "))+Reason;
         const bool bBuy=bBaseEditable && !bDeployLock && Bill.Gate==EGate::Ready;
         Text(Reason,955,574,425,15,D.BaseStatus<0?Signal:D.BaseStatus>0 || bBuy?Aqua:Gold,.5f);
-        const FString Intent=bCapped?TEXT("MAX"):bStudy?L(TEXT("ZBADAJ"),TEXT("RESEARCH")):
-            Before?L(TEXT("ROZBUDUJ"),TEXT("UPGRADE")):L(TEXT("WYBUDUJ"),TEXT("BUILD"));
-        Button(bBuy?(bStudy?A::Research:A::Develop):A::None,Intent,955,602,425,66,bBuy,false,Before);
+        const FString Intent=bCapped?TEXT("MAX"):L(TEXT("ZBADAJ"),TEXT("RESEARCH"));
+        Button(bBuy?A::Research:A::None,Intent,955,602,425,66,bBuy,false,Before);
         return;
     }

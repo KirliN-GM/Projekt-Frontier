@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierBalance.h"
 #include "FrontierCareer.h"
+#include "Components/BoxComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/ScopeExit.h"
 #include <limits>
@@ -119,8 +120,17 @@ bool AFrontierPilot::ProbeSupportAuthority()
     {
         if (CoopSize()>1) SyncEscort(1);
     };
-    ON_SCOPE_EXIT { RestoreGuest(); };
-    TGuardValue<FVector> Position(Guest.At,Feet());
+    // As in the projectile fixture, run the exact boundary check above the
+    // map so incidental scenery cannot block the test's clear sightline.
+    const bool TestRadius=CoopSize()>1 && (RoleIndex==2 || RoleIndex==3);
+    const FVector StartAt=GetActorLocation();
+    ON_SCOPE_EXIT
+    {
+        if (TestRadius) SetActorLocation(StartAt,false,nullptr,ETeleportType::TeleportPhysics);
+        RestoreGuest();
+    };
+    if (TestRadius) SetActorLocation(FVector(0,0,50000),false,nullptr,ETeleportType::TeleportPhysics);
+    TGuardValue<FVector> Position(Guest.At,Feet()+FVector(TestRadius?1000.:0.,0,0));
     TGuardValue<float> GuestHP(Guest.HP,CoopSize()>1?CrewLoadout(Guest.Role).HP*.5f:0.f);
     TGuardValue<float> OtherHP(Shared->Crew.Seat[2].HP,
         CoopSize()>2?CrewLoadout(Shared->Crew.Seat[2].Role).HP:0.f);
@@ -133,7 +143,7 @@ bool AFrontierPilot::ProbeSupportAuthority()
             PilotGear->Ammo==0 && PilotGear->Reload==1.f),TEXT("class effect"));
     if (RoleIndex==2)
     {
-        TGuardValue<FVector> Distant(FieldAnchor,Feet()+FVector(800,0,0));
+        TGuardValue<FVector> Distant(FieldAnchor,Feet()-FVector(1001,0,0));
         Check(CanSupport(*this),TEXT("pump stays active after leaving field"));
         if (CoopSize()>1) Check(!SupportInRange(Guest),TEXT("ally still needs field"));
     }
@@ -149,12 +159,33 @@ bool AFrontierPilot::ProbeSupportAuthority()
         const float After=FrontierBalance::Heal(BeforeGuest,Other.HP,RoleIndex==2?2*Dt:0.f);
         Check(FMath::IsNearlyEqual(Guest.HP,After,.001f),TEXT("medical ally pulse"));
         Check(SupportInRange(Guest)==(RoleIndex==2 || RoleIndex==3),TEXT("field membership"));
+        if (TestRadius)
+        {
+            const FVector CastAt=GetActorLocation();
+            SetActorLocation(CastAt-FVector(500,0,0),false,nullptr,ETeleportType::TeleportPhysics);
+            Check(SupportInRange(Guest)==(RoleIndex==2),TEXT("field stays, drone moves with owner"));
+            SetActorLocation(CastAt,false,nullptr,ETeleportType::TeleportPhysics);
+            auto* Wall=NewObject<UBoxComponent>(Shared.Get());
+            Wall->SetGenerateOverlapEvents(false);
+            Wall->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            Wall->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Wall->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+            Wall->InitBoxExtent(FVector(8,150,150));
+            Wall->SetWorldLocation(Feet()+FVector(500,0,85));
+            Wall->RegisterComponent();
+            Check(!SupportInRange(Guest),TEXT("cover blocks support"));
+            Wall->DestroyComponent();
+            Check(SupportInRange(Guest),TEXT("10 m after cover removed"));
+            TGuardValue<FVector> Outside(Guest.At,Feet()+FVector(1001,0,0));
+            Check(!SupportInRange(Guest),TEXT("outside allied 10 m radius"));
+        }
         FCrewSeat Unbound;
         Unbound.Id=Guest.Id; Unbound.Role=Guest.Role; Unbound.HP=Guest.HP; Unbound.At=Guest.At;
         Check(!SupportInRange(Unbound),TEXT("unregistered seat"));
-        Guest.At.Z+=146.;
-        Check(!SupportInRange(Guest),TEXT("different floor"));
-        Guest.At=Feet();
+        {
+            TGuardValue<FVector> Upstairs(Guest.At,Feet()+FVector(0,0,146));
+            Check(!SupportInRange(Guest),TEXT("different floor"));
+        }
         const float InitialHP=Guest.HP;
         CoopAllyDamage(1,Nan);
         CoopAllyDamage(1,-10.f);

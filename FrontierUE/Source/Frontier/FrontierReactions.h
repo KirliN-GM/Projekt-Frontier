@@ -91,20 +91,4 @@ namespace FrontierStory
         return Id==PhaseReport || Id==PhaseResponse ? Countercalls[Role] : Reports[Map-1];
     }
 
-    // A boss entrance and extraction are resolved first by UpdateRadio.
-    // Finish the active radio transmission before starting a new exchange.
-    inline int32 FollowUp(bool Arena,int32 Phase,bool ObjectiveDone,int32 Previous,int32 Heard)
-    {
-        if(Arena)
-        {
-            if(Previous==PhaseReport && !(Heard & (1<<PhaseResponse))) return PhaseResponse;
-            if(Phase==2 && !(Heard & (1<<PhaseReport)))return PhaseReport;
-        }
-        else
-        {
-            if(Previous==FieldReport && !(Heard & (1<<FieldResponse)))return FieldResponse;
-            if(ObjectiveDone && !(Heard & (1<<FieldReport)))return FieldReport;
-        }
-        return None;
-    }
 }

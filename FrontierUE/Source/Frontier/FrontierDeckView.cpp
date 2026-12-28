@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierInspection.h"
+#include "FrontierAres.h"
 #include "FrontierPersonalLoot.h"
 #include "FrontierBalance.h"
 #include "FrontierGlyphs.h"
@@ -183,7 +184,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     const bool Dossier=D.bDossier && (D.Page==P::Classes || D.Page==P::Profile);
     const bool Roster=bHome || D.Page==P::Classes || D.Page==P::Weapons;
     // Both heavy operators deploy from the armored bay.
-    Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,Breacher?4:D.Role,.54f);
+    if(D.Page!=P::Base) Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,Breacher?4:D.Role,.54f);
 #include "FrontierLobbyView.inl"
     if (Roster && !RosterMaterial)
     {
@@ -639,7 +640,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Row(L(TEXT("Obrażenia na strzał"),TEXT("Damage per shot")),FString::Printf(TEXT("%.1f"),PilotClass.Hit),878,415,498);
             Row(L(TEXT("Szybkostrzelność"),TEXT("Fire rate")),FString::Printf(TEXT("%.1f / s"),PilotClass.Rate),878,463,498);
             Row(L(TEXT("Zasięg"),TEXT("Range")),FString::Printf(TEXT("%.1f m"),PilotClass.Range),878,511,498);
-            Row(L(TEXT("Zdolność"),TEXT("Ability")),Skill,878,559,498);
+            const FString AbilityLabel=(D.Role==2 || D.Role==3)
+                ? FString::Printf(TEXT("%s  ·  %d m"),*(EN?PilotClass.AbilityEN:PilotClass.Ability),FrontierBalance::SupportMetres)
+                : Skill;
+            Row(L(TEXT("Zdolność"),TEXT("Ability")),AbilityLabel,878,559,498);
         }
         Button(A::Builds,L(TEXT("BUILDY"),TEXT("BUILDS")),865,614,230,60);
         Button(A::Stash,L(TEXT("EKWIPUNEK"),TEXT("INVENTORY")),1103,614,287,60,true);
@@ -845,10 +849,23 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             const TCHAR* NamesEN[]={TEXT("Sniper rifle"),TEXT("Assault rifle"),TEXT("Submachine gun"),TEXT("Laser"),TEXT("Heavy weapon")};
             Row(L(TEXT("Broń"),TEXT("Weapon")),EN?NamesEN[D.Role]:NamesPL[D.Role],Origin,412,Span);
             const bool Support=D.Role==2 || D.Role==3;
-            const TCHAR* InfoPL[]={TEXT("Podczas kamuflażu zadajesz o 20% więcej obrażeń"),TEXT("Podczas szturmu obrażenia rosną o 15%"),TEXT("Leczysz też sojuszników w promieniu 3,5 m"),TEXT("Sojusznicy do 6 m otrzymują o 25% mniej obrażeń"),TEXT("Podczas szarży strzelasz o 50% szybciej")};
-            const TCHAR* InfoEN[]={TEXT("Cloak  ·  +20% damage"),TEXT("Assault  ·  +15% damage"),TEXT("Also heals teammates within 3.5 m"),TEXT("Allies within 6 m take 25% less damage"),TEXT("Charge  ·  +50% fire rate")};
+            FString Effect;
+            switch (D.Role)
+            {
+            case 0: Effect=L(TEXT("Podczas kamuflażu zadajesz o 20% więcej obrażeń"),TEXT("Cloak  ·  +20% damage")); break;
+            case 1: Effect=L(TEXT("Podczas szturmu obrażenia rosną o 15%"),TEXT("Assault  ·  +15% damage")); break;
+            case 2:
+                Effect=EN?FString::Printf(TEXT("Heals allies within %d m of the cast point"),FrontierBalance::SupportMetres)
+                         :FString::Printf(TEXT("Pole leczy do %d m od miejsca aktywacji"),FrontierBalance::SupportMetres);
+                break;
+            case 3:
+                Effect=EN?FString::Printf(TEXT("Allies within %d m of you take 25%% less damage"),FrontierBalance::SupportMetres)
+                         :FString::Printf(TEXT("Sojusznicy w promieniu %d m  ·  −25%% obrażeń"),FrontierBalance::SupportMetres);
+                break;
+            case 4: Effect=L(TEXT("Podczas szarży strzelasz o 50% szybciej"),TEXT("Charge  ·  +50% fire rate")); break;
+            }
             Text(Support?L(TEXT("WSPARCIE"),TEXT("SUPPORT")):L(TEXT("OBRAŻENIA"),TEXT("DAMAGE")),Origin,457,Span,13,Aqua);
-            Text(EN?InfoEN[D.Role]:InfoPL[D.Role],Origin,515,Span,14,White);
+            Text(Effect,Origin,515,Span,14,White);
             Text(Skill,Origin,485,Span,16,White);
             Text(FString::Printf(TEXT("%s %.1f s     /     %s %.1f s"),*L(TEXT("Czas"),TEXT("Duration")),PilotClass.Duration,
                 *L(TEXT("Odnowienie"),TEXT("Cooldown")),PilotClass.Cooldown),Origin,546,Span,14,Ice,0,false);

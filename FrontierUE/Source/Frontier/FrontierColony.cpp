@@ -207,6 +207,9 @@ void Atmosphere(AActor& Site,int32 MapId,const FFrontierData& Data)
     Fog->SetDirectionalInscatteringColor(Color(C.Sun)*.19f);
     Fog->SetDirectionalInscatteringExponent(5.f);
     Fog->SetStartDistance(1800.f);
+    // The orbital backdrop has its own atmospheric falloff. Keep the local
+    // height fog on terrain and buildings, below the nearest comet's orbit.
+    if (!Data.Maps[MapId-1].bIndoor) Fog->SetFogCutoffDistance(68000.f);
     Fog->SetVolumetricFog(false);
     Fog->RegisterComponent();
     auto Glow=[&](FVector At,FLinearColor Hue)
@@ -426,14 +429,30 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
             FrontierHabitat::FinishVertex(V,Tangent,Second,Code,MapId,bAlloy&&Light==0);
             Mesh.SectionLocalBox+=V.Position;
         }
+        // Lumen's inherited cutaway layer includes a solid double-sided
+        // lid at 33 m and the stalactites attached to it. Keep the rock
+        // vaults over the enclosed galleries, expose the mouth, pools
+        // and firefly court. This is purely visual, after collider import.
+        const bool Skylight=MapId==9 && Cut==1 && Light==0 &&
+            (Sec==0 || Sec==3 || Sec==5 || Sec==8 || Sec==9);
         if(View) Mesh.ProcIndexBuffer.Reserve(Indices);
+        double Peak=0;
         for(int32 I=0;I<Indices;I++)
         {
             const int32 Index=In.Get<uint16>();
             if(Index>=Vertices)return false;
             if(View) Mesh.ProcIndexBuffer.Add(Index);
+            if(View && Skylight)
+            {
+                Peak=FMath::Max(Peak,Mesh.ProcVertexBuffer[Index].Position.Z);
+                if(I%3==2)
+                {
+                    if(Peak>=3299.) Mesh.ProcIndexBuffer.SetNum(Mesh.ProcIndexBuffer.Num()-3,EAllowShrinking::No);
+                    Peak=0;
+                }
+            }
         }
-        if(!View) continue;
+        if(!View || Mesh.ProcIndexBuffer.IsEmpty()) continue;
         auto* Part=Piece<UProceduralMeshComponent>(Site);
         Part->SetCanEverAffectNavigation(false);
         Part->SetGenerateOverlapEvents(false);

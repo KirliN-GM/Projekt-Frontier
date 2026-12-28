@@ -3,6 +3,7 @@
 #include "../Source/Frontier/FrontierEncounterRules.h"
 #include "../Source/Frontier/FrontierBalance.h"
 #include "../Source/Frontier/FrontierLoadoutRules.h"
+#include <limits>
 
 constexpr bool SquadBalance()
 {
@@ -25,8 +26,6 @@ constexpr bool SquadBalance()
         BossWindup(6,1.f,10.01f)==1.f && BossWindup(13,1.f,19.f)>1.f &&
         BossWindup(15,1.f,9.3f)>1.27f && BossWindup(16,1.f,6.04f)==1.f &&
         BossDamage(12,10.f)==10.f && BossDamage(13,10.f)<10.f && BossDamage(16,10.f)==5.f &&
-        InsideField(2,350.*350.,0.) && !InsideField(2,351.*351.,0.) && !InsideField(2,150.*150.,150.) &&
-        InsideField(3,600.*600.,0.) && !InsideField(3,601.*601.,0.) &&
         Defence(3,true,true)==.5f && Defence(1,true,true)==.75f && Defence(0,false,true)==.75f &&
         Defence(5,true,true)==.65f && Defence(5,true,false)==.65f && Defence(5,false,false)==1.f &&
         Pellets==7 && payload>.99999f && payload<1.00001f && Payload(0)>Payload(1) &&
@@ -269,6 +268,16 @@ void reactions()
 
 int main()
 {
+    using FrontierBalance::InsideField;
+    for (int r=0;r<6;++r)
+    {
+        const bool support=r==2 || r==3;
+        const double nan=std::numeric_limits<double>::quiet_NaN();
+        CHECK(InsideField(r,800.*800.,0.)==support);
+        CHECK(InsideField(r,600.*600.+800.*800.,0.)==support);
+        CHECK(!InsideField(r,1001.*1001.,0.) && !InsideField(r,146.*146.,146.) && !InsideField(r,146.*146.,-146.));
+        CHECK(!InsideField(r,-1.,0.) && !InsideField(r,nan,0.) && !InsideField(r,10.,nan));
+    }
     reactions();
     constexpr int roles=FrontierStash::RoleCount;
     Kit kits[roles]{};

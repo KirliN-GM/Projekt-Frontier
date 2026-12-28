@@ -10,44 +10,21 @@ void AFrontierPilot::UpdateRadio(float Seconds)
     const auto& Flight=Shared->Patrol.Mission;
     const bool SideDone=Shared->bShip?Flight.Side:Shared->Field.SideDone();
     const bool Dead=Shared->bCheckpoint && (Shared->bShip?Flight.Cleared(4):Shared->Duel.HP<=0);
-    RadioTime=FMath::Max(0.f,RadioTime-Seconds);
-    auto Heard=[&](int32 Id) {return (RadioHeard & (1<<Id))!=0;};
-    auto Play=[&](int32 Id,float Duration)
-    {
-        RadioHeard|=1<<Id;
-        RadioEvent=Id;
-        RadioTime=Duration;
-        SpeakRadioLine();
-#if WITH_DEV_AUTOMATION_TESTS
-        if(bCheckRun) {UE_LOG(LogTemp,Display,TEXT("FRONTIER_RADIO map=%d cue=%d"),Shared->MapId,Id);}
-#endif
-    };
-    if (Dead) { if(!Heard(Clear)) Play(Clear,6.f); return; }
-    if (Shared->bCheckpoint && !Heard(Boss)) { Play(Boss,3.8f); return; }
+    if(Shared->Patrol.Panel!=INDEX_NONE) return;
     const bool Reached=Shared->bShip?Flight.Open(2):Shared->JobIndex>=Reports[Shared->MapId-1].Completed;
     const int32 Stage=Shared->bShip?Shared->Patrol.Regent.Phase:Shared->Duel.Phase;
-    if(!Preferences->bCrewReplies)
-    {
-        // Turning a channel back on must not replay old events.
-        if(Reached) RadioHeard|=1<<FieldReport;
-        if(Shared->bCheckpoint && Stage>=2) RadioHeard|=1<<PhaseReport;
-        if(Extra(RadioEvent)){RadioEvent=None;RadioTime=0;}
-    }
-    if(RadioTime>0 || Shared->Patrol.Panel!=INDEX_NONE)return;
-    if(!Shared->bCheckpoint && !Heard(Signal)) { Play(Signal,5.25f); return; }
-    const int32 Next=Preferences->bCrewReplies ?
-        FollowUp(Shared->bCheckpoint,Stage,Reached,RadioEvent,RadioHeard) : None;
-    if(Next!=None)
-    {
-        Play(Next,Reply(Next)?2.4f:4.2f);
-        return;
-    }
-    if (!Shared->bCheckpoint)
-    {
-        if (SideDone && !Heard(Receipt)) Play(Receipt,6.5f);
-        else if (!Heard(Answer) && !Heard(FieldResponse)) Play(Answer,4.7f);
-        else if (!SideDone && !Heard(Request) && !Campaign.Maps[Shared->MapId-1].Request.IsEmpty()) Play(Request,8.f);
-    }
+    const FRadioFrame Now{Shared->bCheckpoint,Dead,Stage,Reached,SideDone,
+        !Campaign.Maps[Shared->MapId-1].Request.IsEmpty(),Preferences->bCrewReplies};
+    const int32 Next=RadioCadence.Advance(Now,Seconds,RadioEvent,RadioHeard,RadioTime);
+    if(Next==None)return;
+    constexpr float Duration[]={0.f,5.25f,4.7f,8.f,6.5f,3.8f,6.f,4.2f,2.4f,4.2f,2.4f};
+    static_assert(UE_ARRAY_COUNT(Duration)==PhaseResponse+1);
+    RadioEvent=Next;
+    RadioTime=Duration[Next];
+    SpeakRadioLine();
+#if WITH_DEV_AUTOMATION_TESTS
+    if(bCheckRun) {UE_LOG(LogTemp,Display,TEXT("FRONTIER_RADIO map=%d cue=%d"),Shared->MapId,Next);}
+#endif
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -79,15 +56,49 @@ bool FFrontierRadioTest::RunTest(const FString&)
     {
         const auto& R=Reports[M.Id-1];
         TestTrue(TEXT("Objective exists"),M.ObjectivesPL.IsValidIndex(R.Completed-1));
-        TestEqual(TEXT("No premature transmission"),FollowUp(false,1,false,Answer,0),int32(None));
-        TestEqual(TEXT("Milestone report"),FollowUp(false,1,true,Answer,0),int32(FieldReport));
-        TestEqual(TEXT("Follow the contact"),FollowUp(false,1,true,FieldReport,1<<FieldReport),int32(FieldResponse));
-        TestEqual(TEXT("No repeat after retry"),FollowUp(false,1,true,FieldResponse,1<<FieldReport),int32(None));
     }
-    TestEqual(TEXT("Boss takes priority"),FollowUp(true,1,true,FieldReport,1<<FieldReport),int32(None));
-    TestEqual(TEXT("Second phase"),FollowUp(true,2,true,Boss,1<<Boss),int32(PhaseReport));
-    TestEqual(TEXT("Reply once"),FollowUp(true,2,true,PhaseReport,1<<PhaseReport),int32(PhaseResponse));
-    TestEqual(TEXT("No duplicate after boss restart"),FollowUp(true,2,true,PhaseResponse,1<<PhaseReport),int32(None));
+    FCadence Clock;
+    int32 Heard=1<<Signal;
+    float Remaining=.04f;
+    FRadioFrame Now;
+    Now.HasRequest=true;
+    auto Step=[&](int32 Last,float Dt){return Clock.Advance(Now,Dt,Last,Heard,Remaining);};
+    TestEqual(TEXT("Answer only at end of opening"),Step(Signal,.05f),int32(Answer));
+    Remaining=.04f;
+    TestEqual(TEXT("No third consecutive line"),Step(Answer,.05f),int32(None));
+    TestEqual(TEXT("No premature transmission"),Step(Answer,2.9f),int32(None));
+    TestEqual(TEXT("Still relevant mission briefing"),Step(Answer,.2f),int32(Request));
+    Now.ObjectiveDone=true;
+    TestEqual(TEXT("Milestone report"),Step(Request,.05f),int32(FieldReport));
+    Remaining=.04f;
+    TestEqual(TEXT("Follow the contact"),Step(FieldReport,.05f),int32(FieldResponse));
+    TestEqual(TEXT("No repeat after retry"),Step(FieldResponse,4.f),int32(None));
+    Remaining=2.f;
+    Now.Arena=true;
+    TestEqual(TEXT("Boss takes priority"),Step(FieldReport,.05f),int32(Boss));
+    Now.Phase=2;
+    Remaining=0.f;
+    TestEqual(TEXT("Second phase"),Step(Boss,.05f),int32(PhaseReport));
+    Remaining=.04f;
+    TestEqual(TEXT("Reply once"),Step(PhaseReport,.05f),int32(PhaseResponse));
+    TestEqual(TEXT("No duplicate after boss restart"),Step(PhaseResponse,5.f),int32(None));
+    Now.Dead=true;
+    Remaining=2.f;
+    TestEqual(TEXT("Immediate extraction"),Step(PhaseResponse,.05f),int32(Clear));
+    TestEqual(TEXT("Single extraction"),Step(Clear,9.f),int32(None));
+    Clock={};
+    Now={};
+    Heard=1<<Signal;
+    Remaining=5.f;
+    Now.HasRequest=true;
+    Now.SideDone=true;
+    TestEqual(TEXT("Cannot speak during call"),Step(Signal,.05f),int32(None));
+    Now.ObjectiveDone=true;
+    TestEqual(TEXT("Only latest milestone"),Step(Signal,.05f),int32(None));
+    TestEqual(TEXT("Latest replaces old receipt"),Clock.Latest,int32(FieldReport));
+    int32 Late=0;
+    for(int32 I=0;I<800;++I) if(Step(Signal,.05f)!=None)++Late;
+    TestEqual(TEXT("No deferred series after busy channel"),Late,0);
     TestTrue(TEXT("One sector, same deck"),CanRelay(1,1,true,false,400,0));
     TestFalse(TEXT("No other floor"),CanRelay(1,1,true,false,400,300));
     TestFalse(TEXT("No other sector"),CanRelay(1,2,true,false,400,0));
