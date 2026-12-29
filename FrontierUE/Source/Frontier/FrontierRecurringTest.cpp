@@ -46,6 +46,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
             FExtraction R;
             R.Match=FGuid::NewGuid().ToString();
             R.Map=Map;
+            const FFrontierSoloRun RunStats{3,0,500.,12.};
             R.Role=1;
             R.Players=Solo?1:2;
             R.XP=Map+(Solo?10:20);
@@ -61,7 +62,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
             const auto FirstMaterials=Save->Materials;
             const int32 FirstFragments=Save->Fragments;
             if (!TestTrue(TEXT("First chest committed for this owner, mode and map"),
-                !Save->MapReward(Map,Solo) && Save->Settle(Owner,R,{0,0},Solo)==EClaim::Granted &&
+                !Save->MapReward(Map,Solo) && Save->Settle(Owner,R,{0,0},Solo,Solo?&RunStats:nullptr)==EClaim::Granted &&
                 Save->MapReward(Map,Solo) && TotalXP(Save->ForRole(R.Role))==FirstXP+R.XP)) return false;
             const FFrontierMapReward Snapshot=*Save->MapReward(Map,Solo);
             if (!TestTrue(TEXT("First PvE chest freezes map and seed"),
@@ -82,8 +83,8 @@ bool FFrontierRecurringTest::RunTest(const FString&)
             R.Deaths=Solo?0:3;
             const auto SecondXP=TotalXP(Save->ForRole(R.Role));
             if (!TestTrue(TEXT("A new run pays the same contents to the new class exactly once"),
-                Save->Settle(Owner,R,{},Solo)==EClaim::Granted &&
-                Save->Settle(Owner,R,{},Solo)==EClaim::AlreadyClaimed &&
+                Save->Settle(Owner,R,{},Solo,Solo?&RunStats:nullptr)==EClaim::Granted &&
+                Save->Settle(Owner,R,{},Solo,Solo?&RunStats:nullptr)==EClaim::AlreadyClaimed &&
                 TotalXP(Save->ForRole(R.Role))==SecondXP+Snapshot.XP &&
                 TotalXP(Save->ForRole(1))==FirstXP+Snapshot.XP &&
                 Save->Credits-SecondCredits==SecondCredits-FirstCredits &&

@@ -351,6 +351,9 @@ void FFrontierField::Start(AFrontierPilot& P)
 {
     using namespace FrontierEncounters;
     const auto& Map=Finals[P.Shared->MapId-1];
+    if (P.Shared->Survival.Active) StartSurvival(P);
+    else
+    {
     FPopulation Roster(P.Shared->MapId);
     int32 CanyonIndex=0;
     for (int32 Sector=0;Sector<Map.Sectors-1;++Sector)
@@ -401,6 +404,7 @@ void FFrontierField::Start(AFrontierPilot& P)
         Optional.Init(FrontierArena::Road(47),5);
     }
     if (P.Shared->MapId<=3) Breakable=P.Shared->MapId==2?390.f:840.f;
+    }
     if (!P.HasMissionView()) return;
     if (!Optional.IsEmpty())
     {
@@ -595,7 +599,8 @@ FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,
     if (A.Boss || A.HP<=0 || !A.Visible) return {};
     const auto& Kind=FrontierEncounters::Species[A.Id];
     const double Scale=.46+.045*Kind.Rank;
-    const float MaxHP=FrontierEncounters::Levels[A.Id][P.Shared->MapId-1].Integrity*FrontierCoopStages::Scale(P.CoopSize(),A.Captain);
+    const float MaxHP=FrontierEncounters::Levels[A.Id][P.Shared->MapId-1].Integrity*
+        (A.SurvivalScale>0?A.SurvivalScale:FrontierCoopStages::Scale(P.CoopSize(),A.Captain));
     return {A.Feet,130.*Scale,380.*Scale,A.HP/FMath::Max(1.f,MaxHP),
             FrontierAim::ThreatScore(Kind.Threat,A.Action && A.Wind>0)};
 }
@@ -606,10 +611,10 @@ void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& En
         !FMath::IsFinite(DamageValue) || DamageValue<=0 || End.ContainsNaN() || Ray.ContainsNaN()) return;
     const float PreviousPool=Target.HP;
     Target.HP=FMath::Max(0.f,PreviousPool-DamageValue);
-    P.CreditDamage(PreviousPool,Target.HP,Target.ObjectId);
+    if (!P.Shared->Survival.Active) P.CreditDamage(PreviousPool,Target.HP,Target.ObjectId);
     Target.HitAt=Timer;
     const auto Before=FFrontierVitals::Field(Target.RecordId(),P.Shared->MapId,
-        FrontierCoopStages::Scale(P.CoopSize(),Target.Captain),PreviousPool);
+        Target.SurvivalScale>0?Target.SurvivalScale:FrontierCoopStages::Scale(P.CoopSize(),Target.Captain),PreviousPool);
     const float Left=FMath::Max(0.f,Before.Armor-DamageValue);
     if (P.HasMissionView()) Target.Figure.Recoil(Ray,DamageValue,Before.Armor>0,Before.Armor>0 && Left==0,Timer);
     P.Shared->WorldFx.Contact(P,End,Ray,Target.Feet.Z,Before.Armor,Left,Target.HP<=0,false);
@@ -619,7 +624,14 @@ void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& En
     Target.Flash=.1f;
     if (Target.HP<=0)
     {
-        P.NoteKill(Target.RecordId());
+        if (P.Shared->Survival.Active)
+        {
+            ++P.Shared->Survival.Kills;
+            ++P.Shared->Survival.WaveKills;
+            Target.RecycleAt=Timer+.65f;
+            Target.Action=false;
+        }
+        else P.NoteKill(Target.RecordId());
         P.PlayCue(TEXT("Hit"));
         Refresh=0;
     }
@@ -905,6 +917,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
 
 void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
 {
+    if (P.Shared->Survival.Active) { TickSurvival(P,FMath::Clamp(Seconds,0.f,.1f)); return; }
     UnlockCoop(P);
     const FVector Here=P.Feet();
     const float Dt=FMath::Min(.1f,Seconds);
@@ -1029,6 +1042,7 @@ bool FFrontierProjectileSweep::RunTest(const FString&)
 void FFrontierField::Present(AFrontierPilot& P)
 {
     if (!P.HasMissionView()) return;
+    if (P.Shared->Survival.Active) P.Shared->Survival.AnimateRifts();
     PresentSide(P);
     if (Refresh<=0) { Render(P); Refresh=P.Preferences->Quality==0?.055f:.03f; }
 }
@@ -1078,6 +1092,23 @@ void FFrontierField::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
         const auto Tint=A.Wind<.24f?FLinearColor(1,.74f,.17f):Red;
         const FVector Up(0,0,15);
         const auto Aim=(A.Lock-A.Start).GetSafeNormal2D();
+        if(P.Shared->Survival.Active)
+        {
+            // Short directional warning at the attacker's feet. A large
+            // campaign cone per attacker would obscure the pilot in a swarm.
+            const double Progression=FMath::Clamp(1.-A.Wind/FMath::Max(M.Delay,.01f),0.,1.);
+            const double Angle=FMath::Atan2(Aim.Y,Aim.X);
+            const double Half=.45+.45*Progression;
+            FVector Last=A.Feet+Up+FVector(FMath::Cos(Angle-Half),FMath::Sin(Angle-Half),0)*79.;
+            for(int32 Edge=1;Edge<=7;++Edge)
+            {
+                const double Theta=Angle-Half+2.*Half*Edge/7.;
+                const FVector Rim=A.Feet+Up+FVector(FMath::Cos(Theta),FMath::Sin(Theta),0)*79.;
+                Hud.GroundLine(Last,Rim,Tint,3);
+                Last=Rim;
+            }
+            continue;
+        }
         const double Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.Shared->MapId==6:A.Id==17)?1.77f:1.f);
         if (M.Kind==Blast)
         {

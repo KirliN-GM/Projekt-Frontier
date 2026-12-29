@@ -498,7 +498,7 @@ void AFrontierHUD::DrawHUD()
             DrawRect(HudSignalTint,Aim.X-1.5*Scale,Aim.Y-1.5*Scale,3*Scale,3*Scale);
         }
     }
-    for (int32 Sign : {-1,1})
+    if (!P->Shared->Survival.Active) for (int32 Sign : {-1,1})
         DrawLine(Tip.X,Tip.Y,Tip.X+Scale*(-12*Dir.X+Sign*7*Dir.Y),Tip.Y+Scale*(-12*Dir.Y-Sign*7*Dir.X),HudSignalTint,3);
 
     DrawAutoTarget(*P,Scale);
@@ -540,7 +540,43 @@ void AFrontierHUD::DrawHUD()
 #include "FrontierThreat.inl"
     Block(336,16+Shift,MissionWidth,68,HudPanelTint);
     Block(336,16+Shift,3,68,HudSignalTint);
-    if (InCrew)
+    const auto& Survival=P->Shared->Survival;
+    if (Survival.Active)
+    {
+        const FString Heading=FString::Printf(TEXT("SURVIVAL   /   %s %02d    ·    %s %d/3"),
+            EN?TEXT("STAGE"):TEXT("ETAP"),Survival.Stage(),EN?TEXT("WAVE"):TEXT("FALA"),Survival.Wave());
+        Text(Heading,354,35+Shift,(MissionWidth-36)*.68f,13,HudSignalTint);
+        Text(FString::Printf(TEXT("%s   %d"),EN?TEXT("KILLS"):TEXT("ZABICI"),Survival.Kills),
+            354+(MissionWidth-36)*.68f,35+Shift,(MissionWidth-36)*.32f,11,Ice,1);
+        FString Status;
+        if(Survival.SavePending)Status=EN?TEXT("Reward save failed. Retrying…"):TEXT("Błąd zapisu nagrody. Ponawiam…");
+        else if(Survival.Countdown>0)
+        {
+            Status=FString::Printf(TEXT("%s  %d s"),EN?TEXT("Incoming wave in"):TEXT("Atak za"),FMath::CeilToInt(Survival.Countdown));
+            if(Survival.Wave()==1 && Survival.Paid>0)
+            {
+                const auto Gift=UFrontierCareer::SurvivalReward(Survival.Paid);
+                Status+=FString::Printf(TEXT("    ·    +%d XP    +%d CR    +%d %s"),Gift.XP,Gift.Credits,
+                    Gift.Materials,EN?TEXT("supplies"):TEXT("mat."));
+                if(!Survival.GrantedItem.IsEmpty())
+                {
+                    Block(336,86+Shift,MissionWidth,36,HudPanelTint);
+                    Text(Survival.GrantedItem,354,104+Shift,MissionWidth-36,13,Gold,.5f);
+                }
+            }
+        }
+        else Status=FString::Printf(TEXT("%s  %d / %d    ·    %s  %d"),EN?TEXT("Remaining"):TEXT("Pozostało"),
+            Survival.Left(),Survival.Total(),EN?TEXT("Attacking"):TEXT("Atakuje"),Survival.Alive());
+        Text(Status,354,60+Shift,MissionWidth-36,14,Survival.SavePending?Danger:Survival.Countdown>0?Gold:HudPaperTint);
+        const float Span=(MissionWidth-44)/3;
+        for(int32 N=1;N<=3;++N)
+        {
+            const float Start=354+(N-1)*(Span+4);
+            Block(Start,77+Shift,Span,3,Track);
+            if(N<=Survival.Wave())Block(Start,77+Shift,Span*(N<Survival.Wave()?1.f:float(Survival.WaveKills)/Survival.Total()),3,HudSignalTint);
+        }
+    }
+    else if (InCrew)
     {
         const int32 Remaining=P->Shared->bShip?P->Shared->Patrol.CoopRemaining(*P):P->Shared->Field.CoopRemaining(*P);
         const FString StageLabel=P->CoopStage()>=FrontierCoopStages::Count?
@@ -552,7 +588,7 @@ void AFrontierHUD::DrawHUD()
     }
     else Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
          Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35+Shift,MissionWidth-36,11,Ice);
-    Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62+Shift,MissionWidth-36,14,HudPaperTint);
+    if (!Survival.Active) Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62+Shift,MissionWidth-36,14,HudPaperTint);
     if (!P->Shared->bShip && !P->Shared->bCheckpoint && P->Shared->Field.Optional.Num())
     {
         const auto& F=P->Shared->Field;
@@ -574,7 +610,12 @@ void AFrontierHUD::DrawHUD()
         Ability+=FString::Printf(TEXT("  ·  %d m"),FrontierBalance::SupportMetres);
     const FString Status=Clock>0?FString::Printf(TEXT("%s  %.1f s"),*Ability,Clock):Ability;
     Text(Status,29,135,182,10,P->PilotGear->PowerLeft>0?Gold:Ice);
-    Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),InCrew?P->CoopOwnerDeaths():P->Shared->Deaths),216,135,98,10,Ice,1);
+    if(Survival.Active)
+    {
+        const int32 Age=FMath::FloorToInt(Survival.Age);
+        Text(FString::Printf(TEXT("%s  %02d:%02d"),EN?TEXT("Reactor"):TEXT("Reaktor"),Age/60,Age%60),216,135,98,10,Ice,1);
+    }
+    else Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),InCrew?P->CoopOwnerDeaths():P->Shared->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
     {
         FString Reading=FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS);
@@ -589,6 +630,29 @@ void AFrontierHUD::DrawHUD()
             (P->PilotGear->SecondaryIndex!=INDEX_NONE?205:157)*Scale,Danger);
     if (!InCrew && P->PilotGear->Life<=0)
     {
+        if(Survival.Active)
+        {
+            const float Mid=Total*.5f,Y=H/Scale*.5f;
+            Block(0,0,Total,H/Scale,{.015f,.026f,.047f,.62f});
+            Block(Mid-293,Y-177,586,364,HudPanelTint);
+            Block(Mid-293,Y-177,586,4,Danger);
+            Text(EN?TEXT("SURVIVAL  /  PILOT DOWN"):TEXT("SURVIVAL  /  POLEGŁEŚ"),Mid-264,Y-133,528,23,Gold,.5f);
+            Text(FString::Printf(TEXT("%s %d    ·    %s %d/3"),EN?TEXT("Stage"):TEXT("Etap"),Survival.Stage(),
+                EN?TEXT("Wave"):TEXT("Fala"),Survival.Wave()),Mid-264,Y-82,528,19,HudPaperTint,.5f);
+            const int32 Time=FMath::FloorToInt(Survival.Age);
+            Text(FString::Printf(TEXT("%02d:%02d    ·    %s   %d"),Time/60,Time%60,EN?TEXT("Kills"):TEXT("Zabici"),
+                Survival.Kills),Mid-264,Y-40,528,15,Ice,.5f);
+            Text(FString::Printf(TEXT("%s   %d"),EN?TEXT("Stage rewards saved"):TEXT("Zapisane nagrody za etapy"),
+                Survival.Paid),Mid-264,Y+26,528,17,HudSignalTint,.5f);
+            for (int32 Sign:{-1,1})
+            {
+                const float X=Mid+Sign*Survival.ButtonX-Survival.ButtonHalf;
+                Block(X,Y+Survival.ButtonY-Survival.ButtonHeight,2*Survival.ButtonHalf,2*Survival.ButtonHeight,Sign>0?Gold:Track);
+                Text(Sign>0?(EN?TEXT("PLAY AGAIN"):TEXT("ZAGRAJ PONOWNIE")):TEXT("MENU"),
+                    X+7,Y+Survival.ButtonY,2*Survival.ButtonHalf-14,15,Sign>0?FLinearColor::Black:Ice,.5f);
+            }
+            return;
+        }
         // The fall is framed in the middle. Put the retry strip below the body.
         const float Mid=Total*.5f,Y=H/Scale*.5f;
         const float Recover=FrontierRewards::Ease(P->Shared->WorldFx.DownAge/.62f);

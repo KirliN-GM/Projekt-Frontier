@@ -17,13 +17,25 @@ bool UFrontierCareer::ValidLedger() const
     // Older saves have receipts but no way to recover the actual draws. Keep
     // those receipts closed and establish the first snapshot on the next win.
     if (!ProfileId.IsValid() && (KitActions.Num() || FirstRewards.Num())) return false;
-    if (FirstRewards.Num()>PaidMatches.Num() || !ValidRewards()) return false;
+    if (FirstRewards.Num()>PaidMatches.Num() || !ValidRewards() || !ValidCampaign()) return false;
     int64 Remaining=Revision;
     for (const auto& Entry:KitActions)
     {
         if (!Entry.Key.IsValid() || Entry.Value<=0 || Entry.Value>Remaining) return false;
         Remaining-=Entry.Value;
     }
+    int64 Stages[ClassCount]={};
+    for (const auto& Entry:SurvivalReceipts)
+    {
+        const auto& Ticket=Entry.Value;
+        if (!ProfileId.IsValid() || !Entry.Key.IsValid() || PaidMatches.Contains(ReceiptKey(Entry.Key)) ||
+            Ticket.Role<0 || Ticket.Role>=ClassCount || Ticket.Stage<=0 || Ticket.Stage>Remaining) return false;
+        Remaining-=Ticket.Stage;
+        Stages[Ticket.Role]+=Ticket.Stage;
+    }
+    if (Tracks.Num()!=ClassCount) return false;
+    for (int32 Role=0;Role<ClassCount;++Role)
+        if (Tracks[Role].SurvivalChests!=Stages[Role]) return false;
     return Remaining>=PaidMatches.Num();
 }
 
@@ -45,7 +57,7 @@ EClaim UFrontierCareer::SpendKit(const FGuid& Owner,const FGuid& Run,int64 Actio
 }
 
 EClaim UFrontierCareer::Settle(const FGuid& Owner,const FExtraction& Result,
-    const TArray<int32>& Defeated,bool bSolo)
+    const TArray<int32>& Defeated,bool bSolo,const FFrontierSoloRun* RunStats)
 {
     FGuid Run;
     if (!Owner.IsValid() || Owner!=ProfileId || !FGuid::Parse(Result.Match,Run) || !Run.IsValid())
@@ -57,31 +69,46 @@ EClaim UFrontierCareer::Settle(const FGuid& Owner,const FExtraction& Result,
     if (bReadOnly || !FrontierMissions::Playable(Result.Map) || Result.XP<0 || Result.Credits<0 ||
         Result.Supplies<0 || Result.Supplies>46)
         return EClaim::Failed;
-    if (!bSolo) return ClaimCoop(Canonical,Defeated);
+    if (SurvivalReceipts.Contains(Run)) return EClaim::Failed;
+    if (!bSolo) return RunStats?EClaim::Failed:ClaimCoop(Canonical,Defeated);
 
     // In solo, kills, deaths and objectives are already recorded as they happen.
     if (Result.Players!=1 || Result.Deaths!=0 || Result.Objectives<0 || Defeated.Num()>1024)
         return EClaim::Failed;
     for (int32 Id:Defeated)
         if (!FrontierEncounters::IsDrop(Id)) return EClaim::Failed;
+    if (!RunStats || !SoloUnlocked(Result.Map) || RunStats->Kills<1 || RunStats->Respawns<0 ||
+        !FMath::IsFinite(RunStats->Damage) || RunStats->Damage<0. || RunStats->Damage>=double(MAX_int64) ||
+        !FMath::IsFinite(RunStats->Seconds) || RunStats->Seconds<=0. || RunStats->Seconds>MAX_int32) return EClaim::Failed;
+    const auto Before=CampaignStats.FindRef(Result.Map);
+    if (Before.Completions==MAX_int32) return EClaim::Failed;
+    auto& Stats=CampaignStats.FindOrAdd(Result.Map);
+    ++Stats.Completions;
+    Stats.Kills=RunStats->Kills;
+    Stats.Respawns=RunStats->Respawns;
+    Stats.Damage=FMath::RoundToInt64(RunStats->Damage);
+    Stats.Seconds=float(RunStats->Seconds);
+    if (Stats.BestSeconds<=0.f || Stats.Seconds<Stats.BestSeconds) Stats.BestSeconds=Stats.Seconds;
     PaidMatches.Add(Canonical.Match);
     if (Record(Result.Role,EEvent::Evacuation,Result.XP,Result.Credits,Result.Map,&Defeated,
         Result.Supplies,RewardSlot(Result.Map,ERewardMode::Solo)))
         return EClaim::Granted;
     PaidMatches.Remove(Canonical.Match);
+    if (Before.Completions) Stats=Before;
+    else CampaignStats.Remove(Result.Map);
     return EClaim::Failed;
 }
 
 EClaim UFrontierCareer::SettlePvP(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,bool bEligible)
 {
-    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid()) return EClaim::Failed;
+    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || SurvivalReceipts.Contains(Run)) return EClaim::Failed;
     return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible);
 }
 
 EClaim UFrontierCareer::SettlePvPMap(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,
     bool bEligible,int32 Map,int32 TeamSize)
 {
-    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || !FrontierMissions::Playable(Map) ||
+    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || SurvivalReceipts.Contains(Run) || !FrontierMissions::Playable(Map) ||
         (TeamSize!=1 && TeamSize!=3 && TeamSize!=5)) return EClaim::Failed;
     return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible,
         RewardSlot(Map,TeamSize==1?ERewardMode::PvP1:TeamSize==3?ERewardMode::PvP3:ERewardMode::PvP5));
@@ -127,8 +154,10 @@ bool FFrontierLedgerTest::RunTest(const FString&)
         R.Objectives=2;
         R.Deaths=Size>1?1:0;
         const bool Solo=Size==1;
+        const FFrontierSoloRun Complete{3,0,500.,12.};
+        if (Solo && !Save->LoadLegacyCampaignFixtureForTests()) return false;
         if (!TestTrue(TEXT("Ownership, eligibility and ordering before any write"),
-            Save->IsTransientCareer() && Save->Settle(Owner,R,Kills,Solo)==EClaim::Ineligible &&
+            Save->IsTransientCareer() && Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Ineligible &&
             Save->SpendKit(Other,Run,1,1,HP,100)==EClaim::Failed &&
             Save->SpendKit(Owner,Run,2,1,HP,100)==EClaim::Failed &&
             Save->SpendKit(Owner,Run,1,-1,HP,100)==EClaim::Failed &&
@@ -147,13 +176,13 @@ bool FFrontierLedgerTest::RunTest(const FString&)
         R.bEligible=true;
         Save->Credits=MAX_int32;
         if (!TestTrue(TEXT("Rejected rewards cannot close a run or change counters"),
-            Save->Settle(Other,R,Kills,Solo)==EClaim::Failed &&
-            Save->Settle(Owner,R,Kills,Solo)==EClaim::Failed && Save->Revision==3 &&
+            Save->Settle(Other,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Failed &&
+            Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Failed && Save->Revision==3 &&
             Save->PaidMatches.IsEmpty() && !Save->ForRole(Role).Chests && !Save->ForRole(Role).Bosses &&
             Save->Sighting(0)==0 && Save->GetCredits()==MAX_int32)) return false;
         Save->Credits=0;
         if (!TestTrue(TEXT("Retry after rollback produces a complete grant"),
-            Save->Settle(Owner,R,Kills,Solo)==EClaim::Granted && Save->Revision==4 &&
+            Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Granted && Save->Revision==4 &&
             Save->ForRole(Role).Chests==1 && Save->ForRole(Role).Experience==37 &&
             Save->ForRole(Role).Deaths==R.Deaths && Save->ForRole(Role).Objectives==(Solo?0:2) &&
             Save->GetCredits()>=170 && Save->HasSavedOwner() &&
@@ -165,7 +194,7 @@ bool FFrontierLedgerTest::RunTest(const FString&)
         R.Role=(Role+1)%6;
         R.XP=100000;
         if (!TestTrue(TEXT("Changing mode, format or class does not mint another reward"),
-            Save->Settle(Owner,R,Kills,Solo)==EClaim::AlreadyClaimed &&
+            Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::AlreadyClaimed &&
             Save->SettlePvP(Owner,Run,R.Role,0,true)==EClaim::AlreadyClaimed &&
             Save->SpendKit(Owner,Run,4,0,HP,100)==EClaim::Failed &&
             Save->Revision==4 && Save->PaidMatches.Num()==1 && Save->GetCredits()==Credits &&

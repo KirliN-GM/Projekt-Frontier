@@ -7,7 +7,7 @@ namespace FrontierDeck
 {
     struct FInspection;
     struct FAres;
-    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import, Account, Base, Bench, Guide, Storage, Builds, Inspection, Sticks, Coop };
+    enum class EPage : uint8 { Home, Classes, Maps, Weapons, Options, Profile, Controls, Leave, Exit, Stash, Import, Account, Base, Bench, Guide, Storage, Builds, Inspection, Sticks, Coop, PvE, Versus, Endless };
     enum class EAction : uint8 { None, Home, Classes, Maps, Weapons, Options, Profile, Controls,
         Start, Resume, Leave, Confirm, Quit, Role, Face, Browse, Map, Apply, Language, Swap, Mute, Rate, Camera, Stash, PickItem, Equip, Import, ImportConfirm, Range, Quality, Meter, Effects, Music,
         Filter, Sort, Fit, Account, Nick, Links, Read, Remove, ConfirmRemove, AccountPage, Topic, Describe, Submit, AimMode, Rotate, Portraits, Rarity, Collection, Secondary, Favorite, GradeDown, GradeUp, Details, Talent, Slot,
@@ -19,7 +19,7 @@ namespace FrontierDeck
         BaseCamera, BaseOrbit, BaseService, BaseScan, BaseClose,
         CrewOpen, CrewBack, CrewBoard, CrewSeat, CrewNew, CrewLock, CrewDigit, CrewCreate, CrewJoin, CrewPin,
         CrewLeave, CrewChoose, CrewKick, CrewInvite, CrewOffer, CrewNick, CrewMap, CrewStart, CrewLoot,
-        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track, Altitude };
+        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track, Altitude, Format, TeamMaps, Survival, Deploy };
 
     struct FTarget
     {
@@ -45,6 +45,12 @@ namespace FrontierDeck
         TArray<FTarget> Targets;
         int32 Role = 4;
         int32 Destination = FrontierMissions::Last;
+        static constexpr int32 PageSize=3;
+        static constexpr int32 MapPages=(FrontierMissions::Count+PageSize-1)/PageSize;
+        int32 MapPage() const { return (FrontierMissions::Ordinal(Destination)-1)/PageSize; }
+        bool bTeamMaps=false;
+        int32 RivalSize=3, MapOrigin=1;
+        float Swipe=0;
         int32 MatchArtwork = INDEX_NONE;
         int32 Focus = INDEX_NONE;
         int32 Item = 0;

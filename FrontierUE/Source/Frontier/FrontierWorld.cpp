@@ -433,6 +433,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         WeatherSeed=20261225u+S.Map;
 #endif
     S.Clock.Init(S.Map,WeatherSeed);
+    if(P.Shared->Survival.Active) S.Clock.Index=3; // Keep ambient effects, skip the campaign bounty and aid schedule.
     UWorld* World=P.GetWorld();
     AActor* Site=World->SpawnActor<AActor>();
     if(!Site) return;
@@ -449,6 +450,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     UStaticMesh* Library[5]={};
     for(const FSite& Entry:Sites)
     {
+        if(P.Shared->Survival.Active)break; // No campaign cache or destructibles in the containment arena.
         if(Entry.Map!=S.Map)continue;
         const FVector Base(Entry.X,Entry.Y,Entry.Z);
         const FRotator Yaw(0,Entry.Yaw,0);

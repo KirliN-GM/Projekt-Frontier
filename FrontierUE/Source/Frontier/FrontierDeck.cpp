@@ -47,7 +47,7 @@ void AFrontierPilot::SetupDeck()
         Deck.Destination = Shared->MapId;
         Deck.bSuppressFire = true;
         SetDeckOpen(false);
-        BeginFlight(false);
+        if(!Shared->Survival.Active) BeginFlight(false);
         return;
     }
     SetDeckOpen(true);
@@ -155,7 +155,39 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
             ChangeMusic(Choice);
         return;
     }
-    if (Action>=A::CrewOpen || Deck.Page==P::Coop)
+    if (Action==A::CrewOpen && Choice==1 && !Deck.bPaused && Deck.Page!=P::Coop)
+    {
+        Deck.Role=Preferences->Role;
+        Deck.Destination=Preferences->Map;
+        PlayCue(TEXT("Uplink"));
+        Deck.Go(P::PvE);
+        return;
+    }
+    if (Deck.Page==P::Home && (Action==A::CrewPvP || Action==A::CrewOpen || Action==A::Start))
+    {
+        if (!Deck.bPaused)
+        {
+            PlayCue(TEXT("Uplink"));
+            Deck.Go(Action==A::CrewPvP?P::Versus:P::PvE);
+        }
+        return;
+    }
+    if (Action==A::Format)
+    {
+        if (Deck.Page==P::Versus && (Choice==1 || Choice==3 || Choice==5) && !Deck.bPaused)
+        {
+            Deck.RivalSize=Choice;
+            CoopAction(A::CrewPvP,Choice);
+        }
+        return;
+    }
+    if (Action==A::Home && (Deck.Page==P::Maps || Deck.Page==P::Endless))
+    {
+        if (Deck.Page==P::Maps && Deck.bBriefing) { Deck.bBriefing=false; Deck.Go(P::Maps); }
+        else { Deck.Destination=Preferences->Map; Deck.Go(P::PvE); }
+        return;
+    }
+    if ((Action>=A::CrewOpen && Action<=A::CrewPvP) || Deck.Page==P::Coop)
     {
         CoopAction(Action,Choice);
         return;
@@ -336,7 +368,27 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.Go(P::Home);
         break;
     case A::Classes: Deck.Go(P::Classes); break;
-    case A::Maps: Deck.bBriefing=false; Deck.Go(P::Maps); break;
+    case A::Maps: case A::TeamMaps:
+        if (!Deck.bPaused && Deck.Page==P::PvE)
+        {
+            Deck.bTeamMaps=Action==A::TeamMaps;
+            Deck.bBriefing=false;
+            Deck.Swipe=0;
+            Deck.Destination=Deck.bTeamMaps || Career->SoloUnlocked(Pref.Map) ? Pref.Map : Career->LastUnlockedMap();
+            Deck.Go(P::Maps);
+        }
+        break;
+    case A::Survival:
+        if (!Deck.bPaused && Deck.Page==P::PvE) Deck.Go(P::Endless);
+        break;
+    case A::Deploy:
+        if (!Deck.bPaused && Deck.Page==P::Endless)
+        {
+            Deck.bTravel=true;
+            UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/RedArsenal"),true,
+                FString::Printf(TEXT("Pilot=%d?Mission=19?Launch?Survival=1"),Deck.Role));
+        }
+        break;
     case A::Briefing:
         if (Deck.Page==P::Maps) Deck.bBriefing=!Deck.bBriefing;
         break;
@@ -602,19 +654,30 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     case A::Face:
         if (Choice >= 0 && Choice < 24) { Pref.Portrait = Choice; SaveChoices(); Deck.bPortraits=false; Deck.Go(P::Profile); }
         break;
-    case A::Map: case A::Browse:
-        if (!Deck.bPaused && Deck.Playable(Choice) && Campaign.Maps.IsValidIndex(Choice-1)) Deck.Destination = Choice;
+    case A::Browse:
+        if (Deck.bPaused || Deck.Page!=P::Maps || Deck.bBriefing || (Choice!=1 && Choice!=-1)) break;
+        if (const int32 NewPage=Deck.MapPage()+Choice; NewPage>=0 && NewPage<Deck.MapPages)
+        {
+            Deck.Destination=FrontierMissions::Id(NewPage*Deck.PageSize+1);
+            Deck.Go(P::Maps);
+        }
+        break;
+    case A::Map:
+        if (!Deck.bPaused && Deck.Page==P::Maps && !Deck.bBriefing && Deck.Playable(Choice) &&
+            (FrontierMissions::Ordinal(Choice)-1)/Deck.PageSize==Deck.MapPage() && Campaign.Maps.IsValidIndex(Choice-1))
+            Deck.Destination=Choice;
         break;
     case A::Apply:
         if (Deck.bPaused) break;
         if (Deck.Page == P::Classes) Pref.Role = Deck.Role;
-        else if (Deck.Page == P::Maps && Deck.Playable(Deck.Destination)) Pref.Map = Deck.Destination;
         else break;
         SaveChoices();
         DeckAction(A::Home);
         break;
     case A::Start:
-        if (Deck.bPaused || !Deck.Playable(Deck.Destination)) break;
+        if (Deck.bPaused || Deck.Page!=P::Maps || !Deck.Playable(Deck.Destination)) break;
+        if (Deck.bTeamMaps) { CoopAction(A::CrewOpen,0); break; }
+        if (!Career->SoloUnlocked(Deck.Destination)) break;
         Pref.Map = Deck.Destination;
         Pref.Role = Deck.Role;
         SaveChoices();
@@ -749,6 +812,11 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     };
     auto DragAt=[&](FVector2D Pos)
     {
+        if (Deck.Drag==A::Map)
+        {
+            Deck.Swipe=FMath::Clamp(float(Pos.X-Deck.DragX),-112.f,112.f);
+            return;
+        }
         if (Deck.Drag==A::Altitude)
         {
             const float Fraction=FMath::Clamp(float((Pos.X-Deck.HeightStart)/Deck.HeightWidth),0.f,1.f);
@@ -782,13 +850,22 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         if (HeldPointer && !bToggle) DragAt(Layout.ToDeck({X,Y}));
         else
         {
+            if (Deck.Drag==A::Map)
+            {
+                if (Deck.Page==P::Maps && FMath::Abs(Deck.Swipe)>=55.f)
+                {
+                    Deck.Destination=Deck.MapOrigin;
+                    if(!bToggle) DeckAction(A::Browse,Deck.Swipe<0?1:-1);
+                }
+                Deck.Swipe=0;
+            }
             if (Deck.Drag==A::BaseOrbit && !Deck.bBaseMoved && !bTap && !bToggle && Deck.Ares)
             {
                 const int32 Picked=Deck.Ares->Pick(Deck.BasePress-FVector2D(Deck.BaseLeft,FrontierDeck::FAres::Top));
                 if (Picked!=INDEX_NONE) DeckAction(A::BaseSite,Picked);
             }
             const bool Fx=Deck.Drag==A::Effects;
-            const bool Spin=Deck.Drag==A::Rotate || Deck.Drag==A::InspectOrbit || Deck.Drag==A::BaseOrbit;
+            const bool Spin=Deck.Drag==A::Map || Deck.Drag==A::Rotate || Deck.Drag==A::InspectOrbit || Deck.Drag==A::BaseOrbit;
             Deck.Drag=A::None;
             if (!Spin) SaveChoices();
             if (Fx) PlayCue(TEXT("Uplink"));
@@ -819,7 +896,17 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
 #if WITH_DEV_AUTOMATION_TESTS
             if (TouchAudit) AuditTouchHit(T);
 #endif
-            if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::InspectOrbit && !Deck.Targets[T].Index && Deck.Inspector)
+            if (Deck.Page==P::Maps && !Deck.bBriefing && Point.X>=40 && Point.X<=1400 && Point.Y>=140 && Point.Y<=600 &&
+                (!Deck.Targets.IsValidIndex(T) || Deck.Targets[T].Action==A::Map))
+            {
+                Deck.bDragTouch=bTap;
+                Deck.Drag=A::Map;
+                Deck.DragX=Point.X;
+                Deck.Swipe=0;
+                Deck.MapOrigin=Deck.Destination;
+                Invoke(T);
+            }
+            else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::InspectOrbit && !Deck.Targets[T].Index && Deck.Inspector)
             {
                 Deck.bDragTouch=bTap;
                 Deck.Drag=A::InspectOrbit;
@@ -887,14 +974,15 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     {
         if (Deck.bKeyboard && Deck.Targets.IsValidIndex(Deck.Focus)) Invoke(Deck.Focus);
         else if (Deck.Page==P::Home) DeckAction(Deck.bPaused?A::Resume:A::Start);
-        else if (Deck.Page==P::Maps || Deck.Page==P::Classes) DeckAction(A::Apply);
+        else if (Deck.Page==P::Maps) DeckAction(A::Start);
+        else if (Deck.Page==P::Classes) DeckAction(A::Apply);
         else DeckAction(A::Home);
         return true;
     }
     if (Deck.Page==P::Home)
     {
         if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::L)) DeckAction(A::CrewOpen);
-        if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::M)) DeckAction(A::Maps);
+        if (!Deck.bPaused && Deck.Page==P::Home && PC.WasInputKeyJustPressed(EKeys::M)) DeckAction(A::CrewOpen);
         if (!Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::C)) DeckAction(A::Classes);
         if (PC.WasInputKeyJustPressed(EKeys::O)) DeckAction(A::Options);
         if (PC.WasInputKeyJustPressed(EKeys::I)) DeckAction(A::Stash);

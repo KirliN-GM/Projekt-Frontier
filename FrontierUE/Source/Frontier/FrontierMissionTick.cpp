@@ -64,6 +64,12 @@ void AFrontierPilot::Tick(float Seconds)
         }
         return;
     }
+    if (bCheckRun && Shared->Survival.Active && FParse::Param(FCommandLine::Get(),TEXT("FrontierSurvivalTest")))
+    {
+        Shared->Field.VerifySurvival(*this);
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
     if (bNoLocalPlayer && !VerifyNoController()) return;
     if (bCheckRun && !VerifyMissionWorld()) return;
 #endif
@@ -166,7 +172,7 @@ void AFrontierPilot::Tick(float Seconds)
             }
         }
     }
-    if (PC) UpdateRadio(Seconds);
+    if (PC && !Shared->Survival.Active) UpdateRadio(Seconds);
     FFrontierMotion::FStep Step;
     const FFrontierIntent Sample=ConsumeOrder();
     SimulateMission(Seconds,Sample,Step);

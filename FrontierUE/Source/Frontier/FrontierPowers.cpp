@@ -132,7 +132,7 @@ bool FFrontierSquadTest::RunTest(const FString&)
 
 bool AFrontierPilot::CanChoose() const
 {
-    if (CoopSize()) return false;
+    if (CoopSize() || Shared->Survival.Active) return false;
     if (Shared->JobIndex!=0 || PilotGear->Magazines.Second || (PilotGear->Magazines.Other>=0 && PilotGear->Magazines.Other!=PilotGear->Holstered.Capacity) || !Shared->Defeated.IsEmpty() || !Campaign.Classes.IsValidIndex(RoleIndex) ||
         Shared->bCheckpoint || PilotGear->PowerCooldown>0 || PilotGear->PowerLeft>0 || PilotGear->Reload>0 || PilotGear->GunDelay>0) return false;
     const auto& Kit=Campaign.Classes[RoleIndex];

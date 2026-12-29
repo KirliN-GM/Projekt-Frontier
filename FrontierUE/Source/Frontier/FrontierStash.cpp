@@ -262,12 +262,14 @@ FString FFrontierItem::BonusLabel(int32 Index,bool bEnglish) const
 FString FFrontierItem::ScaleLabel(bool bEnglish) const
 {
     if (!SourceMap) return {};
-    const TCHAR* MapName=bEnglish ? TEXT("Map") : TEXT("Mapa");
+    const TCHAR* MapName=SourceStage ? (bEnglish ? TEXT("Survival · stage") : TEXT("Survival · etap")) :
+        (bEnglish ? TEXT("Map") : TEXT("Mapa"));
+    const int32 LabelNumber=SourceStage ? SourceStage : SourceMap;
     const int32 Pct=FrontierAffixes::MapPct(SourceMap);
-    if (!Pct) return FString::Printf(TEXT("%s %d"),MapName,SourceMap);
+    if (!Pct) return FString::Printf(TEXT("%s %d"),MapName,LabelNumber);
     const TCHAR* Target=ArmorType>=0 ? (bEnglish ? TEXT("armor") : TEXT("pancerza")) :
         Slot()==0 ? TEXT("DMG") : (bEnglish ? TEXT("module") : TEXT("modułu"));
-    return FString::Printf(TEXT("%s %d · +%d%% %s"),MapName,SourceMap,Pct,Target);
+    return FString::Printf(TEXT("%s %d · +%d%% %s"),MapName,LabelNumber,Pct,Target);
 }
 
 FString FFrontierItem::Mount(bool bEnglish) const
@@ -441,6 +443,7 @@ bool UFrontierCareer::PrepareStash()
     // limited to legacy legal mounts, including inactive A/B/C presets.
     if (Revision>0 && !MigrateWeapons()) return false;
     if (bAddStarter) GrantBreacherStarter();
+    PrepareCampaign();
     Version=CurrentVersion;
     return true;
 }
@@ -549,6 +552,8 @@ bool UFrontierCareer::ValidStash() const
             Item.ArmorType < -1 || Item.ArmorType > 5 || Item.Weight < 0 || Item.Weight > 2 ||
             Item.Grade < 0 || Item.Grade > 5 || Item.Stars < 0 || Item.Stars > 5 ||
             (Item.SourceMap && (!FrontierMissions::Playable(Item.SourceMap) || bool(Item.BonusSeed)!=HasBonuses(Item))) ||
+            Item.SourceStage<0 || (Item.SourceStage && (Item.SourceMap!=SurvivalReward(Item.SourceStage).SourceMap ||
+                Item.Id.StartsWith(TEXT("PVP-")))) ||
             Item.Rank < 0 || Item.Rank > 20 || Item.Fitting < 0 || Item.Fitting > 3 ||
             Item.RequiredLevel > 100 || Item.RequiredLevel != Requirement(Item)) return false;
         if (Item.Id.StartsWith(TEXT("PVP-")) &&
@@ -630,6 +635,8 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     Draft->SlotBase = SlotBase;
     Draft->ProfileId = ProfileId;
     Draft->Tracks = Tracks;
+    // Unity had an open choice of the original missions and no per-level run metrics.
+    Draft->OriginalAccess=FMath::Max(OriginalAccess,FrontierMissions::Retired-1);
     Draft->Credits = Parsed.Credits;
     Draft->Premium = Parsed.Premium;
     Draft->Fragments = Parsed.Fragments;
@@ -684,6 +691,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
         return false;
     }
     Revision = Draft->Revision;
+    OriginalAccess=Draft->OriginalAccess;
     LoadedChecksum = Draft->LoadedChecksum;
     bLegacyOwner = Draft->bLegacyOwner;
     bRecovered = Draft->bRecovered;

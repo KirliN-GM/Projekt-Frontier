@@ -117,25 +117,26 @@ bool FFrontierLootTest::RunTest(const FString&)
     auto* Save=C::NewSimulatedProfile();
     FrontierPersonalLoot::FExtraction Mission;
     Mission.Map=1;
+    const FFrontierSoloRun RunStats{1,0,400.,114.};
     Mission.Role=0;
     Mission.Players=1;
     Mission.bEligible=true;
     Mission.Match=FGuid::NewGuid().ToString();
-    if (!TestTrue(TEXT("First chest"),Save->Settle(Save->OwnerId(),Mission,{},true)==EClaim::Granted)) return false;
+    if (!TestTrue(TEXT("First chest"),Save->Settle(Save->OwnerId(),Mission,{},true,&RunStats)==EClaim::Granted)) return false;
     auto& Snapshot=Save->FirstRewards.FindChecked(C::RewardSlot(1,C::ERewardMode::Solo));
     Snapshot.Grade=5;
     Snapshot.Models={TEXT("Horizon"),TEXT("armor-1-1"),TEXT("Magazine-002")};
     const int32 Start=Save->Items.Num();
     Mission.Match=FGuid::NewGuid().ToString();
     if (!TestTrue(TEXT("First map can pay mythic items and modules at level one"),
-        Save->Settle(Save->OwnerId(),Mission,{},true)==EClaim::Granted &&
+        Save->Settle(Save->OwnerId(),Mission,{},true,&RunStats)==EClaim::Granted &&
         Save->Items[Start].BonusCount()==4 && Save->Items[Start+1].BonusCount()==4 &&
         !Save->Items[Start+2].BonusCount() && Save->Items[Start].RequiredLevel==35 &&
         !Save->CanEquip(0,Start))) return false;
     auto* Restored=ReadBack(Save);
     Mission.Match=FGuid::NewGuid().ToString();
     if (!TestTrue(TEXT("Replay with a different mission ID survives reload"),
-        Restored && Restored->Settle(Restored->OwnerId(),Mission,{},true)==EClaim::Granted &&
+        Restored && Restored->Settle(Restored->OwnerId(),Mission,{},true,&RunStats)==EClaim::Granted &&
         Restored->Items.Num()==Start+6)) return false;
     for (int32 I=Start;I<Start+3;++I)
     {

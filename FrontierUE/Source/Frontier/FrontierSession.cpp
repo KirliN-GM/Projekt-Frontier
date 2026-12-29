@@ -125,7 +125,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     auto& Mode=Lobby.Mode;
     auto SelectDesk=[&](){Mode=Rules.RoomOf(Who)?V::Lobby:V::Board;Lobby.Pin.Reset();};
     Lobby.Notice.Reset();
-    if((Action==A::CrewOpen || Action==A::CrewPvP) && Deck.Page==P::Home)
+    if((Action==A::CrewOpen && Deck.Page==P::Maps && Deck.bTeamMaps) || (Action==A::CrewPvP && Deck.Page==P::Versus))
     {
         Lobby.Map=Deck.Destination;
         Lobby.FromPvP=Action==A::CrewPvP;
@@ -139,7 +139,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
             if(!GIsEditor && !Current.Id && !Rules.Ban(Who) && (!FrontierMobile::Enabled() || FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))))
             {
                 Mode=V::Network;
-                if(!FrontierLocal::Versus(LinkFormat)) LinkFormat=6;
+                LinkFormat=Deck.RivalSize==1?FrontierLocal::Duel:2*Deck.RivalSize;
             }
             else if(Current.Id) Lobby.Notice=EN?TEXT("Leave your co-op lobby before entering PvP."):
                 TEXT("Aby zagrać w PvP, opuść lobby kooperacji.");
@@ -156,9 +156,10 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     case A::Home: case A::CrewBack:
         if(Mode==V::Board || Lobby.FromPvP)
         {
+            const bool bVersus=Lobby.FromPvP;
             Lobby.FromPvP=false;
             Lobby.Close();
-            Deck.Go(P::Home);
+            Deck.Go(bVersus?P::Versus:P::Maps);
             return;
         }
         if(Mode==V::Lobby) Mode=V::Board; else SelectDesk();
@@ -188,6 +189,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
         if(Mode==V::Network && FrontierLocal::Allowed(N,Lobby.FromPvP))
         {
             LinkFormat=N;
+            if(Lobby.FromPvP) Deck.RivalSize=N==FrontierLocal::Duel?1:N/2;
             OK=true;
         }
         break;

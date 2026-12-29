@@ -146,7 +146,8 @@ bool UFrontierCareer::Valid() const
     {
         const auto& T = Tracks[I];
         if (T.ClassId != I || T.Deaths < 0 || T.Objectives < 0 || T.Bosses < 0 ||
-            T.PvPChests < 0 || T.Chests < T.PvPChests || T.Evacuations < T.Chests-T.PvPChests ||
+            T.PvPChests < 0 || T.SurvivalChests < 0 || T.Chests < T.PvPChests ||
+            T.Chests-T.PvPChests < T.SurvivalChests || T.Evacuations < T.Chests-T.PvPChests-T.SurvivalChests ||
             T.Level < 1 || T.Level > T.MaxLevel ||
             T.Experience < 0 || (T.Level == T.MaxLevel ? T.Experience != 0 : T.Experience >= T.Threshold()))
             return false;
@@ -327,7 +328,7 @@ void UFrontierCareer::Observe(int32 Id,bool bKill)
 }
 
 bool UFrontierCareer::Record(int32 ClassId,EEvent Event,int32 XP,int32 CreditsEarned,int32 MapId,
-    const TArray<int32>* Defeated,int32 Supplies,int32 RewardKey)
+    const TArray<int32>* Defeated,int32 Supplies,int32 RewardKey,const FFrontierMapReward* StageReward,int32 Stage)
 {
     if (bReadOnly || !Tracks.IsValidIndex(ClassId) || XP<0 || CreditsEarned<0 ||
         Supplies<0 || Supplies>46) return false;
@@ -346,10 +347,15 @@ bool UFrontierCareer::Record(int32 ClassId,EEvent Event,int32 XP,int32 CreditsEa
     case EEvent::Objective: Count = &T.Objectives; break;
     case EEvent::Boss: Count = &T.Bosses; break;
     case EEvent::Evacuation: Count = &T.Evacuations; break;
+    case EEvent::Survival:
+        if (!StageReward || Stage<=0 || RewardKey!=INDEX_NONE) return false;
+        Count = &T.SurvivalChests;
+        break;
     }
-    if (!Count || *Count == MAX_int32 || (Event==EEvent::Evacuation && T.Chests==MAX_int32)) return false;
+    const bool Chest=Event==EEvent::Evacuation || Event==EEvent::Survival;
+    if (!Count || *Count==MAX_int32 || (Chest && T.Chests==MAX_int32)) return false;
     ++(*Count);
-    if (Event==EEvent::Evacuation) ++T.Chests;
+    if (Chest) ++T.Chests;
     int64 Total = int64(T.Experience) + XP;
     while (T.Level < T.MaxLevel && Total >= T.Threshold())
     {
@@ -376,6 +382,12 @@ bool UFrontierCareer::Record(int32 ClassId,EEvent Event,int32 XP,int32 CreditsEa
                 Created=true;
             }
         }
+    }
+    else if (Event==EEvent::Survival)
+    {
+        Granted=ApplyLoot(*StageReward);
+        if (Granted)
+            for (int32 Index=OldCount;Index<Items.Num();++Index) Items[Index].SourceStage=Stage;
     }
     if (Granted && Store()) return true;
     if (Created) FirstRewards.Remove(RewardKey);
@@ -949,6 +961,62 @@ bool FFrontierDurabilityTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Insert another profile with a valid image"),Other->ProfileId!=Owner &&
         Other->RecordDeath(0) && Other->Revision==1 && Other->Valid() && StoreCareerCopy(Other,A))) return false;
     TestTrue(TEXT("An unrelated owner must block future saves"),C::ReadSlot(Base)->IsReadOnly());
+    // Exercise both new payouts through the physical save journal, with the
+    // same write failures a transient fixture cannot reproduce.
+    const FString Root=FString(TEXT("FrontierCampaignQA_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const FString First=Root+TEXT("_A"),Second=Root+TEXT("_B"),Commit=Root+TEXT("_Journal");
+    for (const FString& Name:{First,Second,Commit})
+        if (UGameplayStatics::DoesSaveGameExist(Name,0)) return false;
+    ON_SCOPE_EXIT
+    {
+        for (const FString& Name:{First,Second,Commit})
+            if (UGameplayStatics::DoesSaveGameExist(Name,0))
+                TestTrue(TEXT("Remove only campaign test fixtures"),UGameplayStatics::DeleteGameInSlot(Name,0));
+    };
+    auto* NewPilot=C::ReadSlot(Root);
+    if (!TestTrue(TEXT("First launch must remain on map one after a journal restart"),
+        NewPilot->RecordDeath(0) && C::ReadSlot(Root)->LastUnlockedMap()==1)) return false;
+    const auto NewOwner=NewPilot->OwnerId();
+    const auto Arena=FGuid::NewGuid();
+    const int32 AtStart=NewPilot->Items.Num();
+    FrontierPersonalLoot::FExtraction Win;
+    Win.Match=FGuid::NewGuid().ToString();
+    Win.Players=1;Win.Role=1;Win.Map=1;Win.XP=17;Win.Credits=54;Win.bEligible=true;
+    const FFrontierSoloRun Sample{14,1,44.7,103.75};
+    {
+        TGuardValue<FString> NoCommit(SkipCareerWrite,Commit);
+        if (!TestTrue(TEXT("Failed journal leaves the map, stats, items and both receipts untouched"),
+            NewPilot->Settle(NewOwner,Win,{},true,&Sample)==EClaim::Failed &&
+            NewPilot->SettleSurvival(Arena,1,1)==EClaim::Failed &&
+            !NewPilot->SoloStats(1) && NewPilot->LastUnlockedMap()==1 &&
+            NewPilot->SurvivalReceipts.IsEmpty() && NewPilot->PaidMatches.IsEmpty() &&
+            NewPilot->Items.Num()==AtStart && NewPilot->Revision==1 && SameImage(First,Commit))) return false;
+    }
+    {
+        TGuardValue<FString> NoPromotion(SkipCareerWrite,Second);
+        if (!TestTrue(TEXT("Committed solo run can be read from journal without generation B"),
+            NewPilot->Settle(NewOwner,Win,{},true,&Sample)==EClaim::Granted)) return false;
+    }
+    NewPilot=C::ReadSlot(Root);
+    if (!TestTrue(TEXT("Solo reward and measurements survive an interruption together"),
+        NewPilot->UsedBackup() && NewPilot->LastUnlockedMap()==2 &&
+        NewPilot->SoloStats(1) && NewPilot->SoloStats(1)->Damage==45 &&
+        NewPilot->Settle(NewOwner,Win,{},true,&Sample)==EClaim::AlreadyClaimed &&
+        NewPilot->SettleSurvival(Arena,1,1)==EClaim::Granted && SameImage(First,Commit))) return false;
+    {
+        TGuardValue<FString> LostAck(DropCareerAck,Commit);
+        TGuardValue<FString> NoPromotion(SkipCareerWrite,Second);
+        if (!TestTrue(TEXT("Survival second stage commit with lost ack and no promotion"),
+            NewPilot->SettleSurvival(Arena,1,2)==EClaim::Granted)) return false;
+    }
+    NewPilot=C::ReadSlot(Root);
+    if (!TestTrue(TEXT("Restart never duplicates committed stage or resets solo progress"),
+        NewPilot->UsedBackup() && NewPilot->Revision==4 && NewPilot->Tracks[1].SurvivalChests==2 &&
+        NewPilot->SettleSurvival(Arena,1,1)==EClaim::AlreadyClaimed &&
+        NewPilot->SettleSurvival(Arena,1,2)==EClaim::AlreadyClaimed &&
+        NewPilot->SettleSurvival(Arena,1,3)==EClaim::Granted && NewPilot->LastUnlockedMap()==2 &&
+        NewPilot->SoloStats(1) && NewPilot->SoloStats(1)->Completions==1 && SameImage(First,Commit))) return false;
+    AddInfo(TEXT("FRONTIER_MODE_RECOVERY PASS solo=1 stages=3 write_faults=5"));
     return !HasAnyErrors();
 }
 #endif

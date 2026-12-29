@@ -37,7 +37,7 @@
                 const auto& A=Field.Agents[N];
                 if(A.Visible && !A.Boss && A.HP>0 && VisibleThreat(N,A.Feet,A.Memory>0 || A.Action,Field.Timer-A.HitAt))
                     Hostile=FFrontierVitals::Field(A.RecordId(),P->Shared->MapId,
-                        FrontierCoopStages::Scale(P->CoopSize(),A.Captain),A.HP);
+                        A.SurvivalScale>0?A.SurvivalScale:FrontierCoopStages::Scale(P->CoopSize(),A.Captain),A.HP);
             }
         }
     }

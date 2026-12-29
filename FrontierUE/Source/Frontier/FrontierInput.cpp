@@ -82,6 +82,18 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
     int32 W=0,H=0;
     const FFrontierSurface InputSurface(*PC,W,H);
     const float Scale=FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
+    if (Shared->Survival.Active)
+    {
+        float TouchX=0,TouchY=0;
+        if (Deck.bTravel || !InputSurface.Tap(TouchX,TouchY)) return;
+        const int32 Choice=FFrontierSurvival::ResultChoice((TouchX-W*.5f)/Scale,(TouchY-H*.5f)/Scale);
+        if (!Choice) return;
+        Deck.bTravel=true;
+        const FString Args=FString::Printf(TEXT("Pilot=%d"),RoleIndex);
+        UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/RedArsenal"),true,
+            Choice==2?Args+TEXT("?Mission=19?Launch?Survival=1"):Args);
+        return;
+    }
     auto OnResult=[&](float X,float Y)
     {
         return FMath::Abs(X-W*.5f)<=250*Scale && FMath::Abs(Y-H*.5f-FrontierRewards::Center(Shared->bCleared)*Scale)<=28*Scale;
@@ -96,7 +108,24 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
             OutcomeAge=FrontierRewards::RevealTime;
             return;
         }
-        if (Shared->bCleared) UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
+        if (Shared->bCleared)
+        {
+            // Preserve the actual level choice for replay after the last mission.
+            // Solo, co-op and the training range must never move each other's progress.
+            if (Career && Preferences && !CoopSize() && !bPractice && !bCheckRun &&
+                Shared->Debrief.Claim==FrontierPersonalLoot::EClaim::Granted &&
+                Career->SoloStats(Shared->MapId) && Shared->MapId!=FrontierMissions::Last)
+            {
+                const int32 Destination=FrontierMissions::Next(Shared->MapId);
+                if (Career->SoloUnlocked(Destination) && Preferences->Map!=Destination)
+                {
+                    const int32 Previous=Preferences->Map;
+                    Preferences->Map=Destination;
+                    if (!Preferences->Write()) Preferences->Map=Previous;
+                }
+            }
+            UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
+        }
         else { Deck.bSuppressFire=true; SubmitRetry(); }
     }
 }
@@ -110,7 +139,9 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
         if (GetWorld()->GetTimeSeconds()>.25f && !PC->IsInputKeyDown(EKeys::M))
             bWaitForMapRelease = false;
     }
-    else if (!CoopSize() && (Shared->bShip || Shared->MapId==FrontierMissions::Last || bCheckRun) && PC->WasInputKeyJustPressed(EKeys::M))
+    else if (!Shared->Survival.Active && !CoopSize() && PC->WasInputKeyJustPressed(EKeys::M) &&
+        (bCheckRun || Shared->MapId==FrontierMissions::Last ||
+            (Shared->bShip && Career && Career->SoloUnlocked(FrontierMissions::Last))))
     {
         const FName NextMap = Shared->bShip ? TEXT("/Game/Maps/RedArsenal") : TEXT("/Game/Maps/MapOne");
         UGameplayStatics::OpenLevel(this,NextMap,true,FString::Printf(TEXT("Pilot=%d?Mission=%d?WaitForRelease?Launch"),
@@ -131,7 +162,7 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
     bool bCameraPressed=PC->WasInputKeyJustPressed(EKeys::V);
 #if !UE_BUILD_SHIPPING
     // QA shortcut to the arena without simulating a completed map or granting rewards.
-    if (!CoopSize() && !Shared->bShip && !Shared->bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
+    if (!Shared->Survival.Active && !CoopSize() && !Shared->bShip && !Shared->bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
     {
         bPractice = true;
         Shared->JobIndex = Campaign.Jobs.Num();

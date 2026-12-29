@@ -13,7 +13,7 @@ void AFrontierPilot::UseFirstAid(int32 Slot)
         Shared->Patrol.Panel!=INDEX_NONE || Slot<0 || Slot>2 || bPractice || bCheckRun) return;
     const auto* LocalMember=Shared->Member(1);
     if (ActiveAccount()!=1 || !LocalMember || LocalMember->Recipient!=Career || LocalMember->BoundProfile!=Career->OwnerId() ||
-        (!CoopSize() && !CanRecordCareer()) || NextKitOperation==MAX_int64) return;
+        (!CoopSize() && !CanRecordCareer() && !Shared->Survival.Active) || NextKitOperation==MAX_int64) return;
     FGuid Run=SoloRunId;
     if (CoopSize() && !FGuid::Parse(CoopRunId(),Run)) return;
     const float MaxHP=Campaign.Classes[RoleIndex].HP;
@@ -45,6 +45,7 @@ void AFrontierPilot::NoteKill(int32 Species)
 
 void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
 {
+    if (Shared->Survival.Active) return;
     auto* Mode=GetWorld()->GetAuthGameMode<AFrontierMode>();
     if (!Mode || !Mode->Resolve(*this,true)) return;
     const int32 Squad=CoopSize();
@@ -93,6 +94,10 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
         Result.Role=OwnerRole;
         Result.Deaths=CoopOwnerDeaths();
         Result.bEligible=!Squad || CanClaimCoop();
+        // One immutable sample before retries and before extraction starts.
+        // ActiveSeconds excludes cinematics and pause; effective damage excludes overkill.
+        const FFrontierSoloRun RunStats{Shared->Debrief.Enemies,Shared->Deaths,
+            LocalMember->Contribution.Damage,Shared->Debrief.ActiveSeconds};
         EClaim Claim=EClaim::Failed;
         int32 Count=0;
         for (int32 Attempt=0;Attempt<2;++Attempt)
@@ -111,7 +116,7 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
             }
             Shared->Debrief.LevelBefore=Career->ForRole(OwnerRole).Level;
             Count=Career->GetItems().Num();
-            Claim=Career->Settle(LocalMember->BoundProfile,Result,Shared->Defeated,!Squad);
+            Claim=Career->Settle(LocalMember->BoundProfile,Result,Shared->Defeated,!Squad,Squad?nullptr:&RunStats);
             if (Claim!=EClaim::Failed) break;
         }
         if (Squad>0)

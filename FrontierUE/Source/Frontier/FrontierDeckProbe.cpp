@@ -396,6 +396,74 @@ void AFrontierPilot::InspectDeck()
         }
         return;
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierSurvivalPreview")))
+    {
+        MenuHold=0;
+        if(!Check(Shared->Survival.Active && !Deck.bOpen && Career && Career->IsTransientCareer(),TEXT("survival preview")))return;
+        if(MenuFrame==96 || MenuFrame==142 || MenuFrame==175 || MenuFrame==225 || MenuFrame==290)
+        {
+            FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/FString::Printf(TEXT("Frontier-Fala-%d.png"),MenuFrame),false,false);
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_WAVE frame=%d age=%.1f hp=%.1f alive=%d kills=%d"),
+                MenuFrame,Shared->Survival.Age,PilotGear->Life,Shared->Survival.Alive(),Shared->Survival.Kills);
+        }
+        if(MenuFrame==300)
+        {
+            if(Check(Shared->Survival.Spawned>=6 && Shared->Survival.Age>=4.f,TEXT("wave did not spawn")))
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_WAVE PASS"));
+            MenuFrame=-1;
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierModesPreview")))
+    {
+        MenuHold=0;
+        if(!Check(Career && Career->IsTransientCareer(),TEXT("preview requires isolated QA profile"))) return;
+        auto Capture=[&](P Expected,const TCHAR* Caption)
+        {
+            if(!Check(Deck.bOpen && !Deck.bTravel && Deck.Page==Expected && !Deck.Targets.IsEmpty(),Caption)) return;
+            FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/FString::Printf(TEXT("Frontier-%s.png"),Caption),false,false);
+        };
+        switch(MenuFrame)
+        {
+        case 8: Capture(P::Home,TEXT("Menu")); break;
+        case 11: Click(A::CrewPvP); break;
+        case 16: Capture(P::Versus,TEXT("PvP")); break;
+        case 19: Click(A::Home); break;
+        case 21: Click(A::CrewOpen,0); break;
+        case 26: Capture(P::PvE,TEXT("PvE")); break;
+        case 29: Click(A::Maps); break;
+        case 34: Capture(P::Maps,TEXT("Start")); break;
+        case 37:
+        {
+            FrontierPersonalLoot::FExtraction Entry;
+            Entry.Players=1; Entry.Role=Deck.Role; Entry.Map=1; Entry.bEligible=true;
+            const FFrontierSoloRun Sample{42,1,14560.,302.7};
+            Entry.Match=FGuid::NewGuid().ToString();
+            Check(Career->Settle(Career->OwnerId(),Entry,{0},true,&Sample)==FrontierPersonalLoot::EClaim::Granted,TEXT("sample run"));
+            break;
+        }
+        case 42: Capture(P::Maps,TEXT("Kampania")); break;
+        case 45: Click(A::Briefing); break;
+        case 50: Capture(P::Maps,TEXT("Odprawa")); break;
+        case 53: Click(A::Home); break;
+        case 55: Click(A::Home); break;
+        case 57: Click(A::TeamMaps); break;
+        case 61: Capture(P::Maps,TEXT("Kooperacja")); break;
+        case 63: case 65: case 67: case 69: case 71: case 73: Click(A::Browse,1); break;
+        case 77: Capture(P::Maps,TEXT("Finisz")); break;
+        case 79: Click(A::Home); break;
+        case 81: Click(A::Survival); break;
+        case 85: Capture(P::Endless,TEXT("Survival")); break;
+        case 89:
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_MODE_PREVIEW PASS"));
+            MenuFrame=-1;
+            FPlatformMisc::RequestExit(false);
+            break;
+        default: break;
+        }
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDeckTracks")))
     {
         // Exercise the real targets on the previous rendered frame in an isolated profile.
@@ -407,7 +475,7 @@ void AFrontierPilot::InspectDeck()
                 return Deck.Targets.IsValidIndex(Hit) && Deck.Targets[Hit].Action==Action;
             };
             if(!Check(At(650,132,A::Classes) && At(650,638,A::Start) && At(1076,186,A::CrewPvP)
-                && At(1299,186,A::CrewOpen) && At(1189,561,A::Maps) && At(1188,646,A::Range)
+                && At(1299,456,A::CrewOpen) && At(1189,561,A::CrewOpen) && At(1188,646,A::Range)
                 && At(463,42,A::Track) && At(837,42,A::Track),TEXT("home layout hit tests"))) return;
             Deck.MatchArtwork=0;
         }
@@ -430,6 +498,7 @@ void AFrontierPilot::InspectDeck()
         if(MenuFrame==68) Click(A::Home);
         if(MenuFrame==74) Shot(P::Home,TEXT("homeEN"));
         if(MenuFrame==76) Click(A::CrewPvP);
+        if(MenuFrame==77) Click(A::Format,3);
         if(MenuFrame==78)
         {
             if(!Check(Lobby.FromPvP && Deck.Page==P::Coop && !Deck.bTravel,TEXT("PvP destination"))) return;
@@ -455,14 +524,19 @@ void AFrontierPilot::InspectDeck()
 #endif
         if(MenuFrame==80) Shot(P::Coop,TEXT("pvp"));
         if(MenuFrame==82) Click(A::CrewBack);
-        if(MenuFrame==84 && Check(Deck.Page==P::Home,TEXT("PvP back"))) Click(A::CrewOpen);
-        if(MenuFrame==87 && Check(!Lobby.FromPvP && Lobby.Mode==ECrewUI::Board,TEXT("PvE board")))
+        if(MenuFrame==84 && Check(Deck.Page==P::Versus,TEXT("PvP back"))) Click(A::Home);
+        if(MenuFrame==85) Click(A::CrewOpen,0);
+        if(MenuFrame==88) Click(A::TeamMaps);
+        if(MenuFrame==91) Click(A::Start);
+        if(MenuFrame==94 && Check(!Lobby.FromPvP && Lobby.Mode==ECrewUI::Board,TEXT("PvE board")))
             Shot(P::Coop,TEXT("pve"));
-        if(MenuFrame==90) Click(A::CrewBack);
-        if(MenuFrame==94 && Check(Deck.Page==P::Home && Preferences->bEnglish &&
+        if(MenuFrame==96) Click(A::CrewBack);
+        if(MenuFrame==98) Click(A::Home);
+        if(MenuFrame==100) Click(A::Home);
+        if(MenuFrame==102 && Check(Deck.Page==P::Home && Preferences->bEnglish &&
             !Deck.bTravel && !Deck.bSaveError,TEXT("home restored")))
         {
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_DECK_TRACKS PASS cards=4 modes=2 tracks=10"));
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_DECK_TRACKS PASS cards=9 modes=2 tracks=10"));
             MenuFrame=-1;
             FPlatformMisc::RequestExit(false);
         }
@@ -706,8 +780,11 @@ void AFrontierPilot::InspectDeck()
     case 94: Shot(P::Bench,TEXT("workshop")); break;
     case 95: Click(A::Home); break;
     case 96: Click(A::Home); break;
-    case 97: Click(A::Maps); break;
-    case 103: Click(A::Browse, 13); break;
+    case 97:
+        if(Check(Career->LoadLegacyCampaignFixtureForTests(),TEXT("isolated migrated profile"))) Click(A::CrewOpen,0);
+        break;
+    case 98: Click(A::Maps); break;
+    case 99: case 101: case 103: case 105: Click(A::Browse,1); break;
     case 109:
         Check(!Deck.Playable(16),TEXT("retired mission is not selectable"));
         Click(A::Map,15);
@@ -720,26 +797,23 @@ void AFrontierPilot::InspectDeck()
         if (Check(Deck.Destination==15 && Deck.bBriefing,TEXT("briefing"))) Shot(P::Maps,TEXT("briefing"));
         break;
     case 119: Click(A::Briefing); break;
-    case 121: Click(A::Browse, 7); break;
-    case 127: Click(A::Browse, 1); break;
+    case 121: case 123: case 125: case 127: Click(A::Browse,-1); break;
     case 133: Click(A::Map, 2); break;
     case 139:
         if (Check(Deck.Destination == 2 && Deck.Playable(Deck.Destination), TEXT("Khepri available")))
             Shot(P::Maps, TEXT("map2"));
         break;
-    case 141: Click(A::Apply); break;
+    case 141: Click(A::Home); break;
     case 142:
-        if (Check(Deck.bOpen && !Deck.bTravel && Deck.Page==P::Home && Preferences->Map==2,
-                  TEXT("persist colony selection")))
-        {
-            Click(A::Maps);
-        }
+        if (Check(Deck.bOpen && !Deck.bTravel && Deck.Page==P::PvE && Preferences->Map==1,
+                  TEXT("preview does not change solo mission"))) Click(A::Maps);
         break;
-    case 145: Click(A::Browse,13); break;
+    case 143: case 145: case 147: case 149: Click(A::Browse,1); break;
     case 151: Click(A::Map,15); break;
-    case 157: Click(A::Apply); break;
+    case 157: Click(A::Home); break;
+    case 160: Click(A::Home); break;
     case 163:
-        if (Check(Preferences->Map == 15 && Deck.Page == P::Home, TEXT("apply map"))) Click(A::Options);
+        if (Check(Preferences->Map == 1 && Deck.Page == P::Home, TEXT("campaign return"))) Click(A::Options);
         break;
     case 164: Click(A::Quality,1); break;
     case 165: Click(A::Music,-2); Click(A::Dialogue,-1); break;
@@ -867,7 +941,11 @@ void AFrontierPilot::InspectDeck()
     case 189: Shot(P::Stash,TEXT("stash")); break;
     case 190: Click(A::PickItem,3); break;
     case 191: Click(A::Home); break;
-    case 193:
+    case 193: Click(A::Start); break;
+    case 194: Click(A::Maps); break;
+    case 195: case 196: case 197: case 198: Click(A::Browse,1); break;
+    case 199: Click(A::Map,15); break;
+    case 200:
         if (Check(Deck.Destination == 15, TEXT("wrong departure"))) Click(A::Start);
         break;
     case 210:
@@ -999,13 +1077,13 @@ void AFrontierPilot::InspectDeck()
     case 279: Click(A::Home); break;
     case 280: Click(A::Home); break;
     case 281:
-        if(Check(Deck.Role==3 && Preferences->Role==3,TEXT("restore test pilot"))) Click(A::Maps);
+        if(Check(Deck.Role==3 && Preferences->Role==3,TEXT("restore test pilot"))) Click(A::CrewOpen,0);
         break;
-    case 282: Click(A::Browse,1); break;
+    case 282: Click(A::Maps); break;
+    case 283: case 284: case 285: case 286: Click(A::Browse,-1); break;
     case 288: Click(A::Map,1); break;
-    case 294: Click(A::Apply); break;
     case 300:
-        if (Check(Preferences->Map == 1 && Deck.Page == P::Home, TEXT("select ship"))) Click(A::Start);
+        if (Check(Deck.Destination == 1 && Deck.Page == P::Maps, TEXT("select ship"))) Click(A::Start);
         break;
     case 307: Check(false, TEXT("ship did not load")); break;
     default: break;

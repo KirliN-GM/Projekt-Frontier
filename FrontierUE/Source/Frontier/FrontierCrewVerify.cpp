@@ -481,8 +481,9 @@ void AFrontierPilot::VerifyCrew()
         }
         return;
     }
+    const P Expected=CrewFrame<=3?P::Home:CrewFrame==4?P::PvE:CrewFrame==5?P::Maps:P::Coop;
     if (!Check(Deck.bOpen && !Deck.bPaused && !Service.LaunchRoom &&
-        Deck.Page==(CrewFrame<=5?P::Home:P::Coop),TEXT("unexpected page"))) return;
+        Deck.Page==Expected,TEXT("unexpected page"))) return;
 
     auto Target=[&](A Action,int32 Choice=INDEX_NONE) -> int32
     {
@@ -506,7 +507,16 @@ void AFrontierPilot::VerifyCrew()
     const int32 RoomId=Rules.RoomOf(1);
     switch (CrewFrame)
     {
-    case 5: Click(A::CrewOpen); break;
+    case 3: Click(A::CrewOpen,0); break;
+    case 4: Click(A::TeamMaps); break;
+    case 5:
+        if(!Check(Deck.bTeamMaps && Deck.Destination==1 && Target(A::Map,1)!=INDEX_NONE &&
+            !RoomId,TEXT("co-op picker or premature room"))) return;
+        Click(A::Start);
+        if(!Check(Deck.Page==P::Coop && Lobby.Mode==V::Board && !Lobby.FromPvP && Lobby.Map==1 &&
+            !Rules.RoomOf(1),TEXT("co-op picker did not transfer selection"))) return;
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_LOBBY picker=team map=1 board=1"));
+        break;
 #if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
     case 6: Click(A::CrewNet); break;
     case 7:

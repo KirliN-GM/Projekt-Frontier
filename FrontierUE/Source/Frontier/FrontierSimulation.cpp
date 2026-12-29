@@ -87,6 +87,7 @@ bool AFrontierPilot::AdmitValidatedOrder(const FFrontierCommand& Order)
 {
     if (Order.Kind==EFrontierOrder::Retry)
     {
+        if (Shared->Survival.Active) return false; // Restart requires a new run identity.
         bool Manual=!CoopSize();
 #if WITH_DEV_AUTOMATION_TESTS
         Manual|=bCheckRun && Shared->Crew.Drill;
@@ -228,7 +229,7 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& OrderI
     if (!Shared->bShip)
     {
         Shared->Field.Tick(*this,Seconds);
-        if (PilotGear->Life>0) UpdateDuel(Seconds);
+        if (PilotGear->Life>0 && !Shared->Survival.Active) UpdateDuel(Seconds);
     }
     else Shared->Patrol.Tick(*this,Seconds);
     if (CoopStage()>Shared->CapturedStage && !Shared->bFinal)

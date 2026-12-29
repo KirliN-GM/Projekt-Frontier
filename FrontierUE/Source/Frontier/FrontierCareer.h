@@ -23,6 +23,8 @@ struct FRONTIER_API FFrontierItem
     UPROPERTY(SaveGame) int32 Grade = 0;
     // 0 means no mission provenance (starter, legacy inventory or Unity import).
     UPROPERTY(SaveGame) int32 SourceMap = 0;
+    // Survival uses the same item power curve, with the wave stage shown instead of a map.
+    UPROPERTY(SaveGame) int32 SourceStage = 0;
     UPROPERTY(SaveGame) uint32 BonusSeed = 0;
     UPROPERTY(SaveGame) int32 Stars = 0;
     UPROPERTY(SaveGame) int32 RoleMask = 0;
@@ -102,12 +104,49 @@ struct FRONTIER_API FFrontierCareerStats
     UPROPERTY(SaveGame) int32 Evacuations = 0;
     UPROPERTY(SaveGame) int32 Chests = 0;
     UPROPERTY(SaveGame) int32 PvPChests = 0;
+    UPROPERTY(SaveGame) int32 SurvivalChests = 0;
     UPROPERTY(SaveGame) int32 Level = 1;
     UPROPERTY(SaveGame) int32 Experience = 0;
     UPROPERTY(SaveGame) int32 Talents = 0;
 
     static constexpr int32 MaxLevel = 100;
     int32 Threshold() const;
+};
+
+// Only the authoritative mission settlement can submit the four fields of a run.
+struct FFrontierSoloRun
+{
+    int32 Kills=0, Respawns=0;
+    double Damage=0., Seconds=0.;
+};
+
+USTRUCT()
+struct FRONTIER_API FFrontierSoloStats
+{
+    GENERATED_BODY()
+
+    UPROPERTY(SaveGame) int32 Completions=0;
+    UPROPERTY(SaveGame) int32 Kills=0;
+    UPROPERTY(SaveGame) int32 Respawns=0;
+    UPROPERTY(SaveGame) int64 Damage=0;
+    UPROPERTY(SaveGame) float Seconds=0.f;
+    UPROPERTY(SaveGame) float BestSeconds=0.f;
+    // A v6 chest proves at least one extraction. Replay counts were never stored.
+    UPROPERTY(SaveGame) bool bEarlierCompletionsUnknown=false;
+};
+
+struct FFrontierSurvivalReward
+{
+    int32 XP=0, Credits=0, Grade=0, SourceMap=0, Materials=0;
+};
+
+USTRUCT()
+struct FRONTIER_API FFrontierSurvivalReceipt
+{
+    GENERATED_BODY()
+
+    UPROPERTY(SaveGame) int32 Role=INDEX_NONE;
+    UPROPERTY(SaveGame) int32 Stage=0;
 };
 
 UCLASS()
@@ -126,7 +165,15 @@ public:
     FrontierPersonalLoot::EClaim SpendKit(const FGuid& Owner,const FGuid& Run,int64 Action,int32 Slot,
         float& HP,float MaxHP);
     FrontierPersonalLoot::EClaim Settle(const FGuid& Owner,const FrontierPersonalLoot::FExtraction& Result,
-        const TArray<int32>& Defeated,bool bSolo=false);
+        const TArray<int32>& Defeated,bool bSolo=false,const FFrontierSoloRun* RunStats=nullptr);
+    bool SoloUnlocked(int32 Map) const;
+    int32 LastUnlockedMap() const;
+    const FFrontierSoloStats* SoloStats(int32 Map) const;
+    static FFrontierSurvivalReward SurvivalReward(int32 Stage);
+    FrontierPersonalLoot::EClaim SettleSurvival(const FGuid& Run,int32 Role,int32 Stage);
+#if WITH_DEV_AUTOMATION_TESTS
+    bool LoadLegacyCampaignFixtureForTests();
+#endif
     FrontierPersonalLoot::EClaim SettlePvPMap(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,
         bool bEligible,int32 Map,int32 TeamSize);
     const FFrontierMapReward* MapReward(int32 Map,bool bSolo) const;
@@ -225,6 +272,15 @@ private:
         return Key>=DuelSlotBase ? Key-DuelSlotBase : Key/4;
     }
     UPROPERTY(SaveGame) TMap<int32,FFrontierMapReward> FirstRewards;
+    // Nonzero even for a brand new career. UE can omit default-valued fields,
+    // so the absence of this marker on a pre-existing save means pre-v7.
+    UPROPERTY(SaveGame) int32 OriginalAccess=0;
+    UPROPERTY(SaveGame) TMap<int32,FFrontierSoloStats> CampaignStats;
+    UPROPERTY(SaveGame) TMap<FGuid,FFrontierSurvivalReceipt> SurvivalReceipts;
+    void PrepareCampaign();
+    bool ValidCampaign() const;
+    friend class FFrontierCampaignProgressTest;
+    friend class FFrontierSurvivalLootTest;
     bool ValidRewards() const;
     bool ValidLedger() const;
     friend class FFrontierForgeTest;
@@ -243,7 +299,7 @@ private:
     UPROPERTY(SaveGame) int32 LargeKits = 0;
     friend class FFrontierStashTest;
     friend class FFrontierImportCheck;
-    static constexpr int32 CurrentVersion = 6;
+    static constexpr int32 CurrentVersion = 7;
     static constexpr int32 ClassCount = FrontierStash::RoleCount;
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
     UPROPERTY(SaveGame) int64 Revision = 0;
@@ -263,10 +319,10 @@ private:
     bool bRecovered = false;
 
     bool Valid() const;
-    enum class EEvent : uint8 { Death, Objective, Boss, Evacuation };
+    enum class EEvent : uint8 { Death, Objective, Boss, Evacuation, Survival };
     bool Record(int32 ClassId, EEvent Event, int32 XP = 0, int32 CreditsEarned = 0,
         int32 MapId = FrontierMissions::Last,const TArray<int32>* Defeated = nullptr,int32 Supplies=0,
-        int32 RewardKey=INDEX_NONE);
+        int32 RewardKey=INDEX_NONE,const FFrontierMapReward* StageReward=nullptr,int32 Stage=0);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
     mutable int64 IndexedRevision = -1;

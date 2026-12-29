@@ -11,7 +11,7 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 3 | Jeden wspólny świat misji | 96% | Wspólny GameState, jeden MVP i zgodne rozliczenia w C12. Sprawdzić ciągłość świata przy utracie prowadzącego podczas samej walki. |
 | 4 | Identyfikacja wszystkich obiektów | 97% | Klucze, geometria i kontrola skoków objęły także pięć nowych misji. Następny test to zgodność po zmianie wersji danych. |
 | 5 | Walka pod kontrolą serwera | 96% | Weryfikacja pilota, umiejętności, ruchu i apteczek. C12 sprawdza przerwy i powtórzenia poleceń. Pozostają dłuższe pojedynki przy pełnych parametrach. |
-| 6 | Zapisy kariery i ekwipunku | 96% | Format v6 zachowuje pochodzenie sprzętu i bonusy. Przeszły migracja, ponowienie transakcji po restarcie i test jednej wypłaty na profil. Pozostaje przypisanie do trwałego konta w usłudze online. |
+| 6 | Zapisy kariery i ekwipunku | 96% | Format v7 rozdziela wyniki kampanii, kooperacji i etapy survivalu. Przeszły testy migracji, powtórek i 5 awarii zapisu. Pozostaje przypisanie do trwałego konta w usłudze online. |
 
 ## B · Balans i urządzenia
 
@@ -29,6 +29,10 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 11 | Pełna misja kooperacyjna | 95% | [Próby w UE](C11-Misja.md) oraz przejścia 17–21, terminale, windy, odrodzenia i osobiste skrzynie. Do przejścia przez ludzi z pełną walką od lobby do menu. |
 | 12 | Testy jakości połączenia | 97% | [Pomiary C12](C12-siec.md) w UE. 50 lokalnych misji, 100 powrotów i 30 201 zgodnych porównań stanu. Do rozszerzenia o pełną kombinację profili na żywo i sprawdzenie przełączeń rzeczywistej sieci. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## 29.12.2026 · Wybór trybu i survival w 0.1.10
+
+[Raport z testów](QA-0110.md). A2, A6 i B8 mają nowe próby. Przejście od menu przez wybór trasy i powrót z reaktora sprawdzono w UE. Nagrody są osobne dla każdego trybu. Przejścia sześciu klas sprawdzają logikę fal i zapis, ale nie wystarczają do ponownej oceny balansu. Zachowano oceny etapów. Wybór formatu PvP i lokalna kooperacja z SI nie zapewniają infrastruktury C13.
 
 ## 29.12.2026 · C12 i pięć nowych tras w 0.1.9
 

@@ -147,17 +147,34 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else { V+=Bias*DV*(1-Natural/Aspect); DV*=Natural/Aspect; }
         DrawTexture(Tex,X+x*S,Y+y*S,w*S,h*S,U,V,DU,DV,FLinearColor::White,BLEND_Opaque);
     };
-    auto DestinationArt=[&](float x,float y,float w,float h)
+    auto PictureCard=[&](const FString& FileName,float x,float y,float w,float h)
     {
-        if (FrontierMissions::Voyage(D.Destination))
-            Image(*FString::Printf(TEXT("T_Voyage%d"),D.Destination),x,y,w,h);
-        else if (D.Destination<=10) Image(TEXT("planetAtlas"),x,y,w,h,2,5,D.Destination-1);
-        else if (D.Destination>=14) Image(D.Destination==15?TEXT("PolarStation"):TEXT("NeonArcade"),x,y,w,h);
-        else
+        const FName Key(*FileName);
+        if(!DeckArt.Contains(Key))
         {
-            Box(x,y,w,h,Panel);
-            Icon(I::Globe,x+w*.5f,y+h*.5f,h*.52f,Ice);
+            TArray<uint8> Encoded;
+            const FString File=FPaths::ProjectContentDir()/TEXT("FrontierData/Modes")/(FileName+TEXT(".jpg"));
+            UTexture2D* ArtTexture=nullptr;
+            if(FFileHelper::LoadFileToArray(Encoded,*File) && Encoded.Num()<1024*1024)
+                ArtTexture=FImageUtils::ImportBufferAsTexture2D(Encoded);
+            DeckArt.Add(Key,ArtTexture);
+            if(!ArtTexture) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_CARD failed %s"),*FileName); }
+            else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_CARD %s %dx%d"),*FileName,ArtTexture->GetSizeX(),ArtTexture->GetSizeY()); }
         }
+        if(auto* Picture=DeckArt.FindChecked(Key).Get())
+        {
+            const float Aspect=(w*Picture->GetSizeY())/(h*Picture->GetSizeX());
+            const float U=FMath::Min(1.f,Aspect), V=FMath::Min(1.f,1.f/Aspect);
+            DrawTexture(Picture,X+x*S,Y+y*S,w*S,h*S,(1-U)*.5f,(1-V)*.5f,U,V,FLinearColor::White,BLEND_Opaque);
+        }
+        else Image(TEXT("RoleHangars"),x,y,w,h,2,3,4);
+    };
+    auto MapArt=[&](int32 Id,float x,float y,float w,float h)
+    {
+        if (FrontierMissions::Voyage(Id)) Image(*FString::Printf(TEXT("T_Voyage%d"),Id),x,y,w,h);
+        else if (Id<=10) Image(TEXT("planetAtlas"),x,y,w,h,2,5,Id-1);
+        else if (Id>=14) Image(Id==15?TEXT("PolarStation"):TEXT("NeonArcade"),x,y,w,h);
+        else PictureCard(FString::Printf(TEXT("Port%d"),Id),x,y,w,h);
     };
     auto Portrait=[&](int Id,float x,float y,float Width)
     {
@@ -347,16 +364,16 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     }
     if(!bModal)
     {
-        const A Links[]={A::Classes,A::Maps,A::Weapons,A::Options};
-        const P Tabs[]={P::Classes,P::Maps,P::Weapons,P::Options};
+        const A Links[]={A::Classes,A::CrewOpen,A::Weapons,A::Options};
+        const P Tabs[]={P::Classes,P::PvE,P::Weapons,P::Options};
         const I Marks[]={I::Classes,I::Globe,I::Weapon,I::Settings};
-        const FString Names[]={L(TEXT("KLASY"),TEXT("CLASSES")),L(TEXT("MAPY"),TEXT("MAPS")),L(TEXT("UZBROJENIE"),TEXT("ARSENAL")),L(TEXT("USTAWIENIA"),TEXT("SETTINGS"))};
+        const FString Names[]={L(TEXT("KLASY"),TEXT("CLASSES")),L(TEXT("TRYBY PvE"),TEXT("PvE MODES")),L(TEXT("UZBROJENIE"),TEXT("ARSENAL")),L(TEXT("USTAWIENIA"),TEXT("SETTINGS"))};
         for(int i=0;i<4;i++)
         {
             const float X0=35+i*345;
             const bool Enabled=!D.bPaused || i>1;
             const bool Sel=D.Page==Tabs[i];
-            const bool Hot=Button(Enabled?Links[i]:A::None,TEXT(""),X0,733,335,60,false,Sel);
+            const bool Hot=Button(Enabled?Links[i]:A::None,TEXT(""),X0,733,335,60,false,Sel,i==1?1:0);
             const auto C=!Enabled?Faded:(Sel||Hot?Aqua:White);
             Icon(Marks[i],X0+74,763,29,C);
             Text(Names[i],X0+105,763,208,17,C);
@@ -390,48 +407,37 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Icon(I::Arrow,806,132,20,ClassHot?Aqua:Ice);
         if (!D.bPaused)
         {
-            const auto ModeCard=[&](float Left,bool Versus)
+            auto ModeCard=[&](float Top,bool Versus)
             {
-                constexpr float Top=117,Width=211,Height=142;
+                constexpr float Left=971,Width=434,Height=239;
                 const FLinearColor Tint=Versus?FLinearColor(1.f,.29f,.14f):Aqua;
                 const bool Hot=Hit(Versus?A::CrewPvP:A::CrewOpen,0,Left,Top,Width,Height);
-                const FString FileName=Versus?FString::Printf(TEXT("Pvp%d"),FMath::Clamp(D.MatchArtwork,0,2)+1):FString(TEXT("Pve"));
-                const FName Key(*FileName);
-                if(!DeckArt.Contains(Key))
-                {
-                    TArray<uint8> Encoded;
-                    const FString File=FPaths::ProjectContentDir()/TEXT("FrontierData/Modes")/(FileName+TEXT(".jpg"));
-                    UTexture2D* ArtTexture=nullptr;
-                    if(FFileHelper::LoadFileToArray(Encoded,*File) && Encoded.Num()<1024*1024)
-                        ArtTexture=FImageUtils::ImportBufferAsTexture2D(Encoded);
-                    DeckArt.Add(Key,ArtTexture);
-                    if(!ArtTexture) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_CARD failed %s"),*FileName); }
-                    else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_CARD %s %dx%d"),*FileName,ArtTexture->GetSizeX(),ArtTexture->GetSizeY()); }
-                }
-                if(auto* Picture=DeckArt.FindChecked(Key).Get())
-                    DrawTexture(Picture,X+Left*S,Y+Top*S,Width*S,Height*S,0,0,1,1,FLinearColor::White,BLEND_Opaque);
-                else Image(TEXT("RoleHangars"),Left,Top,Width,Height,2,3,Versus?1:4);
-                Box(Left,Top+Height-41,Width,41,Hot?Active:FLinearColor(.002f,.008f,.018f,.86f));
-                Box(Left,Top+Height-41,4,41,Tint);
-                Text(Versus?TEXT("PvP"):TEXT("PvE"),Left,Top+Height-21,Width,22,White,.5f);
+                PictureCard(Versus?FString::Printf(TEXT("Pvp%d"),FMath::Clamp(D.MatchArtwork,0,2)+1):FString(TEXT("Pve")),Left,Top,Width,Height);
+                for (int32 J=0;J<24;++J) Box(Left,Top+Height-96+J*4,Width,4.2f,FLinearColor(.001f,.004f,.01f,.94f*J/24));
+                Box(Left+21,Top+Height-49,4,30,Tint);
+                Text(Versus?TEXT("PvP"):TEXT("PvE"),Left+40,Top+Height-35,260,32,White);
+                Icon(I::Arrow,Left+398,Top+Height-32,21,Tint);
                 EdgeBox(Left,Top,Width,Height,Hot?White:Tint);
             };
-            ModeCard(971,true);
-            ModeCard(1194,false);
+            ModeCard(114,true);
+            ModeCard(366,false);
             const bool RangeHot=Button(A::Range,TEXT(""),971,618,434,56);
             Icon(I::Weapon,1011,646,27,Aqua);
             Text(L(TEXT("STRZELNICA"),TEXT("FIRING RANGE")),1044,646,285,16,White,.5f);
             Icon(I::Arrow,1371,646,19,RangeHot?Aqua:Ice);
         }
-        const float CardY=D.bPaused?201:275;
-        Box(971,CardY,434,326,Panel);
-        DestinationArt(971,CardY,434,141);
-        EdgeBox(971,CardY,434,326,Edge);
-        Box(971,CardY,83,4,Aqua);
-        Text(FString::Printf(TEXT("%s   /   %02d"),*L(TEXT("CEL LOTU"),TEXT("DESTINATION")),D.Destination),992,CardY+165,390,13,Aqua);
-        Text(Planet,992,CardY+201,390,23,White);
-        Text(Description,992,CardY+236,390,15,Ice,0,false);
-        Button(D.bPaused?A::Leave:A::Maps,D.bPaused?L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")):L(TEXT("ZMIEŃ MAPĘ"),TEXT("CHANGE MAP")),991,CardY+260,394,50);
+        else
+        {
+            const float CardY=201;
+            Box(971,CardY,434,326,Panel);
+            MapArt(D.Destination,971,CardY,434,141);
+            EdgeBox(971,CardY,434,326,Edge);
+            Box(971,CardY,83,4,Aqua);
+            Text(FString::Printf(TEXT("%s   /   %02d"),*L(TEXT("CEL LOTU"),TEXT("DESTINATION")),D.Destination),992,CardY+165,390,13,Aqua);
+            Text(Planet,992,CardY+201,390,23,White);
+            Text(Description,992,CardY+236,390,15,Ice,0,false);
+            Button(A::Leave,L(TEXT("OPUŚĆ MISJĘ"),TEXT("LEAVE MISSION")),991,CardY+260,394,50);
+        }
         const bool Play=Button(D.bPaused?A::Resume:A::Start,TEXT(""),441,603,418,71,true);
         Icon(I::Launch,493,638,32,Night);
         Text(D.bPaused?L(TEXT("WZNÓW"),TEXT("RESUME")):L(TEXT("GRAJ"),TEXT("PLAY")),530,638,240,24,Night,.5f);
@@ -910,74 +916,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         }
         return;
     }
-    if (D.Page==P::Maps)
-    {
-        Box(35,111,443,579,Panel);
-        const int32 Group=(FrontierMissions::Ordinal(D.Destination)-1)/6;
-        Text(L(TEXT("KAMPANIA"),TEXT("CAMPAIGN")),58,151,390,21,White);
-        for (int32 N=0;N<(FrontierMissions::Count+5)/6;N++)
-        {
-            const int32 First=FrontierMissions::Id(1+6*N);
-            Button(A::Browse,FString::Printf(TEXT("%02d – %02d"),First,FrontierMissions::Id(FMath::Min(6*N+6,FrontierMissions::Count))),
-                55+N*103,188,95,48,false,Group==N,First);
-        }
-        for (int32 N=0;N<6;N++)
-        {
-            const int32 Id=FrontierMissions::Id(6*Group+N+1);
-            if (!D.Playable(Id) || !Data.Maps.IsValidIndex(Id-1)) break;
-            const auto& Entry=Data.Maps[Id-1];
-            const float Pos=253+N*71;
-            const bool Sel=Id==D.Destination;
-            const bool Hot=Button(A::Map,TEXT(""),55,Pos,402,62,false,Sel,Id);
-            Text(FString::Printf(TEXT("%02d"),Id),72,Pos+31,46,16,Hot||Sel?Aqua:Faded);
-            Text(EN?Entry.NameEN:Entry.Name,122,Pos+31,278,17,Sel?Aqua:White);
-            Icon(D.Playable(Id)?I::Launch:I::Lock,427,Pos+31,21,D.Playable(Id)?Aqua:Faded);
-        }
-        Box(502,111,903,579,Panel);
-        DestinationArt(502,111,903,200);
-        EdgeBox(502,111,903,579,Edge);
-        Box(502,111,105,4,Aqua);
-        Box(524,258,205,36,Night);
-        Text(FString::Printf(TEXT("%s  /  %02d"),*L(TEXT("MAPA"),TEXT("MAP")),D.Destination),540,276,175,14,Aqua);
-        Button(A::Briefing,D.bBriefing?L(TEXT("CELE MISJI"),TEXT("OBJECTIVES")):L(TEXT("ODPRAWA"),TEXT("BRIEFING")),1135,239,236,54,false,D.bBriefing);
-        Text(Planet,532,354,560,26,White);
-        Text(Description,532,394,550,16,Ice,0,false);
-        Text(FString::Printf(TEXT("%s  %d"),*L(TEXT("SEKTORY"),TEXT("SECTORS")),Map.Sectors.Num()),1120,352,251,14,Aqua,1);
-        Text(FString(TEXT("Boss   /   "))+Boss,1100,394,271,15,White,1);
-        Box(532,427,839,1,Edge);
-        if (D.bBriefing)
-        {
-            const auto& Radio=FrontierStory::Chapters[Map.Id-1];
-            auto Dispatch=[&](const TCHAR* Who,const FString& Speech,float Row,FLinearColor Tint)
-            {
-                FString First,Second;
-                FrontierStory::Split(Speech,First,Second,65);
-                Text(FString(Who).ToUpper(),532,Row,145,13,Tint);
-                Text(First,691,Row,680,14,White,0,false);
-                if (!Second.IsEmpty()) Text(Second,691,Row+20,680,14,White,0,false);
-            };
-            Dispatch(Radio.Sender.Name,FrontierStory::Say(Radio.Sender,EN),449,Aqua);
-            Dispatch(Radio.Pilot.Name,FrontierStory::Say(Radio.Pilot,EN),497,Ice);
-            Dispatch(Radio.Rescue.Name,Map.Request.IsEmpty()?(EN?Map.SideEN:Map.Side):(EN?Map.RequestEN:Map.Request),545,Gold);
-        }
-        else for (int32 N=0;N<2;N++)
-        {
-            const float Pos=532+N*435;
-            Text(N?L(TEXT("ZADANIE POBOCZNE"),TEXT("SIDE MISSION")):L(TEXT("ZADANIE GŁÓWNE"),TEXT("MAIN MISSION")),Pos,459,396,13,Aqua);
-            Text(N?(EN?Map.SideEN:Map.Side):(EN?Map.MissionEN:Map.Mission),Pos,494,395,17,White);
-            Text(FString::Printf(TEXT("%d XP   /   %d %s"),N?Map.SideXP:Map.MainXP,N?Map.SideCredits:Map.MainCredits,
-                *L(TEXT("kredytów"),TEXT("credits"))),Pos,532,395,14,Ice,0,false);
-        }
-        if (D.Playable(D.Destination))
-            Button(A::Apply,L(TEXT("WYBIERZ MAPĘ"),TEXT("SELECT MAP")),532,593,842,69,true);
-        else
-        {
-            Box(532,593,842,69,Glass);
-            Icon(I::Lock,572,627,26,Gold);
-            Text(L(TEXT("Podgląd misji • Poziom jeszcze niedostępny"),TEXT("Mission preview • Level not available yet")),606,627,743,17,Ice);
-        }
-        return;
-    }
+#include "FrontierModeView.inl"
     if (D.Page==P::Account)
     {
         const FString Sections[]={L(TEXT("Profil"),TEXT("Profile")),L(TEXT("Skrzynka"),TEXT("Inbox")),

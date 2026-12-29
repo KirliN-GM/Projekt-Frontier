@@ -18,7 +18,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
     Box(0,80,1440,2,Edge);
     Box(0,80,286,2,Aqua);
     const bool Prototype=Desk.Mode==V::Network;
-    Text(Desk.FromPvP?TEXT("PvP"):Prototype?L(TEXT("GRA LOKALNA"),TEXT("LOCAL MATCH")):
+    Text(Desk.FromPvP?FString::Printf(TEXT("PvP    /    %dv%d"),D.RivalSize,D.RivalSize):Prototype?L(TEXT("GRA LOKALNA"),TEXT("LOCAL MATCH")):
         L(TEXT("KOOPERACJA"),TEXT("CO-OP")),38,29,270,24,White);
     Text(Desk.FromPvP && !Prototype?L(TEXT("PODGLĄD NAGRÓD"),TEXT("REWARD PREVIEW")):
         Prototype?L(TEXT("PROTOTYP   /   UE"),TEXT("PROTOTYPE   /   UE")):
@@ -40,7 +40,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         {
             Icon(I::Orbit,438,340,104,Ice);
             Text(L(TEXT("Brak otwartych lobby"),TEXT("No open lobbies")),60,439,758,24,White,.5f);
-            Text(L(TEXT("Utwórz lobby i wybierz mapę dla drużyny."),TEXT("Create a lobby and choose a map for your squad.")),65,483,748,17,Ice,.5f,false);
+            Text(L(TEXT("Utwórz lobby na wybranej mapie."),TEXT("Create a lobby on the selected map.")),65,483,748,17,Ice,.5f,false);
         }
         int32 Index=0;
         for(const auto& R:Rooms)
@@ -77,6 +77,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
             Button(A::CrewNet,L(TEXT("PvE  /  PvP     ·     TEST LOKALNY UE"),
                 TEXT("PvE  /  PvP     ·     LOCAL UE TEST")),340,728,502,60);
 #endif
+        if (!Current.Id && !Rules.Ban(Who)) Text(SectorName(Desk.Map),851,755,199,15,Aqua,.5f);
         if(Rules.Ban(Who)) Text(L(TEXT("Blokada dołączenia   "),TEXT("Rejoin in "))+FString::FromInt(Rules.Ban(Who))+TEXT(" s"),930,758,465,22,Gold,1);
         else if(!Current.Id) Button(A::CrewNew,L(TEXT("UTWÓRZ LOBBY"),TEXT("CREATE LOBBY")),1062,723,340,64,true);
     }
@@ -227,7 +228,10 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
     }
     else if(Page==V::Loot)
     {
-        Text(L(TEXT("SKRZYNIE OSOBISTE   /   PVP"),TEXT("PERSONAL CHESTS   /   PVP")),82,146,1260,29,White);
+        Text(L(TEXT("SKRZYNIE OSOBISTE   /   PVP"),TEXT("PERSONAL CHESTS   /   PVP")),82,146,750,29,White);
+        if(Desk.FromPvP)
+            Text(FString::Printf(TEXT("%d %s   ·   %s"),D.RivalSize*2,EN?TEXT("players"):TEXT("graczy"),
+                EN?TEXT("3 lives each"):TEXT("po 3 życia")),858,146,481,19,Aqua,1);
         for(int32 N=0;N<FrontierPersonalLoot::PvPCount;++N)
         {
             const float x=82+432*(N%3),y=202+207*(N/3);
@@ -239,8 +243,8 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         }
         if(Desk.FromPvP)
         {
-            Text(L(TEXT("Mecze 1v1, 3v3 i 5v5 są dostępne w teście lokalnym w UE."),
-                TEXT("1v1, 3v3 and 5v5 matches are available in the local UE test.")),81,635,1281,18,Gold,.5f);
+            Text(L(TEXT("Dobieranie graczy online jest jeszcze niedostępne."),
+                TEXT("Online matchmaking is not yet available.")),81,635,1281,18,Gold,.5f);
         }
         Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,667,1281,17,Ice,.5f);
     }

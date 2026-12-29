@@ -28,15 +28,24 @@ struct FFrontierTouchAudit
     enum { Any=-99, Pad=100, Bench=200, Skip=300, Finish=301, DialogConfirm=302, DialogCancel=303, Fixture=304,
         Disconnect, Rejoin, AskLeave, CancelLeave, Resume, Die1, Die2, Die3, Next, Prev, Status, Watch, CrewEnd,
         Side, Main, Use, Help, Close, Key0=340, Defeat=360, Retry, Reward, Reveal, ShipEnd, PrivateRoom, JoinedRoom,
-        NameSpace, NamePunctuation, NameAccepted };
+        NameSpace, NamePunctuation, NameAccepted, SwipeNext, SwipePrev, ModesSummary, SurvivalArrival, LegacyCampaign,
+        SurvivalLoss, SurvivalChoice, SurvivalReturned };
     TArray<FStep> Route;
     TSet<int32> Actions, Pages, Entries, Triggered;
     int32 Cursor=0, Taps=0, Samples=0, Errors=0, Blocked=0, Windows=0;
-    int32 Target=INDEX_NONE, SliderTap=0;
+    int32 Target=INDEX_NONE, SliderTap=0, SwipeFrame=0, Swipes=0;
+    int32 Selection=0, Format=0, Transfer=0, SwipeCard=0;
+    TSet<int32> SoloCards, TeamCards, LockedCards, Formats;
+    bool Modes=false, Migrated=false;
+    // OpenLevel replaces the pawn and all touchscreen state. Only the test process
+    // tracks the previous run identity and which post-defeat action it sent.
+    inline static int32 SurvivalAttempts=0;
+    inline static FGuid PreviousAttempt;
+    FVector2D SwipeOrigin=FVector2D::ZeroVector;
     C Control=C::None;
     bool Inset=false, Done=false, Slate=false, Extended=false, Holding=false;
     FVector2D HeldPoint=FVector2D::ZeroVector;
-    FFrontierTouchAudit(bool Ship,bool Team)
+    FFrontierTouchAudit(bool Ship,bool Team,bool Survival)
     {
         Inset=FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchInset"));
         Slate=FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchSlate"));
@@ -44,12 +53,18 @@ struct FFrontierTouchAudit
         const auto Push=[&](A Key,int32 Choice=Any) { Route.Add(FStep{Key,Choice}); };
         const auto Panel=[&](int32 Key) { Push(A::None,Key); };
         const auto Action=[&](C Key) { Panel(Pad+int32(Key)); };
+        Modes=FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchModes"));
+        const auto TeamBoard=[&]()
+        {
+            Push(A::CrewOpen,0); Push(A::TeamMaps); Push(A::Map,1); Push(A::Start);
+        };
+        const auto ExitBoard=[&]() { Push(A::CrewBack); Push(A::Home); Push(A::Home); };
         if(FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchPrivate")))
         {
-            Push(A::CrewOpen); Panel(PrivateRoom); Push(A::CrewJoin);
+            TeamBoard(); Panel(PrivateRoom); Push(A::CrewJoin);
             for(int32 I=0;I<10;++I) { Push(A::CrewDigit,I); Push(A::CrewDigit,-1); }
             for(int32 I:{8,2,4}) Push(A::CrewDigit,I);
-            Push(A::CrewPin); Panel(JoinedRoom); Push(A::CrewLeave); Push(A::CrewBack);
+            Push(A::CrewPin); Panel(JoinedRoom); Push(A::CrewLeave); ExitBoard();
             Push(A::Quit); Push(A::Confirm);
             return;
         }
@@ -57,8 +72,8 @@ struct FFrontierTouchAudit
         {
             if(!Team)
             {
-                Push(A::CrewOpen); Push(A::CrewNew);
-                for(int32 I=0;I<3;++I) Push(A::CrewMap,1);
+                Push(A::CrewOpen,0); Push(A::TeamMaps); Push(A::Browse,1); Push(A::Map,4);
+                Push(A::Start); Push(A::CrewNew);
                 Push(A::CrewCreate); Push(A::CrewInvite); Push(A::CrewOffer,2); Push(A::CrewOffer,-3);
                 Push(A::CrewBack); Push(A::CrewStart);
             }
@@ -71,7 +86,7 @@ struct FFrontierTouchAudit
         }
         if(FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchShip")))
         {
-            if(!Ship) Push(A::Start);
+            if(!Ship) { Push(A::CrewOpen,0); Push(A::Maps); Push(A::Map,1); Push(A::Start); }
             else
             {
                 Panel(Skip);
@@ -83,6 +98,47 @@ struct FFrontierTouchAudit
                 }
                 for(int32 I=Defeat;I<=ShipEnd;++I) Panel(I);
             }
+            return;
+        }
+        if(Modes && (Survival || SurvivalAttempts))
+        {
+            if(Survival)
+            {
+                Panel(SurvivalArrival); Panel(SurvivalLoss); Panel(SurvivalChoice);
+            }
+            else Panel(SurvivalReturned);
+            return;
+        }
+        // Verify each branch on a new account before the advanced equipment fixture.
+        Push(A::CrewPvP);
+        for(int32 Size:{1,3,5}) { Push(A::Format,Size); Push(A::CrewBack); }
+        Push(A::Home); Push(A::CrewOpen,1); Push(A::Home); // Footer shortcut is not the artwork.
+        Push(A::CrewOpen,0); Push(A::Survival); Push(A::Home);
+        for(A Mode:{A::Maps,A::TeamMaps})
+        {
+            Push(Mode);
+            Panel(SwipeNext); Panel(SwipePrev);
+            for(int32 Position=1;Position<=FrontierMissions::Count;++Position)
+            {
+                if(Position>1 && Position%3==1) Push(A::Browse,1);
+                const int32 Mission=FrontierMissions::Id(Position);
+                Push(A::Map,Mission);
+                if(Mission==1 || Mission==FrontierMissions::Last)
+                {
+                    Push(A::Briefing); Push(A::Briefing);
+                }
+            }
+            if(Mode==A::TeamMaps) { Push(A::Start); ExitBoard(); }
+            else
+            {
+                for(int32 I=0;I<(FrontierMissions::Count-1)/3;++I) Push(A::Browse,-1);
+                Push(A::Map,1); Push(A::Home);
+            }
+        }
+        Panel(ModesSummary);
+        if(Modes)
+        {
+            Push(A::CrewOpen,0); Push(A::Survival); Push(A::Deploy);
             return;
         }
         const auto Dialog=[&](A Key)
@@ -166,23 +222,19 @@ struct FFrontierTouchAudit
         }
         Push(A::Stash); Push(A::Rotate,30); Push(A::Collection); Push(A::Fit); Push(A::Filter);
         Push(A::Rarity); Push(A::Sort); Push(A::Collection); Push(A::Home);
-        Push(A::CrewPvP); Push(A::CrewBack); Push(A::CrewOpen); Push(A::CrewLoot); Push(A::CrewBack);
+        TeamBoard(); Push(A::CrewLoot); Push(A::CrewBack);
         Push(A::CrewNew); Push(A::CrewMap,1); Push(A::CrewLock,1);
         for(int32 I:{0,0,7}) Push(A::CrewDigit,I);
         Push(A::CrewCreate); Push(A::CrewChoose,5); Push(A::CrewBoard); Push(A::CrewJoin);
         Push(A::CrewInvite); Dialog(A::CrewNick); Push(A::CrewOffer,2); Push(A::CrewBack);
         Push(A::CrewKick,2);
-        Push(A::CrewLeave); Push(A::CrewBack);
+        Push(A::CrewLeave); ExitBoard();
         Push(A::Range);
         for(int32 I=2;I<=13;++I) Panel(Bench+I);
         Panel(Bench+1);
-        Push(A::Maps); Push(A::Browse,7); Push(A::Browse,13);
-        for(int32 I=17;I<=21;++I)
-        {
-            if(I==20)Push(A::Browse,20);
-            Push(A::Map,I);Push(A::Briefing);Push(A::Briefing);
-        }
-        Push(A::Browse,13); Push(A::Map,15); Push(A::Briefing); Push(A::Briefing); Push(A::Apply);
+        Panel(LegacyCampaign); Push(A::Start); Push(A::Maps);
+        for(int32 I=0;I<4;++I) Push(A::Browse,1);
+        Push(A::Map,15); Push(A::Briefing); Push(A::Briefing);
         Push(A::Start); Panel(Skip);
         if(Extended) Action(C::Weapon);
         for(C Key:{C::Left,C::Right,C::Fire,C::Jump,C::Dodge,C::Power,C::KitLeft,C::KitMiddle,
@@ -216,7 +268,7 @@ bool AFrontierPilot::AuditTouch()
     using A=Q::A;
     using C=Q::C;
     using P=FrontierDeck::EPage;
-    if(!TouchAudit) TouchAudit=MakeShared<Q>(Shared->bShip,CoopSize()>0);
+    if(!TouchAudit) TouchAudit=MakeShared<Q>(Shared->bShip,CoopSize()>0,Shared->Survival.Active);
     auto& QA=*TouchAudit;
     if(QA.Done) return false;
     if(!QA.Route.IsValidIndex(QA.Cursor)) return true;
@@ -248,6 +300,112 @@ bool AFrontierPilot::AuditTouch()
     {
         UE_LOG(LogTemp,Error,TEXT("FRONTIER_TOUCH canvas=%dx%d at %.2f %.2f raw=%dx%d"),W,H,InputSurface.Origin.X,InputSurface.Origin.Y,Raw.X,Raw.Y);
         return Fail(TEXT("wrong canvas"));
+    }
+    const auto HasButton=[&](A Action,int32 Choice=Q::Any)
+    {
+        return Deck.Targets.ContainsByPredicate([&](const FrontierDeck::FTarget& T)
+        {
+            return T.Action==Action && (Choice==Q::Any || Choice==T.Index);
+        });
+    };
+    if(QA.Selection)
+    {
+        // Check the actual selection and the launch affordance on the NEXT draw.
+        const int32 Mission=QA.Selection;
+        const bool Available=Deck.bTeamMaps || QA.Migrated || Mission==1;
+        if(!Deck.bOpen || Deck.Page!=P::Maps || Deck.bTravel || Deck.Destination!=Mission ||
+            !FrontierMissions::Playable(Mission) || HasButton(A::Start)!=Available ||
+            (!Deck.bTeamMaps && (!Career || Career->SoloUnlocked(Mission)!=Available)))
+            return Fail(TEXT("mission selection, lock or launch control"));
+        (Deck.bTeamMaps?QA.TeamCards:QA.SoloCards).Add(Mission);
+        if(!Available) QA.LockedCards.Add(Mission);
+        QA.Selection=0;
+    }
+    if(QA.Transfer)
+    {
+        if(!Deck.bOpen || Deck.Page!=P::Coop || Lobby.Mode!=ECrewUI::Board || Lobby.FromPvP ||
+            Deck.bTravel || Lobby.Map!=QA.Transfer || !NetworkDesk || NetworkDesk->Directory.RoomOf(1))
+            return Fail(TEXT("wrong team map or premature room"));
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH team board map=%d"),Lobby.Map);
+        QA.Transfer=0;
+    }
+    if(QA.Format)
+    {
+        const int32 Expected=QA.Format==1?FrontierLocal::Duel:QA.Format*2;
+        const bool Local=FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"));
+        if(!Deck.bOpen || Deck.Page!=P::Coop || !Lobby.FromPvP || Deck.bTravel ||
+            Deck.RivalSize!=QA.Format || (Local && LinkFormat!=Expected) ||
+            Lobby.Mode!=(Local?ECrewUI::Network:ECrewUI::Loot) || !NetworkDesk || NetworkDesk->Directory.RoomOf(1) ||
+            HasButton(A::CrewConnect)!=Local || HasButton(A::CrewSize,2) || HasButton(A::CrewSize,3))
+            return Fail(TEXT("wrong PvP format, preview or local controls"));
+        QA.Formats.Add(QA.Format);
+        QA.Format=0;
+    }
+    if(QA.SwipeCard)
+    {
+        if(!Deck.bOpen || Deck.Page!=P::Maps || Deck.bTravel || Deck.bBriefing || !HasButton(A::Map,QA.SwipeCard) ||
+            HasButton(A::Map,QA.SwipeCard==1?4:1))
+            return Fail(TEXT("swipe did not change page exactly once"));
+        ++QA.Swipes;
+        QA.SwipeCard=0;
+    }
+    if(Id==Q::ModesSummary)
+    {
+        if(QA.Errors || Deck.Page!=P::Home || !Deck.bOpen || Deck.bPaused || Deck.bTravel ||
+            QA.SoloCards.Num()!=FrontierMissions::Count || QA.TeamCards.Num()!=FrontierMissions::Count ||
+            QA.LockedCards.Num()!=FrontierMissions::Count-1 || QA.Formats.Num()!=3 || QA.Swipes!=4 ||
+            !Career || !Career->IsTransientCareer() || Career->LastUnlockedMap()!=1)
+            return Fail(TEXT("incomplete coverage or campaign changed while browsing"));
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH MODES PASS solo=%d locked=%d team=%d formats=%d swipes=%d taps=%d probes=%d"),
+            QA.SoloCards.Num(),QA.LockedCards.Num(),QA.TeamCards.Num(),QA.Formats.Num(),QA.Swipes,QA.Taps,QA.Samples);
+        ++QA.Cursor;
+        return true;
+    }
+    if(Id==Q::SurvivalArrival)
+    {
+        if(QA.Errors || !Shared->Survival.Active || Shared->MapId!=19 || Shared->Shuttle || CoopSize() ||
+            Deck.bOpen || Deck.bTravel || !PilotGear || PilotGear->Life<=0 || !Career || !Career->IsTransientCareer())
+            return Fail(TEXT("survival travel or pilot"));
+        if(Q::SurvivalAttempts>1 || !SoloRunId.IsValid() || Q::PreviousAttempt==SoloRunId ||
+            Shared->Survival.Round || Shared->Survival.Paid || Shared->Survival.Kills ||
+            Career->LastUnlockedMap()!=1 || Shared->bFinal)
+            return Fail(TEXT("Survival relaunch identity or progress leak"));
+        Q::PreviousAttempt=SoloRunId;
+        ++Q::SurvivalAttempts;
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH survival entered=%d"),Q::SurvivalAttempts);
+        FScreenshotRequest::RequestScreenshot(false);
+        ++QA.Cursor; MenuHold=4;
+        return true;
+    }
+    if(Id==Q::SurvivalLoss)
+    {
+        if(!Career || !Career->IsTransientCareer() || !Shared->Survival.Active || PilotGear->Life<=0 ||
+            Shared->Survival.Age<=0.f || Shared->bCleared)
+            return Fail(TEXT("survival fixture unavailable or not advancing"));
+        PilotGear->Life=0;
+        ++QA.Cursor; MenuHold=3;
+        return true;
+    }
+    if(Id==Q::SurvivalReturned)
+    {
+        if(Q::SurvivalAttempts!=2 || Deck.Page!=P::Home || !Deck.bOpen || Deck.bPaused || Deck.bTravel ||
+            Shared->Survival.Active || Shared->Shuttle || !HasButton(A::CrewPvP) || !HasButton(A::CrewOpen) ||
+            !Career || !Career->IsTransientCareer() || Career->LastUnlockedMap()!=1)
+            return Fail(TEXT("Survival return to main menu"));
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH PASS raw=%dx%d inset=%d survival=19 retry=1 menu=1 slate=%d dialogButtons=0 career=0"),
+            Raw.X,Raw.Y,int32(QA.Inset),int32(QA.Slate));
+        QA.Done=true;
+        FPlatformMisc::RequestExit(false);
+        return false;
+    }
+    if(Id==Q::LegacyCampaign)
+    {
+        if(!Career || !Career->IsTransientCareer() || !Career->LoadLegacyCampaignFixtureForTests() ||
+            !Career->SoloUnlocked(15) || Shared->MapId!=15)
+            return Fail(TEXT("legacy campaign fixture"));
+        QA.Migrated=true;
+        ++QA.Cursor;
+        return true;
     }
     if(Id==Q::PrivateRoom || Id==Q::JoinedRoom)
     {
@@ -304,7 +462,7 @@ bool AFrontierPilot::AuditTouch()
         auto Path=Window->GetHittestGrid().GetBubblePath(Desktop,0.f,false);
         return FWidgetPath(MakeArrayView(Path));
     };
-    const auto Packet=[&](int32 Finger,FVector2D Pos,ETouchType::Type Type)
+    const auto Packet=[&](int32 Finger,FVector2D Pos,ETouchType::Type Type,FVector2D Previous=FVector2D(-1.,-1.))
     {
         const auto Device=IPlatformInputDeviceMapper::Get().GetDefaultInputDevice();
         const float Force=Type==ETouchType::Ended?0.f:1.f;
@@ -314,7 +472,7 @@ bool AFrontierPilot::AuditTouch()
             return true;
         }
         const FVector2D Desktop=Absolute(Pos);
-        const FPointerEvent Touch(Device,uint32(Finger),Desktop,Desktop,Force,false);
+        const FPointerEvent Touch(Device,uint32(Finger),Desktop,Previous.X<0?Desktop:Absolute(Previous),Force,false);
         const FWidgetPath Path=PathAt(Desktop);
         if(!Path.IsValid() || !Touch.IsTouchEvent()) return false;
         auto& App=FSlateApplication::Get();
@@ -394,6 +552,41 @@ bool AFrontierPilot::AuditTouch()
         return FVector2D((QA.Cursor&1)?Rect.Min.X+2:Rect.Max.X-2,(QA.Cursor&2)?Rect.Min.Y+2:Rect.Max.Y-2);
     };
     if(Deck.bOpen && !Range.Active()) QA.Pages.Add(int32(Deck.Page));
+    if(Id==Q::SwipeNext || Id==Q::SwipePrev)
+    {
+        // A real held contact across frames, from the middle card across its edge.
+        // Never inject navigation actions in place of finger movement.
+        if(!Deck.bOpen || Deck.Page!=P::Maps || Deck.bTravel || Deck.bBriefing)
+            return Fail(TEXT("map carousel unavailable"));
+        const FrontierDeck::FLayout Layout(W,H);
+        if(!QA.SwipeFrame)
+        {
+            const int32 Middle=Id==Q::SwipeNext?2:5;
+            const int32 Target=Deck.Targets.IndexOfByPredicate([&](const FrontierDeck::FTarget& T)
+            {
+                return T.Action==A::Map && T.Index==Middle;
+            });
+            if(Target==INDEX_NONE || Deck.Hit(Deck.Targets[Target].Rect.GetCenter())!=Target)
+                return Fail(TEXT("middle card missing or occluded"));
+            QA.Target=Target;
+            QA.SwipeOrigin=Layout.Offset+Deck.Targets[Target].Rect.GetCenter()*Layout.Scale;
+        }
+        const int32 Frame=QA.SwipeFrame++;
+        const FVector2D Delta((Id==Q::SwipeNext?-125.:125.)*Layout.Scale,0.);
+        const auto Stage=Frame==0?ETouchType::Began:Frame==4?ETouchType::Ended:ETouchType::Moved;
+        if(!Packet(2,QA.SwipeOrigin+Delta*double(FMath::Min(Frame,3)),Stage,QA.SwipeOrigin+Delta*double(FMath::Max(Frame-1,0))))
+            return Fail(TEXT("swipe contact"));
+        // The controller may latch the press only on the following input tick.
+        if(Stage==ETouchType::Began) MenuHold=1;
+        if(Stage==ETouchType::Ended)
+        {
+            QA.SwipeCard=Id==Q::SwipeNext?4:1;
+            QA.SwipeFrame=0;
+            ++QA.Cursor;
+            MenuHold=2;
+        }
+        return true;
+    }
     if(Step.Action!=A::None)
     {
         if(!Deck.bOpen || Range.Active() || Deck.Page==P::Sticks) return Fail(TEXT("deck unavailable"));
@@ -430,7 +623,45 @@ bool AFrontierPilot::AuditTouch()
                 return false;
             });
         }
-        if(Index==INDEX_NONE) return Fail(TEXT("missing target"));
+        if(Index==INDEX_NONE)
+        {
+            for(const auto& Button:Deck.Targets)
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH available=%d:%d"),int32(Button.Action),Button.Index);
+            return Fail(TEXT("missing target"));
+        }
+        if(Deck.Page==P::Home && (HasButton(A::Maps) || HasButton(A::TeamMaps) ||
+            HasButton(A::CrewOpen,0)==Deck.bPaused || HasButton(A::CrewPvP,0)==Deck.bPaused))
+            return Fail(TEXT("home mode controls or pause leakage"));
+        if(Deck.Page==P::PvE && (!HasButton(A::Maps) || !HasButton(A::TeamMaps) || !HasButton(A::Survival)))
+            return Fail(TEXT("missing PvE mode"));
+        if(Deck.Page==P::Versus && (!HasButton(A::Format,1) || !HasButton(A::Format,3) || !HasButton(A::Format,5)))
+            return Fail(TEXT("missing PvP format"));
+        if(Deck.Page==P::Endless && !HasButton(A::Deploy)) return Fail(TEXT("missing survival launch"));
+        if(Deck.Page==P::Maps && !Deck.bBriefing)
+        {
+            // Validate every visible card, including the sparse final page.
+            TSet<int32> Visible;
+            for(const auto& Button:Deck.Targets)
+            {
+                if(Button.Action!=A::Map) continue;
+                if(!FrontierMissions::Playable(Button.Index) || Visible.Contains(Button.Index) ||
+                    (FrontierMissions::Ordinal(Button.Index)-1)/3!=Deck.MapPage())
+                    return Fail(TEXT("duplicate, misplaced or retired mission in picker"));
+                Visible.Add(Button.Index);
+            }
+            if(Visible.Num()!=FMath::Min(3,FrontierMissions::Count-3*Deck.MapPage()))
+                return Fail(TEXT("wrong map count on page"));
+            if(Step.Action==A::Map) QA.Selection=Id;
+            if(Step.Action==A::Start && Deck.bTeamMaps) QA.Transfer=Deck.Destination;
+        }
+        if(Step.Action==A::Format) QA.Format=Id;
+        if(Step.Action==A::CrewStart || Step.Action==A::Deploy || Step.Action==A::Start)
+        {
+            if(QA.Errors) return Fail(TEXT("touch coverage before travel"));
+            if(Step.Action==A::CrewStart && (!NetworkDesk ||
+                NetworkDesk->Directory.Room(NetworkDesk->Directory.RoomOf(1)).Map!=4))
+                return Fail(TEXT("co-op creation lost selected map"));
+        }
         QA.Target=Index;
         QA.Triggered.Add(int32(Step.Action));
         if(Step.Action==A::BaseOrbit)
@@ -449,7 +680,9 @@ bool AFrontierPilot::AuditTouch()
             ++QA.SliderTap;
         }
         else Point=Aim(Rect(Deck.Targets[Index]));
-        Photo=Step.Action==A::Swap || QA.Cursor==0 || (Step.Action==A::Quality && Id==0) || (Step.Action==A::Entry && Id==43);
+        Photo=Step.Action==A::Swap || QA.Cursor==0 ||
+            (QA.Modes && ((Step.Action==A::Format && Id==1) || Step.Action==A::Survival || Step.Action==A::Deploy ||
+            (Step.Action==A::Map && (Id==2 || Id==17 || Id==21)))) || (Step.Action==A::Quality && Id==0) || (Step.Action==A::Entry && Id==43);
     }
     else if(Id<Q::Pad)
     {
@@ -528,6 +761,28 @@ bool AFrontierPilot::AuditTouch()
         const double Scale=FMath::Min(W/1280.,H/720.);
         Point={W-32*Scale,H-25*Scale};
     }
+    else if(Id==Q::SurvivalChoice)
+    {
+        // Start over once, then return to the menu from the second failure.
+        if(!Shared->Survival.Active || Deck.bOpen || Deck.bTravel || PilotGear->Life>0 || Shared->Survival.Paid)
+            return Fail(TEXT("survival result not ready"));
+        const double Scale=FMath::Min(W/1280.,H/720.);
+        using SurvivalPanel=FFrontierSurvival;
+        for(int32 Sign:{-1,1})
+        {
+            const FVector2D Center(W*.5+Sign*SurvivalPanel::ButtonX*Scale,H*.5+SurvivalPanel::ButtonY*Scale);
+            const FVector2D Half=FVector2D(SurvivalPanel::ButtonHalf,SurvivalPanel::ButtonHeight)*Scale;
+            const FBox2D Rect(Center-Half,Center+Half);
+            Scan(Rect,[&](FVector2D Pixel)
+            {
+                return SurvivalPanel::ResultChoice(float((Pixel.X-W*.5)/Scale),float((Pixel.Y-H*.5)/Scale))==(Sign>0?2:1);
+            });
+            if((Sign>0)==(Q::SurvivalAttempts==1)) Point=Aim(Rect);
+        }
+        if(QA.Errors) return Fail(TEXT("survival result coverage"));
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH survival result action=%d probes=%d"),Q::SurvivalAttempts==1?2:1,QA.Samples);
+        Photo=true;
+    }
     else if(Id>=Q::Disconnect)
     {
         if(!Career->IsTransientCareer() || Shared->Shuttle) return Fail(TEXT("isolated mission"));
@@ -543,7 +798,8 @@ bool AFrontierPilot::AuditTouch()
         const double Mid=W*.5/Scale;
         if(Id==Q::CrewEnd || Id==Q::ShipEnd)
         {
-            if(Id==Q::CrewEnd && (!Group.Spectating || Group.Status || CanAcceptInput() || ActiveAccount()!=1))
+            if(QA.Errors) return Fail(TEXT("coverage before mission end"));
+            if(Id==Q::CrewEnd && (Shared->MapId!=4 || CoopSize()!=3 || !Group.Spectating || Group.Status || CanAcceptInput() || ActiveAccount()!=1))
                 return Fail(TEXT("spectator ownership"));
             if(Id==Q::ShipEnd && OutcomeAge<FrontierRewards::RevealTime) return Fail(TEXT("chest not revealed"));
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH PASS raw=%dx%d inset=%d taps=%d extra=%d slate=%d dialogButtons=0 career=0"),Raw.X,Raw.Y,int32(QA.Inset),QA.Taps,Id,int32(QA.Slate));
@@ -618,10 +874,10 @@ bool AFrontierPilot::AuditTouch()
     }
     else
     {
-        if(QA.Errors || QA.Entries.Num()!=52 || QA.Pages.Num()!=20 || Deck.bOpen || Preferences->bAutoAim)
+        if(QA.Errors || QA.Entries.Num()!=52 || QA.Pages.Num()!=int32(P::Endless)+1 || Deck.bOpen || Preferences->bAutoAim)
             return Fail(TEXT("geometry, guide or aim mode"));
         FString Missing, GeometryOnly;
-        for(int32 K=1;K<=int32(A::Altitude);++K)
+        for(int32 K=1;K<=int32(A::Deploy);++K)
         {
             if(!QA.Actions.Contains(K)) Missing+=FString::Printf(TEXT(" %d"),K);
             else if(!QA.Triggered.Contains(K)) GeometryOnly+=FString::Printf(TEXT(" %d"),K);
@@ -656,7 +912,7 @@ bool AFrontierPilot::AuditTouch()
             }
             else if(!Packet(0,QA.HeldPoint-FVector2D(8,3),ETouchType::Moved)) return Fail(TEXT("stick drag"));
         }
-        if(!Packet(Finger,Point,ETouchType::Began) || !Packet(Finger,Step.Action==A::BaseOrbit?Point:FVector2D(2,2),ETouchType::Ended))
+        if(!Packet(Finger,Point,ETouchType::Began) || !Packet(Finger,(Step.Action==A::BaseOrbit || Step.Action==A::Map)?Point:FVector2D(2,2),ETouchType::Ended))
             return Fail(TEXT("contact packet"));
     }
     ++QA.Taps;

@@ -18,6 +18,7 @@ struct FFrontierField
     void PresentObjective(AFrontierPilot& P,const FVector& Site,bool bExtraction);
 #if WITH_DEV_AUTOMATION_TESTS
     void VerifyAutoAim(AFrontierPilot& Pilot);
+    void VerifySurvival(AFrontierPilot& Pilot);
 #endif
     bool QueryConsole(AFrontierPilot& P,int32& Id,int32& Code) const;
     FString SideLabel(bool English) const;
@@ -45,6 +46,7 @@ private:
         int32 Skin=INDEX_NONE;
         int32 RecordId() const {return Skin==INDEX_NONE?Id:Skin;}
         float HitAt=-100.f;
+        float SurvivalScale=0,RecycleAt=0;
         FFrontierCreature Figure;
         float HP=0,Delay=0,Wind=0,Heading=0,Flash=0,Notice=0,Kick=0;
         bool Boss=false,Action=false,Visible=false;
@@ -85,4 +87,8 @@ private:
     void Think(AFrontierPilot& P, FAgent& A, float Dt, TArrayView<FAgent*> Neighbours);
     void Strike(AFrontierPilot& P, FAgent& A);
     void Damage(AFrontierPilot& P, float Amount);
+    void StartSurvival(AFrontierPilot& P);
+    void TickSurvival(AFrontierPilot& P,float Dt);
+    bool SpawnSurvivorFoe(AFrontierPilot& P);
+    void Pursue(AFrontierPilot& P,FAgent& A,float Dt);
 };

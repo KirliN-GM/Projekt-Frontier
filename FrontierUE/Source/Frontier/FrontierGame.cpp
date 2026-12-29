@@ -143,6 +143,9 @@ void AFrontierPilot::BeginPlay()
     bCheckRun = FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify"));
 #endif
     Shared->MapId=FrontierMissions::Resolve(Shared->bShip,FCString::Atoi(*RequestedMap),bCheckRun);
+    Shared->Survival.Active=GetNetMode()==NM_Standalone && Shared->MapId==19 && !Shared->bShip &&
+        !GetWorld()->URL.HasOption(TEXT("Crew")) &&
+        FString(GetWorld()->URL.GetOption(TEXT("Survival="),TEXT("")))==TEXT("1");
     bool FreshSettings = bCheckRun || !HasMissionView();
 #if WITH_DEV_AUTOMATION_TESTS
     bMenuProbe = !bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest"))
@@ -158,7 +161,7 @@ void AFrontierPilot::BeginPlay()
         return;
     }
     // Future network worlds must never open the local campaign as their account store.
-    Career = (HasMissionView() || FFrontierLink::TestClient(*this)) && GetNetMode()==NM_Standalone ?
+    Career = (HasMissionView() || FFrontierLink::TestClient(*this)) && GetNetMode()==NM_Standalone && !(bCheckRun && Shared->Survival.Active) ?
         UFrontierCareer::Read() : UFrontierCareer::NewSimulatedProfile();
     if (HasMissionView() && GetNetMode()==NM_Standalone && Career && !Career->IsTransientCareer() && GetGameInstance())
         if (auto* ActiveBots=GetGameInstance()->GetSubsystem<UFrontierBotRuns>()) ActiveBots->Resume(*Career);
@@ -183,7 +186,8 @@ void AFrontierPilot::BeginPlay()
             Shared->MapId,RoleIndex,Career->ForRole(RoleIndex).Level,*Approved.Weapon,Approved.HP,Approved.Armor);
     }
 #endif
-    SetupCoop();
+    if (!Shared->Survival.Active) SetupCoop();
+    else if (GetGameInstance()) NetworkDesk=GetGameInstance()->GetSubsystem<UFrontierSession>();
     if (!RegisterTeam()) { LoadError=TEXT("Cannot bind squad to mission"); return; }
     SoloRunId=FGuid::NewGuid();
     FGuid ActiveRun=SoloRunId;
@@ -277,6 +281,17 @@ void AFrontierPilot::BeginPlay()
         if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRescueTest"))) Shared->WorldFx.VerifyRescue(*this);
 #endif
         if (bCheckRun || !HasMissionView()) BeginFlight(false);
+        return;
+    }
+    if (Shared->Survival.Active)
+    {
+        Campaign.Spawn=FFrontierSurvival::Centre();
+        Campaign.Jobs.Empty();
+        Shared->Field.Start(*this);
+        if (!LoadError.IsEmpty()) return;
+        bReady=true;
+        Retry();
+        if (HasMissionView() && !bCheckRun) SetupDeck();
         return;
     }
     // Character movement ignores components owned by its own pawn.
@@ -436,7 +451,7 @@ bool AFrontierPilot::CanRecordCareer() const
 {
     const auto* LocalMember=Shared?Shared->Member(1):nullptr;
     return Career && LocalMember && LocalMember->Recipient==Career && LocalMember->BoundProfile==Career->OwnerId() &&
-        ActiveAccount()==1 && !bPractice && !bCheckRun && !CoopSize() && FrontierMissions::Playable(Shared->MapId);
+        ActiveAccount()==1 && !bPractice && !bCheckRun && !CoopSize() && !Shared->Survival.Active && FrontierMissions::Playable(Shared->MapId);
 }
 
 void AFrontierPilot::Retry()
@@ -447,7 +462,7 @@ void AFrontierPilot::Retry()
     Pads.Clear();
     // A personal respawn cannot rewind the other pilots' fight.
     const bool Rejoin=CoopSize()>1 && Shared->Updates>0 && PilotGear->Life<=0;
-    if (!Rejoin)
+    if (!Rejoin && !Shared->Survival.Active)
     {
         const auto& Arena = Campaign.Maps[Shared->MapId-1];
         // A retry resumes this encounter. Fresh deployments and practice still reset.
@@ -479,6 +494,7 @@ void AFrontierPilot::Retry()
 
 void AFrontierPilot::Advance(float Seconds)
 {
+    if (Shared->Survival.Active) return;
     if (Campaign.Jobs.IsValidIndex(Shared->JobIndex))
     {
         const auto& Job = Campaign.Jobs[Shared->JobIndex];

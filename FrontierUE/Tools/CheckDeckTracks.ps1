@@ -29,13 +29,16 @@ $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -A
 if(!$run.WaitForExit(160000)){ $run.Kill(); throw "Timed out: $log" }
 $body=[IO.File]::ReadAllText($log)
 if($run.ExitCode -ne 0 -or $body -match '(?im)^Log\w+: (Error|Fatal):|FRONTIER_MENU_TEST FAIL|Ensure condition failed|TravelFailure|fallback=1|FRONTIER_MUSIC unavailable' -or
-   !$body.Contains('FRONTIER_DECK_TRACKS PASS cards=4 modes=2 tracks=10')){throw "Deck checks failed. See $log"}
+   !$body.Contains('FRONTIER_DECK_TRACKS PASS cards=9 modes=2 tracks=10')){throw "Deck checks failed. See $log"}
 foreach($name in 'Pve','Pvp1','Pvp2','Pvp3'){
     if(!$body.Contains("FRONTIER_CARD $name 768x512")){throw "Artwork $name missing"}
+}
+foreach($name in 'Campaign','Squad','Survival','Duel','Battle'){
+    if(!$body.Contains("FRONTIER_CARD $name 1024x683")){throw "Missing PvE art $name"}
 }
 foreach($n in 1..10){
     if(!$body.Contains("FRONTIER_MUSIC track=$n fallback=0 queued=65088")){throw "Music $n failed. See $log"}
 }
 $screens=@(Get-ChildItem "$dir\Saved\Screenshots\Windows\*.png" -File)
 if($screens.Count -ne 6){throw "Missing screenshots. Check $log"}
-"PASS $Width x $Height, 4 images, both modes, PL/EN and 10 local songs with sound. Screenshots=$dir\Saved\Screenshots\Windows"
+"PASS $Width x $Height, 9 images, both modes, PL/EN and 10 local songs with sound. Screenshots=$dir\Saved\Screenshots\Windows"

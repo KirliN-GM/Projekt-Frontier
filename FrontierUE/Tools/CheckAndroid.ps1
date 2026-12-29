@@ -13,6 +13,7 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $tracks=@(1..10 | ForEach-Object { 'Music/{0:00}.bin' -f $_ })
 $cards=@('Modes/Pvp1.jpg','Modes/Pvp2.jpg','Modes/Pvp3.jpg','Modes/Pve.jpg')
+if ($ExpectedVersionCode -ge 11) { $cards+=@('Campaign','Squad','Survival','Duel','Battle','Port11','Port12','Port13') | ForEach-Object { "Modes/$_.jpg" } }
 $fauna=@('Fauna/Field.bin','Fauna/Guide.bin') + @(0..47 | ForEach-Object { 'Fauna/{0:00}.bin' -f $_ })
 $cast=@(0..5 | ForEach-Object { "CastPL$_.bin"; "CastEN$_.bin" })
 if (!(Test-Path -LiteralPath $Apk -PathType Leaf)) { throw "APK not found: $Apk" }

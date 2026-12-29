@@ -15,6 +15,7 @@
 #include "FrontierWorld.h"
 #include "FrontierSession.h"
 #include "FrontierMVP.h"
+#include "FrontierSurvival.h"
 #include "FrontierMissionState.generated.h"
 
 class AFrontierPilot;
@@ -71,6 +72,7 @@ class FRONTIER_API AFrontierMissionState final : public AGameStateBase
     GENERATED_BODY()
 public:
     FFrontierField Field;
+    FFrontierSurvival Survival;
     FFrontierWorld WorldFx;
     FFrontierPatrol Patrol;
     FFrontierDuel Duel;

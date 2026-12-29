@@ -58,6 +58,10 @@ if ($Mode -eq 'Suite') {
         'FRONTIER_GUNBANK models=89 clips=267 distinct=267 rates=3',
         'Result=\{Success\} Name=\{CareerRecovery\}','Result=\{Success\} Name=\{CareerLedger\}',
         'FRONTIER_LEDGER PASS cases=360 maps=20 roles=6 sizes=3',
+        'FRONTIER_MODE_RECOVERY PASS solo=1 stages=3 write_faults=5',
+        'Result=\{Success\} Name=\{SoloProgress\}','Result=\{Success\} Name=\{SurvivalLoot\}',
+        'FRONTIER_SOLO_PROGRESS PASS maps=20 measured=40 reloads=20 legacy=1 rollback=1',
+        'FRONTIER_SURVIVAL_LOOT PASS classes=6 stages=24 reloads=6 replay=1 rollback=1',
         'Result=\{Success\} Name=\{WeaponClock\}','Result=\{Success\} Name=\{GunReports\}',
         'Result=\{Success\} Name=\{ProjectileSweep\}','Result=\{Success\} Name=\{AbilityClock\}')
     return
