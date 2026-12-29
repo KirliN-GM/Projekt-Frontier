@@ -62,17 +62,30 @@ void FFrontierLink::Wave(AFrontierPilot& P,bool Boss)
         FVector Found=Centre;
         for(int32 K=0;K<64;++K)
         {
-            const double Angle=Base+(K%16?2.4*(K%16):0.);
-            const double Dist=Range*(1.-.18*(K/16));
+            const double Angle=Base+2.4*(Fuel?K:K%16);
+            // The landing tank used to sit just 6.3 m from the centre.
+            // Keep every spawn beyond its blast, even on a narrow deck.
+            const double Dist=Fuel?Range-40.*(K/16):Range*(1.-.18*(K/16));
             FVector Candidate=Centre+FVector(FMath::Cos(Angle),FMath::Sin(Angle),0)*Dist;
             if(!StepOnGround(P,Centre,Candidate)) continue;
             bool Good=true;
             for(int32 N=0;N<World.Count;++N)
+            {
                 Good&=ClearPath(P,Seats[N].Origin,Candidate);
+                if(Fuel) Good&=FVector::Dist2D(Candidate,Seats[N].Origin)>FrontierWeather::Specs[0].Radius+20.;
+            }
+            if(Fuel && !Good) continue;
             double Separation=Range;
             for(int32 J=0;J<Exclude;++J)
                 Separation=FMath::Min(Separation,FVector::Dist2D(Candidate,World.Rows[Max+J].At()));
-            if(!Fuel && World.Fuel.HP>0) Separation=FMath::Min(Separation,FVector::Dist2D(Candidate,World.Fuel.At()));
+            if(!Fuel && World.Fuel.HP>0)
+            {
+                Separation=FMath::Min(Separation,FVector::Dist2D(Candidate,World.Fuel.At()));
+                // Prefer a clear opening line of fire to the canister.
+                for(int32 N=0;N<World.Count;++N)
+                    if(FVector::Dist2D(Candidate,FMath::ClosestPointOnSegment(Candidate,Seats[N].Origin,World.Fuel.At()))<110.)
+                        Separation=0.;
+            }
             const double Score=(Good?2000.:0.)+FMath::Min(Separation,200.)+Dist*.4;
             if(Score>Best) { Best=Score; Found=Candidate; }
             if(Good && Separation>=180.) break;
@@ -81,8 +94,12 @@ void FFrontierLink::Wave(AFrontierPilot& P,bool Boss)
     };
     if(World.Stage==1 && !Boss)
     {
-        const FVector Site=Post(Heading+.86,630.,0,true);
-        World.Fuel={float(Site.X),float(Site.Y),float(Site.Z),float(FrontierWeather::Specs[0].Health),0};
+        const auto& TankSpec=FrontierWeather::Specs[0];
+        const FVector Site=Post(Heading+.86,TankSpec.Radius+160.,0,true);
+        if(!Site.Equals(Centre))
+            World.Fuel={float(Site.X),float(Site.Y),float(Site.Z),float(TankSpec.Health),0};
+        else if(Trial)
+            Fail(TEXT("No safe tank placement at landing"));
     }
     for(int32 J=0;J<Targets;++J)
     {
@@ -191,7 +208,33 @@ bool FFrontierLink::VerifyFields(AFrontierPilot& P)
     Test.ProjectFields(P,.125f);
     OK&=!Units[2].Effects && Units[2].HP==30;
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_FIELDS %s boundary=1000 outside=1001 enemy=1 inactive=1 floors=1 duplicate=1 anchors=1"),OK?TEXT("PASS"):TEXT("FAIL"));
-    return OK;
+    // Detonate the shared landing tank with a real server shot above the map.
+    // Use large HP pools to distinguish the complete pulse from a fatal hit.
+    Test.World.Count=2;
+    Test.World.Fuel={0,0,float(Origin.Z),1.f,0};
+    for(int I:{0,1,int(Max),Max+1})
+    {
+        Units[I]=FRow{};
+        Units[I].HP=1000.f;
+        Units[I].Team=I<Max?0:2;
+    }
+    Units[0].Place(Origin-FVector(1100,0,0));
+    Units[1].Place(Origin+FVector(0,769,0));
+    Units[Max].Place(Origin+FVector(0,-769,0));
+    Units[Max].Armor=100.f;
+    Units[Max+1].Place(Origin+FVector(771,0,0));
+    Units[0].Ammo=uint16(P.BaseClasses[0].Capacity);
+    Test.Seats[0].Fire=true;
+    Test.ShootVolley(P,.01f);
+    Test.Seats[0].Fire=false;
+    Test.ShootVolley(P,.01f);
+    const float Loss=500.f*(1.f-.01f*P.BaseClasses[0].Armor);
+    const bool Correct=Test.World.Fuel.Bursts==1 && Units[0].HP==1000.f &&
+        FMath::IsNearlyEqual(Units[1].HP,1000.f-Loss,.01f) && Units[Max].HP==600.f &&
+        Units[Max].Armor==0.f && Units[Max+1].HP==1000.f;
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK_BLAST %s pilot=%.1f target=%.1f outer=%.1f bursts=%u"),
+        Correct?TEXT("PASS"):TEXT("FAIL"),Units[1].HP,Units[Max].HP,Units[Max+1].HP,Test.World.Fuel.Bursts);
+    return OK && Correct;
 }
 
 FVector FFrontierLink::Walk(AFrontierPilot& P,const FPacket& V,const FRow& R,FVector From,FVector Motion,float Dt) const
@@ -332,6 +375,7 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
                     continue;
                 }
                 ++HitCount;
+                if(IsDuel() && Target<World.Count) ++DuelHits[I];
                 if(Pausing) ++PausedShots;
                 if(Target==Fuel) FuelSalvo|=1u<<I;
                 else if(World.FinalBoss) { BossShooters|=1u<<I; Salvo|=1u<<I; }
@@ -345,15 +389,17 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
     }
     BestVolley=FMath::Max(BestVolley,int32(FMath::CountBits(Salvo)));
     if(FMath::CountBits(FuelSalvo)>FMath::CountBits(BarrelShooters)) BarrelShooters=FuelSalvo;
-    const uint64 Lost=P.Shared->WorldFx.LinkDamage(Objects,[&](FVector Centre,float BlastRadius)
+    const auto Blast=[&](FVector Centre,const FrontierWeather::FSpec& Spec)
     {
         for(int32 T=0;T<Fuel;++T)
         {
             if((T>=World.Count && (T<Max || PvP())) || !Live(World.Rows[T])) continue;
-            const FVector Aim=World.Rows[T].At()+FVector(0,0,110);
-            if(FVector::DistSquared(Centre,Aim)<=FMath::Square(BlastRadius) && ClearPath(P,Centre,Aim,0.)) Damage[T]+=250.f;
+            const FVector Aim=World.Rows[T].At()+FVector(0,0,100);
+            if(Spec.Reaches(FVector::DistSquared(Centre,Aim)) && ClearPath(P,Centre,Aim,0.))
+                Damage[T]+=Spec.BlastPower;
         }
-    });
+    };
+    const uint64 Lost=P.Shared->WorldFx.LinkDamage(Objects,Blast);
     World.BrokenLo|=uint32(Lost);
     World.BrokenHi|=uint32(Lost>>32);
     if(World.Fuel.HP>0 && Damage[Fuel]>0)
@@ -363,15 +409,8 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
         if(TankState.HP==0)
         {
             ++TankState.Bursts;
-            const auto Eye=FVector(0,0,110);
-            const auto Mid=TankState.At()+FVector(0,0,FrontierWeather::Specs[0].Height*.5);
-            for(int32 T=0;T<Fuel;++T)
-            {
-                if((T>=World.Count && T<Max) || !Live(World.Rows[T])) continue;
-                const auto To=World.Rows[T].At();
-                if(FVector::DistSquared(Mid,To+Eye)<=FMath::Square(double(FrontierWeather::Specs[0].Radius)) &&
-                    ClearPath(P,TankState.At(),To)) Damage[T]+=250.f;
-            }
+            const auto& Spec=FrontierWeather::Specs[0];
+            Blast(TankState.At()+FVector(0,0,Spec.Height*.5),Spec);
         }
     }
     for(int32 I=0;I<World.Count;++I) if(Damage[I]>0) DamagePilot(P,I,Damage[I]);

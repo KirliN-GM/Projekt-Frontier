@@ -79,64 +79,68 @@ struct FAssembly
         Points.insert(Points.end(),{A,B,C,D});
     }
 };
-void CheckJetRings()
+void CheckJetFlow()
 {
-    using namespace FrontierKestrel;
-    struct FMesh
+    using namespace FrontierJet;
+    // Atlas boundaries stay transparent, the initial hot core brightens
+    // towards the axis and the unsupported end vanishes into the air.
+    int Soft=0;
+    for(int Tile=0;Tile<int(EField::Count);++Tile)
+    for(int I=0;I<Extent;++I)
+    for(int J=0;J<Extent;++J)
     {
-        int Count=0,Triangles=0,Seams=0,Sides=0;
-        void Face(int A,int B,int C)
-        {
-            // Mirrors the immediate point reads in FShuttleGeometry::Face.
-            for (int I:{A,B,C}) assert(I>=Count-2*Sides && I>=0 && I<Count);
-            assert(A!=B && B!=C && C!=A);
-            if (B==Count-1 && C==Count-Sides) ++Seams;
-            ++Triangles;
-        }
-    };
-    int TotalVertices=0,TotalTriangles=0;
-    for (int Layer=0; Layer<FrontierJet::Streams; ++Layer)
-    {
-        FMesh Mesh;
-        Mesh.Sides=FrontierJet::Sides(Layer);
-        for (int R=0;R<FrontierJet::Rings(Layer);++R)
-        {
-            Mesh.Count+=Mesh.Sides;
-            if (Mesh.Count>Mesh.Sides) JoinJetRing(Mesh,Mesh.Count,Mesh.Sides);
-            assert(Mesh.Triangles==R*2*Mesh.Sides && Mesh.Seams==R);
-        }
-        TotalVertices+=Mesh.Count;
-        TotalTriangles+=Mesh.Triangles;
+        const auto C=Field(EField(Tile),2.*I/(Extent-1)-1.,double(J)/(Extent-1));
+        for(double K:{C.R,C.G,C.B,C.A}) assert(std::isfinite(K) && K>=0. && K<=1.);
+        if(!I || I==Extent-1 || J==Extent-1) assert(C.A==0.);
+        if(J==0 && Tile!=int(EField::Column)) assert(C.A==0.);
+        Soft+=int(C.A>.01 && C.A<.95);
     }
-    assert(TotalVertices==FrontierJet::Vertices && TotalTriangles==FrontierJet::Triangles);
+    assert(Soft>30000);
+    const auto Hot=Field(EField::Column,0.,.04),Tail=Field(EField::Column,0.,.73);
+    assert(Hot.A>.70 && Hot.G>.65 && Tail.A<Hot.A && Tail.G<Hot.G*.45);
+    assert(Field(EField::Thread,0.,.44).A>Field(EField::Thread,.80,.44).A);
     std::set<std::uint64_t> Shapes;
-    // At a fixed time pressure and turbulent geometry are deterministic,
-    // while streams remain distinct between nozzles and consecutive frames.
-    for (unsigned Jet=0;Jet<4;++Jet)
-    for (int Step=0;Step<240;++Step)
+    for(const auto& Detail:{Flight,Handheld,Distant})
     {
-        const double T=Step/30.;
-        const double Power=FrontierJet::Pressure(T,Jet);
-        assert(Power>.65 && Power<1.35);
-        assert(std::abs(Power-FrontierJet::Pressure((Step*4)/120.,Jet))<1.e-9);
-        int N=0;
-        std::uint64_t Signature=0;
-        auto Write=[&](V P,bool Core,double Temperature,double Ripple)
+        assert(Detail.Rows>2 && Detail.Columns>2 && Detail.Points()<=512);
+        assert(4*(Detail.Faces()+6)<=2750);
+        // An identical frame at another sample rate must yield the same
+        // gas column. No two engines share a pressure/shape trajectory.
+        for(unsigned Jet=0;Jet<4;++Jet)
+        for(int Step=0;Step<240;++Step)
         {
-            assert(Core==(N<FrontierJet::Rings(0)*FrontierJet::Sides(0)));
-            assert(std::isfinite(P.Length()) && P.X>=0. && P.X<=241. && std::hypot(P.Y,P.Z)<100.);
-            assert(Temperature>=0 && Temperature<=1 && std::abs(Ripple)<=1.55);
-            if(N<FrontierJet::Sides(0)) assert(P.X==0. && std::abs(P.Length()-39.68)<1.e-7);
-            Signature=Signature*65599u+unsigned(int(std::round(P.Y*100.)));
-            ++N;
-        };
-        FrontierJet::Flow(Write,T,Jet,222.,40.,0.);
-        assert(N==TotalVertices && Shapes.insert(Signature).second);
-        N=0;
-        FrontierJet::Flow(Write,T,Jet,60.,40.,1.);
-        assert(N==TotalVertices);
+            const double T=Step/30.;
+            const double Power=Pressure(T,Jet);
+            assert(Power>.65 && Power<1.35);
+            assert(std::abs(Power-Pressure((Step*4)/120.,Jet))<1.e-9);
+            std::uint64_t Signature=0;
+            for(double Impact:{0.,.5,1.})
+            for(int L=0;L<2+Detail.Threads;++L)
+            {
+                double Prior=-1.;
+                for(int R=0;R<Detail.Rows;++R)
+                {
+                    const double U=double(R)/(Detail.Rows-1);
+                    const auto S=Slice(T,Jet,L,U,Impact);
+                    assert(S.Distance>Prior && S.Distance<=1. && S.Width>0. && S.Width<3.);
+                    assert(std::abs(S.Across)<2.65 && std::abs(S.Depth)<2.65);
+                    assert(S.Along>=0. && S.Along<=1.);
+                    if(!R) assert(S.Distance==0. && S.Along==0.);
+                    if(R==Detail.Rows-1)
+                    {
+                        assert(S.Along==1.);
+                        if(Impact==1. || L<2) assert(S.Distance==1.);
+                    }
+                    assert(S.Width==Slice((Step*4)/120.,Jet,L,U,Impact).Width);
+                    Prior=S.Distance;
+                    Signature=Signature*65599u+unsigned(int(std::round(S.Across*100.)));
+                }
+            }
+            assert(Shapes.insert(Signature).second);
+        }
     }
-    std::printf("PASS: four jets, %zu unique frames, %d triangles, all plume seams closed\n",Shapes.size(),4*TotalTriangles);
+    std::printf("PASS: four jets, %zu unique frames, %d soft texels, %d/%d/%d triangles\n",Shapes.size(),Soft,
+        4*(Flight.Faces()+6),4*(Handheld.Faces()+6),4*(Distant.Faces()+6));
 }
 V Tilt(V P,double Angle)
 {
@@ -206,7 +210,7 @@ void CheckCamera(int Map,bool Pickup,float T,const FrontierFlight::FCourse& P)
 int main()
 {
     using namespace FrontierFlight;
-    CheckJetRings();
+    CheckJetFlow();
     CheckAirframe();
     std::set<std::uint64_t> Geometry;
     for (int Mission=1;Mission<=16;++Mission)

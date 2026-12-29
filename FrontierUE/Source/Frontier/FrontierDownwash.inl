@@ -2,7 +2,7 @@
 #include "Engine/Texture2D.h"
 #include "FrontierMobile.h"
 #include "FrontierKestrel.inl"
-#include "FrontierJet.inl"
+#include "FrontierJetSurface.inl"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
@@ -23,35 +23,17 @@ namespace FrontierFlight
         Ray=Tilt.RotateVector(-FVector::ForwardVector);
     }
 
-    // The engine ships this depth-tested, translucent unlit material with the
-    // existing Windows and Android builds. Its SlateUI input samples RGBA.
-    inline UMaterialInstanceDynamic* PlumeMaterial(UObject* Outer,UTexture2D* Atlas)
-    {
-        if (!Atlas) return nullptr;
-        auto* Base=LoadObject<UMaterialInterface>(nullptr,
-            TEXT("/Engine/EngineMaterials/Widget3DPassThrough_Translucent.Widget3DPassThrough_Translucent"));
-        if (!Base) return nullptr;
-        auto* Instance=UMaterialInstanceDynamic::Create(Base,Outer);
-        if (!Instance) return nullptr;
-        Instance->SetTextureParameterValue(TEXT("SlateUI"),Atlas);
-        Instance->SetVectorParameterValue(TEXT("BackColor"),FLinearColor::Transparent);
-        Instance->SetVectorParameterValue(TEXT("TintColorAndOpacity"),FLinearColor::White);
-        Instance->SetScalarParameterValue(TEXT("OpacityFromTexture"),1.f);
-        return Instance;
-    }
-
     // Generate each map-independent texture once. The materials hold the
     // strong references. No textures are allocated or uploaded per frame.
-    inline UTexture2D* PlumeAtlas(bool Flare)
+    inline UTexture2D* DustAtlas()
     {
-        static TWeakObjectPtr<UTexture2D> Cache[2];
-        auto& Entry=Cache[Flare?1:0];
+        static TWeakObjectPtr<UTexture2D> Entry;
         if (Entry.IsValid()) return Entry.Get();
         constexpr int32 Tile=64;
-        const int32 SideLen=Flare?Tile:Tile*8;
+        const int32 SideLen=Tile*8;
         TArray64<uint8> Bytes;
         Bytes.SetNumUninitialized(SideLen*SideLen*4);
-        for (int32 Pattern=0;Pattern<(Flare?1:4);++Pattern)
+        for (int32 Pattern=0;Pattern<4;++Pattern)
         for (int32 Y=0;Y<Tile;++Y)
         for (int32 X=0;X<Tile;++X)
         {
@@ -59,9 +41,7 @@ namespace FrontierFlight
             const float R2=U*U+V*V;
             float Density=0.f;
             uint8 Light=255;
-            if (Flare)
-                Density=FMath::Exp(-5.2f*R2)*(1.f-Ease(.55f,.96f,R2))*1.003f;
-            else if (R2<.96f)
+            if (R2<.96f)
             {
                 const FVector2D Q(U*2.35+Pattern*31.2+3.1,V*2.35-Pattern*17.3-2.7);
                 const float Noise=FMath::PerlinNoise2D(Q)+.54f*FMath::PerlinNoise2D(Q*2.13)+
@@ -72,12 +52,12 @@ namespace FrontierFlight
             }
             // Four turbulent masks, each with sixteen opacity steps. Each
             // sprite selects one tile so the whole dust field is one section.
-            for (int32 Level=0;Level<(Flare?1:16);++Level)
+            for (int32 Level=0;Level<16;++Level)
             {
                 const int32 Cell=Pattern*16+Level;
                 uint8* Pixel=Bytes.GetData()+4*(X+Tile*(Cell%8)+SideLen*(Y+Tile*(Cell/8)));
                 Pixel[0]=Light; Pixel[1]=Light; Pixel[2]=Light;
-                Pixel[3]=uint8(255.f*FMath::Min(1.f,Density)*(Flare?1.f:(Level+1)/16.f));
+                Pixel[3]=uint8(255.f*FMath::Min(1.f,Density)*((Level+1)/16.f));
             }
         }
         auto* Image=UTexture2D::CreateTransient(SideLen,SideLen,PF_B8G8R8A8,NAME_None,Bytes);
@@ -91,11 +71,6 @@ namespace FrontierFlight
             Entry=Image;
         }
         return Image;
-    }
-
-    inline UMaterialInstanceDynamic* MakeFlare(UObject* Outer)
-    {
-        return PlumeMaterial(Outer,PlumeAtlas(true));
     }
 
     struct FDownwash
@@ -130,7 +105,7 @@ namespace FrontierFlight
         template<class Factory>
         void Stage(AFrontierPilot& Pilot,int32 Map,bool Indoor,const FVector& Ground,Factory Create)
         {
-            auto* Surface=PlumeMaterial(&Pilot,PlumeAtlas(false));
+            auto* Surface=FrontierJetSurface::PlumeMaterial(&Pilot,DustAtlas());
             if (!Surface)
             {
                 UE_LOG(LogTemp,Warning,TEXT("FRONTIER_DOWNWASH material unavailable"));

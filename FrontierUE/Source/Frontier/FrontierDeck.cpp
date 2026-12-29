@@ -1,4 +1,5 @@
 #include "FrontierDeck.h"
+#include "FrontierVoiceIds.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierPlayerController.h"
 #include "FrontierMobile.h"
@@ -347,7 +348,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.Go(P::Sticks);
         break;
     case A::PilotVoice:
-        if (Choice<0 || Choice>2) break;
+        if (!FrontierPilotVoice::ValidVoice(Choice)) break;
         Pref.PilotVoice=Choice;
         SaveChoices();
         PreviewPilotVoice(Deck.Role);

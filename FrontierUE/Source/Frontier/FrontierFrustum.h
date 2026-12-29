@@ -11,10 +11,12 @@ struct FFrontierFrustum
     explicit FFrontierFrustum(const UCameraComponent& Camera)
         : View(Camera.GetComponentTransform()),
           TanH(FMath::Tan(FMath::DegreesToRadians(Camera.FieldOfView*.5))) {}
-    bool Outside(const FVector& Feet) const
+    bool Outside(const FVector& Feet,double Radius=0.) const
     {
         const FVector V=View.InverseTransformPositionNoScale(Feet+FVector(0,0,105));
-        constexpr double Extra=385.;
+        // A wide pressure wave can intersect the screen even if the
+        // ruptured tank is outside the usual allowance for a character.
+        const double Extra=FMath::Max(385.,Radius);
         if (V.X<-Extra) return true;
         const double Depth=V.X+Extra;
         // Vertical FOV is at most 66 degrees for all three Frontier cameras.

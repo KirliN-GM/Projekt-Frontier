@@ -64,6 +64,19 @@ int main()
     assert(hits==1);
     for(int i=0;i<250;++i)hits+=field.Tick(.025f,0,0,0);
     assert(hits==2);
-    assert(Specs[0].Radius==385 && Specs[1].Radius==460 && Specs[2].Radius==0);
-    std::puts("OK: 1024 sorties, six deck orders, 16 vaults, surge cooldown and jump");
+    for (int kind=0;kind<5;++kind)
+    {
+        const auto& spec=Specs[kind];
+        if (kind>=2)
+        {
+            assert(spec.Radius==0 && !spec.Reaches(0.) && spec.BlastPower==0.f);
+            continue;
+        }
+        const double r=kind==0?770.:920.;
+        assert(spec.Health==50 && spec.Radius==r && spec.BlastPower==500.f);
+        assert(spec.Reaches(0.) && spec.Reaches(r*r*.5) && spec.Reaches(r*r));
+        assert(!spec.Reaches((r+1.)*(r+1.)) && !spec.Reaches(r*r+1.));
+        assert(!spec.Reaches(-1.) && !spec.Reaches(NAN));
+    }
+    std::puts("OK: 1024 sorties, six deck orders, 16 vaults, surge cooldown, jump and 770/920 cm blasts");
 }

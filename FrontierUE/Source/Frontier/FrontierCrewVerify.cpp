@@ -509,7 +509,8 @@ void AFrontierPilot::VerifyCrew()
 #if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
     case 6: Click(A::CrewNet); break;
     case 7:
-        if(!Check(Lobby.Mode==V::Network && Target(A::CrewSize,2)!=INDEX_NONE &&
+        if(!Check(Lobby.Mode==V::Network && Target(A::CrewSize,FrontierLocal::Duel)!=INDEX_NONE &&
+            Target(A::CrewSize,2)!=INDEX_NONE &&
             Target(A::CrewSize,3)!=INDEX_NONE && Target(A::CrewSize,6)!=INDEX_NONE &&
             Target(A::CrewSize,10)!=INDEX_NONE && Target(A::CrewMap,1)!=INDEX_NONE &&
             Target(A::CrewConnect,0)!=INDEX_NONE && Target(A::CrewConnect,1)!=INDEX_NONE,
@@ -520,7 +521,7 @@ void AFrontierPilot::VerifyCrew()
         CoopAction(A::CrewMap,-1);
         CoopAction(A::CrewChannel,9);
         CoopAction(A::CrewSize,4);
-        if(!Check(LinkParty==10 && Channel==8 && Lobby.Map==15 && !Deck.bTravel,
+        if(!Check(LinkFormat==10 && Channel==8 && Lobby.Map==15 && !Deck.bTravel,
             TEXT("C9 channel, team size or map bounds"))) return;
         CoopAction(A::CrewMap,1);
         Shot(TEXT("local-link"));
@@ -528,7 +529,7 @@ void AFrontierPilot::VerifyCrew()
     case 8:
         if(!Check(Lobby.Map==1 && !RoomId,TEXT("C9 map wrap or accidental room creation"))) return;
         Click(A::CrewBack);
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_WATCH lobby=1 channels=8 formats=4"));
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_WATCH lobby=1 channels=8 formats=5"));
         break;
 #endif
     case 9:

@@ -6,6 +6,7 @@ class AActor;
 class UTexture;
 class USceneCaptureComponent2D;
 class UProceduralMeshComponent;
+namespace FrontierJetSurface { struct FColumns; }
 
 namespace FrontierDeck
 {
@@ -21,6 +22,7 @@ namespace FrontierDeck
     private:
         bool Init(AActor& Owner);
         TWeakObjectPtr<AActor> Studio;
+        TSharedPtr<FrontierJetSurface::FColumns> Jets;
         TWeakObjectPtr<USceneCaptureComponent2D> Camera;
         TWeakObjectPtr<UProceduralMeshComponent> Terrain,Works,Life;
         TWeakObjectPtr<UProceduralMeshComponent> Districts[6];

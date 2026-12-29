@@ -1,6 +1,6 @@
 # Project Frontier · plan kooperacji
 
-Aktualizacja z 28.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
+Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
 
 ## A · Reguły i architektura
 
@@ -25,10 +25,14 @@ Aktualizacja z 28.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 9 | Prototyp sieci na mapach 1–15 | 95% | Windows na jednym PC. Gospodarz i klient oraz oddzielny serwer z trzema, sześcioma lub dziesięcioma klientami. Ruch, korekty, obserwacja i osobiste rozliczenia. Brakuje długiej sesji z ręcznym sterowaniem i testu przerwania procesu serwera. |
-| 10 | Wspólna walka i umiejętności drużynowe | 89% | [34 zgodne rozstrzygnięcia](C10-Walka.md) na lokalnym serwerze Windows. Drużyny dwu- i trzyosobowe na mapach 1–15, PvP 3v3 i 5v5, umiejętności, ostrzał, eksplozje i status. Pozostają ruchome pociski AI, ręczne próby z ludźmi i pełna wytrzymałość na dalszych mapach. |
+| 10 | Wspólna walka i umiejętności drużynowe | 92% | [47 zgodnych wyników](C10-Pojedynek.md) na lokalnym serwerze Windows. Obustronny ostrzał w 1v1, PvE dla dwóch i trzech osób na mapach 1–15, 3v3 i 5v5 na mapie 4. Pozostają ruchome pociski AI, próby z ludźmi i pełna wytrzymałość na dalszych mapach. |
 | 11 | Pełna misja kooperacyjna | 15% | Działają przejścia między mapami i trwałe rozliczenia lokalne. Do wykonania pełna misja przez sieć, powrót po awarii i przenoszenie całego stanu świata. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## 29.12.2026 · Pojedynki, dialogi i efekty
+
+W [raporcie z prób](C10-Pojedynek.md) są instrukcje uruchomienia 1v1, zakres testów i dane dla nowych głosów, beczek oraz silników. W 15 pojedynkach obie strony oddały celne strzały. Kontrola 30 potyczek PvE potwierdziła rozliczanie wybuchu przez serwer. Próby na tym samym komputerze nie obejmują warunków internetu. Po zwiększeniu promieni wybuchów należy sprawdzić liczbę przypadkowych śmierci na pełnych trasach z ekwipunkiem i apteczkami.
 
 ## 28.12.2026 · C10 i lądownik
 

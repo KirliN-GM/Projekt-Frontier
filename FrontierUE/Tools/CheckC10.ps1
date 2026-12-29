@@ -2,6 +2,7 @@
 # .\Tools\CheckC10.ps1 -Maps 1 -Through 15 -Party 2,3
 # .\Tools\CheckC10.ps1 -Maps 1,15 -Party 3 -ThirdPilot 5 -Render
 # .\Tools\CheckC10.ps1 -Maps 4 -Party 6,10
+# .\Tools\CheckC10.ps1 -Duel -Maps 1 -Through 15 -Render
 # .\Tools\CheckC10.ps1 -Maps 1 -Party 3 -FullEncounter
 [CmdletBinding()]
 param(
@@ -10,6 +11,7 @@ param(
     [ValidateNotNullOrEmpty()][ValidateRange(1,15)][int[]]$Maps=@(1),
     [ValidateRange(1,15)][int]$Through,
     [switch]$Travel,
+    [switch]$Duel,
     [ValidateNotNullOrEmpty()][ValidateScript({$_ -in 2,3,6,10})][int[]]$Party=@(3),
     [ValidateScript({$_ -in 0,1,4,5})][int]$ThirdPilot=1,
     [ValidateRange(1024,65521)][int]$Port=28010,
@@ -18,6 +20,12 @@ param(
     [ValidateRange(1,5)][int]$Rounds=1
 )
 $ErrorActionPreference='Stop'
+if ($Duel) {
+    if ($PSBoundParameters.ContainsKey('Party') -and ($Party.Count -ne 1 -or $Party[0] -ne 2)) {
+        throw 'Duel requires exactly two players. Use -Duel without -Party.'
+    }
+    $Party=@(2)
+}
 if ($PSBoundParameters.ContainsKey('Through')) {
     if ($Maps.Count -ne 1 -or $Through -lt $Maps[0]) { throw 'Use -Maps <first> -Through <last> in ascending order.' }
     $Maps=@($Maps[0]..$Through)
@@ -50,7 +58,7 @@ function Write-FrontierC10Status([string]$Line) {
 Write-FrontierC10Status "EXE=$exe"
 Write-FrontierC10Status "LOGS=$logs"
 Write-FrontierC10Status "PROFILES=$profiles"
-Write-FrontierC10Status "PORT=$Port PARTY=$($Party -join ',') MAPS=$($Maps -join ',') TRAVEL=$Travel ROUNDS=$Rounds RENDER=$Render FULL=$FullEncounter"
+Write-FrontierC10Status "PORT=$Port PARTY=$($Party -join ',') MAPS=$($Maps -join ',') TRAVEL=$Travel DUEL=$Duel ROUNDS=$Rounds RENDER=$Render FULL=$FullEncounter"
 $common=@('-FrontierNetProbe','-FrontierMatchProbe','-FrontierC10','-unattended','-nosplash','-NoSound','-NoVSync',
     '-NoP4','-NoLoadingScreen','-NoCrashDialog','-NoCrashReportClient','-NoOnlineSubsystem','-NoEOS','-NoAnalytics',
     '-NoEpicPortal','-NoSendAnalytics','-NoScreenMessages','-NoLogTimes','-forcelogflush',
@@ -78,6 +86,7 @@ function Start-FrontierC10Process([int]$Number,[int]$Pilot) {
     if (Test-Path -LiteralPath $log) { throw "Stale log at $log" }
     $level=if ($scenarioMaps[0] -eq 1) { 'MapOne' } else { 'RedArsenal' }
     $url="/Game/Maps/$($level)?Mission=$($scenarioMaps[0])?Link=$($side)?Party=$($Size)?Port=$($Port)?Pilot=$Pilot"
+    if ($Duel) { $url+='?Duel=1' }
     if ($scenarioMaps.Count -gt 1) { $url+="?Through=$($scenarioMaps[-1])" }
     $flags=@($url)+$common+@(('-UserDir="'+$userDir+'"'),('-abslog="'+$log+'"'),('-FrontierMailbox="'+$mailbox+'"'))
     if ($Render -and $Number -eq 1) { $flags+=@('-dx11','-windowed','-RenderOffscreen','-ResX=1280','-ResY=720') }
@@ -108,7 +117,7 @@ function Wait-FrontierC10Ready($Leader) {
 # a launch order. Compare final combat state independently of the link PASS.
 function Assert-FrontierC10Transcript($Row,[string]$Body) {
     $server=$Row.Side -eq 'Server'
-    $pve=$Size -le 3
+    $pve=!$Duel -and $Size -le 3
     $proofs=[regex]::Matches($Body,'FRONTIER_C10 PROOF casts=(\d+) paused=(\d+) barrel=(\d+) shared=(\d+) heals=(\d+) shields=(\d+) simultaneous=(\d+)\b')
     $expectedProofs=if ($server) { $scenarioMaps.Count } else { 0 }
     if ($proofs.Count -ne $expectedProofs -or [regex]::Matches($Body,'FRONTIER_C10 PROOF\b').Count -ne $expectedProofs) {
@@ -127,6 +136,9 @@ function Assert-FrontierC10Transcript($Row,[string]$Body) {
     }
     if ($server) {
         $waves=if ($pve) { 3 } else { 0 }
+        if ([regex]::Matches($Body,'FRONTIER_LINK_BLAST PASS pilot=525\.0 target=600\.0 outer=1000\.0 bursts=1\b').Count -ne $scenarioMaps.Count) {
+            throw "Missing or incorrect barrel damage, radius or single-explosion proof in $($Row.Path)"
+        }
         if ([regex]::Matches($Body,'FRONTIER_FIELDS PASS\b').Count -ne $scenarioMaps.Count) {
             throw "Missing support recipient audit in $($Row.Path)"
         }
@@ -144,8 +156,23 @@ function Assert-FrontierC10Transcript($Row,[string]$Body) {
         if ((($starts | ForEach-Object {$_.Groups[1].Value}) -join ',') -ne $expected) {
             throw "Incorrect server travel order in $($Row.Path)"
         }
-        foreach ($pattern in @("FRONTIER_LINK MATCH hits=[1-9]\d* waves=$waves winner=0\b",
-                               "FRONTIER_LINK RESULT winner=0 published=$Size\b")) {
+        $winningSide=if ($Duel) { '[012]' } else { '0' }
+        if ($Duel) {
+            $duelStarts=[regex]::Matches($Body,'FRONTIER_DUEL READY gap=(\d+)\b')
+            $duelEnds=[regex]::Matches($Body,'FRONTIER_DUEL END map=(\d+) hits=([1-9]\d*),([1-9]\d*) lives=([0-3]),([0-3]) winner=([012])\b')
+            if ($duelStarts.Count -ne $scenarioMaps.Count -or $duelEnds.Count -ne $scenarioMaps.Count -or
+                $Body -match 'FRONTIER_ENCOUNTER\b|FRONTIER_LINK WATCH\b') { throw "Duel roster, two-way hits or mode mismatch in $($Row.Path)" }
+            for ($i=0;$i -lt $duelEnds.Count;$i++) {
+                $d=$duelEnds[$i].Groups
+                $left=[int]$d[4].Value; $right=[int]$d[5].Value
+                $outcome=if ($left) { 0 } elseif ($right) { 1 } else { 2 }
+                if ([int]$duelStarts[$i].Groups[1].Value -lt 350 -or [int]$d[1].Value -ne $scenarioMaps[$i] -or
+                    ($left -and $right) -or [int]$d[6].Value -ne $outcome) { throw "Invalid duel outcome $($duelEnds[$i].Value)" }
+                Write-FrontierC10Status $duelEnds[$i].Value
+            }
+        }
+        foreach ($pattern in @("FRONTIER_LINK MATCH hits=[1-9]\d* waves=$waves winner=$winningSide\b",
+                               "FRONTIER_LINK RESULT winner=$winningSide published=$Size\b")) {
             if ([regex]::Matches($Body,$pattern).Count -ne $scenarioMaps.Count) { throw "Expected $pattern per map in $($Row.Path)" }
         }
         for ($i=0;$i -lt $proofs.Count;$i++) {
@@ -182,11 +209,11 @@ function Assert-FrontierC10Transcript($Row,[string]$Body) {
 }
 
 function Invoke-FrontierC10Scenario([int]$Round,[int[]]$ScenarioMaps,[int]$Size) {
-    $case="P$Size-R$Round-M$($ScenarioMaps[0])"
+    $case=if ($Duel) { "Duel-R$Round-M$($ScenarioMaps[0])" } else { "P$Size-R$Round-M$($ScenarioMaps[0])" }
     $accounts=Join-Path $profiles $case
     $mailbox=Join-Path $accounts 'Saved\C10\FrontierDeferred'
     [void][IO.Directory]::CreateDirectory($mailbox)
-    $roles=if ($Size -le 3) { @(2,3,$ThirdPilot) } else { @(2,3,4,0,1,5,3,2,4,1) }
+    $roles=if ($Duel) { @(1,1) } elseif ($Size -le 3) { @(2,3,$ThirdPilot) } else { @(2,3,4,0,1,5,3,2,4,1) }
     $jobs=[Collections.Generic.List[object]]::new()
     $seen=@{}
     $digests=@{}

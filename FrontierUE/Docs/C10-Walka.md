@@ -2,6 +2,8 @@
 
 28.12.2026 · Unreal Engine 5.9 · Windows Development · jeden komputer
 
+Aktualizacja z 29.12.2026 obejmuje [pojedynki 1v1, nowe głosy, beczki i płomienie](C10-Pojedynek.md). Poniższe wyniki opisują wcześniejszą serię z 28 grudnia.
+
 ## Jak zagrać
 
 Otwórz `Builds/Windows/Frontier.exe`, wybierz **PvE → PvE / PvP · Prototyp na jednym PC**, mapę, kanał i liczbę osób. Po utworzeniu meczu uruchom dla kolejnych miejsc osobne lokalne profile, zgodnie z [instrukcją](Plan-kooperacji.md#drugi-gracz-na-tym-samym-komputerze). Dla przykładowego meczu dwóch osób na mapie 1 i kanale 1 drugi profil z Technikiem można uruchomić z folderu FrontierUE poleceniem `./Tools/StartLocalPilot.ps1 -Seat 2 -Map 1 -Channel 1 -Party 2 -Class 3`. Wejście trafia do aktywnego okna. Dla testów bez drugiej osoby skorzystaj z poniższego skryptu.
@@ -12,11 +14,11 @@ WASD porusza postacią. Q/E lub prawy przycisk myszy zmienia kierunek. Lewy przy
 
 - PvE ma trzy potyczki po jednym wzmocnionym dowódcy i dwóch strażników oraz bossa mapy. Potyczka rozgrywa się przy punkcie lądowania. Serwer korzysta z danych kampanii i skali 140% lub 170% dla HP i pancerza. Dowódca fali zachowuje dodatkowy mnożnik 1,25. Bez zmiany liczby przedmiotów.
 - Każdy klient podaje zamiar ruchu, kierunek, spust, aktywację i stan menu. Serwer sprawdza właściciela, kolejność i parametry, przelicza amunicję, przeładowanie, odnowę, obrażenia, pancerz i życia. Trafienia graczy w jednym kroku są sumowane przed zniszczeniem celu.
-- Wspólna beczka przy lądowisku ma 50 HP, promień 3,85 m i zadaje 250 obrażeń przy widoczności celu. Zwykłe obiekty na mapie używają własnych parametrów. Serwer pamięta częściowe uszkodzenia. Klienci otrzymują trwałą maskę zniszczeń do 64 pozycji na mapę i odtwarzają efekt raz. Dane map muszą mieć identyczną kolejność po obu stronach.
+- Wspólna beczka przy lądowisku ma 50 HP. Od 29 grudnia obowiązują promienie 7,70 m dla paliwa i 9,20 m dla plazmy oraz 500 obrażeń przed redukcją. Obrażenia wymagają widoczności celu. Serwer pamięta częściowe uszkodzenia. Klienci otrzymują trwałą maskę zniszczeń do 64 pozycji na mapę i odtwarzają efekt raz. Dane map muszą mieć identyczną kolejność po obu stronach.
 - Medyk pozostawia pole o promieniu 10 m. Dron Technika porusza się wraz z nim. Wsparcie wymaga żywego sojusznika, odpowiedniej wysokości i drożnej linii działania. Pola leczenia nie mnożą efektu, a ochrona korzysta z mocniejszej redukcji. Zwiadowca ma kamuflaż, Szturmowiec wzmocnienie i sprint, Tytan szarżę i ochronę, Taran przeładowanie i premię z bliska. Zachowano różnice klas.
 - Wyświetlane są oznaczenia wrogich ataków, paski HP i pancerza, stan broni i umiejętności. Dla bossa dodano odstęp podczas podejścia i szarży, aby nie przykrywał modeli graczy na starcie.
 
-## Pomiary ostatniej wersji
+## Pomiary z 28 grudnia
 
 Każdy wiersz obejmuje oddzielny proces serwera oraz oddzielny proces na każdego gracza. Skrypt sprawdza tożsamość miejsca, komplet rozliczeń, zgodność skrótów stanu finałowego i przebieg walki. W każdym starciu PvE wymagano przynajmniej dwóch trafiających w tej samej salwie osobno dla beczki i bossa, jednego wybuchu beczki, jednej śmierci bossa i dodatnich efektów obu rodzajów wsparcia.
 

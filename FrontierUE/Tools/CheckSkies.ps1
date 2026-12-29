@@ -52,7 +52,8 @@ foreach($id in $Maps){
         throw "Landing did not complete on map $id in $log"
     }
     if ($Flights){
-        if (!$report.Contains('FRONTIER_EXHAUST nozzles=4 triangles=2480 glow=1 heated=1')){
+        $profileCheck=if($Desktop){'triangles=2744 fields=6 threads=5'}else{'triangles=1256 fields=6 threads=3'}
+        if (!$report.Contains("FRONTIER_EXHAUST nozzles=4 $profileCheck batches=1")){
             throw "Incomplete engine geometry or missing exhaust material on map $id in $log"
         }
         $limit=if($Desktop){148}else{92}

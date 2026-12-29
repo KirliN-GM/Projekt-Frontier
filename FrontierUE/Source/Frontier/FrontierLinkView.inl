@@ -125,6 +125,24 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
             Ring(T.Role==2?T.Anchor():T.At(),FrontierBalance::SupportRadius,T.Role==2?Mint:Sky);
         else Ring(T.At(),65,Gold);
     }
+    if(IsDuel() && V.Joined==2 && R.Lives)
+    {
+        const auto& Rival=V.Rows[1-Self];
+        const auto& Suit=P.BaseClasses[Rival.Role];
+        const bool Cloaked=FrontierLinked::Hidden(Rival);
+        const auto StatusLine=Cloaked?(EN?TEXT("CLOAKED"):TEXT("KAMUFLAŻ")):
+            Rival.HP<=0?(EN?TEXT("RESPAWNING"):TEXT("ODRODZENIE")):TEXT("");
+        HUD.DrawRect(Ink,C-222*S,74*S,444*S,47*S);
+        FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("%s   /   %s   × %d   %s"),
+            EN?TEXT("RIVAL"):TEXT("RYWAL"),*(EN?Suit.NameEN:Suit.Name),Rival.Lives,StatusLine),
+            FVector2D(C,91*S),430*S,16*S,Paper,.5f);
+        if(!Cloaked && Suit.HP>0) HUD.DrawRect(Red,C-208*S,106*S,416*S*FMath::Clamp(Rival.HP/Suit.HP,0.f,1.f),7*S);
+        if(Probe && Trial && !Screen && R.Fire>0 && Rival.Fire>0 && Rival.HP>0 && R.HP>0)
+        {
+            Screen=true;
+            FScreenshotRequest::RequestScreenshot(false);
+        }
+    }
     if(!PvP())
     {
         int32 Focus=INDEX_NONE;
@@ -167,7 +185,13 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
         {
             FVector2D At;
             if(PC->ProjectWorldLocationToScreen(V.Fuel.At()+FVector(0,0,249),At))
-                FrontierDeck::DrawCaption(Canvas,EN?TEXT("FUEL"):TEXT("PALIWO"),At,105*S,14*S,Gold,.5f);
+            {
+                const auto& Spec=FrontierWeather::Specs[0];
+                const bool Danger=Spec.Reaches(FVector::DistSquared(V.Fuel.At()+FVector(0,0,Spec.Height*.5),R.At()+FVector(0,0,100)));
+                const FString Info=FString::Printf(TEXT("%s%s  %.1f m"),Danger?TEXT("!  "):TEXT(""),
+                    EN?TEXT("FUEL"):TEXT("PALIWO"),Spec.Radius*.01);
+                FrontierDeck::DrawCaption(Canvas,Info,At,140*S,14*S,Danger?Red:Gold,.5f);
+            }
         }
     }
     if(!R.Lives || R.HP<=0) return;

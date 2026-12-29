@@ -53,12 +53,13 @@ if($Automation){
     'PASS DialogueBurst, English, Pilot and Radio'
 }else{
     $samples=[regex]::Matches($body,'FRONTIER_DIALOGUE sample=(\d+) role=(\d+) en=(\d+) voice=(\d+)')
-    if($samples.Count -ne 36 -or !$body.Contains('FRONTIER_DIALOGUE PASS samples=36 burst=30 idle=1200 stale=0')){
+    if($samples.Count -ne 84 -or !$body.Contains('FRONTIER_DIALOGUE PASS samples=84 burst=30 idle=1200 stale=0') -or
+        !$body.Contains('voice selector') -or $body.Contains('FRONTIER_PILOT_AUDIO FAIL')){
         throw "Missing mixer coverage in $log"
     }
-    for($i=0;$i -lt 36;++$i){
-        $expected='FRONTIER_DIALOGUE sample={0} role={1} en={2} voice={3}' -f $i,[Math]::Floor($i/6),([Math]::Floor($i/3)%2),($i%3)
+    for($i=0;$i -lt 84;++$i){
+        $expected='FRONTIER_DIALOGUE sample={0} role={1} en={2} voice={3}' -f $i,[Math]::Floor($i/14),([Math]::Floor($i/7)%2),($i%7)
         if($samples[$i].Value -ne $expected){throw "Unexpected mixer sample $i in $log"}
     }
-    'PASS 36 mixer scenarios, 108 preview plays, no stale responses, 36 positive controls'
+    'PASS 84 mixer scenarios, 588 preview plays, no stale responses, 84 positive controls'
 }

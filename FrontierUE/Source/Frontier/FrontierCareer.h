@@ -203,9 +203,14 @@ private:
     bool bLegacyOwner=false;
     UPROPERTY(SaveGame) FGuid ProfileId;
     UPROPERTY(SaveGame) TMap<FGuid,int64> KitActions;
-    // Frozen room-independent keys, four modes per authored campaign map.
-    enum class ERewardMode : uint8 { Solo=0, Coop=1, PvP3=2, PvP5=3 };
-    static int32 RewardSlot(int32 Map,ERewardMode Mode) { return Map*4+int32(Mode); }
+    // Keep old save keys byte-for-byte. Duels occupy a separate range so they
+    // can neither reuse a four-mode chest nor displace a subsequent map's solo chest.
+    enum class ERewardMode : uint8 { Solo=0, Coop=1, PvP3=2, PvP5=3, PvP1=4 };
+    static constexpr int32 DuelSlotBase=0x10000;
+    static constexpr int32 RewardSlot(int32 Map,ERewardMode Mode)
+    {
+        return Mode==ERewardMode::PvP1 ? DuelSlotBase+Map : Map*4+int32(Mode);
+    }
     UPROPERTY(SaveGame) TMap<int32,FFrontierMapReward> FirstRewards;
     bool ValidRewards() const;
     bool ValidLedger() const;

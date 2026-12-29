@@ -82,9 +82,9 @@ EClaim UFrontierCareer::SettlePvPMap(const FGuid& Owner,const FGuid& Run,int32 R
     bool bEligible,int32 Map,int32 TeamSize)
 {
     if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || !FrontierMissions::Playable(Map) ||
-        (TeamSize!=3 && TeamSize!=5)) return EClaim::Failed;
+        (TeamSize!=1 && TeamSize!=3 && TeamSize!=5)) return EClaim::Failed;
     return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible,
-        RewardSlot(Map,TeamSize==3?ERewardMode::PvP3:ERewardMode::PvP5));
+        RewardSlot(Map,TeamSize==1?ERewardMode::PvP1:TeamSize==3?ERewardMode::PvP3:ERewardMode::PvP5));
 }
 
 const FFrontierMapReward* UFrontierCareer::MapReward(int32 Map,bool bSolo) const

@@ -33,7 +33,7 @@ namespace
     {
         if (!T.Owner.IsValid() || !T.Run.IsValid() || T.Owner==T.Run ||
             !FrontierMissions::Playable(T.Map) || T.Role<0 || T.Role>=FrontierStash::RoleCount) return false;
-        if (T.PvP) return (T.Team==0 || T.Team==1) && (T.TeamSize==3 || T.TeamSize==5);
+        if (T.PvP) return (T.Team==0 || T.Team==1) && (T.TeamSize==1 || T.TeamSize==3 || T.TeamSize==5);
         return T.Team==0 && T.TeamSize>=1 && T.TeamSize<=3;
     }
 
@@ -342,12 +342,13 @@ bool FFrontierDeferredTest::RunTest(const FString&)
     const FTicket A{Owner,FGuid::NewGuid(),1,1,3,0,false};
     const FTicket B{Owner,FGuid::NewGuid(),1,1,2,0,false};
     const FTicket Lost{Owner,FGuid::NewGuid(),2,1,3,0,false};
+    const FTicket P1{Owner,FGuid::NewGuid(),2,3,1,1,true};
     const FTicket P3{Owner,FGuid::NewGuid(),2,4,3,1,true};
     const FTicket P5{Owner,FGuid::NewGuid(),15,5,5,0,true};
     const FTicket Damaged{Owner,FGuid::NewGuid(),3,0,3,0,false};
     const FTicket Mismatch{Owner,FGuid::NewGuid(),4,0,3,0,false};
     const FTicket EarlyPvP{Owner,FGuid::NewGuid(),5,0,5,0,true};
-    const TArray<FTicket> Fixtures={A,B,Lost,P3,P5,Damaged,Mismatch,EarlyPvP};
+    const TArray<FTicket> Fixtures={A,B,Lost,P1,P3,P5,Damaged,Mismatch,EarlyPvP};
     for (bool Final:{false,true})
     {
         const auto Dir=Folder(Owner,Final);
@@ -438,10 +439,13 @@ bool FFrontierDeferredTest::RunTest(const FString&)
     TestFalse(TEXT("No unknown PvP variant"),Publish(P3,true,{},{},FrontierPersonalLoot::PvPCount));
     FrontierPersonalLoot::FExtraction PvpResult;
     PvpResult.Deaths=3;
-    TestTrue(TEXT("3v3 and 5v5 can wait concurrently"),Queue(*Pilot,P3,0) && Queue(*Pilot,P5,0) &&
+    TestTrue(TEXT("1v1, 3v3 and 5v5 have independent pending receipts"),
+        Publish(P1,true,PvpResult,{},2) && QueueFinished(*Pilot,P1) &&
+        Queue(*Pilot,P3,0) && Queue(*Pilot,P5,0) &&
         Publish(P3,true,PvpResult,{},0) && Publish(P5,true,PvpResult,{},5));
     Pilot=C::ReadSlot(Base);
-    TestTrue(TEXT("Both match sizes settle after reloading the correct profile"),Collect(*Pilot).Granted==2 &&
+    TestTrue(TEXT("All three formats settle after reloading the correct profile"),Collect(*Pilot).Granted==3 &&
+        Pilot->ForRole(P1.Role).PvPChests==1 &&
         Pilot->ForRole(P3.Role).PvPChests==1 && Pilot->ForRole(P5.Role).PvPChests==1);
     TestTrue(TEXT("No outstanding good tickets"),!Collect(*Pilot).Waiting);
 

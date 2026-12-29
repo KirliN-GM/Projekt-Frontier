@@ -1,4 +1,4 @@
-// Traffic is a single animated mesh. Keep face order and material slots
+// Opaque traffic shares one mesh. Keep face order and material slots
 // independent of time, including on the ground during the shuttle stop.
 namespace Convoy
 {
@@ -150,35 +150,7 @@ void Airframe(FKit& K)
     K.Box(V(.938,0,2.85),V(.405,.491,.174),Amber);
 }
 
-// Simplified GSE view of the same four independent engine pressures as
-// the mission lander. Keep all faces in the animated traffic section.
-void Plume(FKit& K,V Mount,unsigned J,double Time,double Alt,double Throttle)
-{
-    const double P=FrontierJet::Pressure(Time,J);
-    const double Reach=FMath::Min(.88+17.*Alt,Throttle*P*1.78);
-    const double Width=.325*FMath::Sqrt(Throttle);
-    struct FRow { V Root,Waist,Tip; };
-    auto Rim=[&](int I)
-    {
-        const double Angle=(I%8)*45.;
-        const double Shear=FrontierJet::Pulse(Time*6.7,J*17+I%8);
-        const V Root=Mount+Polar(Width,Angle);
-        const V Waist=Mount+Polar(Width*(.68+.21*Shear),Angle,-Reach*(.39+.10*Shear));
-        const V Tip=Mount+Polar(Width*(.53+.25*Shear),Angle+16,-Reach*(.71+.28*Shear));
-        return FRow{Root,Waist,Tip};
-    };
-    auto Prev=Rim(0);
-    for(int I=1;I<=8;++I)
-    {
-        const auto Next=Rim(I);
-        K.Quad(Prev.Waist,Next.Waist,Next.Root,Prev.Root,Cyan);
-        K.Tri(Prev.Waist,Prev.Tip,Next.Waist,Amber);
-        K.Tri(Prev.Waist,Mount-Up*Reach,Next.Waist,Amber);
-        Prev=Next;
-    }
-}
-
-void Shuttle(FKit& K,double Time)
+void Shuttle(FKit& K,double Time,FrontierJetSurface::FColumns& Jets,const V& Eye)
 {
     // One uninterrupted flight. The ground shadow stays inside the landing
     // circle and shrinks to a point as the shuttle climbs past the towers.
@@ -193,6 +165,8 @@ void Shuttle(FKit& K,double Time)
     K.Shadow(V::ZeroVector,3.8*Shade,3.187*Shade);
     K.Frame(Polar(26.,A,.4+Alt*(17.+1.06*FMath::Sin(Orbit*Tau*3.))),A+90.);
     Airframe(K);
+    TArray<FrontierJetSurface::FStream,TInlineAllocator<4>> Streams;
+    const double Throttle=Smooth((T-6.57)/.79)*(1.-Smooth((T-40.59)/.41));
     const V Hinge(-3.665,0,.98);
     const V End=Hinge+V(-.047-.1*Ramp,0,.012)+V(-1.41*FMath::Sin(2.26*Ramp),0,1.41*FMath::Cos(2.26*Ramp));
     K.Beam(Hinge,End,1.293,.128,Steel);
@@ -217,15 +191,21 @@ void Shuttle(FKit& K,double Time)
         K.Box(V(.583,Y+Side*.551,1.908),V(.16,.095,.743),Iron);
         for(double X : {-1.664,.447})
         {
-            const double Throttle=Smooth((T-6.57)/.79)*(1.-Smooth((T-40.59)/.41));
             K.Drum(V(X,Y,.949),.436,.561,.491,Dark,8);
             K.Drum(V(X,Y,1.00),.477,.49,.092,Steel,8);
-            Plume(K,V(X,Y,.949),unsigned((Side>0?1:0)+(X>0?2:0)),Time,Alt,Throttle);
+            if(Throttle>.02)
+            {
+                const int32 J=(Side>0?1:0)+(X>0?2:0);
+                const V At=(K.Origin+K.Axis(V(X,Y,.945)))*100.;
+                const double P=FrontierJet::Pressure(Time,J);
+                Streams.Add({At,-Up,36.*FMath::Sqrt(Throttle),Throttle*P*187.,At.Z-43.,J});
+            }
             const V Foot(X+.442*(1.-Gear),Side*.923,.088+(1.-Gear)*.609);
             K.Beam(V(X,Side*.731,.982),Foot,.166,.178,Steel);
             K.Box(Foot,V(.814,.388,.176),Dark);
         }
     }
+    Jets.Pose(Streams,Eye*100.,Time,43.);
 }
 
 void Courier(FKit& K,double Time,int I)
@@ -248,11 +228,11 @@ void Courier(FKit& K,double Time,int I)
 }
 } // namespace Convoy
 
-void Traffic(FKit& K,double Time,int HQ,int Built)
+void Traffic(FKit& K,double Time,int HQ,int Built,FrontierJetSurface::FColumns& Jets,const V& Eye)
 {
     for(int I=0;I<14;++I) Convoy::Technician(K,Time,I,1.313,HQ+Built);
     for(int I=0;I<4;++I) Convoy::Ground(K,Time,I,Built);
     for(int I=0;I<2;++I) Convoy::Courier(K,Time,I);
-    Convoy::Shuttle(K,Time);
+    Convoy::Shuttle(K,Time,Jets,Eye);
     K.Frame(V::ZeroVector);
 }

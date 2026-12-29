@@ -104,7 +104,7 @@ private:
     friend struct FFrontierLink;
     TSharedPtr<FFrontierLink> Link;
     float CollectionDelay=0,CollectionNotice=0;
-    int32 CollectionCount=0,Channel=1,LinkParty=3;
+    int32 CollectionCount=0,Channel=1,LinkFormat=3;
     friend class AFrontierMode;
     friend class AFrontierMissionState;
     friend struct FFrontierHit;
@@ -204,6 +204,7 @@ private:
     TSharedPtr<struct FFrontierVoice> RadioVoice;
     void SpeakRadioLine();
     void TickVoice();
+    void TickLinkedVoice(float Dt,int32 PilotIndex,float HP,int32 Ammo,bool Power,bool Reloading,bool Active);
     void PreviewPilotVoice(int32 Role);
     FString PilotSubtitle;
     int32 ReplySpeaker=INDEX_NONE;

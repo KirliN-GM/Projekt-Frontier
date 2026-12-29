@@ -137,7 +137,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
             if(!GIsEditor && !Current.Id && !Rules.Ban(Who) && !FrontierMobile::Enabled())
             {
                 Mode=V::Network;
-                if(LinkParty!=6 && LinkParty!=10) LinkParty=6;
+                if(!FrontierLocal::Versus(LinkFormat)) LinkFormat=6;
             }
             else if(Current.Id) Lobby.Notice=EN?TEXT("Leave your co-op lobby before entering PvP."):
                 TEXT("Aby zagrać w PvP, opuść lobby kooperacji.");
@@ -176,15 +176,16 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
         if(Mode==V::Board && !Current.Id && !Rules.Ban(Who))
         {
             Mode=V::Network;
+            if(FrontierLocal::Versus(LinkFormat)) LinkFormat=3;
             Lobby.Map=FrontierMissions::Playable(Lobby.Map)?Lobby.Map:1;
             Lobby.Pin.Reset();
             OK=true;
         }
         break;
     case A::CrewSize:
-        if(Mode==V::Network && ((!Lobby.FromPvP && (N==2 || N==3)) || N==6 || N==10))
+        if(Mode==V::Network && FrontierLocal::Allowed(N,Lobby.FromPvP))
         {
-            LinkParty=N;
+            LinkFormat=N;
             OK=true;
         }
         break;
@@ -197,10 +198,9 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
         break;
     case A::CrewConnect:
         if(Mode!=V::Network || Current.Id || Rules.Ban(Who) || (N!=0 && N!=1) ||
-           (Lobby.FromPvP && LinkParty!=6 && LinkParty!=10) ||
+           !FrontierLocal::Allowed(LinkFormat,Lobby.FromPvP) ||
            Channel<1 || Channel>8 || !FrontierMissions::Playable(Lobby.Map) ||
-           !Campaign.Classes.IsValidIndex(Deck.Role) ||
-           (LinkParty!=2 && LinkParty!=3 && LinkParty!=6 && LinkParty!=10)) break;
+           !Campaign.Classes.IsValidIndex(Deck.Role)) break;
         if(GIsEditor)
         {
             Lobby.Notice=EN?TEXT("Use the Windows Development build outside the editor."):

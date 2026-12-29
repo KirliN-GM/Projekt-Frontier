@@ -44,9 +44,9 @@ private:
     };
     struct FPacket
     {
-        uint32 Magic=0x46523A02,Op=0,Sequence=0,Ack=0,Mask=0;
+        uint32 Magic=0x46523A03,Op=0,Sequence=0,Ack=0,Mask=0;
         FGuid Run,Key;
-        int32 Map=0,Count=0,Seat=-1,Joined=0,Started=0,Winner=-1,Stage=0;
+        int32 Map=0,Count=0,Duel=0,Seat=-1,Joined=0,Started=0,Winner=-1,Stage=0;
         float Forward=0,Right=0,Angle=0;
         int32 Firing=0;
         uint32 Cast=0,Menu=0,FinalBoss=0,BossKills=0;
@@ -80,6 +80,7 @@ private:
     bool Status=false,SkillTap=false,Trial=false,FullTrial=false;
     uint32 CastSerial=0,LastBurst=0,Casters=0,BarrelShooters=0,BossShooters=0;
     int32 PausedShots=0,Heals=0,Shields=0;
+    int32 DuelHits[2]={};
     bool TrialHit=false,FirstVolley=false,BossGate=false;
     bool MouseCaptured=false,FireTap=false;
     int32 BestVolley=0;
@@ -106,7 +107,9 @@ private:
     uint32 Serial=0,Frame=0;
     FVector Predicted=FVector::ZeroVector;
     FString Error;
-    bool PvP() const { return World.Count>=6; }
+    bool IsDuel() const { return World.Duel==1; }
+    bool PvP() const { return IsDuel() || World.Count>=6; }
+    bool DuelSpawns(AFrontierPilot& P);
     bool StartSocket(int32 Port);
     void Close();
     void Send(const FPacket& Data,const FInternetAddr& To);

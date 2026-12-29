@@ -44,7 +44,7 @@ foreach($pilot in $Roles){
        $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure'){throw "Check $log"}
     foreach($check in $checks){if(!$report.Contains($check)){throw "Missing $check in $log"}}
     if ($Transport -and !$Audit){
-        if ([regex]::Matches($report,'FRONTIER_EXHAUST nozzles=4 triangles=2480 glow=1 heated=1').Count -ne 2){
+        if ([regex]::Matches($report,'FRONTIER_EXHAUST nozzles=4 triangles=2744 fields=6 threads=5 batches=1').Count -ne 2){
             throw "Expected a working exhaust system on both flights in $log"
         }
         $jets=[regex]::Matches($report,"FRONTIER_DOWNWASH map=$Map peak=(\d+) limit=148 cleared_walk=1 departure=(\d+)")

@@ -80,7 +80,7 @@ foreach ($map in $Maps) {
             "FRONTIER_HEADLESS detached map=$map controllers=0 players=0",
             "FRONTIER_AUTHORITY PASS map=$map role=$id seats=$Seats checks=4[56] flood=128 rates=4 rounds=[1-9]\d*",
             "FRONTIER_HIT PASS map=$map role=$id ship=[01]",
-            "FRONTIER_BLAST PASS map=$map cases=4",
+            "FRONTIER_BLAST PASS map=$map cases=4 radius=770/920 damage=500 pilot=1 enemy=1 link=1 chain=0",
             "FRONTIER_SUPPORT PASS role=$id guests=$([Math]::Max(0,$Seats-1)) kits=3")
     }
 }

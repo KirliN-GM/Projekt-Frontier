@@ -19,19 +19,6 @@ struct FShot
     V Eye,Target;
     float Vertical;
 };
-// Face() immediately reads positions to determine winding. Submit a complete
-// ring before referencing any of its vertices, including the wraparound seam.
-constexpr int JetSides=16;
-template<class Mesh> void JoinJetRing(Mesh& Output,int VertexCount,int Sides=JetSides)
-{
-    const int Start=VertexCount-Sides;
-    for (int J=0;J<Sides;++J)
-    {
-        const int K=Start+J,Next=Start+(J+1)%Sides;
-        Output.Face(K-Sides,K,Next);
-        Output.Face(K-Sides,Next,Next-Sides);
-    }
-}
 inline FShot Frame(int Map,bool Pickup,float Time,const FrontierFlight::FCourse& P)
 {
     using namespace FrontierFlight;

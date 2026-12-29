@@ -223,7 +223,7 @@ elseif ($UI -and $Travel) {
 elseif ($UI) {
     Invoke-FrontierCoopCase 'UI' @('/Game/Maps/RedArsenal','-FrontierLobbyTest','-seconds=6',
         '-ResX=1280','-ResY=720') 'FRONTIER_LOBBY PASS\b[^\r\n]*' 6
-    if (![IO.File]::ReadAllText((Join-Path $Output 'UI\Test.log')).Contains('FRONTIER_WATCH lobby=1 channels=8 formats=4')) {
+    if (![IO.File]::ReadAllText((Join-Path $Output 'UI\Test.log')).Contains('FRONTIER_WATCH lobby=1 channels=8 formats=5')) {
         throw 'Missing coverage for the Windows local match screen.'
     }
 }

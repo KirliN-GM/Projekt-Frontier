@@ -133,7 +133,9 @@ void FFrontierLink::CastInput(AFrontierPilot& P,FPacket& D)
     const auto& R=View.Rows[Self];
     if(Trial && (!CastSerial || (FullTrial && R.PowerCooldown<=0 && R.PowerLeft<=0 && Now-LastCast>1.)))
         SkillTap=true;
-    if(Trial && PvP() && Self==1 && Now-Start>.22 && Now-Start<1.6) D.Menu=1;
+    // The duel QA waits for a real first shot by both players before opening
+    // either menu. The other player must still be able to land hits.
+    if(Trial && PvP() && Self==1 && (IsDuel()?R.Fire>0:Now-Start>.22) && Now-Start<1.6) D.Menu=1;
     if(Trial && !PvP() && View.Fuel.Bursts && !SawBurst) SawBurst=Now;
     if(Trial && SawBurst && Self==0 && Now-SawBurst<.8) D.Menu=1;
     if(Trial && PvP() && Now-Start<.33) return;
@@ -154,7 +156,7 @@ void FFrontierLink::CastInput(AFrontierPilot& P,FPacket& D)
         if(Delta.SizeSquared()>=Best) continue;
         Best=Delta.SizeSquared();
         CurrentYaw=float(Delta.Rotation().Yaw);
-        D.Firing=R.Team==0;
+        D.Firing=IsDuel() || R.Team==0;
     }
 }
 
@@ -167,6 +169,7 @@ void FFrontierLink::CombatAudit()
     Digest=FCrc::MemCrc32(&V.BrokenLo,sizeof(V.BrokenLo),Digest);
     Digest=FCrc::MemCrc32(&V.BrokenHi,sizeof(V.BrokenHi),Digest);
     Digest=FCrc::MemCrc32(&V.Map,sizeof(V.Map),Digest);
+    if(IsDuel()) Digest=FCrc::MemCrc32(&V.Duel,sizeof(V.Duel),Digest);
     Digest=FCrc::MemCrc32(&V.Winner,sizeof(V.Winner),Digest);
     Digest=FCrc::MemCrc32(&V.Stage,sizeof(V.Stage),Digest);
     Digest=FCrc::MemCrc32(&V.BossKills,sizeof(V.BossKills),Digest);
@@ -177,6 +180,11 @@ void FFrontierLink::CombatAudit()
     }
     if(Authority)
     {
+        if(IsDuel())
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_DUEL END map=%d hits=%d,%d lives=%d,%d winner=%d"),
+                V.Map,DuelHits[0],DuelHits[1],V.Rows[0].Lives,V.Rows[1].Lives,V.Winner);
+        }
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_C10 PROOF casts=%d paused=%d barrel=%d shared=%d heals=%d shields=%d simultaneous=%d"),
             int32(FMath::CountBits(Casters)),PausedShots,int32(FMath::CountBits(BarrelShooters)),
             int32(FMath::CountBits(BossShooters)),Heals,Shields,BestVolley);

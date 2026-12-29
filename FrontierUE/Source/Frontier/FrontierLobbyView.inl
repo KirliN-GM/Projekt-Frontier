@@ -86,10 +86,12 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         Box(36,111,806,570,Panel); EdgeBox(36,111,806,570,Edge);
         Box(873,111,530,570,Panel); EdgeBox(873,111,530,570,Edge);
         Text(L(TEXT("TRYB WALKI"),TEXT("MATCH TYPE")),68,158,710,23,White);
-        const int32 Counts[]={2,3,6,10};
-        const TCHAR* Labels[]={TEXT("PvE   /   2"),TEXT("PvE   /   3"),TEXT("PvP   /   3v3"),TEXT("PvP   /   5v5")};
-        for(int32 N=Desk.FromPvP?2:0;N<4;++N)
-            Button(A::CrewSize,Labels[N],68+(Desk.FromPvP?(N-2)*378:N*189),197,Desk.FromPvP?363:174,64,false,Pilot.LinkParty==Counts[N],Counts[N]);
+        const int32 Formats[]={2,3,FrontierLocal::Duel,6,10};
+        const TCHAR* Labels[]={TEXT("PvE  /  2"),TEXT("PvE  /  3"),TEXT("PvP  /  1v1"),TEXT("PvP  /  3v3"),TEXT("PvP  /  5v5")};
+        const int32 FirstFormat=Desk.FromPvP?2:0;
+        const float Pitch=753.f/(5-FirstFormat);
+        for(int32 N=FirstFormat;N<5;++N)
+            Button(A::CrewSize,Labels[N],68+(N-FirstFormat)*Pitch,197,Pitch-12,64,false,Pilot.LinkFormat==Formats[N],Formats[N]);
         Text(L(TEXT("MAPA"),TEXT("MAP")),68,313,694,17,Ice);
         Box(68,344,741,67,Glass);
         Button(A::CrewMap,TEXT("<"),68,344,76,67,false,false,-1);
@@ -101,7 +103,9 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         Text(L(TEXT("Każdy gracz wybiera ten sam tryb, mapę i kanał."),
             TEXT("All players must select the same match type, map and channel.")),68,618,741,18,White,0,false);
         Text(L(TEXT("JEDEN KOMPUTER"),TEXT("ONE COMPUTER")),905,158,460,22,Gold);
-        Text(Pilot.LinkParty<=3?L(TEXT("3 fale i boss wybranej mapy."),TEXT("3 waves and the sector boss.")):
+        const bool SoloDuel=Pilot.LinkFormat==FrontierLocal::Duel;
+        Text(SoloDuel?L(TEXT("Pojedynek 1v1. Po trzy życia."),TEXT("1v1 duel. Three lives each.")):
+            !FrontierLocal::Versus(Pilot.LinkFormat)?L(TEXT("3 fale i boss wybranej mapy."),TEXT("3 waves and the sector boss.")):
             L(TEXT("Potyczka drużynowa. Trzy życia."),TEXT("Team battle. Three lives.")),905,210,460,18,White,0,false);
         Text(L(TEXT("Uruchom grę osobno dla każdego gracza."),TEXT("Launch one game process per player.")),905,250,460,17,White,0,false);
         Text(L(TEXT("Każdy potrzebuje własnego profilu."),TEXT("Each player needs a separate profile.")),905,284,460,17,White,0,false);
@@ -114,7 +118,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         for(int32 N=0;N<4;++N)
         {
             Text(Keys[N],905,458+N*53,108,16,Aqua);
-            Text(EN?ENControls[N]:PLControls[N],1022,458+N*53,347,16,White,0,false);
+            Text(SoloDuel && N==1?L(TEXT("Obrót"),TEXT("Turn")):EN?ENControls[N]:PLControls[N],1022,458+N*53,347,16,White,0,false);
         }
         const bool Ready=!Current.Id && !Rules.Ban(Who) && Data.Classes.IsValidIndex(D.Role);
         Button(Ready?A::CrewConnect:A::None,L(TEXT("UTWÓRZ MECZ"),TEXT("CREATE MATCH")),36,728,385,60,Ready,false,1);
@@ -232,8 +236,8 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         }
         if(Desk.FromPvP)
         {
-            Text(L(TEXT("Mecze 3v3 i 5v5 są dostępne w testowej wersji Windows na jednym PC."),
-                TEXT("3v3 and 5v5 matches are available in the Windows test build on a single PC.")),81,635,1281,18,Gold,.5f);
+            Text(L(TEXT("Mecze 1v1, 3v3 i 5v5 są dostępne w testowej wersji Windows na jednym PC."),
+                TEXT("1v1, 3v3 and 5v5 matches are available in the Windows test build on a single PC.")),81,635,1281,18,Gold,.5f);
         }
         Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,667,1281,17,Ice,.5f);
     }

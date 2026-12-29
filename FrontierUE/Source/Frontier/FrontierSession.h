@@ -23,6 +23,19 @@ public:
     void Retire();
 };
 
+// Match selector IDs are not necessarily the number of connected pilots.
+// 1 = duel, 2/3 = co-op, 6/10 = team PvP. A two-person co-op is never a duel.
+namespace FrontierLocal
+{
+    constexpr int32 Duel=1;
+    constexpr bool Versus(int32 Format) { return Format==Duel || Format==6 || Format==10; }
+    constexpr bool Allowed(int32 Format,bool OnlyPvP)
+    {
+        return Versus(Format) || (!OnlyPvP && (Format==2 || Format==3));
+    }
+    constexpr int32 Players(int32 Format) { return Format==Duel?2:Format; }
+}
+
 enum class ECrewUI : uint8 { Board, Create, Pin, Lobby, Invite, Loot, Network };
 struct FCrewDesk
 {

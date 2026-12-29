@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierVoiceIds.h"
 #include "FrontierInspection.h"
 #include "FrontierAres.h"
 #include "FrontierPersonalLoot.h"
@@ -391,7 +392,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 Box(Left,Top+Height-41,Width,41,Hot?Active:FLinearColor(.002f,.008f,.018f,.86f));
                 Box(Left,Top+Height-41,4,41,Tint);
                 Text(Versus?TEXT("PvP"):TEXT("PvE"),Left+16,Top+Height-21,63,21,White);
-                Text(Versus?TEXT("3v3 / 5v5"):(EN?TEXT("CO-OP"):TEXT("KOOPERACJA")),Left+78,Top+Height-20,99,12,Tint,.5f);
+                Text(Versus?TEXT("1v1 / 3v3 / 5v5"):(EN?TEXT("CO-OP"):TEXT("KOOPERACJA")),Left+70,Top+Height-20,112,12,Tint,.5f);
                 Icon(I::Arrow,Left+191,Top+Height-21,16,White);
                 EdgeBox(Left,Top,Width,Height,Hot?White:Tint);
             };
@@ -1171,18 +1172,24 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             Box(D.BarStart+Fill-6,Pos-17,12,34,Hot||D.Drag==Mode?Gold:White);
             Text(FString::Printf(TEXT("%d%%"),Value),1295,Pos,80,16,Tint,1);
         }
-        Text(L(TEXT("Głos postaci"),TEXT("Pilot voice")),526,617,194,16,White);
-        const TCHAR* Voices[]={TEXT("Nova"),TEXT("Atlas"),TEXT("Echo")};
-        for (int32 N=0;N<3;++N)
-            Button(A::PilotVoice,Voices[N],730+N*154,591,145,52,false,Pref.PilotVoice==N,N);
+        const TCHAR* Voices[]={TEXT("Nova"),TEXT("Atlas"),TEXT("Echo"),TEXT("Grom"),TEXT("Luz"),TEXT("Lila"),TEXT("Major")};
+        static_assert(UE_ARRAY_COUNT(Voices)==FrontierPilotVoice::Voices);
+        const FString Delivery[]={TEXT("Nova"),TEXT("Atlas"),TEXT("Echo"),
+            L(TEXT("Grom  /  twardy baryton"),TEXT("Grom  /  tough baritone")),
+            L(TEXT("Luz  /  po imprezie"),TEXT("Luz  /  after hours")),
+            L(TEXT("Lila  /  delikatny głos"),TEXT("Lila  /  soft-spoken")),
+            L(TEXT("Major  /  surowa dowódczyni"),TEXT("Major  /  gruff officer"))};
+        for (int32 N=0;N<FrontierPilotVoice::Voices;++N)
+            Button(A::PilotVoice,Voices[N],526+N*101,591,94,52,false,Pref.PilotVoice==N,N);
         const bool Audible=Pref.DialogueLevel>0;
-        const bool PreviewHot=Button(Audible?A::VoiceSample:A::None,TEXT(""),1192,591,183,52);
-        Icon(I::Sound,1218,617,21,Audible?(PreviewHot?White:Aqua):Faded);
-        Text(L(TEXT("Odsłuch"),TEXT("Preview")),1238,617,121,15,Audible?White:Faded,.5f);
+        const bool PreviewHot=Button(Audible?A::VoiceSample:A::None,TEXT(""),1233,591,142,52);
+        Icon(I::Sound,1257,617,21,Audible?(PreviewHot?White:Aqua):Faded);
+        Text(L(TEXT("Odsłuch"),TEXT("Preview")),1273,617,92,15,Audible?White:Faded,.5f);
         const FString Hint=!Audible?L(TEXT("Zwiększ głośność dialogów, aby usłyszeć postać."),TEXT("Raise the dialogue volume to hear the pilot.")):
             !Pilot.PilotSubtitle.IsEmpty()?Pilot.PilotSubtitle:
             L(TEXT("Wybierz głos, aby usłyszeć kwestię swojej klasy."),TEXT("Select a voice to hear a line from your class."));
-        Text(Hint,526,664,849,13,Ice,0,false);
+        Text(L(TEXT("Głos  /  "),TEXT("Voice  /  "))+Delivery[FMath::Clamp(Pref.PilotVoice,0,FrontierPilotVoice::Voices-1)],526,664,334,14,Aqua);
+        Text(Hint,864,664,511,14,Ice,1,false);
         return;
     }
     Box(205,113,1030,574,Panel);

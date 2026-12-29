@@ -5,7 +5,7 @@ class AFrontierPilot;
 class AFrontierHUD;
 struct FFrontierEnvironment;
 struct FFrontierObjects;
-namespace FrontierWeather { void SetMotor(UWorld& World,double Clock); }
+namespace FrontierWeather { struct FSpec; void SetMotor(UWorld& World,double Clock); }
 
 struct FFrontierWorld
 {
@@ -33,7 +33,7 @@ struct FFrontierWorld
     // Both endpoints are at muzzle height, Limit counts centimetres from From.
     // Any solid limits travel. Only destructible surfaces return a slot.
     int32 LinkBlock(AFrontierPilot& Pilot,FVector From,FVector To,double& Limit) const;
-    uint64 LinkDamage(const float* Damage,TFunctionRef<void(FVector,float)> Blast);
+    uint64 LinkDamage(const float* Damage,TFunctionRef<void(FVector,const FrontierWeather::FSpec&)> Blast);
     void LinkBroken(AFrontierPilot& Pilot,uint64 Changed);
     void LinkAdvance(float Dt);
     void LinkFX(AFrontierPilot& Pilot,float Seconds);

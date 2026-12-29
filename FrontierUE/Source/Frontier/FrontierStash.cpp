@@ -693,12 +693,13 @@ namespace
 
 bool UFrontierCareer::ValidRewards() const
 {
-    if (FirstRewards.Num()>4*FrontierMissions::Last) return false;
+    if (FirstRewards.Num()>5*FrontierMissions::Last) return false;
     for (const auto& Entry:FirstRewards)
     {
-        const int32 Map=Entry.Key/4;
+        const bool Duel=Entry.Key>=DuelSlotBase;
+        const int32 Map=Duel?Entry.Key-DuelSlotBase:Entry.Key/4;
         if (!FrontierMissions::Playable(Map)) return false;
-        const bool PvP=Entry.Key%4>=int32(ERewardMode::PvP3);
+        const bool PvP=Duel || Entry.Key%4>=int32(ERewardMode::PvP3);
         const auto& R=Entry.Value;
         if (PvP)
         {

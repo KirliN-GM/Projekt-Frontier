@@ -33,13 +33,18 @@ void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
         CSV_CUSTOM_STAT(FrontierB8,Phase,1,ECsvCustomStatOp::Set);
     }
     if (!FParse::Param(FCommandLine::Get(),TEXT("FrontierVisual"))) return;
+    // Optional real-time motion review at a fixed 30 Hz. Override only the
+    // requested output name after the regular capture counter advances.
+    const bool Reel=FParse::Param(FCommandLine::Get(),TEXT("FrontierJetReel"));
     const float Times[]={1.65f,3.52f,4.90f,Duration-(Pickup?1.6f:.5f)};
     const int32 Index=TestCaptures-(Pickup?4:0);
     if(Index>=0 && Index<4 && Elapsed>=Times[Index])
     {
-        CaptureScene(Shared->MapId,*FString::Printf(TEXT("%s%d"),Pickup?TEXT("Pickup"):TEXT("Drop"),Index));
+        if(!Reel) CaptureScene(Shared->MapId,*FString::Printf(TEXT("%s%d"),Pickup?TEXT("Pickup"):TEXT("Drop"),Index));
         ++TestCaptures;
     }
+    if(Reel)
+        CaptureScene(Shared->MapId,*FString::Printf(TEXT("Jet%d-%04d"),int32(Pickup),FMath::RoundToInt(Elapsed*30.f)));
 }
 // Only enabled by the verification script, never by normal gameplay.
 void AFrontierPilot::InspectFrame()

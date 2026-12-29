@@ -274,7 +274,7 @@ namespace FrontierImpact
             Weapon.Ejected(Batch[Shell].Transforms,Camera);
             Weapon.Clouds.Draw(Camera);
             for(const auto& Wave:Waves.Active)
-                if(!Camera.Outside(Wave.Base))DrawWave(Wave);
+                if(!Camera.Outside(Wave.Base,Wave.Radius))DrawWave(Wave);
             for(const auto& T:Traces)
             {
                 const double Age=T.Age/T.Life;

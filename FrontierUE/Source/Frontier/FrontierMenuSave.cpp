@@ -1,4 +1,5 @@
 #include "FrontierMenuSave.h"
+#include "FrontierVoiceIds.h"
 #include "FrontierPlaylist.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
@@ -69,7 +70,7 @@ bool UFrontierMenuSave::HasValidSettings() const
         && FrontierPlaylist::Valid(MusicTrack)
         && DialogueLevel>=0 && DialogueLevel<=100 && AimPriority>=0 && AimPriority<4
         && BatteryMode>=0 && BatteryMode<=2
-        && PilotVoice>=0 && PilotVoice<=2
+        && FrontierPilotVoice::ValidVoice(PilotVoice)
         && InboxRead>=0 && InboxRead<=3 && InboxDeleted>=0 && InboxDeleted<=3 && NoticesRead>=0 && NoticesRead<=7
         && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
         && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 6
@@ -237,7 +238,13 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Saved->StickLY=-1.f;
     TestFalse(TEXT("Reject incomplete position"),Saved->WriteSlot(Slot));
     Saved->StickLY=.62f;
-    Saved->PilotVoice=99;
+    for(int32 Voice=FrontierPilotVoice::OriginalVoices;Voice<FrontierPilotVoice::Voices;++Voice)
+    {
+        Saved->PilotVoice=Voice;
+        TestTrue(TEXT("Persist additional pilot voice"),Saved->WriteSlot(Slot));
+        TestEqual(TEXT("Restore selected pilot voice"),UFrontierMenuSave::ReadSlot(Slot)->PilotVoice,Voice);
+    }
+    Saved->PilotVoice=FrontierPilotVoice::Voices;
     TestFalse(TEXT("Reject invalid pilot voice"),Saved->WriteSlot(Slot));
     Saved->PilotVoice=1;
     Saved->Map = 17;

@@ -32,6 +32,8 @@ bool FFrontierRecurringTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Invalid or ineligible PvP never establishes a first chest"),
         Save->SettlePvPMap(FGuid::NewGuid(),Bad,0,0,true,1,3)==EClaim::Failed &&
         Save->SettlePvPMap(Owner,Bad,0,0,true,16,5)==EClaim::Failed &&
+        Save->SettlePvPMap(Owner,Bad,0,0,true,1,2)==EClaim::Failed &&
+        Save->SettlePvPMap(Owner,Bad,0,0,false,1,1)==EClaim::Ineligible &&
         Save->SettlePvPMap(Owner,Bad,0,0,true,1,4)==EClaim::Failed &&
         Save->SettlePvPMap(Owner,Bad,0,0,false,1,3)==EClaim::Ineligible &&
         Save->FirstRewards.IsEmpty() && Save->Revision==0)) return false;
@@ -98,23 +100,23 @@ bool FFrontierRecurringTest::RunTest(const FString&)
                 if (!TestTrue(TEXT("Equipment matches the original with a new serial"),
                     FreshCopy(Save->Items[FirstIndex+I],Save->Items[SecondIndex+I]))) return false;
         }
-        for (int32 Size:{3,5})
+        for (int32 Size:{1,3,5})
         {
             const auto Run=FGuid::NewGuid();
             const int32 Variant=(Map+Size)%PvPCount;
             if (!TestTrue(TEXT("PvP team sizes maintain independent exclusive chests"),
                 Save->SettlePvPMap(Owner,Run,1,Variant,true,Map,Size)==EClaim::Granted &&
                 Save->Items.Last().Id==PvPId(Variant,FrontierStash::ArmorWeights[1]) &&
-                Save->SettlePvPMap(Owner,Run,2,0,true,Map,8-Size)==EClaim::AlreadyClaimed)) return false;
+                Save->SettlePvPMap(Owner,Run,2,0,true,Map,Size==1?3:8-Size)==EClaim::AlreadyClaimed)) return false;
             const auto Original=Save->Items.Last();
             if (!TestTrue(TEXT("A new PvP run cannot reroll chest type or class fit"),
                 Save->SettlePvPMap(Owner,FGuid::NewGuid(),4,(Variant+1)%PvPCount,true,Map,Size)==EClaim::Granted &&
                 FreshCopy(Original,Save->Items.Last()))) return false;
         }
     }
-    if (!TestTrue(TEXT("Exactly four templates per map and two receipts per template"),
-        Save->FirstRewards.Num()==4*FrontierMissions::Last &&
-        Save->PaidMatches.Num()==8*FrontierMissions::Last && Save->Valid())) return false;
+    if (!TestTrue(TEXT("Exactly five templates per map and two receipts per template"),
+        Save->FirstRewards.Num()==5*FrontierMissions::Last &&
+        Save->PaidMatches.Num()==10*FrontierMissions::Last && Save->Valid())) return false;
     auto& Corrupt=Save->FirstRewards.FindChecked(C::RewardSlot(1,C::ERewardMode::Solo));
     Corrupt.Models={PvPId(1,1)};
     Corrupt.Grade=PvPGrade;
@@ -164,7 +166,18 @@ bool FFrontierRecurringTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Retry after restart reuses the saved outcome"),
         Local->Settle(Identity,R,{})==EClaim::Granted && Local->Credits==2*FirstCash &&
         Local->ForRole(R.Role).Experience==37 && Local->PaidMatches.Num()==2)) return false;
-    AddInfo(TEXT("FRONTIER_RECURRING PASS maps=15 modes=4 first=60 repeats=60 reload=1"));
+    const auto DuelRun=FGuid::NewGuid();
+    if (!TestTrue(TEXT("Duel saves keep legacy slots and use new per-map receipts"),
+        C::RewardSlot(1,C::ERewardMode::Solo)==4 && C::RewardSlot(15,C::ERewardMode::PvP5)==63 &&
+        Local->SettlePvPMap(Identity,DuelRun,2,2,true,1,1)==EClaim::Granted)) return false;
+    const auto DuelItem=Local->Items.Last();
+    Local=C::ReadSlot(Base);
+    if (!TestTrue(TEXT("Duel receipt and first reward survive reload independently of co-op"),
+        Local->SettlePvPMap(Identity,DuelRun,2,2,true,1,1)==EClaim::AlreadyClaimed &&
+        Local->SettlePvPMap(Identity,FGuid::NewGuid(),1,4,true,1,1)==EClaim::Granted &&
+        FreshCopy(DuelItem,Local->Items.Last()) && Local->MapReward(1,false) &&
+        Local->MapReward(1,false)->XP==37 && Local->PaidMatches.Num()==4)) return false;
+    AddInfo(TEXT("FRONTIER_RECURRING PASS maps=15 modes=5 first=75 repeats=75 reload=1"));
     return !HasAnyErrors();
 }
 #endif

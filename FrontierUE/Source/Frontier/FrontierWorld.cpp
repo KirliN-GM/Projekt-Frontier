@@ -559,7 +559,7 @@ int32 FFrontierWorld::LinkBlock(AFrontierPilot& P,FVector From,FVector To,double
     return INDEX_NONE;
 }
 
-uint64 FFrontierWorld::LinkDamage(const float* Damage,TFunctionRef<void(FVector,float)> Blast)
+uint64 FFrontierWorld::LinkDamage(const float* Damage,TFunctionRef<void(FVector,const FrontierWeather::FSpec&)> Blast)
 {
     if(!State || !Damage) return 0;
     const int32 Count=FMath::Min(State->Props.Num(),FrontierWeather::LinkSlots);
@@ -582,7 +582,7 @@ uint64 FFrontierWorld::LinkDamage(const float* Damage,TFunctionRef<void(FVector,
         const auto& Spec=FrontierWeather::Specs[Obj.Kind];
         if(!Spec.Radius) continue;
         const FVector Centre=Obj.Hull->GetComponentLocation();
-        Blast(Centre,float(Spec.Radius));
+        Blast(Centre,Spec);
         // As in solo, a blast breaks nearby unshielded, non-explosive
         // containers. None of these can expose another in this same volley.
         UWorld* World=Obj.Hull->GetWorld();
@@ -592,12 +592,12 @@ uint64 FFrontierWorld::LinkDamage(const float* Damage,TFunctionRef<void(FVector,
             const auto& Other=State->Props[J];
             if(Other.HP<=0 || !Other.Hull.IsValid() || FrontierWeather::Specs[Other.Kind].Radius) continue;
             const FVector At=Other.Hull->GetComponentLocation();
-            if(FVector::DistSquared(Centre,At)>FMath::Square(double(Spec.Radius))) continue;
+            if(!Spec.Reaches(FVector::DistSquared(Centre,At))) continue;
             FHitResult Cover;
             if(World->LineTraceSingleByChannel(Cover,Centre,At,ECC_Visibility,
                 FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkBlast),false)) &&
                 Cover.GetComponent()!=Other.Hull.Get()) continue;
-            Splash[J]+=250.f;
+            Splash[J]+=Spec.BlastPower;
         }
     }
     for(int32 I=0;I<Count;++I)
@@ -822,28 +822,58 @@ bool FFrontierWorld::VerifyBlast(AFrontierPilot& P)
     TGuardValue<TSharedPtr<FFrontierEnvironment>> Local(State,MakeShared<FFrontierEnvironment>());
     TGuardValue<bool> NoPresentation(P.bMissionView,false);
     auto& Items=State->Props;
-    const FVector Centre=P.GetActorLocation()+FVector(0,0,30000);
-    for (double X:{0.,160.,325.,-420.})
+    const FVector Original=P.GetActorLocation();
+    const FVector Centre=Original.GridSnap(1.)+FVector(0,0,30000);
+    for (const FVector Offset:{FVector::ZeroVector,FVector(160,0,0),FVector(325,0,0),FVector(-845,0,0),FVector(0,325,0)})
     {
         auto* Hull=NewObject<UBoxComponent>(P.Shared.Get());
         Hull->SetGenerateOverlapEvents(false);
         Hull->SetCollisionResponseToAllChannels(ECR_Ignore);
         Hull->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
         Hull->InitBoxExtent(FVector(60));
-        Hull->SetWorldLocation(Centre+FVector(X,0,0));
+        Hull->SetWorldLocation(Centre+Offset);
         Hull->RegisterComponent();
         Items.AddDefaulted_GetRef().Hull=Hull;
     }
+    // Keep an overprovisioned test pilot and target alive to measure the
+    // damage itself. The test lane cannot affect saves or grant MVP credit.
+    TGuardValue<float> Health(P.PilotGear->Life,1000.f),Hurt(P.Hurt,0.f),Truce(P.Shared->Patrol.Truce,0.f);
+    TGuardValue<int32> NoCredit(P.Shared->AttackAccount,INDEX_NONE);
+    const auto OffsetToChest=Original-P.Feet()-FVector(0,0,100);
+    const float Taken=500.f*(1.f-.01f*P.Campaign.Classes[P.RoleIndex].Armor);
+    auto& Guards=P.Shared->Patrol.Guards;
+    auto& Agents=P.Shared->Field.Agents;
+    const int32 Target=P.Shared->bShip?Guards.AddDefaulted():Agents.AddDefaulted();
+    const FVector Location=Centre+FVector(440,-440,-100);
+    if(P.Shared->bShip)
+    {
+        auto& G=Guards[Target];
+        G.Post.Id=25;
+        G.Post.Sector=P.SectorIndex();
+        G.Location=Location;
+        G.MaxHP=1000.f;
+    }
+    else
+    {
+        auto& A=Agents[Target];
+        A.Id=25;
+        A.Visible=true;
+        A.Feet=Location;
+    }
+    float& TargetHP=P.Shared->bShip?Guards[Target].HP.Life:Agents[Target].HP;
     bool OK=true;
     for (int32 Kind:{0,1})
     for (int32 Pass:{0,1})
     {
+        const double Radius=Kind==0?770.:920.;
+        P.SetActorLocation(Centre+OffsetToChest-FVector(0,Radius+Pass,0),false,nullptr,ETeleportType::TeleportPhysics);
+        TargetHP=P.PilotGear->Life=1000.f;
         const int32 Wall=Pass?2:1,Behind=Pass?1:2;
         if(Pass) Items.Swap(1,2);
         for(int32 I=0;I<Items.Num();++I)
         {
             auto& Obj=Items[I];
-            Obj.Kind=I==0?Kind:2;
+            Obj.Kind=I==0?Kind:I==4?1-Kind:2;
             Obj.SetHealth(float(Specs[Obj.Kind].Health));
         }
         const auto* Barrel=Items[0].Hull.Get();
@@ -855,11 +885,31 @@ bool FFrontierWorld::VerifyBlast(AFrontierPilot& P)
         // Removing the cover exposed the rear crate. A second explosion
         // from the already destroyed tank would now destroy this crate.
         Impact(P,Centre,50.f,Barrel,false);
-        OK &= Items[Behind].HP==65.f;
+        OK &= Items[Behind].HP==65.f && Items[4].HP==50.f && TargetHP==500.f &&
+            FMath::IsNearlyEqual(P.PilotGear->Life,Pass?1000.f:1000.f-Taken,.01f);
+
+        // Repeat on host collision geometry. The fifth item is the other
+        // type of barrel, deliberately placed inside the rupture radius.
+        for(auto& Obj:Items) Obj.SetHealth(float(Specs[Obj.Kind].Health));
+        float Volley[LinkSlots]={50.f};
+        int32 Ruptures=0;
+        const auto CheckRupture=[&](FVector Point,const FSpec& Spec)
+        {
+            ++Ruptures;
+            OK &= Point.Equals(Centre,.01) && Spec.Radius==Radius && Spec.BlastPower==500.f;
+        };
+        const uint64 Lost=1u|(1u<<Wall)|(Kind==1?8u:0u);
+        OK &= LinkDamage(Volley,CheckRupture)==Lost && LinkDamage(Volley,CheckRupture)==0 &&
+            Ruptures==1 && Items[4].HP==50.f && Items[Behind].HP==65.f;
         if(Pass) Items.Swap(1,2);
     }
+    if(P.Shared->bShip) Guards.SetNum(Target,EAllowShrinking::No);
+    else Agents.SetNum(Target,EAllowShrinking::No);
+    P.SetActorLocation(Original,false,nullptr,ETeleportType::TeleportPhysics);
+    OK &= P.GetActorLocation().Equals(Original,.01);
     for(auto& Obj:Items) Obj.Hull->DestroyComponent();
-    UE_LOG(LogTemp,Display,TEXT("FRONTIER_BLAST %s map=%d cases=4"),OK?TEXT("PASS"):TEXT("FAIL"),P.Shared->MapId);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_BLAST %s map=%d cases=4 radius=770/920 damage=500 pilot=1 enemy=1 link=1 chain=0"),
+        OK?TEXT("PASS"):TEXT("FAIL"),P.Shared->MapId);
     return OK;
 }
 
@@ -973,10 +1023,10 @@ void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
         LinkOK &= LinkBlock(P,Hit.TraceStart,At,Limit)==Slot && FMath::Abs(Limit-Hit.Distance)<.1;
         float Volley[LinkSlots]={};
         const int32 PriorBlasts=Blasts;
-        const auto Blast=[&](FVector Point,float Range)
+        const auto Blast=[&](FVector Point,const FSpec& Spec)
         {
             ++Blasts;
-            LinkOK &= Point.Equals(At,.1) && Range==Specs[Kind].Radius && Range>0;
+            LinkOK &= Point.Equals(At,.1) && Spec.Radius==(Kind==0?770:920) && Spec.BlastPower==500.f;
         };
         Volley[Slot]=1.f;
         LinkOK &= LinkDamage(Volley,Blast)==0 && Obj.HP==Before-1.f && Blasts==PriorBlasts;
@@ -1345,7 +1395,7 @@ void FFrontierWorld::ResetFeedback(AFrontierPilot& P)
 
 void FFrontierWorld::Explosion(AFrontierPilot& P,const FVector& Centre,float Radius,bool Cold)
 {
-    if(!P.HasMissionView() || !State || !P.View || FFrontierFrustum(*P.View).Outside(Centre))return;
+    if(!P.HasMissionView() || !State || !P.View || FFrontierFrustum(*P.View).Outside(Centre,Radius))return;
     auto& S=*State;
     const FLinearColor Hue=Cold?FLinearColor(.07f,.69f,1):FLinearColor(1,.31f,.04f);
     // A volley may resolve nine cells at the same instant. Give the first
@@ -1391,15 +1441,15 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
             return;
         }
         const FVector Centre=Obj.Hull->GetComponentLocation();
-        const int32 Radius=Specs[Obj.Kind].Radius;
+        const FSpec& Spec=Specs[Obj.Kind];
         Obj.SetHealth(0);
-        if(!Radius)
+        if(!Spec.Radius)
         {
             if(WithView && !FFrontierFrustum(*P.View).Outside(Centre))
                 Fx.Spray(Centre,P.FiringDirection(),Centre.Z-Specs[Obj.Kind].Height*.5,Obj.Kind==4,true,false,1.3f);
             return;
         }
-        Explosion(P,Centre,float(Radius),Obj.Kind==1);
+        Explosion(P,Centre,float(Spec.Radius),Obj.Kind==1);
         P.PlayCue(Obj.Kind==1?TEXT("OrbBurst"):TEXT("Wave"));
         // Snapshot who is exposed before dismantling any cover. Destruction
         // within this blast must not expose another target in the same blast
@@ -1409,7 +1459,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
         {
             if(Other.HP<=0 || !Other.Hull.IsValid() || Specs[Other.Kind].Radius)continue;
             const FVector At=Other.Hull->GetComponentLocation();
-            if(FVector::Dist(Centre,At)>Radius)continue;
+            if(!Spec.Reaches(FVector::DistSquared(Centre,At)))continue;
             FHitResult Cover;
             if(P.GetWorld()->LineTraceSingleByChannel(Cover,Centre,At,ECC_Visibility,
                     FCollisionQueryParams(SCENE_QUERY_STAT(FrontierBlastProp),false,&P)) &&
@@ -1420,7 +1470,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
         auto Near=[&](FVector Feet)
         {
             const FVector At=Feet+FVector(0,0,100);
-            return FVector::DistSquared(Centre,At)<=FMath::Square(double(Radius)) &&
+            return Spec.Reaches(FVector::DistSquared(Centre,At)) &&
                 !P.GetWorld()->LineTraceTestByChannel(Centre,At,ECC_Visibility,BlastPath);
         };
         const float LifeBefore=P.PilotGear->Life;
@@ -1438,28 +1488,28 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
             {
                 auto& Guard=*Target;
                 const float PlateBefore=Guard.HP.Armor;
-                if(WithView) Guard.Figure.Recoil(Guard.Location-Centre,250,Guard.HP.Armor>0,
-                    Guard.HP.Armor>0 && Guard.HP.Armor<=250,P.Shared->Patrol.Time);
-                P.Shared->Patrol.HitGuard(P,&Guard,250);
+                if(WithView) Guard.Figure.Recoil(Guard.Location-Centre,Spec.BlastPower,Guard.HP.Armor>0,
+                    Guard.HP.Armor>0 && Guard.HP.Armor<=Spec.BlastPower,P.Shared->Patrol.Time);
+                P.Shared->Patrol.HitGuard(P,&Guard,Spec.BlastPower);
                 Contact(P,Guard.Location+FVector(0,0,100),Guard.Location-Centre,
                     Guard.Location.Z,PlateBefore,Guard.HP.Armor,!Guard.Alive(),false);
             }
-            if(HitLead)P.Shared->Patrol.Damage(P,250);
+            if(HitLead)P.Shared->Patrol.Damage(P,Spec.BlastPower);
         }
         else
         {
             for(auto& Foe:P.Shared->Field.Agents)
             {
                 if(Foe.Boss || !Foe.Visible || Foe.HP<=0 || !Near(Foe.Feet))continue;
-                P.Shared->Field.HitAgent(P,Foe,Foe.Feet+FVector(0,0,100),Foe.Feet-Centre,250);
+                P.Shared->Field.HitAgent(P,Foe,Foe.Feet+FVector(0,0,100),Foe.Feet-Centre,Spec.BlastPower);
             }
-            if(HitLead)P.Shared->Field.Damage(P,250);
+            if(HitLead)P.Shared->Field.Damage(P,Spec.BlastPower);
         }
         for (int32 I=1;I<3;++I)
-            if (HitCrew[I]) P.CoopAllyDamage(I,250);
+            if (HitCrew[I]) P.CoopAllyDamage(I,Spec.BlastPower);
         for(auto* Other:Exposed)
         {
-            Other->SetHealth(Other->HP-250.f);
+            Other->SetHealth(Other->HP-Spec.BlastPower);
             if(Other->HP>0 || !WithView)continue;
             const FVector At=Other->Hull->GetComponentLocation();
             if(!FFrontierFrustum(*P.View).Outside(At))
@@ -1593,9 +1643,18 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
             const auto XY=Hud.Project(Point);
             const float U=FMath::Min(W/1280.f,H/720.f);
             if(XY.Z<=0 || XY.X<78*U || XY.X>W-78*U || XY.Y<165*U || XY.Y>H-135*U)break;
-            const bool Tank=Specs[Box.Kind].Radius>0;
-            const auto Tint=Tank?FLinearColor(1.f,.26f,.06f):Gold;
+            const auto& Spec=Specs[Box.Kind];
+            const bool Tank=Spec.Radius>0;
+            const bool Danger=Spec.Reaches(FVector::DistSquared(Box.Hull->GetComponentLocation(),Here+FVector(0,0,100)));
+            const auto Tint=Danger?FLinearColor(1.f,.13f,.06f):Tank && Box.Kind==1?Aqua:Gold;
             const float Side=FMath::Clamp(Box.HP/Specs[Box.Kind].Health,0.f,1.f);
+            if(Tank)
+            {
+                const FString Info=FString::Printf(TEXT("%s%s  %.1f m"),Danger?TEXT("!  "):TEXT(""),
+                    Box.Kind==1?(En?TEXT("PLASMA"):TEXT("PLAZMA")):(En?TEXT("FUEL"):TEXT("PALIWO")),Spec.Radius*.01);
+                Hud.DrawRect(FLinearColor(.006f,.013f,.02f,.88f),XY.X-74*U,XY.Y-64*U,148*U,22*U);
+                FrontierDeck::DrawCaption(*Hud.Canvas,Info,FVector2D(XY.X,XY.Y-53*U),140*U,14*U,Tint,.5f);
+            }
             Hud.DrawRect(FLinearColor(.006f,.013f,.02f,.9f),XY.X-37*U,XY.Y-39*U,74*U,8*U);
             Hud.DrawRect(Tint,XY.X-35*U,XY.Y-37*U,70*U*Side,4*U);
             for(float Sign:{-1.f,1.f})
@@ -1739,9 +1798,12 @@ bool FFrontierCombatFXTest::RunTest(const FString&)
     for(const bool Cold:{true,false})
     {
         const auto Layer=Cold?FrontierImpact::Ion:FrontierImpact::Hot;
-        Pool.DrawWave({FVector(400,-10,5),385.f,.14f,EWave::Blast,Cold});
+        const float WaveRadius=float(FrontierWeather::Specs[Cold?1:0].Radius);
+        Pool.DrawWave({FVector(400,-10,5),WaveRadius,.14f,EWave::Blast,Cold});
         const auto& Instances=Pool.Batch[Layer].Transforms;
         TestEqual(TEXT("One rim and six jets"),Instances.Num(),18);
+        TestTrue(TEXT("Expanding rim passes the old range"),Instances.Num()>0 &&
+            Instances[0].GetLocation().X>400.+.5*WaveRadius);
         for(const auto& Pose:Instances)
             TestTrue(TEXT("Finite effect transforms"),Pose.IsValid() && Pose.GetScale3D().GetMin()>0.);
     }

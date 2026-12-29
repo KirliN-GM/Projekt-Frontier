@@ -105,10 +105,11 @@ void AFrontierPilot::SpeakRadioLine()
     if(Scripted)
     {
         const auto& Cue=FrontierStory::ExchangeFor(Shared->MapId,RoleIndex,RadioEvent).Reply;
+        const int32 Style=(Preferences->PilotVoice+(Cue.Role==RoleIndex?0:1))%FrontierPilotVoice::Voices;
         Voice.StoryEnglish=Preferences->bEnglish;
         if(!FrontierStory::Reply(RadioEvent))
         {
-            Voice.StoryBank=FrontierPilotVoice::ReadAsync(Cue.Role,Voice.StoryEnglish);
+            Voice.StoryBank=FrontierPilotVoice::ReadAsync(Cue.Role,Voice.StoryEnglish,Style);
             return;
         }
         // Never block a live frame on storage. Captions are always available.
@@ -116,7 +117,6 @@ void AFrontierPilot::SpeakRadioLine()
         const auto Bank=Voice.StoryBank.Get();
         Voice.StoryBank={};
         if(!Bank || Bank->Role!=Cue.Role || Bank->English!=Voice.StoryEnglish)return;
-        const int32 Style=(Preferences->PilotVoice+(Cue.Role==RoleIndex?0:1))%FrontierPilotVoice::Voices;
         Wave=Bank->Queue(this,Cue.Cue,Style);
     }
     else
@@ -165,6 +165,30 @@ void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
         }
     }
 #endif
+}
+
+// Network pilots hear their own confirmed actions only. Never announce enemy
+// state, predict kills, or invent squad replies for the other human players.
+void AFrontierPilot::TickLinkedVoice(float Dt,int32 PilotIndex,float HP,int32 Ammo,bool Power,bool Reloading,bool Active)
+{
+    if(!Active || !FFrontierVoice::Audible(Preferences))
+    {
+        if(RadioVoice)
+        {
+            RadioVoice->Pilot.Stop();
+            RadioVoice->Pilot.Director.Tracking=false;
+        }
+        PilotSubtitle.Reset();
+        return;
+    }
+    if(!RadioVoice)RadioVoice=MakeShared<FFrontierVoice>();
+    auto& Chatter=RadioVoice->Pilot;
+    const int32 Style=Preferences->PilotVoice;
+    const float Gain=.009f*Preferences->DialogueLevel;
+    Chatter.Update(Dt,false,true,PilotIndex,Preferences->bEnglish,Style,Gain,PilotSubtitle);
+    const int32 Line=Chatter.Observe({HP,0,Ammo,Power,Reloading,false,false},Dt,true,false);
+    if(Line!=INDEX_NONE)
+        Chatter.Play(this,PilotIndex,Preferences->bEnglish,Style,Line,Gain,false,PilotSubtitle);
 }
 
 void AFrontierPilot::TickVoice()
@@ -316,11 +340,13 @@ bool FFrontierPilotVoiceQA::RunTest(const FString&)
             for(const auto& Item:FrontierStory::Reports)CheckLine(Item,Role,English);
             for(const auto& Item:FrontierStory::Countercalls)CheckLine(Item,Role,English);
             TestTrue(TEXT("Another class answers at boss transition"),FrontierStory::Countercalls[Role].Reply.Role!=Role);
-            for(int32 Line=0;Line<Lines;Line++)
+            for(int32 Variant=0;Variant<Voices;Variant++)
             {
-                Captions.Add(Bank.Captions[Line]);
-                for(int32 Variant=0;Variant<Voices;Variant++)
+                if(!TestTrue(TEXT("Recording bank"),Bank.Load(Role,English,Variant)))return false;
+                TestNull(TEXT("Do not reuse offsets from the other bank"),Bank.Queue(GetTransientPackage(),0,Variant>=OriginalVoices?0:OriginalVoices));
+                for(int32 Line=0;Line<Lines;Line++)
                 {
+                    Captions.Add(Bank.Captions[Line]);
                     auto* Wave=Bank.Queue(GetTransientPackage(),Line,Variant);
                     if(!TestNotNull(TEXT("Pilot voice clip"),Wave))return false;
                     TestTrue(TEXT("Short, non-looping voice"),Wave->Duration>=.25f && Wave->Duration<=4.f && !Wave->bLooping);
@@ -346,10 +372,11 @@ bool FFrontierPilotVoiceQA::RunTest(const FString&)
     Exchange.Clear();
     TestFalse(TEXT("No queued response after cancellation"), Exchange.Next.Valid());
     TestFalse(TEXT("Bad role"),Bank.Load(6,false));
-    TestNull(TEXT("Bad voice"),Bank.Queue(GetTransientPackage(),0,3));
-    TestFalse(TEXT("Wrong language header"),Bank.Parse(5,false));
+    TestNull(TEXT("Bad voice"),Bank.Queue(GetTransientPackage(),0,Voices));
+    TestFalse(TEXT("Reject expansion as original"),Bank.Parse(5,true,false));
+    TestFalse(TEXT("Wrong language header"),Bank.Parse(5,false,true));
     Bank.Samples.Pop();
-    TestFalse(TEXT("Truncated PCM"),Bank.Parse(5,true));
+    TestFalse(TEXT("Truncated PCM"),Bank.Parse(5,true,true));
     TestNull(TEXT("Invalidated index"),Bank.Queue(GetTransientPackage(),0,0));
     Bank.Samples.Reset();
     TestFalse(TEXT("Empty file"),Bank.Parse(0,false));

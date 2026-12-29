@@ -142,7 +142,7 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
                'Media.json','ColonyRoutes.bin','Kestrel.bin','RigWeapons.bin')
     $pending+=@(2..15 | ForEach-Object { 'Colony{0:00}.bin' -f $_ })
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
-    $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })
+    $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin"; "CastPL$_.bin"; "CastEN$_.bin" })
     $pending+='Gunshots.bin'
     $mediaNames=@($tracks+$cards+$fauna | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object -Unique)
     $pending+=$mediaNames

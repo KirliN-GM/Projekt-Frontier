@@ -82,14 +82,37 @@ void AFrontierPilot::InspectDeck()
     if (!Check(Preferences && bReady && !Shared->bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDialogueProbe")))
     {
+        if(MenuFrame==3) Click(A::Options);
         if(MenuFrame<4)return;
+        if(MenuFrame<4+FrontierPilotVoice::Voices)
+        {
+            const int32 ButtonId=MenuFrame-4;
+            Click(A::PilotVoice,ButtonId);
+            if(!Check(Preferences->PilotVoice==ButtonId && !PilotSubtitle.IsEmpty(),TEXT("select voice button")))return;
+            Click(A::VoiceSample);
+            if(!Check(!PilotSubtitle.IsEmpty(),TEXT("listen to selected voice")))return;
+            if(ButtonId==FrontierPilotVoice::Voices-1)Shot(P::Options,TEXT("voice selector"));
+            return;
+        }
         if(!Check(Career && Career->IsTransientCareer() && Campaign.Classes.Num()==6,TEXT("isolated dialogue profile")))return;
         // One class / language / voice per frame. Use the actual mixer and
         // partner bank loader, advancing only the playback clock in this probe.
-        const int32 Sample=MenuFrame-4;
+        const int32 Sample=MenuFrame-4-FrontierPilotVoice::Voices;
         const int32 Id=Sample/(2*FrontierPilotVoice::Voices);
         const int32 Style=Sample%FrontierPilotVoice::Voices;
         const bool English=(Sample/FrontierPilotVoice::Voices)%2!=0;
+        // Replicated snapshot path: ignore rejoining with an active skill,
+        // speak once on a fresh cast, then stop on status/death.
+        Preferences->PilotVoice=Style;
+        Preferences->bEnglish=English;
+        TickLinkedVoice(.02f,Id,100.f,30,false,false,false);
+        TickLinkedVoice(.02f,Id,100.f,30,true,false,true);
+        if(!Check(PilotSubtitle.IsEmpty(),TEXT("no stale call on joining")))return;
+        TickLinkedVoice(25.f,Id,100.f,30,false,false,true);
+        TickLinkedVoice(.02f,Id,100.f,30,true,false,true);
+        if(!Check(!PilotSubtitle.IsEmpty(),TEXT("network skill voice")))return;
+        TickLinkedVoice(.02f,Id,0.f,30,true,false,false);
+        if(!Check(PilotSubtitle.IsEmpty(),TEXT("network voice cleared")))return;
         FrontierPilotVoice::FPlayback Test;
         FString Caption;
         for(int32 I=0;I<FrontierPilotVoice::Voices;++I)
@@ -282,15 +305,23 @@ void AFrontierPilot::InspectDeck()
 #if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
             if(!GIsEditor && !FrontierMobile::Enabled())
             {
-                if(!Check(Lobby.Mode==ECrewUI::Network && LinkParty==6,TEXT("3v3 selected"))) return;
+                if(!Check(Lobby.Mode==ECrewUI::Network && LinkFormat==6,TEXT("3v3 selected"))) return;
                 Click(A::CrewSize,10);
                 CoopAction(A::CrewSize,2);
-                if(!Check(LinkParty==10,TEXT("PvP format filter"))) return;
+                if(!Check(LinkFormat==10,TEXT("PvP format filter"))) return;
             }
             else
 #endif
             if(!Check(Lobby.Mode==ECrewUI::Loot,TEXT("offline PvP preview"))) return;
         }
+#if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
+        if(MenuFrame==79 && !GIsEditor && !FrontierMobile::Enabled())
+        {
+            Click(A::CrewSize,FrontierLocal::Duel);
+            if(!Check(LinkFormat==FrontierLocal::Duel && FrontierLocal::Players(LinkFormat)==2 &&
+                FrontierLocal::Versus(LinkFormat) && !FrontierLocal::Versus(2),TEXT("Duel is a distinct match type"))) return;
+        }
+#endif
         if(MenuFrame==80) Shot(P::Coop,TEXT("pvp"));
         if(MenuFrame==82) Click(A::CrewBack);
         if(MenuFrame==84 && Check(Deck.Page==P::Home,TEXT("PvP back"))) Click(A::CrewOpen);

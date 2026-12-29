@@ -1,5 +1,5 @@
 #include "FrontierAres.h"
-#include "FrontierJet.inl"
+#include "FrontierJetSurface.inl"
 #include "FrontierStudioCapture.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Components/PointLightComponent.h"
@@ -252,6 +252,9 @@ bool FAres::Init(AActor& Owner)
     }
     Works=Make();
     Life=Make();
+    Jets=MakeShared<FrontierJetSurface::FColumns>();
+    if(!Jets->Stage(Make(),FrontierJet::Distant))
+        UE_LOG(LogTemp,Warning,TEXT("FRONTIER_ARES exhaust material unavailable"));
     return true;
 }
 
@@ -307,17 +310,17 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
             Scaffold.Bake(*Works.Get(),true);
         }
     }
-    FKit Motion;
-    Motion.Surface=1;
-    Traffic(Motion,Clock,State.Levels[0],Built);
-    Sweep(Motion,State.Levels[3],Clock);
-    Motion.Bake(*Life.Get(),true);
     const double Focus=FMath::SmoothStep(1.,2.05,double(Zoom));
     const FRotator Rot(-39.+Focus*9.,Yaw,0);
     // Keep the entire front gate in view. For close inspection target the
     // middle of the selected structure, including the dish at maximum height.
     const double Height=LastLevels[Site]?(Site==3?8.3:Site==0?6.6:Site==5?2.45:3.6):1.6;
     const V Eye=Plot(Site)*Focus+Up*FMath::Lerp(-1.45,Height,Focus)-Rot.Vector()*(140./Zoom);
+    FKit Motion;
+    Motion.Surface=1;
+    Traffic(Motion,Clock,State.Levels[0],Built,*Jets,Eye);
+    Sweep(Motion,State.Levels[3],Clock);
+    Motion.Bake(*Life.Get(),true);
     Lens->SetRelativeLocationAndRotation(Eye*100.,Rot);
     for(int I=0;I<6;++I)
     {

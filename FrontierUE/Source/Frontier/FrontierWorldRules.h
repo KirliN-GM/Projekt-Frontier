@@ -160,7 +160,19 @@ namespace FrontierWeather
     };
 
     enum class EProp { Fuel, Plasma, Crate, Barricade, Module };
-    struct FSpec { int Length, Width, Height, Health, Radius; };
-    static constexpr FSpec Specs[]={{125,125,225,50,385},{125,125,225,50,460},
-        {165,165,150,65,0},{75,320,135,115,0},{165,165,245,135,0}};
+    struct FSpec
+    {
+        int Length, Width, Height, Health, Radius;
+        float BlastPower;
+        // Full raw damage up to and including the 3D boundary. Cover and
+        // armour are resolved by the appropriate mission/host damage path.
+        constexpr bool Reaches(double SquaredCm) const
+        {
+            return Radius>0 && SquaredCm>=0. && SquaredCm<=double(Radius)*Radius;
+        }
+    };
+    static constexpr FSpec Specs[]={
+        {125,125,225,50,770,500.f}, // fuel
+        {125,125,225,50,920,500.f}, // plasma
+        {165,165,150,65,0,0.f},{75,320,135,115,0,0.f},{165,165,245,135,0,0.f}};
 }

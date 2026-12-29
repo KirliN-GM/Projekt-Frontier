@@ -399,7 +399,7 @@ struct FFrontierShuttle
         Starboard=Light(FVector(761,994*FrontierFlight::Side(Map),610),SurfaceColor(Site.Beacon),2170,10600);
         Wash=Light(FVector(0,0,90),FLinearColor(1.f,.31f,.07f),710,0);
         auto MakePart=[this,&Pilot](){return Part(Pilot,false);};
-        Jets.Stage(Pilot,Armor,MakePart);
+        Jets.Stage(MakePart());
         Dust.Stage(Pilot,Map,Indoor,Ground,MakePart);
         return true;
     }
