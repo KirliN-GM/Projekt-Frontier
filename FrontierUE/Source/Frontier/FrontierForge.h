@@ -17,6 +17,8 @@ bool SpareFor(const Item& Pick,const Item& Other)
 {
     return !Other.bPending && Other.ArmorType==Pick.ArmorType && (Pick.ArmorType<0?Other.Id==Pick.Id:Other.Weight==Pick.Weight)
         && Other.Grade==Pick.Grade && Other.Stars==Pick.Stars && !Other.RoleMask && !Other.SideMask
+        // Never auto-consume a higher map roll item. The selected copy keeps its own bonuses.
+        && Other.SourceMap<=Pick.SourceMap
         && !Other.bFavorite && !Other.Rank && !Other.Fitting && !Other.Livery;
 }
 struct FNoPresets { constexpr bool operator()(int) const { return false; } };

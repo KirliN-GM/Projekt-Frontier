@@ -706,7 +706,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             EdgeBox(48,Pos,514,59,Current?White:Wrong?Red:Hot?Aqua:Edge);
             Box(48,Pos,5,59,Wrong?Red:Mark);
             Text(Entry.Label(EN),65,Pos+18,267,15,White);
-            Text(Entry.Mount(EN)+FString::Printf(TEXT("    /    %s %d"),EN?TEXT("LV"):TEXT("POZ."),Entry.RequiredLevel),65,Pos+41,260,12,Wrong?RedInk:Ice,0,false);
+            Text(Entry.Mount(EN)+FString::Printf(TEXT("    /    %s %d"),EN?TEXT("LV"):TEXT("POZ."),Entry.RequiredLevel)
+                +(Entry.SourceMap>0?FString::Printf(TEXT("    /    M%02d    ·    %d ◆"),Entry.SourceMap,Entry.BonusCount()):FString()),65,Pos+41,236,12,Wrong?RedInk:Ice,0,false);
             Text(Entry.Rarity(EN),320,Pos+18,222,13,Wrong?White:Mark,1);
             const FString State=Wrong?L(TEXT("×  INNA KLASA"),TEXT("×  WRONG CLASS")):
                 Entry.IsSecondary(D.Role)?L(TEXT("BROŃ II"),TEXT("SECONDARY")):
@@ -754,15 +755,15 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         const int32 ActiveSlot=Career.EquippedAt(D.Role,Pick.Slot());
         const FString Against=ActiveSlot>=0?Career.GetItems()[ActiveSlot].Label(EN):Pick.Slot()==0?PilotClass.Weapon:L(TEXT("Pusty slot"),TEXT("Empty slot"));
         Text((UsingSide?L(TEXT("Zestaw I   /   "),TEXT("Loadout I   /   ")):L(TEXT("Założone   /   "),TEXT("Equipped   /   ")))+Against,922,254,HasModel?296:460,13,Ice,0,false);
-        Text(L(TEXT("PARAMETR"),TEXT("STAT")),922,292,185,12,Ice);
-        Text(L(TEXT("TERAZ"),TEXT("NOW")),1110,292,98,12,Ice,1);
-        Text(Primary?L(TEXT("AKTYWNA"),TEXT("ACTIVE")):Equipped?L(TEXT("PO ZDJĘCIU"),TEXT("REMOVED")):L(TEXT("PO ZAŁOŻENIU"),TEXT("EQUIPPED")),1212,292,171,12,Aqua,1);
+        Text(L(TEXT("PARAMETR"),TEXT("STAT")),922,281,185,12,Ice);
+        Text(L(TEXT("TERAZ"),TEXT("NOW")),1110,281,98,12,Ice,1);
+        Text(Primary?L(TEXT("AKTYWNA"),TEXT("ACTIVE")):Equipped?L(TEXT("PO ZDJĘCIU"),TEXT("REMOVED")):L(TEXT("PO ZAŁOŻENIU"),TEXT("EQUIPPED")),1212,281,171,12,Aqua,1);
         auto Diff=[&](int32 N,const FString& Name,double From,double To,bool Less=false)
         {
-            const float Pos=323+N*31;
+            const float Pos=305+N*23;
             const double Delta=(Less?-1.:1.)*(To-From);
             const auto Tint=!Compare||FMath::Abs(Delta)<.005?Ice:Delta>0?Aqua:FLinearColor(1,.24f,.14f);
-            Box(922,Pos-15,461,1,Edge);
+            Box(922,Pos-11,461,1,Edge);
             Text(Name,922,Pos,195,13,Ice,0,false);
             Text(FString::Printf(TEXT("%.2f"),From),1110,Pos,98,13,White,1);
             Text(Compare?FString::Printf(TEXT("%.2f"),To):FString(TEXT("—")),1215,Pos,168,13,Tint,1);
@@ -774,6 +775,21 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Diff(4,L(TEXT("Zasięg (m)"),TEXT("Range (m)")),PilotClass.Range,Next.Range);
         Diff(5,L(TEXT("Zdrowie"),TEXT("Health")),PilotClass.HP,Next.HP);
         Diff(6,L(TEXT("Pancerz (%)"),TEXT("Armor (%)")),PilotClass.Armor,Next.Armor);
+        const int32 RollCount=Pick.BonusCount();
+        Box(922,456,461,1,Edge);
+        if (Pick.SourceMap>0)
+            Text(Pick.ScaleLabel(EN),922,472,291,14,White);
+        if (RollCount>0)
+        {
+            Text(FString::Printf(TEXT("%s  /  %d"),EN?TEXT("BONUSES"):TEXT("BONUSY"),RollCount),1220,472,163,13,GradeColor(Pick.Grade),1);
+            for (int32 J=0;J<RollCount && J<4;++J)
+            {
+                const float RollX=922+(J%2)*234, RollY=499+(J/2)*26;
+                Box(RollX,RollY-11,227,22,Glass);
+                Box(RollX,RollY-9,3,18,GradeColor(Pick.Grade));
+                Text(Pick.BonusLabel(J,EN),RollX+9,RollY,212,13,Ice);
+            }
+        }
         const FString Reason=Wrong?L(TEXT("Niedostępny dla tej klasy"),TEXT("Unavailable for this class")):
             D.bCollection?L(TEXT("Katalog pokazuje modele i ich parametry."),TEXT("Preview of catalog models and stats.")):
             D.bPaused?L(TEXT("Zmień sprzęt po misji."),TEXT("Change gear after the mission.")):

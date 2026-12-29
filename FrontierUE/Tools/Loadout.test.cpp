@@ -3,6 +3,70 @@
 #include "../Source/Frontier/FrontierTraining.h"
 #include <cassert>
 #include <cstdio>
+#include <cmath>
+#include "../Source/Frontier/FrontierAffixes.h"
+
+static void TestAffixes()
+{
+    using namespace FrontierAffixes;
+    struct FKit
+    {
+        float Hit=10.f, Rate=6.f, Range=24.f, Reload=1.5f, HP=100.f, Armor=20.f;
+        float Speed=5.f, Duration=6.f, Cooldown=24.f;
+        int Capacity=24;
+    };
+    constexpr int Counts[]={0,0,1,2,3,4};
+    assert(Count(-1)==0 && Count(6)==0 && !Roll(5,false,0).Num);
+    assert(Scale(0)==1.f && Scale(1)==1.f && MapPct(3)==4 && MapPct(10)==18);
+    for (int Map=1;Map<15;++Map) assert(Scale(Map+1)>Scale(Map));
+    int Reach[StatCount]={};
+    for (int G=0;G<6;++G)
+    for (int Armor=0;Armor<2;++Armor)
+    for (uint32_t N=1;N<=10000;++N)
+    {
+        const auto Seed=N*2654435761u;
+        const auto A=Roll(G,Armor!=0,Seed),B=Roll(G,Armor!=0,Seed);
+        assert(A.Num==Counts[G] && B.Num==A.Num);
+        bool Seen[FamilyCount]{};
+        for (int I=0;I<A.Num;++I)
+        {
+            const auto& Entry=A.Entries[I];
+            const auto S=Entry.Stat;
+            assert(S>=0 && S<StatCount && (S>=HealthPct)==bool(Armor));
+            ++Reach[S];
+            int F=0;
+            while (F<FamilyCount && Families[F].A!=S && Families[F].B!=S) ++F;
+            assert(F<FamilyCount && !Seen[F]);
+            Seen[F]=true;
+            const auto& Band=Bands[S];
+            assert(Entry.Value>=Band.Low && Entry.Value<=Band.High && (Entry.Value-Band.Low)%Band.Step==0);
+            assert(S==B.Entries[I].Stat && Entry.Value==B.Entries[I].Value);
+        }
+        FTotals T;
+        for (int Piece=0;Piece<(Armor?6:1);++Piece) T.Add(A);
+        FKit K,Base;
+        T.Apply(K);
+        assert(K.Hit>=Base.Hit && K.Rate>=Base.Rate && K.Range>=Base.Range && K.Capacity>=Base.Capacity);
+        assert(K.Reload<=Base.Reload && K.Reload>=.05f && K.HP>=Base.HP && K.Armor>=Base.Armor && K.Armor<100.f);
+        assert(K.Speed>=Base.Speed && K.Duration>=Base.Duration && K.Cooldown<=Base.Cooldown && K.Cooldown>K.Duration);
+        assert(T.ChestCredits(100)>=100 && T.ChestCredits(1000)<=1390);
+        if (Armor) assert(K.Hit==Base.Hit && K.Rate==Base.Rate && K.Range==Base.Range &&
+            K.Capacity==Base.Capacity && K.Reload==Base.Reload);
+        else assert(K.HP==Base.HP && K.Armor==Base.Armor && K.Speed==Base.Speed &&
+            K.Duration==Base.Duration && K.Cooldown==Base.Cooldown && T.ChestCredits(1000)==1000);
+    }
+    for (int N:Reach) assert(N>0);
+    FTotals All;
+    for (int I=0;I<StatCount;++I) All.Points[I]=Bands[I].High;
+    FKit K;
+    All.Apply(K);
+    assert(std::fabs(K.Hit-10.6f)<.001f && std::fabs(K.Rate-6.3f)<.001f);
+    assert(K.Capacity==29 && std::fabs(K.Reload-1.28f)<.001f && std::fabs(K.Range-27.92f)<.001f);
+    assert(std::fabs(K.Armor-21.6f)<.001f && std::fabs(K.HP-107.f)<.001f);
+    assert(std::fabs(K.Speed-5.18f)<.001f && std::fabs(K.Duration-6.44f)<.001f && std::fabs(K.Cooldown-22.98f)<.001f);
+    assert(All.ChestCredits(1000)==1065);
+    std::printf("Affixes 120000 draws, all %d stats reachable without duplicate families\n",int(StatCount));
+}
 
 int main()
 {
@@ -89,18 +153,23 @@ int main()
         Bullets=0;
         assert(!Pair.Switch(Bullets,false));
     }
+    TestAffixes();
     int Counts[6]={};
-    for (int Map=1;Map<=16;++Map)
+    for (int Map=1;Map<=15;++Map)
     for (int Lv=1;Lv<=100;++Lv)
     for (int Roll=0;Roll<10000;++Roll)
     {
         const int Gear=Tier(Roll,Map,Lv,8);
-        assert(Gear>=0 && Gear<5 && Levels[Gear]<=Lv);
-        assert(Map>=4 || Gear==1);
-        assert((Map>=7 || Gear<2) && (Map>=10 || Gear<3) && (Map>=13 || Gear<4));
-        if (Map==16 && Lv==100) ++Counts[Gear];
+        assert(Gear>=0 && Gear<6 && Gear==Tier(Roll,1,1,8));
+        if (Map==15 && Lv==100) ++Counts[Gear];
     }
-    assert(Counts[0]==1900 && Counts[1]==5318 && Counts[2]==1700 && Counts[3]==780 && Counts[4]==302);
+    assert(Counts[0]==1900 && Counts[1]==5252 && Counts[2]==1700 && Counts[3]==780 && Counts[4]==302 && Counts[5]==66);
+    for (int Hazard=8;Hazard<=8192;Hazard*=2)
+    for (int Roll=0;Roll<10000;++Roll)
+    {
+        assert(Tier(Roll,1,1,Hazard)==Tier(Roll,15,100,Hazard));
+        assert(Tier(Roll,3,15,Hazard)<=Tier(Roll,3,15,Hazard*2));
+    }
     int Transitions=0;
     for (int Lv=1;Lv<=100;++Lv)
     for (int Build=0;Build<=4095;++Build)
@@ -120,6 +189,6 @@ int main()
             ++Transitions;
         }
     }
-    std::printf("Loadout %d models, %d playable, %d combinations, 16000000 loot rolls, %d legal upgrades\n",
+    std::printf("Loadout %d models, %d playable, %d combinations, 15000000 loot rolls, %d legal upgrades\n",
         Total,Active,Decisions,Transitions);
 }

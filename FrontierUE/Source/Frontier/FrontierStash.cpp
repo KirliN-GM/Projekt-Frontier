@@ -1,4 +1,6 @@
 #include "FrontierCareer.h"
+#include "FrontierAffixes.h"
+#include "Misc/Crc.h"
 #include "FrontierCargo.h"
 #include "FrontierTraining.h"
 #include "FrontierArmory.h"
@@ -114,6 +116,26 @@ int32 SlotOf(const FFrontierItem& Item)
     return D ? D->Slot : INDEX_NONE;
 }
 
+uint32 NonzeroSeed(uint32 Value) { return Value ? Value : 0x9E3779B9u; }
+
+bool HasBonuses(const FFrontierItem& Item)
+{
+    return FrontierAffixes::Count(Item.Grade)>0 && (Item.ArmorType>=0 || Item.Slot()==0);
+}
+
+void SeedLegacyItem(FFrontierItem& Item)
+{
+    // Existing owned items have a stable serial, but no recoverable source map.
+    if (!Item.BonusSeed && !Item.InstanceId.IsEmpty() && HasBonuses(Item))
+        Item.BonusSeed=NonzeroSeed(FCrc::StrCrc32(*Item.InstanceId));
+}
+
+FrontierAffixes::FRoll Bonuses(const FFrontierItem& Item)
+{
+    if (!Item.BonusCount()) return {};
+    return FrontierAffixes::Roll(Item.Grade,Item.ArmorType>=0,Item.BonusSeed);
+}
+
 int32 Requirement(const FFrontierItem& Item)
 {
     if (Item.Grade < 0 || Item.Grade >= 6) return MAX_int32;
@@ -195,6 +217,59 @@ FString FFrontierItem::GradeName(int32 GradeIndex,bool bEnglish)
 FString FFrontierItem::Rarity(bool bEnglish) const {return GradeName(Grade,bEnglish);}
 bool FFrontierItem::FitsClass(int32 Role) const {return FrontierStash::Eligible(*this,Role,100);}
 int32 FFrontierItem::Slot() const {return FrontierStash::SlotOf(*this);}
+int32 FFrontierItem::BonusCount() const
+{
+    return BonusSeed && FrontierStash::HasBonuses(*this) ? FrontierAffixes::Count(Grade) : 0;
+}
+
+FString FFrontierItem::BonusLabel(int32 Index,bool bEnglish) const
+{
+    const auto Draw=FrontierStash::Bonuses(*this);
+    if (Index<0 || Index>=Draw.Num) return {};
+    struct FLabel { const TCHAR* PL; const TCHAR* EN; const TCHAR* Unit; bool Decrease=false; };
+    static const FLabel Labels[]={
+        {TEXT("Obrażenia"),TEXT("Damage"),TEXT("%")},
+        {TEXT("Szybkostrzelność"),TEXT("Fire rate"),TEXT("%")},
+        {TEXT("Zasięg"),TEXT("Range"),TEXT("%")},
+        {TEXT("Zasięg"),TEXT("Range"),TEXT(" m")},
+        {TEXT("Magazynek"),TEXT("Magazine"),TEXT("%")},
+        {TEXT("Magazynek"),TEXT("Rounds"),TEXT("")},
+        {TEXT("Przeładowanie"),TEXT("Reload time"),TEXT("%"),true},
+        {TEXT("Przeładowanie"),TEXT("Reload time"),TEXT(" ms"),true},
+        {TEXT("HP"),TEXT("HP"),TEXT("%")},
+        {TEXT("HP"),TEXT("HP"),TEXT("")},
+        {TEXT("Otrzymany DMG"),TEXT("Damage taken"),TEXT("%"),true},
+        {TEXT("Ruch"),TEXT("Move speed"),TEXT("%")},
+        {TEXT("Ruch"),TEXT("Move speed"),TEXT(" cm/s")},
+        {TEXT("Czas skilla"),TEXT("Skill duration"),TEXT("%")},
+        {TEXT("Czas skilla"),TEXT("Skill duration"),TEXT(" ms")},
+        {TEXT("Odnowienie"),TEXT("Cooldown"),TEXT("%"),true},
+        {TEXT("Odnowienie"),TEXT("Cooldown"),TEXT(" ms"),true},
+        {TEXT("Drop sprzętu"),TEXT("Gear chance"),TEXT(" pp")},
+        {TEXT("Drop surowców"),TEXT("Salvage"),TEXT(" pp")},
+        {TEXT("Sprzęt klasy"),TEXT("Class focus"),TEXT(" pp")},
+        {TEXT("Kredyty skrzyni"),TEXT("Chest credits"),TEXT("%")},
+        {TEXT("Kredyty skrzyni"),TEXT("Chest credits"),TEXT("")}
+    };
+    static_assert(UE_ARRAY_COUNT(Labels)==FrontierAffixes::StatCount);
+    const auto& B=Draw.Entries[Index];
+    const auto& Label=Labels[B.Stat];
+    const TCHAR* Unit=!bEnglish && FCString::Strcmp(Label.Unit,TEXT(" pp"))==0 ? TEXT(" p.p.") : Label.Unit;
+    return FString::Printf(TEXT("%s %s%d%s"),bEnglish ? Label.EN : Label.PL,
+        Label.Decrease ? TEXT("-") : TEXT("+"),B.Value,Unit);
+}
+
+FString FFrontierItem::ScaleLabel(bool bEnglish) const
+{
+    if (!SourceMap) return {};
+    const TCHAR* MapName=bEnglish ? TEXT("Map") : TEXT("Mapa");
+    const int32 Pct=FrontierAffixes::MapPct(SourceMap);
+    if (!Pct) return FString::Printf(TEXT("%s %d"),MapName,SourceMap);
+    const TCHAR* Target=ArmorType>=0 ? (bEnglish ? TEXT("armor") : TEXT("pancerza")) :
+        Slot()==0 ? TEXT("DMG") : (bEnglish ? TEXT("module") : TEXT("modułu"));
+    return FString::Printf(TEXT("%s %d · +%d%% %s"),MapName,SourceMap,Pct,Target);
+}
+
 FString FFrontierItem::Mount(bool bEnglish) const
 {
     const int32 S=Slot();
@@ -342,7 +417,21 @@ bool UFrontierCareer::PrepareStash()
         Shelves.Init(0,6);
         FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),[](int32){});
     }
-    for (auto& Item : Items) Item.RequiredLevel = Requirement(Item);
+    for (auto& Item : Items)
+    {
+        Item.RequiredLevel=Requirement(Item);
+        if (!Item.SourceMap) SeedLegacyItem(Item);
+    }
+    // Before v6 only the map+mode key recorded where a chest came from.
+    // Recover that fact, not an inferred map for old independent inventory.
+    for (auto& Pair:FirstRewards)
+    {
+        auto& Reward=Pair.Value;
+        if (Reward.SourceMap || Reward.BonusSeed) continue;
+        Reward.SourceMap=RewardMap(Pair.Key);
+        if (Pair.Key<DuelSlotBase && Pair.Key%4<int32(ERewardMode::PvP3))
+            Reward.BonusSeed=NonzeroSeed(FCrc::StrCrc32(*ProfileId.ToString(EGuidFormats::Digits),uint32(Pair.Key)));
+    }
     if (Version==2 || (Version==CurrentVersion && Builds.IsEmpty() && !UnitySnapshot.IsEmpty()))
     {
         FrontierUnity::FSnapshot Legacy;
@@ -459,6 +548,7 @@ bool UFrontierCareer::ValidStash() const
         if (Item.InstanceId.IsEmpty() || Item.InstanceId.Len() > 64 || Ids.Contains(Item.InstanceId) ||
             Item.ArmorType < -1 || Item.ArmorType > 5 || Item.Weight < 0 || Item.Weight > 2 ||
             Item.Grade < 0 || Item.Grade > 5 || Item.Stars < 0 || Item.Stars > 5 ||
+            (Item.SourceMap && (!FrontierMissions::Playable(Item.SourceMap) || bool(Item.BonusSeed)!=HasBonuses(Item))) ||
             Item.Rank < 0 || Item.Rank > 20 || Item.Fitting < 0 || Item.Fitting > 3 ||
             Item.RequiredLevel > 100 || Item.RequiredLevel != Requirement(Item)) return false;
         if (Item.Id.StartsWith(TEXT("PVP-")) &&
@@ -583,6 +673,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
         Dst.Fitting = Src.Fitting;
         Dst.Livery = Src.Livery;
         Dst.RequiredLevel = Requirement(Dst);
+        SeedLegacyItem(Dst);
     }
     Draft->RestoreBuilds(Parsed);
     if (!Draft->MigrateWeapons()) return false;
@@ -618,7 +709,15 @@ bool UFrontierCareer::RollLoot(int32 Role,int32 Level,int32 MapId,const TArray<i
     int32 Supplies,FFrontierMapReward& Reward) const
 {
     using namespace FrontierStash;
-    if (!Tracks.IsValidIndex(Role) || Supplies<0 || Supplies>46) return false;
+    if (!Tracks.IsValidIndex(Role) || !FrontierMissions::Playable(MapId) || Supplies<0 || Supplies>46) return false;
+    Reward.SourceMap=MapId;
+    Reward.BonusSeed=NonzeroSeed(FGuid::NewGuid().A);
+    EquippedAt(Role,INDEX_NONE);
+    FrontierAffixes::FTotals WornLoot;
+    for (int32 Index:Worn[Role])
+        if (Items[Index].ArmorType>=0) WornLoot.Add(Bonuses(Items[Index]));
+    const int32 Focus=FocusPercent+WornLoot.Points[FrontierAffixes::FocusChance];
+    const int32 Gear=WornLoot.Points[FrontierAffixes::EquipmentChance];
     Reward.Materials.Init(0,6);
     int32 Threat=8;
     const auto Salvage=[&]()
@@ -639,37 +738,37 @@ bool UFrontierCareer::RollLoot(int32 Role,int32 Level,int32 MapId,const TArray<i
             const auto& Unit=FrontierEncounters::Unit(Id);
             if (Unit.Rank==3) return false;
             Threat+=Unit.Threat;
-            if (MapId==1 || FMath::RandRange(0,99)<Unit.Material) Salvage();
+            if (MapId==1 || FMath::RandRange(0,99)<Unit.Material+WornLoot.Points[FrontierAffixes::SalvageChance]) Salvage();
         }
     }
-    const int32 Extra = FMath::RandRange(100,1000);
+    const int32 Extra=WornLoot.ChestCredits(FMath::RandRange(100,1000));
     if (Reward.Credits>MAX_int32-Extra) return false;
     Reward.Credits+=Extra;
     Reward.Premium=FMath::RandRange(0,99)<5?FMath::RandRange(1,5):0;
 
     Reward.Grade=Tier(FMath::RandRange(0,9999),MapId,Level,Threat);
     const int32 Chance = Bonus(15,Threat);
-    if (FMath::RandRange(0,99) < 40 + Chance)
+    if (FMath::RandRange(0,99) < 40 + Chance + Gear)
     {
         const int32 Type = FMath::RandRange(0,5);
-        const int32 Weight = Focused(FMath::RandRange(0,99)) ? ArmorWeights[Role] : FMath::RandRange(0,2);
+        const int32 Weight = FMath::RandRange(0,99)<Focus ? ArmorWeights[Role] : FMath::RandRange(0,2);
         Reward.Models.Add(FString::Printf(TEXT("armor-%d-%d"),Type,Weight));
     }
     const auto Draw = [&](bool bModule, int32 Percent)
     {
         if (FMath::RandRange(0,99) >= Percent) return;
-        const bool Targeted=!bModule && Focused(FMath::RandRange(0,99));
+        const bool Targeted=!bModule && FMath::RandRange(0,99)<Focus;
         TArray<const FDefinition*> Pool;
         for (const auto& Entry : Catalog())
         {
             const auto& D = Entry.Value;
-            if (D.Level<=Level && (bModule ? D.Kind==Module : D.bPlayable && (!Targeted || Fits(Role,D.Kind))))
+            if (bModule ? D.Kind==Module : D.bPlayable && (!Targeted || Fits(Role,D.Kind)))
                 Pool.Add(&D);
         }
         if (!Pool.IsEmpty()) Reward.Models.Add(Pool[FMath::RandRange(0,Pool.Num()-1)]->Id);
     };
-    Draw(false,30 + Chance);
-    if (MapId >= 2) Draw(true,8 + (Chance*7+7)/15);
+    Draw(false,30 + Chance + Gear);
+    Draw(true,8 + (Chance*7+7)/15 + Gear);
     const auto Aid=FrontierFirstAid::Open([](int A,int B){return FMath::RandRange(A,B);});
     Reward.Small=Aid.Small;
     Reward.Large=Aid.Large;
@@ -697,10 +796,11 @@ bool UFrontierCareer::ValidRewards() const
     for (const auto& Entry:FirstRewards)
     {
         const bool Duel=Entry.Key>=DuelSlotBase;
-        const int32 Map=Duel?Entry.Key-DuelSlotBase:Entry.Key/4;
+        const int32 Map=RewardMap(Entry.Key);
         if (!FrontierMissions::Playable(Map)) return false;
         const bool PvP=Duel || Entry.Key%4>=int32(ERewardMode::PvP3);
         const auto& R=Entry.Value;
+        if (R.SourceMap!=Map || (PvP ? R.BonusSeed!=0 : R.BonusSeed==0)) return false;
         if (PvP)
         {
             if (R.Models.Num()!=1 || R.Grade!=FrontierPersonalLoot::PvPGrade || R.XP || R.Credits ||
@@ -734,7 +834,7 @@ bool UFrontierCareer::ValidRewards() const
             if (!D) return false;
             if (D->Kind==FrontierStash::Module)
             {
-                if (Module || Map==1) return false;
+                if (Module) return false;
                 Module=true;
             }
             else
@@ -757,6 +857,9 @@ bool UFrontierCareer::GrantModels(const FFrontierMapReward& Reward)
         auto& Item=Items.Emplace_GetRef(*Model);
         Item.bPending=true;
         Item.Stars=Reward.Grade>=3 ? 1 : 0;
+        Item.SourceMap=Reward.SourceMap;
+        if (FrontierStash::HasBonuses(Item))
+            Item.BonusSeed=FrontierStash::NonzeroSeed(FCrc::StrCrc32(*Id,Reward.BonusSeed));
         Item.InstanceId=FGuid::NewGuid().ToString(EGuidFormats::Digits);
     }
     return true;
@@ -890,6 +993,7 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
     int32 Sets[6] = {};
     float Incoming = 1.f, Health = 1.f, Interval = 1.f;
     float Modules[ArmorBase] = {};
+    FrontierAffixes::FTotals Affixes;
     EquippedAt(Role,INDEX_NONE);
     const int32 SlotPreview=InspectItem?InspectItem->Slot():Items.IsValidIndex(Preview)?SlotOf(Items[Preview]):INDEX_NONE;
     TArray<int32,TInlineAllocator<24>> Selected;
@@ -906,11 +1010,13 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
     {
         const auto& Item=Index==INDEX_NONE?*InspectItem:Items[Index];
         const int32 Stars = FMath::Max(0,Item.Stars-1);
+        const float MapScale=FrontierAffixes::Scale(Item.SourceMap);
+        Affixes.Add(Bonuses(Item));
         if (Item.ArmorType >= 0)
         {
             ++Sets[Item.Grade];
             const float Mass = Item.Weight == 1 ? -1.f : Item.Weight == 2 ? 1.f : 0.f;
-            Incoming -= .01f*(1.f + .5f*(Mass+Item.Grade+Stars) + .1f*Item.Rank + (Item.Fitting == 1 ? .8f : 0.f));
+            Incoming -= MapScale*.01f*(1.f + .5f*(Mass+Item.Grade+Stars) + .1f*Item.Rank + (Item.Fitting == 1 ? .8f : 0.f));
             Health += Item.Fitting == 2 ? .02f : 0.f;
             Interval += .01f*(Mass - (Item.Fitting == 3 ? 1.f : 0.f));
             continue;
@@ -919,7 +1025,7 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
         if (!D) continue;
         if (D->Kind == Module)
         {
-            Modules[D->Slot] = .05f + .01f*(Item.Grade+Stars);
+            Modules[D->Slot] = MapScale*(.05f + .01f*(Item.Grade+Stars));
             continue;
         }
         Pilot.Weapon = Item.Id;
@@ -928,7 +1034,7 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
         Pilot.Range = D->Range;
         const float Speed = Cadence(*D)/Cadence(*Base);
         Pilot.Rate *= Speed * (Item.Fitting == 2 ? 1.09f : Item.Fitting == 3 ? 1.04f : 1.f);
-        Pilot.Hit *= (Power(*D)/Power(*Base))/Speed;
+        Pilot.Hit *= MapScale*(Power(*D)/Power(*Base))/Speed;
         Pilot.Hit *= (1.f+.08f*Item.Grade+.1f*Stars)*(1.f+.015f*Item.Rank)*
             (Item.Fitting == 1 ? 1.075f : Item.Fitting == 3 ? 1.04f : 1.f);
     }
@@ -962,6 +1068,7 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
         }
     }
     if (Gun && StartRange > 0) Pilot.Hit *= 1.f+.35f*(Pilot.Range/StartRange-1.f)+.005f*(Accuracy-Gun->Accuracy);
+    Affixes.Apply(Pilot);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -973,10 +1080,10 @@ bool FFrontierStashTest::RunTest(const FString&)
 {
     using namespace FrontierStash;
     int32 Counts[6] = {};
-    for (int32 Roll=0; Roll<10000; ++Roll) ++Counts[Tier(Roll,16,100,8)];
-    TestTrue(TEXT("Map 16 boss probabilities and Mythic gate"), Counts[0] == 1900 &&
-        Counts[1] == 5318 && Counts[2] == 1700 && Counts[3] == 780 && Counts[4] == 302 && Counts[5] == 0);
-    TestTrue(TEXT("Level and map gates"), Tier(9999,16,6,8) == 1 && Tier(0,1,100,8) == 1);
+    for (int32 Roll=0; Roll<10000; ++Roll) ++Counts[Tier(Roll,1,1,8)];
+    TestTrue(TEXT("All six boss tiers on the first map"), Counts[0] == 1900 &&
+        Counts[1] == 5252 && Counts[2] == 1700 && Counts[3] == 780 && Counts[4] == 302 && Counts[5] == 66);
+    TestTrue(TEXT("No level or map caps"), Tier(9999,1,1,8)==5 && Tier(0,1,100,8)==0);
     TestEqual(TEXT("Catalog size"), Catalog().Num(),276);
     int32 PlayableCount=0;
     for (const auto& Model : FrontierArsenal::Designs)

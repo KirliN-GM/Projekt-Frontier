@@ -480,6 +480,7 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int3
     if (!Previous)
     {
         First.Grade=PvPGrade;
+        if (RewardKey!=INDEX_NONE) First.SourceMap=RewardMap(RewardKey);
         First.Models.Add(PvPId(Variant,FrontierStash::ArmorWeights[Role]));
     }
     const auto& Reward=Previous?*Previous:First;

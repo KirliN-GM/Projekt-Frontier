@@ -10,7 +10,7 @@ class APlayerController;
 class FSocket;
 class FInternetAddr;
 
-// Windows skirmishes use localhost only. Network input never contains a target seat or position.
+// UE local integration runs use localhost only. Network input never contains a target seat or position.
 // The server and clients are the same build. No platform ABI is used for online play.
 struct FFrontierLink
 {
@@ -42,9 +42,20 @@ private:
         uint32 Bursts=0;
         FVector At() const { return FVector(X,Y,Z); }
     };
+    enum EPhase : uint8 { Lobby, Landing, Defence, Uplink, Transit, Finale, Extraction, Summary };
+    struct FRoute
+    {
+        float X=0,Y=0,Z=0,Progress=0;
+        uint8 Phase=Lobby,ReadyMask=0,TerminalMask=0,TransitMask=0;
+        uint8 Actions=0,Campaign=0,Resumed=0,Split=0;
+        uint8 Kits[3]={2,2,2},Retries=0;
+        uint8 Hop[3]={},Jumps=0;
+        FVector Goal() const { return FVector(X,Y,Z); }
+        void Mark(FVector Point){ X=Point.X; Y=Point.Y; Z=Point.Z; }
+    };
     struct FPacket
     {
-        uint32 Magic=0x46523A03,Op=0,Sequence=0,Ack=0,Mask=0;
+        uint32 Magic=0x46523B01,Op=0,Sequence=0,Ack=0,Mask=0;
         FGuid Run,Key;
         int32 Map=0,Count=0,Duel=0,Seat=-1,Joined=0,Started=0,Winner=-1,Stage=0;
         float Forward=0,Right=0,Angle=0;
@@ -53,6 +64,7 @@ private:
         FCanister Fuel;
         uint32 BrokenLo=0,BrokenHi=0;
         uint64 Broken() const { return (uint64(BrokenHi)<<32)|BrokenLo; }
+        FRoute Route;
         FRow Rows[Max+Targets];
     };
     struct FSeat
@@ -66,9 +78,27 @@ private:
         float RushLeft=0;
         FVector RushAxis=FVector::ZeroVector;
         uint32 Contacts=0;
+        double DodgeUntil=0,HealUntil=0,HopUntil=0;
+        FVector Launch=FVector::ZeroVector,LandingSpot=FVector::ZeroVector;
         bool PendingCast=false,Menu=false;
         bool Fire=false,Departed=false,Published=false,Confirmed=false,ReadyToPlay=false;
     };
+    bool Expedition=false,ReadyVote=false,DodgeTap=false,KitTap=false,JumpTap=false;
+    FGuid Proof;
+    double PhaseTime=0,NextSave=0;
+    FVector SectorCentre=FVector::ZeroVector;
+    int32 Respawns=0,HostExits=0;
+    bool SavedRestored=false,LeftForTest=false;
+    void StartHop(AFrontierPilot& P,int32 I,FVector Intent);
+    void CampaignStep(AFrontierPilot& P,float Dt);
+    void CampaignInput(AFrontierPilot& P,FPacket& D);
+    bool LocateSector(AFrontierPilot& P,int32 Index);
+    void SetPhase(EPhase Phase);
+    void ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,float Dt);
+    void DrawPads(AFrontierHUD& HUD,AFrontierPilot& P);
+    bool Persist(AFrontierPilot& P,bool Load);
+    bool Remember(AFrontierPilot& P,bool Load);
+    void AuditMission(AFrontierPilot& P);
     FSocket* Socket=nullptr;
     TSharedPtr<FInternetAddr> ServerAddress;
     FPacket World,View;
@@ -114,7 +144,7 @@ private:
     void Close();
     void Send(const FPacket& Data,const FInternetAddr& To);
     void Receive(AFrontierPilot& P);
-    void Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSharedPtr<FInternetAddr> From);
+    void Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSharedPtr<FInternetAddr> From,FGuid PreviousKey={});
     FrontierDeferred::FTicket Ticket(int32 Index) const;
     void Accept(AFrontierPilot& P,const FPacket& Data);
     void Command(AFrontierPilot& P,const FPacket& Data,int32 Index);

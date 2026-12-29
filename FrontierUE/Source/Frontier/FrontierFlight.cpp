@@ -561,7 +561,7 @@ void AFrontierPilot::Fly(APlayerController* PC,float Seconds)
         Deck.bSuppressFire=true;
         FollowFloor(0,W,H);
         SuitRig.Solve(*this,Gait,0,BreathPhase,0,AimPitch,BarrelAngle,PilotGear->Reload,bEyes,false);
-        if (Pickup) PlayCue(bChest?TEXT("open_box"):TEXT("Cleared"));
+        if (Pickup && !bChest) PlayCue(TEXT("Cleared")); // The case has its own sound, synced to the first visible frame.
     }
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_FLIGHT END map=%d pickup=%d skipped=%d elapsed=%.3f view=%d"),
         Shared->MapId,int32(Pickup),int32(Skip),T,int32(Local));

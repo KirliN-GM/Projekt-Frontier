@@ -8,6 +8,7 @@
 struct Item
 {
     int Id=0,ArmorType=-1,Weight=0,Grade=3,Stars=1,RoleMask=0,SideMask=0;
+    int SourceMap=0,BonusSeed=0;
     int Rank=0,Fitting=0,Livery=0,RequiredLevel=1,Type=0;
     bool bFavorite=false,bPending=false;
     int Slot() const { return Type; }
@@ -36,6 +37,16 @@ int main()
             Orders+=2;
         }
     }
+    A=Item{}; B=Item{};
+    A.SourceMap=3; A.BonusSeed=11;
+    B.SourceMap=10; B.BonusSeed=17;
+    assert(Ask(Fuse).Reason==Spare);
+    A.SourceMap=10;
+    assert(Ask(Fuse).Available());
+    A.BonusSeed=B.BonusSeed;
+    assert(Ask(Fuse).Available());
+    B.SourceMap=3;
+    assert(Ask(Fuse).Available());
     A=Item{}; B=Item{};
     const auto Reserved=[](int){ return true; };
     assert(Evaluate(Bag,2,0,Fuse,0,20,100,0,100,false,Reserved).Reason==Spare);

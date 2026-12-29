@@ -1,6 +1,8 @@
 # Project Frontier w Unreal Engine 5.9
 
-**29 grudnia 2026 · Windows i UE 5.9** · [Sterowanie, radio i widok orbitalny](Docs/Orbit-018.md). Następny instalator otrzyma nazwę Builds/Android/ProjectFrontier-0.1.8.apk. Obecny lokalny Frontier.apk zawiera wersję 0.1.7.
+**Android · 0.1.8 · 29 grudnia 2026** · [Sterowanie, radio i widok orbitalny](Docs/Orbit-018.md). Instalator testowy `Builds/Android/ProjectFrontier-0.1.8.apk`. Po każdej zmianie gry wykonujemy próby w UE i przygotowujemy wersjonowaną paczkę na Androida. Gracz wykonuje próby na urządzeniu. Windows pozostaje środowiskiem edycji i testów w UE 5.9.
+
+[Wydanie 0.1.8 i wyniki prób](Docs/QA-018.md) · [Otwarcie skrzyni](Docs/C11-Skrzynia.md) · [Rzadkości i 22 efekty](Docs/Loot-018.md) · [Misja kooperacyjna w UE](Docs/C11-Misja.md) · [Plan prac](Docs/Plan-kooperacji.md)
 
 **25 grudnia 2026** · [Sześć postaci, asysta kierunkowa, przebudowa map 1–15 i wyniki testów](Docs/Roster-25.md)
 
@@ -28,7 +30,7 @@
 
 ## Menu główne
 
-Nazwa nad bohaterem otwiera ekran zmiany klasy. **Graj** pod postacią zaczyna misję solo. Nad podglądem mapy wybierz **PvE**, żeby otworzyć lobby, lub **PvP**, żeby sprawdzić tryb drużynowy. Na Androidzie dostępny jest na razie podgląd nagród PvP. Prototyp meczów działa lokalnie w wersji Windows Development.
+Nazwa nad bohaterem otwiera ekran zmiany klasy. **Graj** pod postacią zaczyna misję solo. Nad podglądem mapy wybierz **PvE**, żeby otworzyć lobby, lub **PvP**, żeby sprawdzić tryb drużynowy. Na Androidzie dostępny jest na razie podgląd nagród PvP. Prototyp meczów działa lokalnie w procesach UE. Każdy pilot wymaga oddzielnego profilu. Do uruchomienia służy Tools/StartLocalPilot.ps1.
 
 Obsługuj menu myszą, dotykiem albo klawiaturą. **Tab** i strzałki przenoszą zaznaczenie, **Enter** zatwierdza. W zakładkach **Backspace** lub **Esc** wraca do ekranu głównego. Na ekranie głównym te klawisze otwierają pytanie o wyjście z gry, a w pauzie wznawiają misję. W edytorze do pauzy używaj **P**, ponieważ **Esc** może zakończyć sesję Play.
 
@@ -118,7 +120,7 @@ Na każdej mapie wykonanie wybranego zadania uruchamia krótki meldunek od osoby
 
 ## Postępy w Unreal Engine
 
-Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuacje i zdobyte skrzynie osobno dla każdej z sześciu klas. Wspólne są kredyty. Pliki `Saved/SaveGames/FrontierCareer_A.sav` i `FrontierCareer_B.sav` zapisują naprzemiennie dwie ostatnie wersje kariery. UE wybiera najnowszy poprawny zapis. Zapis kariery w wersji 2 zawiera również wspólny magazyn, wyposażenie klas i materiały. Odczyt zapisu w wersji 1 dodaje zestaw startowy bez utraty dotychczasowych wyników.
+Profil przechowuje poziom, PD, wykonane cele, zgony, pokonanych bossów, ewakuacje i zdobyte skrzynie osobno dla każdej z sześciu klas. Wspólne są kredyty. Pliki `Saved/SaveGames/FrontierCareer_A.sav` i `FrontierCareer_B.sav` zapisują naprzemiennie dwie ostatnie wersje kariery. UE wybiera najnowszy poprawny zapis. Od wersji 2 zapis zawiera też wspólny magazyn, wyposażenie klas i materiały. Format v6 utrwala mapę pochodzenia i bonusy przedmiotów. Odczyt zapisu w wersji 1 dodaje zestaw startowy bez utraty dotychczasowych wyników.
 
 **Opcjonalny import z Unity** jest dostępny na ekranie **Profil** przed pierwszym zapisem kariery. Jeśli chcesz zachować starą postać z Unity, wykonaj import przed rozpoczęciem misji i zmianą ekwipunku. Szczegóły opisuje [instrukcja eksportera](Tools/UnityExport/README.md). Samo uruchomienie gry nie odczytuje PlayerPrefs.
 
@@ -161,7 +163,7 @@ Do dalszych prac należą m.in. porównanie zachowania AI i animacji w silniku, 
 
 Katalog `FrontierUE` leży obok projektu Unity w `C:\UNITY GRY\Project Frontier\Project Frontier`. Gra korzysta z zasobów we własnym katalogu `Content`. Narzędzia eksportu i porównania danych odczytują sąsiedni katalog `Project Frontier/Assets`.
 
-Lokalna wersja na Windows zawiera moduł `Binaries/Win64/UnrealEditor-Frontier.dll` dla UE 5.9. Potrzebuje zainstalowanego silnika. Wersja do przeniesienia zawiera wcześniejszy podgląd w `Saved/Preview`. Silnik odtworzy pamięć podręczną przy pierwszym uruchomieniu. Przy kolejnych aktualizacjach zachowaj własny katalog `Saved/SaveGames`.
+Projekt na Windows wymaga edytora UE 5.9. Plik `Binaries/Win64/UnrealEditor.modules` wskazuje aktywny moduł edytora. Wersja do przeniesienia zawiera wcześniejszy podgląd w `Saved/Preview`. Silnik odtworzy pamięć podręczną przy pierwszym uruchomieniu. Przy kolejnych aktualizacjach zachowaj własny katalog `Saved/SaveGames`.
 
 W folderze `Docs` znajdziesz plan migracji z 22 grudnia i zrzuty bezpośrednio z gry. Stan opisany w planie pochodzi sprzed prac nad menu. W `MaterialyUE` są też starsze modele GLB, dane oświetlenia i skrypty używane przy tworzeniu prototypów. To archiwum robocze. Narzędzia do bieżącej wersji projektu są w `Tools`.
 

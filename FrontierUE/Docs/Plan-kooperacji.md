@@ -6,29 +6,33 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 1 | Zasady kooperacji PvE | 90% | Działają lokalne lobby, drużyna, punkty odrodzenia, status, kary i osobiste nagrody. Sprawdzono skalę 100/140/170%. Pozostają balans trzech żyć i rzeczywista sesja. |
+| 1 | Zasady kooperacji PvE | 90% | W UE sprawdzono 2 i 3 osoby, gotowość, punkty odrodzenia, osobiste wyniki i karę za wyjście. Pozostają próby z ludźmi oraz sprawdzenie balansu trzech żyć. |
 | 2 | Przebudowa architektury rozgrywki | 96% | Misje 1–15 bez lokalnego kontrolera i prezentacji, kontrola powtórzeń i porównanie przebiegów. Pozostaje rozdzielenie wywołań efektów od obiektów reguł. Wyniki niżej. |
 | 3 | Jeden wspólny świat misji | 96% | Jeden GameState, wspólny wynik, tożsamość każdego pilota i jeden MVP. Pełne przejścia 1–15. Pozostaje zależność wykonania kroku od prowadzącego. |
 | 4 | Identyfikacja wszystkich obiektów | 97% | Klucze, zapis i odczyt, typy przeszkód oraz testy kolizji na 15 mapach. Do rozszerzenia o zgodność po zmianie wersji danych i kontrolę regresji po kolejnych eksportach. |
 | 5 | Walka pod kontrolą serwera | 96% | Tryb gry sprawdza właściciela, broń i polecenia. Wspólna symulacja rozstrzyga trafienia, ruch, zdolności, leczenie i wybuchy. Testy lokalne 1–15. Do sprawdzenia niezależne wejścia klientów i opóźnienia. |
-| 6 | Zapisy kariery i ekwipunku | 96% | Sprawdzono lokalne profile, ponowienia wypłat i apteczek, migrację, konflikt zapisu oraz odzyskanie po restarcie. Trwałe konta sieciowe i powrót do czynnej instancji pozostają w C. |
+| 6 | Zapisy kariery i ekwipunku | 96% | Format v6 zachowuje pochodzenie sprzętu i bonusy. Przeszły migracja, ponowienie transakcji po restarcie i test jednej wypłaty na profil. Pozostaje przypisanie do trwałego konta w usłudze online. |
 
 ## B · Balans i urządzenia
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 7 | Kompleksowy balans sześciu klas | 95% | W UE 90/90 pełnych tras, 18/18 dodatkowych prób z gorszym celowaniem i 80 szarż Tytana w głównej serii. Sparowane próby z wyposażeniem i apteczkami potwierdziły role. Pozostaje weryfikacja z ludźmi, m.in. składy bez wsparcia i dominacja Tarana w zwarciu. |
+| 7 | Kompleksowy balans sześciu klas | 95% | Dotychczasowe 90/90 pełnych tras, 18/18 prób gorszego celowania i testy ról poprzedzają nowy system bonusów. Powtórzyć je z różnymi zestawami wyposażenia, zwłaszcza dla klas wsparcia i Tarana. |
 | 8 | Optymalizacja mobilna | 60% | Zmniejszono koszt animacji. W 12 przebiegach Windows zmierzono czasy klatek, CPU, GPU, pamięć i zapis. Nadal brakuje 20-minutowych sesji na słabszym i mocniejszym Androidzie, temperatury, zużycia energii i profilowania zacięć na urządzeniach. |
 
 ## C · Multiplayer
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 9 | Prototyp sieci na mapach 1–15 | 95% | Windows na jednym PC. Gospodarz i klient oraz oddzielny serwer z trzema, sześcioma lub dziesięcioma klientami. Ruch, korekty, obserwacja i osobiste rozliczenia. Brakuje długiej sesji z ręcznym sterowaniem i testu przerwania procesu serwera. |
-| 10 | Wspólna walka i umiejętności drużynowe | 92% | [47 zgodnych wyników](C10-Pojedynek.md) na lokalnym serwerze Windows. Obustronny ostrzał w 1v1, PvE dla dwóch i trzech osób na mapach 1–15, 3v3 i 5v5 na mapie 4. Pozostają ruchome pociski AI, próby z ludźmi i pełna wytrzymałość na dalszych mapach. |
-| 11 | Pełna misja kooperacyjna | 15% | Działają przejścia między mapami i trwałe rozliczenia lokalne. Do wykonania pełna misja przez sieć, powrót po awarii i przenoszenie całego stanu świata. |
+| 9 | Prototyp sieci na mapach 1–15 | 95% | Procesy UE na jednym komputerze. Na mapach 1–15 sprawdzono synchronizację oraz obserwację. C11 dodaje odtworzenie serwera po przerwie. Pozostaje długa próba sterowania przez ludzi. |
+| 10 | Wspólna walka i umiejętności drużynowe | 92% | [47 zgodnych wyników](C10-Pojedynek.md) oraz pełna walka z bossem na mapie 1 w duecie i trójce w C11. Pozostają ruchome pociski AI, pełna wytrzymałość na dalszych mapach i wyposażenie kariery w sieci. |
+| 11 | Pełna misja kooperacyjna | 95% | [Próby w UE](C11-Misja.md) z dwiema i trzema osobami. Mapy 1–15, gotowość, terminale, windy, odrodzenia, powrót klienta, utrata gospodarza, ponowne uruchomienie serwera i odbiór skrzyni. Do sprawdzenia pełna obsługa przez ludzi od wyboru klasy do powrotu do menu. |
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## 29.12.2026 · C11 i skrzynie w 0.1.8
+
+[Raport testów i paczki](QA-018.md). Ocena C11 dotyczy lokalnej sesji w oddzielnych procesach UE. Automaty poruszają się na rzeczywistej geometrii misji. Pełne parametry walki sprawdzono na mapie 1. Przejścia 1–15 służą do kontroli przebiegu misji z przyspieszoną walką. W kolejnym etapie zmierzymy jakość połączenia. C12 oraz C13 pozostają poza tym wynikiem.
 
 ## 29.12.2026 · A5, A6 i B8 · sterowanie i widok orbitalny
 

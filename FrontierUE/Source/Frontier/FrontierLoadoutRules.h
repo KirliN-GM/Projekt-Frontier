@@ -60,17 +60,15 @@ constexpr int Bonus(int Maximum, int Threat)
 {
     return (Maximum * Threat + (12 + Threat)/2) / (12 + Threat);
 }
-constexpr int Tier(int Roll, int Map, int Level, int Threat)
+// Only combat threat changes these weights. Levels still gate *equipping*.
+constexpr int Tier(int Roll, int /*Map*/, int /*Level*/, int Threat)
 {
-    if (Map < 4) return 1;
     if (Roll < 2500 - Bonus(1500,Threat)) return 0;
-    const int FirstMap[] = {4,1,7,10,13,18};
     const int Weights[] = {0,0,1300,500,170,30};
     const int Increases[] = {0,0,1000,700,330,90};
     int Top = 10000;
     for (int G=5; G>=2; --G)
     {
-        if (Map < FirstMap[G] || Level < Levels[G]) continue;
         Top -= Weights[G] + Bonus(Increases[G],Threat);
         if (Roll >= Top) return G;
     }

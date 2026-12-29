@@ -81,6 +81,83 @@ void AFrontierPilot::InspectDeck()
         return;
     }
     if (!Check(Preferences && bReady && !Shared->bShip && !Deck.bSaveError, TEXT("startup or save failed"))) return;
+#if WITH_DEV_AUTOMATION_TESTS
+    // Isolated QA profile. Only change the in-memory preview copy and never save it.
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDropQA")) && FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest")))
+    {
+        MenuHold=0;
+        if(MenuFrame==6) Click(A::Stash);
+        if(MenuFrame==8)
+        {
+            if(!Check(Deck.Page==P::Stash && Career && Career->Items.IsValidIndex(Deck.Item),TEXT("roll preview"))) return;
+            Career=DuplicateObject<UFrontierCareer>(Career.Get(),this);
+            auto& Item=Career->Items[Deck.Item];
+            Item.Grade=5;
+            Item.SourceMap=10;
+            Item.BonusSeed=7263;
+            Preferences->bEnglish=false;
+        }
+        if(MenuFrame==17) Preferences->bEnglish=true;
+        if(MenuFrame==14 || MenuFrame==22)
+        {
+            if(!Check(Career && Career->Items.IsValidIndex(Deck.Item) && Career->Items[Deck.Item].BonusCount()==4,TEXT("four visible bonuses"))) return;
+            FScreenshotRequest::RequestScreenshot(Preferences->bEnglish?TEXT("Drop-EN.png"):TEXT("Drop-PL.png"),false,false);
+            if(MenuFrame==22) { UE_LOG(LogTemp,Display,TEXT("FRONTIER_DROP_QA PASS")); MenuFrame=-1; }
+        }
+        return;
+    }
+#endif
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierChestQA")))
+    {
+        MenuHold=0;
+        if(MenuFrame<5) return;
+        const bool Video=FParse::Param(FCommandLine::Get(),TEXT("FrontierChestVideo"));
+        const int Tier=Video?5:FMath::Min(5,(MenuFrame-5)/47);
+        const int Frame=MenuFrame-5-(Video?0:Tier*47);
+        if(MenuFrame==5)
+        {
+            if(!Check(Career && Career->GetItems().Num()>=3 && !Shared->bCleared,TEXT("chest fixtures"))) return;
+            SetDeckOpen(false);
+            Preferences->bMuted=false;
+            Preferences->EffectsLevel=87;
+            Shared->bCleared=bChest=true;
+            OutcomeFirst=0;
+            SumXP=1750; SumCredits=2360; SumMats=14; SumPremium=3; SumSmall=5; SumLarge=2;
+            Shared->Debrief.ActiveSeconds=486.3; Shared->Debrief.Shots=1249; Shared->Debrief.Enemies=64;
+            Shared->Debrief.bSide=true;
+        }
+        if(Frame==0)
+        {
+            Preferences->bEnglish=Tier%2==0;
+            TArray<FFrontierItem> Sample;
+            for(int32 I=0;I<3;++I)
+            {
+                auto& Item=Sample.Add_GetRef(Career->GetItems()[I]);
+                Item.Grade=Tier;
+                Item.SourceMap=Shared->MapId;
+                Item.BonusSeed=7263+I;
+                Item.bPending=I==1;
+            }
+            Shared->Debrief.Snapshot(Sample,0);
+        }
+        OutcomeAge=Frame>=44 && Tier<5?2.f:Frame/30.f;
+        if(!Check(!Deck.bOpen && Shared->bCleared && Shared->Debrief.Gear.Num()==3 &&
+            Shared->Debrief.Gear[0].Grade==Tier,TEXT("chest sequence"))) return;
+        if(Video || Frame==7 || Frame==29 || Frame==42 || Frame==(Tier==5?61:46))
+        {
+            const FString Photo=Video?FString::Printf(TEXT("Cargo-%03d.png"),Frame):
+                FString::Printf(TEXT("Chest-%d-%02d.png"),Tier,Frame);
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_CHEST_QA tier=%d seconds=%.3f frame=%s"),Tier,OutcomeAge,*Photo);
+            FScreenshotRequest::RequestScreenshot(Photo,false,false);
+        }
+        if(Tier==5 && Frame==(Video?74:64))
+        {
+            if(Video) { UE_LOG(LogTemp,Display,TEXT("FRONTIER_CHEST_VIDEO PASS 75 frames at 30 Hz, presentation only")); }
+            else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_CHEST_QA PASS 6 tiers, 24 screenshot requests, presentation only")); }
+            MenuFrame=-1;
+        }
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDialogueProbe")))
     {
         if(MenuFrame==3) Click(A::Options);

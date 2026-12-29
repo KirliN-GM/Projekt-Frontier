@@ -21,7 +21,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
     Text(Desk.FromPvP?TEXT("PvP"):Prototype?L(TEXT("GRA LOKALNA"),TEXT("LOCAL MATCH")):
         L(TEXT("KOOPERACJA"),TEXT("CO-OP")),38,29,270,24,White);
     Text(Desk.FromPvP && !Prototype?L(TEXT("PODGLĄD NAGRÓD"),TEXT("REWARD PREVIEW")):
-        Prototype?L(TEXT("PROTOTYP   /   WINDOWS"),TEXT("PROTOTYPE   /   WINDOWS")):
+        Prototype?L(TEXT("PROTOTYP   /   UE"),TEXT("PROTOTYPE   /   UE")):
         L(TEXT("PvE    /    LOKALNIE  +  SI"),TEXT("PvE    /    LOCAL  +  AI")),40,59,260,14,Aqua);
     Text(L(TEXT("TWÓJ PILOT"),TEXT("YOUR PILOT")),326,39,140,14,Ice);
     Text(Callsign(Who),479,39,350,20,White);
@@ -73,9 +73,9 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         }
         Button(A::CrewLoot,L(TEXT("NAGRODY  /  PVP"),TEXT("REWARDS  /  PVP")),36,728,284,60);
 #if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
-        if(!Current.Id && !Rules.Ban(Who) && !FrontierMobile::Enabled())
-            Button(A::CrewNet,L(TEXT("PvE  /  PvP     ·     PROTOTYP NA JEDNYM PC"),
-                TEXT("PvE  /  PvP     ·     SINGLE-PC PROTOTYPE")),340,728,502,60);
+        if(!Current.Id && !Rules.Ban(Who) && (!FrontierMobile::Enabled() || FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))))
+            Button(A::CrewNet,L(TEXT("PvE  /  PvP     ·     TEST LOKALNY UE"),
+                TEXT("PvE  /  PvP     ·     LOCAL UE TEST")),340,728,502,60);
 #endif
         if(Rules.Ban(Who)) Text(L(TEXT("Blokada dołączenia   "),TEXT("Rejoin in "))+FString::FromInt(Rules.Ban(Who))+TEXT(" s"),930,758,465,22,Gold,1);
         else if(!Current.Id) Button(A::CrewNew,L(TEXT("UTWÓRZ LOBBY"),TEXT("CREATE LOBBY")),1062,723,340,64,true);
@@ -102,27 +102,30 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
             Button(A::CrewChannel,FString::FromInt(N),68+(N-1)*94,500,83,60,false,Pilot.Channel==N,N);
         Text(L(TEXT("Każdy gracz wybiera ten sam tryb, mapę i kanał."),
             TEXT("All players must select the same match type, map and channel.")),68,618,741,18,White,0,false);
-        Text(L(TEXT("JEDEN KOMPUTER"),TEXT("ONE COMPUTER")),905,158,460,22,Gold);
+        Text(L(TEXT("TEST LOKALNY UE"),TEXT("LOCAL UE TEST")),905,158,460,22,Gold);
         const bool SoloDuel=Pilot.LinkFormat==FrontierLocal::Duel;
         Text(SoloDuel?L(TEXT("Pojedynek 1v1. Po trzy życia."),TEXT("1v1 duel. Three lives each.")):
-            !FrontierLocal::Versus(Pilot.LinkFormat)?L(TEXT("3 fale i boss wybranej mapy."),TEXT("3 waves and the sector boss.")):
+            !FrontierLocal::Versus(Pilot.LinkFormat)?L(TEXT("3 etapy, terminale i boss mapy."),TEXT("3 stages, terminals and the sector boss.")):
             L(TEXT("Potyczka drużynowa. Trzy życia."),TEXT("Team battle. Three lives.")),905,210,460,18,White,0,false);
-        Text(L(TEXT("Uruchom grę osobno dla każdego gracza."),TEXT("Launch one game process per player.")),905,250,460,17,White,0,false);
+        Text(L(TEXT("Każdy gracz uruchamia własną sesję UE."),TEXT("Run one UE session per player.")),905,250,460,17,White,0,false);
         Text(L(TEXT("Każdy potrzebuje własnego profilu."),TEXT("Each player needs a separate profile.")),905,284,460,17,White,0,false);
         Text(L(TEXT("Założyciel uruchamia serwer w tle."),TEXT("The host starts a background server.")),905,318,460,17,White,0,false);
         Box(905,360,464,1,Edge);
         Text(L(TEXT("STEROWANIE"),TEXT("CONTROLS")),905,406,460,17,Ice);
+        const bool Touch=FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"));
+        const TCHAR* TouchKeys[]={TEXT("01"),TEXT("02"),EN?TEXT("FIRE / SKILL"):TEXT("OGIEŃ / MOC"),TEXT("II")};
         const TCHAR* Keys[]={TEXT("WASD"),TEXT("Q  /  E"),EN?TEXT("SPACE / C"):TEXT("SPACJA / C"),TEXT("ESC")};
         const TCHAR* PLControls[]={TEXT("Ruch"),TEXT("Obrót / zmiana obserwowanego"),TEXT("Strzał / zdolność klasowa"),TEXT("Status i wyjście  ·  gra trwa")};
         const TCHAR* ENControls[]={TEXT("Move"),TEXT("Turn / switch teammate"),TEXT("Fire / class ability"),TEXT("Status and exit  ·  game stays live")};
         for(int32 N=0;N<4;++N)
         {
-            Text(Keys[N],905,458+N*53,108,16,Aqua);
-            Text(SoloDuel && N==1?L(TEXT("Obrót"),TEXT("Turn")):EN?ENControls[N]:PLControls[N],1022,458+N*53,347,16,White,0,false);
+            Text(Touch?TouchKeys[N]:Keys[N],905,458+N*53,108,16,Aqua);
+            Text(Touch && N<2?((N==0)!=Pilot.bSwap?L(TEXT("Lewy drążek"),TEXT("Left stick")):L(TEXT("Prawy drążek"),TEXT("Right stick")))+FString(TEXT("  /  "))+(N==0?L(TEXT("Ruch"),TEXT("Move")):L(TEXT("Obrót"),TEXT("Turn"))):
+                SoloDuel && N==1?L(TEXT("Obrót"),TEXT("Turn")):EN?ENControls[N]:PLControls[N],1022,458+N*53,347,16,White,0,false);
         }
         const bool Ready=!Current.Id && !Rules.Ban(Who) && Data.Classes.IsValidIndex(D.Role);
         Button(Ready?A::CrewConnect:A::None,L(TEXT("UTWÓRZ MECZ"),TEXT("CREATE MATCH")),36,728,385,60,Ready,false,1);
-        Button(Ready?A::CrewConnect:A::None,L(TEXT("DOŁĄCZ"),TEXT("JOIN MATCH")),441,728,401,60,false,false,0);
+        Button(Ready?A::CrewConnect:A::None,L(TEXT("DOŁĄCZ / WRÓĆ"),TEXT("JOIN / RECONNECT")),441,728,401,60,false,false,0);
     }
 #endif
     else if(Page==V::Create || Page==V::Pin)
@@ -236,8 +239,8 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         }
         if(Desk.FromPvP)
         {
-            Text(L(TEXT("Mecze 1v1, 3v3 i 5v5 są dostępne w testowej wersji Windows na jednym PC."),
-                TEXT("1v1, 3v3 and 5v5 matches are available in the Windows test build on a single PC.")),81,635,1281,18,Gold,.5f);
+            Text(L(TEXT("Mecze 1v1, 3v3 i 5v5 są dostępne w teście lokalnym w UE."),
+                TEXT("1v1, 3v3 and 5v5 matches are available in the local UE test.")),81,635,1281,18,Gold,.5f);
         }
         Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,667,1281,17,Ice,.5f);
     }

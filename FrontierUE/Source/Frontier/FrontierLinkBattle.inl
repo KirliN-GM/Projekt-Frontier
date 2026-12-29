@@ -52,7 +52,7 @@ void FFrontierLink::Wave(AFrontierPilot& P,bool Boss)
     if(!Boss) ++World.Stage;
     World.FinalBoss=Boss;
     if(Trial && Boss) for(int32 I=0;I<World.Count;++I) Seats[I].Fire=false;
-    const auto Centre=P.Campaign.Spawn;
+    const auto Centre=Expedition?SectorCentre:P.Campaign.Spawn;
     const double Heading=FMath::DegreesToRadians(double(FrontierMissions::LandingYaw(World.Map,false)));
     // A compact encounter at the drop site. Prefer walkable positions visible
     // from every seat. Never move a target through a bulkhead to solve occlusion.
@@ -92,7 +92,7 @@ void FFrontierLink::Wave(AFrontierPilot& P,bool Boss)
         }
         return Found;
     };
-    if(World.Stage==1 && !Boss)
+    if(!Expedition && World.Stage==1 && !Boss)
     {
         const auto& TankSpec=FrontierWeather::Specs[0];
         const FVector Site=Post(Heading+.86,TankSpec.Radius+160.,0,true);
@@ -258,7 +258,21 @@ void FFrontierLink::Engage(AFrontierPilot& P,float Dt)
         if(R.HP<=0 && R.Lives && R.Online && Now>=S.Respawn)
         {
             R.HP=K.HP; R.Place(S.Origin);
+            if(Expedition)
+            {
+                ++Respawns;
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 RESPAWN seat=%d stage=%d lives=%d"),I,World.Stage,R.Lives);
+            }
             R.Ammo=uint16(K.Capacity); R.Reload=0; S.Delay=.15f;
+        }
+        if(Expedition && S.HopUntil>0)
+        {
+            const double T=FMath::Clamp(1.-(S.HopUntil-Now)/FFrontierMotion::JumpSeconds,0.,1.);
+            World.Route.Hop[I]=uint8(T*255.);
+            R.Place(FMath::Lerp(S.Launch,S.LandingSpot,T));
+            S.PendingCast=false;
+            if(T<1.) continue;
+            S.HopUntil=0; World.Route.Hop[I]=0;
         }
         if(!FrontierLinked::Live(R) || Now-S.Last>.30 || S.Menu)
         {
@@ -278,7 +292,11 @@ void FFrontierLink::Engage(AFrontierPilot& P,float Dt)
             Casters|=1u<<I;
         }
         S.PendingCast=false;
-        if(S.RushLeft<=0) R.Place(Walk(P,World,R,R.At(),S.Motion,Dt));
+        if(S.RushLeft<=0)
+        {
+            const float Boost=Expedition && S.DodgeUntil>Now+1.45 ? 2.4f : 1.f;
+            R.Place(Walk(P,World,R,R.At(),S.Motion,Dt*Boost));
+        }
     }
     ProjectFields(P,Dt);
     Rush(P,Dt);

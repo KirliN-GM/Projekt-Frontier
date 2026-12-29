@@ -201,6 +201,15 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
         FrontierDeck::DrawCaption(Canvas,Line,FVector2D(C+X*S,Y*S),Width*S,17*S,Color,.5f);
     };
     const FLinearColor Accent=R.PowerLeft>0?Mint:R.PowerCooldown>0?Gold:Sky;
+    const bool Touch=FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"));
+    if(Touch)
+    {
+        HUD.DrawRect(Ink,C-136*S,510*S,272*S,76*S);
+        Text(0,529,249,FString::Printf(TEXT("%s   %.1f s"),*(EN?Kit.AbilityEN:Kit.Ability),
+            R.PowerLeft>0?R.PowerLeft:R.PowerCooldown),Accent);
+    }
+    else
+    {
     HUD.DrawRect(Ink,C+380*S,620*S,234*S,68*S);
     HUD.DrawRect(Accent,C+380*S,620*S,234*S*FMath::Clamp(R.PowerLeft>0?R.PowerLeft/Kit.Duration:1-R.PowerCooldown/Kit.Cooldown,0.f,1.f),4*S);
     Text(497,642,218,FString::Printf(TEXT("C   /   %s"),*(EN?Kit.AbilityEN:Kit.Ability)),Accent);
@@ -208,7 +217,8 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
         R.PowerLeft>0?(EN?TEXT("ACTIVE"):TEXT("AKTYWNA")):(EN?TEXT("COOLDOWN"):TEXT("ODNOWA")),
         R.PowerLeft>0?R.PowerLeft:R.PowerCooldown):(EN?TEXT("READY"):TEXT("GOTOWA")),Paper);
     HUD.DrawRect(Ink,C-136*S,650*S,272*S,38*S);
-    Text(0,669,249,R.Reload>0?FString::Printf(TEXT("%s   %.1f s"),EN?TEXT("RELOAD"):TEXT("PRZEŁADOWANIE"),R.Reload):
+    }
+    Text(0,Touch?562:669,249,R.Reload>0?FString::Printf(TEXT("%s   %.1f s"),EN?TEXT("RELOAD"):TEXT("PRZEŁADOWANIE"),R.Reload):
         FString::Printf(TEXT("%s    %d / %d"),*Kit.Weapon,int32(R.Ammo),Kit.Capacity),Paper);
     if(R.Effects&FrontierLinked::Care) Text(-503,614,240,EN?TEXT("+  HEALING"):TEXT("+  LECZENIE"),Mint);
     if(R.Effects&FrontierLinked::Drone) Text(-503,640,240,EN?TEXT("DRONE   /   -25%"):TEXT("DRON   /   -25%"),Sky);

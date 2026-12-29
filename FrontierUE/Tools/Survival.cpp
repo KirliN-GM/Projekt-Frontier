@@ -303,7 +303,27 @@ struct Career
         {
             colony.Credits+=100+rng.pick(901);
             if(rng.pick(100)<5) rng.pick(5);
-            r.grade=FrontierStash::Tier(rng.pick(10000),m.id,level,threat);
+            // This archived, paired A/B benchmark reproduces the old Unity
+            // loot gates in *both* arms. Never use it to predict v6 loot.
+            const int roll=rng.pick(10000);
+            r.grade=1;
+            if (m.id>=4)
+            {
+                if (roll < 2500-FrontierStash::Bonus(1500,threat)) r.grade=0;
+                else
+                {
+                    constexpr int first[]={4,1,7,10,13,18};
+                    constexpr int weight[]={0,0,1300,500,170,30};
+                    constexpr int more[]={0,0,1000,700,330,90};
+                    int top=10000;
+                    for (int g=5;g>=2;--g)
+                    {
+                        if (m.id<first[g] || level<FrontierStash::Levels[g]) continue;
+                        top-=weight[g]+FrontierStash::Bonus(more[g],threat);
+                        if (roll>=top) { r.grade=g; break; }
+                    }
+                }
+            }
             const int bonus=FrontierStash::Bonus(15,threat);
             if(rng.pick(100)<40+bonus)
             {

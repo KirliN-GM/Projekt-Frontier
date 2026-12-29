@@ -15,7 +15,8 @@ bool FFrontierRecurringTest::RunTest(const FString&)
     using C=UFrontierCareer;
     const auto FreshCopy=[](const FFrontierItem& A,const FFrontierItem& B)
     {
-        return A.InstanceId!=B.InstanceId && !B.InstanceId.IsEmpty() && A.Id==B.Id &&
+        return A.SourceMap==B.SourceMap && A.BonusSeed==B.BonusSeed &&
+            A.InstanceId!=B.InstanceId && !B.InstanceId.IsEmpty() && A.Id==B.Id &&
             A.Grade==B.Grade && A.Stars==B.Stars && A.ArmorType==B.ArmorType &&
             A.Weight==B.Weight && A.RequiredLevel==B.RequiredLevel && A.Livery==B.Livery &&
             !B.RoleMask && !B.SideMask && !B.Rank && !B.Fitting && !B.bFavorite;
@@ -62,6 +63,8 @@ bool FFrontierRecurringTest::RunTest(const FString&)
                 !Save->MapReward(Map,Solo) && Save->Settle(Owner,R,{0,0},Solo)==EClaim::Granted &&
                 Save->MapReward(Map,Solo) && TotalXP(Save->ForRole(R.Role))==FirstXP+R.XP)) return false;
             const FFrontierMapReward Snapshot=*Save->MapReward(Map,Solo);
+            if (!TestTrue(TEXT("First PvE chest freezes map and seed"),
+                Snapshot.SourceMap==Map && Snapshot.BonusSeed!=0)) return false;
             const auto SecondIndex=Save->Items.Num();
             const auto SecondCredits=Save->Credits;
             const auto SecondPremium=Save->Premium;
@@ -98,6 +101,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
             }
             for (int32 I=0;I<Snapshot.Models.Num();++I)
                 if (!TestTrue(TEXT("Equipment matches the original with a new serial"),
+                    Save->Items[FirstIndex+I].SourceMap==Map &&
                     FreshCopy(Save->Items[FirstIndex+I],Save->Items[SecondIndex+I]))) return false;
         }
         for (int32 Size:{1,3,5})
@@ -106,6 +110,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
             const int32 Variant=(Map+Size)%PvPCount;
             if (!TestTrue(TEXT("PvP team sizes maintain independent exclusive chests"),
                 Save->SettlePvPMap(Owner,Run,1,Variant,true,Map,Size)==EClaim::Granted &&
+                Save->Items.Last().SourceMap==Map &&
                 Save->Items.Last().Id==PvPId(Variant,FrontierStash::ArmorWeights[1]) &&
                 Save->SettlePvPMap(Owner,Run,2,0,true,Map,Size==1?3:8-Size)==EClaim::AlreadyClaimed)) return false;
             const auto Original=Save->Items.Last();
@@ -118,6 +123,9 @@ bool FFrontierRecurringTest::RunTest(const FString&)
         Save->FirstRewards.Num()==5*FrontierMissions::Last &&
         Save->PaidMatches.Num()==10*FrontierMissions::Last && Save->Valid())) return false;
     auto& Corrupt=Save->FirstRewards.FindChecked(C::RewardSlot(1,C::ERewardMode::Solo));
+    Corrupt.SourceMap=2;
+    if (!TestFalse(TEXT("Reject a chest scaled for a different map"),Save->Valid())) return false;
+    Corrupt.SourceMap=1;
     Corrupt.Models={PvPId(1,1)};
     Corrupt.Grade=PvPGrade;
     if (!TestFalse(TEXT("Reject a PvP item injected into a PvE chest"),Save->Valid())) return false;

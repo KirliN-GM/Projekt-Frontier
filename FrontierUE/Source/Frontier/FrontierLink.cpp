@@ -1,4 +1,7 @@
 #include "FrontierLink.h"
+#include "FrontierFlight.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
 #include "FrontierAbility.h"
 #include "FrontierBalance.h"
 #include "FrontierCoopStages.h"
@@ -81,8 +84,8 @@ bool FFrontierLink::Open(AFrontierPilot& P,bool Create)
     const int32 Port=27890+P.Channel;
     const FString Map=P.Lobby.Map==1?TEXT("/Game/Maps/MapOne"):TEXT("/Game/Maps/RedArsenal");
     if(!FrontierLocal::Allowed(P.LinkFormat,P.Lobby.FromPvP)) return false;
-    const FString Args=FString::Printf(TEXT("Mission=%d?Party=%d?Duel=%d?Port=%d?Pilot=%d"),
-        P.Lobby.Map,FrontierLocal::Players(P.LinkFormat),int32(P.LinkFormat==FrontierLocal::Duel),Port,P.Deck.Role);
+    const FString Args=FString::Printf(TEXT("Mission=%d?Party=%d?Duel=%d?Port=%d?Pilot=%d?Campaign=%d"),
+        P.Lobby.Map,FrontierLocal::Players(P.LinkFormat),int32(P.LinkFormat==FrontierLocal::Duel),Port,P.Deck.Role,int32(!P.Lobby.FromPvP));
     if(Create)
     {
         // The player can leave after elimination without shutting down the authority.
@@ -101,8 +104,11 @@ bool FFrontierLink::Open(AFrontierPilot& P,bool Create)
         Check.Authority=true;
         if(!Check.StartSocket(Port)) return false;
         Check.Close();
-        const FString Cmd=FString::Printf(TEXT("%s?%s?Link=Server -nullrhi -NoSound -nosplash -unattended -NoAnalytics -NoEpicPortal -NoEOS -NoOnlineSubsystem -DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol -ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True -ExecCmds=\"t.MaxFPS 40\" -UserDir=\"%s\" -FrontierMailbox=\"%s\""),
+        FString Cmd=FString::Printf(TEXT("%s?%s?Link=Server -nullrhi -NoSound -nosplash -unattended -NoAnalytics -NoEpicPortal -NoEOS -NoOnlineSubsystem -DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol,AIAssistant,LauncherChunkInstaller,Sentry -NoCrashDialog -NoCrashReportClient -NoSendAnalytics -NoZen -NoSharedDDC -NoAutoSDK -NoTurnkey -NoRemoteShaderCompile -Multiprocess -NoUBA -NoXGE -corelimit=3 -DDC=(EnginePak=InstalledEnginePak,Local) -ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True,[Zen]:AutoLaunch=False,[CrashReportClient]:bSendLogFile=False,[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bSendUnattendedBugReports=False -ExecCmds=\"t.MaxFPS 40\" -UserDir=\"%s\" -FrontierMailbox=\"%s\""),
             *Map,*Args,*(Folder/FString::Printf(TEXT("LocalServer%d"),Port)),*Mailbox);
+#if WITH_EDITOR
+        Cmd=FString::Printf(TEXT("\"%s\" %s -game -NoP4"),*FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()),*Cmd);
+#endif
         FProcHandle Process=FPlatformProcess::CreateProc(FPlatformProcess::ExecutablePath(),*Cmd,true,true,true,nullptr,0,nullptr,nullptr);
         if(!Process.IsValid()) return false;
         FPlatformProcess::CloseProc(Process);
@@ -179,6 +185,9 @@ bool FFrontierLink::Boot(AFrontierPilot& P)
     { L.Fail(TEXT("Invalid duel format")); return true; }
     L.World.Duel=int32(DuelOption==TEXT("1"));
     L.World.Map=P.Shared->MapId;
+    L.Expedition=!L.PvP() && FString(URL.GetOption(TEXT("Campaign="),TEXT("0")))==TEXT("1");
+    L.World.Route.Campaign=L.Expedition;
+    L.SectorCentre=P.Campaign.Spawn;
     L.SideName=Side;
     L.Port=FCString::Atoi(URL.GetOption(TEXT("Port="),TEXT("0")));
     if(L.Probe)
@@ -211,6 +220,7 @@ bool FFrontierLink::Boot(AFrontierPilot& P)
     if(!L.StartSocket(L.Port))
     { L.Fail(TEXT("Local port unavailable")); return true; }
     P.Shared->WorldFx.PrepareObjects(P);
+    P.Deck.bOpen=false;
     P.GetCharacterMovement()->DisableMovement();
     P.SetActorEnableCollision(false);
     // Hide the local suit only. Enemy meshes use the pilot as their component owner.
@@ -232,9 +242,12 @@ bool FFrontierLink::Boot(AFrontierPilot& P)
     {
         if(L.IsDuel() && !L.DuelSpawns(P)) { L.Fail(TEXT("No valid duel positions")); return true; }
         L.World.Run=FGuid::NewGuid();
+        if(L.Expedition && FString(URL.GetOption(TEXT("Restore="),TEXT("0")))==TEXT("1") && !L.Persist(P,true))
+        { L.Fail(TEXT("Invalid campaign checkpoint")); return true; }
         if(!L.Headless) L.Register(P,P.Career->OwnerId(),P.RoleIndex,nullptr);
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK READY map=%d party=%d server=%d"),L.World.Map,Count,int32(L.Headless));
     }
+    else if(L.Expedition) L.Remember(P,true);
     return true;
 #else
     return false;
@@ -278,14 +291,28 @@ bool FFrontierLink::DuelSpawns(AFrontierPilot& P)
     return false;
 }
 
-void FFrontierLink::Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSharedPtr<FInternetAddr> From)
+void FFrontierLink::Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSharedPtr<FInternetAddr> From,FGuid PreviousKey)
 {
     if(!Owner.IsValid() || !P.Campaign.Classes.IsValidIndex(Role)) return;
     for(int32 I=0;I<World.Joined;++I)
     {
-        if(From && Seats[I].Address && *Seats[I].Address==*From) return;
-        if(Seats[I].Owner==Owner)
+        auto& S=Seats[I];
+        if(From && S.Address && *S.Address==*From && (!Expedition || S.Owner!=Owner || PreviousKey!=S.Key)) return;
+        if(S.Owner==Owner)
         {
+            // Possessing a public pilot ID never suffices to take control of a seat.
+            if(Expedition && From && !S.Departed && !S.Confirmed && S.Key==PreviousKey &&
+               PreviousKey.IsValid() && Now-S.Last<=30. && Role==World.Rows[I].Role)
+            {
+                if(!S.Address || !(*S.Address==*From))
+                {
+                    S.Address=From; S.Last=Now; S.Fire=S.PendingCast=false;
+                    S.Motion=FVector::ZeroVector; S.Ack=S.Cast=0;
+                    World.Route.Resumed|=uint8(1u<<I);
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 REJOIN seat=%d stage=%d lives=%d"),I,World.Stage,World.Rows[I].Lives);
+                }
+                return;
+            }
             if(From) { FPacket Denied; Denied.Op=Busy; Send(Denied,*From); }
             return;
         }
@@ -333,7 +360,12 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
        !FMath::IsFinite(D.Forward) || !FMath::IsFinite(D.Right) || !FMath::IsFinite(D.Angle) ||
        FMath::Abs(D.Angle)>360.f || FMath::Abs(D.Forward)>1.f || FMath::Abs(D.Right)>1.f)
     { ++Rejected; return; }
-    S.Ack=D.Sequence; S.Last=Now; S.ReadyToPlay=true;
+    S.Ack=D.Sequence; S.Last=Now;
+    if(!Expedition || (D.Op==Input && D.Route.ReadyMask==1))
+    {
+        S.ReadyToPlay=true;
+        if(Expedition) World.Route.ReadyMask|=uint8(1u<<I);
+    }
     if(D.Op==Confirm && Finish)
     {
         S.Confirmed=true;
@@ -358,7 +390,13 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
             }
             Fail(TEXT("Room closed before start")); return;
         }
+        if(S.Departed) return;
         R.Online=0; S.Departed=true;
+        if(Expedition)
+        {
+            if(I==0) ++HostExits;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 EXIT seat=%d lives=%d"),I,R.Lives);
+        }
         if(R.Lives>0) R.HP=0; // Forfeits do not become three deaths.
         return;
     }
@@ -371,6 +409,20 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
         S.Motion=FVector::ZeroVector; S.Fire=S.PendingCast=false;
         return;
     }
+    if(Expedition)
+    {
+        if(World.Route.Phase==Landing || World.Route.Phase>=Extraction ||
+           (World.Route.Phase==Transit && (World.Route.TransitMask&(1u<<I)))) return;
+        if((D.Route.Actions&1) && Now>=S.DodgeUntil) S.DodgeUntil=Now+1.7;
+        if((D.Route.Actions&2) && World.Route.Kits[I] && Now>=S.HealUntil && R.HP<P.BaseClasses[R.Role].HP)
+        {
+            --World.Route.Kits[I];
+            const float Life=P.BaseClasses[R.Role].HP;
+            R.HP=FMath::Min(Life,R.HP+Life*.5f); S.HealUntil=Now+2.;
+        }
+        if((D.Route.Actions&4) && Now>=S.HopUntil && S.RushLeft<=0)
+            StartHop(P,I,FVector(D.Forward,D.Right,0));
+    }
     S.PendingCast|=Pressed;
     S.Motion=FVector(D.Forward,D.Right,0).GetClampedToMaxSize(1.);
     R.Yaw=FRotator::NormalizeAxis(D.Angle);
@@ -379,6 +431,8 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
 
 void FFrontierLink::Accept(AFrontierPilot& P,const FPacket& D)
 {
+    if(D.Route.Campaign!=uint8(Expedition) || D.Route.Phase>Summary || !(D.Route.Progress>=0 && D.Route.Progress<=1) ||
+       D.Route.Goal().ContainsNaN() || D.Route.Goal().GetAbsMax()>1.e7) return;
     if(D.Op!=State || D.Sequence<=View.Sequence || D.Joined<1 || D.Joined>World.Count ||
        D.Seat<0 || D.Seat>=D.Joined || !D.Key.IsValid() || !D.Run.IsValid() ||
        D.Stage<0 || D.Stage>3 || D.Winner< -1 || D.Winner>2 || !(D.Mask&(1u<<D.Seat)) ||
@@ -410,6 +464,12 @@ void FFrontierLink::Accept(AFrontierPilot& P,const FPacket& D)
     {
         Claim={P.Career->OwnerId(),View.Run,View.Map,Me.Role,PvP()?World.Count/2:World.Count,Me.Team,PvP()};
         CurrentYaw=Me.Yaw;
+        if(Expedition)
+        {
+            ReadyVote=(View.Route.ReadyMask&(1u<<Self))!=0;
+            Proof=View.Key;
+            if(!Remember(P,false)) { Fail(TEXT("Cannot save reconnect ticket")); return; }
+        }
     }
     if(Claim.Role!=Me.Role || Claim.Team!=Me.Team) { Fail(TEXT("Identity mismatch")); return; }
     LastState=Now;
@@ -459,7 +519,8 @@ void FFrontierLink::Receive(AFrontierPilot& P)
         }
         else if(D.Op==Hello)
         {
-            if(D.Count==World.Count && D.Map==World.Map && D.Duel==World.Duel) Register(P,D.Key,D.Rows[0].Role,From->Clone());
+            if(D.Count==World.Count && D.Map==World.Map && D.Duel==World.Duel && D.Route.Campaign==uint8(Expedition))
+                Register(P,D.Key,D.Rows[0].Role,From->Clone(),D.Run);
             else { FPacket Refusal; Refusal.Op=Busy; Send(Refusal,*From); }
         }
         else
@@ -498,7 +559,7 @@ void FFrontierLink::Snapshot(AFrontierPilot& P)
         }
         ++Sent;
         if(S.Address) Send(D,*S.Address);
-        else Accept(P,D);
+        else if(I==Self) Accept(P,D);
     }
     LastSent=World;
 } // Snapshot
@@ -506,6 +567,8 @@ void FFrontierLink::Snapshot(AFrontierPilot& P)
 #include "FrontierLinkBattle.inl"
 #include "FrontierLinkRush.inl"
 #include "FrontierLinkEnemies.inl"
+#include "FrontierLinkCampaign.inl"
+#include "FrontierLinkPads.inl"
 
 void FFrontierLink::Hit(AFrontierPilot& P,int32 Target,float Damage)
 {
@@ -516,6 +579,11 @@ void FFrontierLink::Hit(AFrontierPilot& P,int32 Target,float Damage)
     R.HP=FMath::Max(0.f,R.HP-(Damage-Taken));
     if(R.HP>0) return;
     --R.Lives;
+    if(Expedition && Target<World.Count)
+    {
+        Seats[Target].HopUntil=0;
+        World.Route.Hop[Target]=0;
+    }
     R.PowerLeft=0; R.Effects=0;
     if(Target>=Max) { if(World.FinalBoss) ++World.BossKills; return; }
     auto& S=Seats[Target];
@@ -529,6 +597,17 @@ void FFrontierLink::End(AFrontierPilot& P,int32 WinningTeam)
 {
     if(Finish) return;
     const auto& Map=P.Campaign.Maps[World.Map-1];
+    TArray<int32> Kills;
+    if(Expedition && WinningTeam==0)
+    {
+        for(int32 Stage=1;Stage<=3;++Stage)
+            for(int32 J=0;J<Targets;++J)
+            {
+                const int32 Species=FrontierCoopStages::SpeciesFor(World.Map,Stage,J);
+                if(FrontierEncounters::IsDrop(Species)) Kills.Add(Species);
+            }
+        if(FrontierEncounters::IsDrop(Map.BossId)) Kills.Add(Map.BossId);
+    }
     bool Complete=true;
     for(int32 I=0;I<World.Joined;++I)
     {
@@ -548,18 +627,20 @@ void FFrontierLink::End(AFrontierPilot& P,int32 WinningTeam)
             Reward.Objectives=3;
             Reward.Supplies=3;
         }
-        S.Published=FrontierDeferred::Publish(Ticket(I),Won,Reward,{},PvP()?int32(World.Run.A%6):0);
+        S.Published=FrontierDeferred::Publish(Ticket(I),Won,Reward,Kills,PvP()?int32(World.Run.A%6):0);
         Complete&=S.Published;
     }
     if(!Complete) { Fail(TEXT("Could not save result")); return; }
     World.Winner=WinningTeam;
     Finish=Now;
+    if(Expedition) { SetPhase(Summary); if(!Persist(P,false)) Fail(TEXT("Could not save final state")); }
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK RESULT winner=%d published=%d"),WinningTeam,World.Joined);
 }
 
 void FFrontierLink::Simulate(AFrontierPilot& P,float Dt)
 {
     if(Finish) return;
+    if(Expedition) { CampaignStep(P,Dt); return; }
     if(!World.Started)
     {
         if(World.Joined!=World.Count) return;
@@ -625,6 +706,15 @@ void FFrontierLink::Return(AFrontierPilot& P,bool Final)
     Close();
     if(Probe)
     {
+        if(LeftForTest && Expedition && !Final)
+        {
+            if(P.Preferences->CoopBlockedUntil-FDateTime::UtcNow().ToUnixTimestamp()<179)
+            { Fail(TEXT("No host penalty")); return; }
+            Printed=true;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 HOST LEFT penalty=180"));
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
         if(LastMap && !Final) { WaitingForTeam=true; LastReport=Now; }
         else Report(P);
         return;
@@ -661,7 +751,9 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
                 if(Authority) Command(P,Ack,Self); else Send(Ack,*ServerAddress);
             }
         }
-        if(!Probe && (Exit || Pressed(EKeys::Enter))) Return(P,true);
+        const float ButtonY=IsDuel()?401.f:366.f;
+        const bool ReturnTap=Tap && FMath::Abs(X)<=280 && FMath::Abs(Y-ButtonY)<=25;
+        if(!Probe && (Exit || ReturnTap || Pressed(EKeys::Enter))) Return(P,true);
         return;
     }
     bool InterfaceTap=Tap && X>=423 && X<=622 && Y>=16 && Y<=74;
@@ -669,13 +761,16 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
     {
         const bool LeaveTap=Tap && FMath::Abs(X)<180 && Y>=399 && Y<=457;
         const bool Resume=Tap && FMath::Abs(X)<180 && Y>=328 && Y<=386;
+        if(Expedition && !View.Started && (LeaveTap || Pressed(EKeys::Enter) || Probe)) ReadyVote=true;
         if(Exit && !View.Started) { Return(P,false); return; }
         if(Status && (LeaveTap || Pressed(EKeys::Enter))) { Return(P,false); return; }
         if(Exit || (Status && (Resume || Pressed(EKeys::BackSpace))))
         {
-            Status=!Status; ConfirmingExit=false; SkillTap=false; InterfaceTap=true;
+            Status=!Status; ConfirmingExit=false; InterfaceTap=true;
+            SkillTap=DodgeTap=KitTap=JumpTap=FireTap=false;
+            P.Pads.Clear();
         }
-        const bool Action=Tap && X>=380 && X<=614 && Y>=620 && Y<=688;
+        const bool Action=!FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch")) && Tap && X>=380 && X<=614 && Y>=620 && Y<=688;
         InterfaceTap|=Action;
         if(!Held(EKeys::LeftMouseButton)) MouseCaptured=false;
         if(InterfaceTap || Status)
@@ -686,25 +781,50 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
         if(!Status && !Probe && View.Started && Self>=0 && View.Rows[Self].HP>0 &&
             (Pressed(EKeys::C) || Action)) SkillTap=true;
     }
-    if(Self<0)
+    if(Self<0 || (Expedition && LastState && Now-LastState>.65))
     {
         if(Now-LastSend<.2) return;
         FPacket Join;
         Join.Op=Hello; Join.Key=P.Career->OwnerId(); Join.Rows[0].Role=P.RoleIndex;
+        Join.Run=Proof; Join.Route.Campaign=Expedition;
         Join.Count=World.Count; Join.Map=World.Map; Join.Duel=World.Duel;
         Send(Join,*ServerAddress); LastSend=Now;
         return;
     }
     if(!View.Key.IsValid()) return;
     const auto& R=View.Rows[Self];
+    if(Expedition && Probe && View.Stage==2 && View.Route.Phase==Uplink)
+    {
+        if(Self==0 && FParse::Param(FCommandLine::Get(),TEXT("C11LeaveHost")))
+        {
+            ConfirmingExit=LeftForTest=true; Return(P,false); return;
+        }
+        if(Self==1 && FParse::Param(FCommandLine::Get(),TEXT("C11LoseClient")))
+        {
+            Printed=true; Close();
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 BREAK client=1"));
+            FPlatformMisc::RequestExit(false); return;
+        }
+    }
     if(View.Winner>=0)
     {
         if(!FrontierDeferred::QueueFinished(*P.Career,Claim)) { Fail(TEXT("Final receipt unavailable")); return; }
         const auto Tally=FrontierDeferred::Collect(*P.Career);
+        if(Expedition && Probe)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 CLAIM granted=%d already=%d failed=%d"),Tally.Granted,Tally.Already,Tally.Failed);
+            if(FParse::Param(FCommandLine::Get(),TEXT("C11BreakChest")) && Tally.Granted==1)
+            {
+                Printed=true; Close();
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 BREAK chest=1"));
+                FPlatformMisc::RequestExit(false); return;
+            }
+        }
         if(FrontierDeferred::Pending(Claim) || (Probe && (Tally.Failed ||
-           ((PvP() || R.Team==View.Winner) ? Tally.Granted!=1 : Tally.Lost!=1))))
+           ((PvP() || R.Team==View.Winner) ? Tally.Granted+(Expedition?Tally.Already:0)!=1 : Tally.Lost!=1))))
         { Fail(TEXT("Settlement mismatch")); return; }
         Collected=true;
+        Screen=false;
         Finish=Now;
         LastSend=0;
         return;
@@ -733,9 +853,11 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
         { Return(P,false); return; }
     }
     FPacket D; D.Op=Input; D.Key=View.Key; D.Run=View.Run;
+    D.Route.ReadyMask=ReadyVote?1:0;
     if(View.Started && R.Lives && R.HP>0 && !Status)
     {
-        if(CombatProbe) CastInput(P,D);
+        if(CombatProbe && Expedition) CampaignInput(P,D);
+        else if(CombatProbe) CastInput(P,D);
         else if(Probe)
         {
             const double T=Now-Start;
@@ -754,8 +876,12 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
                 if(PC->DeprojectMousePositionToWorld(Origin,Ray) && Ray.Z<-.01)
                     CurrentYaw=float((Origin+Ray*((R.Z+90.-Origin.Z)/Ray.Z)-R.At()).Rotation().Yaw);
             }
-            FireTap|=!InterfaceTap && (Pressed(EKeys::LeftMouseButton) || Pressed(EKeys::SpaceBar));
-            D.Firing=!InterfaceTap && (FireTap || Held(EKeys::SpaceBar) || (Held(EKeys::LeftMouseButton) && !MouseCaptured));
+            if(!FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch")))
+            {
+                FireTap|=!InterfaceTap && (Pressed(EKeys::LeftMouseButton) || Pressed(EKeys::SpaceBar));
+                D.Firing=!InterfaceTap && (FireTap || Held(EKeys::SpaceBar) || (Held(EKeys::LeftMouseButton) && !MouseCaptured));
+            }
+            if(PC) ReadPads(P,*PC,D,Dt);
         }
         D.Angle=CurrentYaw;
         if(!Probe)
@@ -768,6 +894,8 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
     if(SkillTap && View.Started && R.HP>0 && !D.Menu) { ++CastSerial; LastCast=Now; }
     SkillTap=false;
     FireTap=false;
+    D.Route.Actions=uint8(int32(DodgeTap)+2*int32(KitTap)+4*int32(JumpTap));
+    DodgeTap=KitTap=JumpTap=false;
     D.Cast=CastSerial;
     D.Sequence=++Serial;
     if(Authority) Command(P,D,Self); else Send(D,*ServerAddress);
@@ -801,6 +929,7 @@ void FFrontierLink::Report(AFrontierPilot& P)
         Self,Distance,Turn,int32(Fixed),Seen,Watched,Switches,Sent,Skipped,Rejected);
     if(!ClientOK || !ServerOK) { Fail(TEXT("Motion, correction, camera or authority check failed")); return; }
     if(Trial) CombatAudit();
+    if(Expedition) { AuditMission(P); if(Failed) return; }
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK PASS map=%d party=%d"),World.Map,World.Count);
     if(LastMap>World.Map)
     {
@@ -829,8 +958,8 @@ void FFrontierLink::ContinueTest(AFrontierPilot& P)
     TravelAt=0;
     P.Deck.bTravel=true;
     UGameplayStatics::OpenLevel(&P,TEXT("/Game/Maps/RedArsenal"),true,
-        FString::Printf(TEXT("Mission=%d?Link=%s?Party=%d?Duel=%d?Port=%d?Pilot=%d?Through=%d"),
-            World.Map+1,*SideName,World.Count,World.Duel,Port+1,P.RoleIndex,LastMap));
+        FString::Printf(TEXT("Mission=%d?Link=%s?Party=%d?Duel=%d?Port=%d?Pilot=%d?Through=%d?Campaign=%d"),
+            World.Map+1,*SideName,World.Count,World.Duel,Port+1,P.RoleIndex,LastMap,int32(Expedition)));
 }
 
 void FFrontierLink::Step(AFrontierPilot& P,APlayerController* PC,float Dt)
@@ -852,7 +981,29 @@ void FFrontierLink::Step(AFrontierPilot& P,APlayerController* PC,float Dt)
     }
     if(!Headless) Controls(P,PC,Dt);
     if(Returning || Failed) return;
-    if(PC && View.Key.IsValid()) Present(P,PC,Dt);
+    if(!Headless && Expedition && View.Key.IsValid() && !ShortFixture())
+    {
+        const bool TakingOff=View.Route.Phase==Extraction;
+        if(!P.Shared->Shuttle && (TakingOff || View.Route.Phase==Landing) &&
+           (TakingOff?!P.Shared->Departures:!P.Shared->Landings))
+        {
+            for(auto& Pilot:Models) if(auto* Actor=Pilot.Avatar.Get()) Actor->SetActorHiddenInGame(true);
+            P.Shared->bFinal=TakingOff;
+            if(P.Suit && P.Suit->GetChildActor()) P.Suit->GetChildActor()->SetActorHiddenInGame(false);
+            if(P.Suit) P.Suit->SetVisibility(true,true);
+            P.BeginFlight(TakingOff);
+        }
+        if(P.Shared->Shuttle)
+        {
+            P.Fly(PC,Dt);
+            if(!P.Shared->Shuttle)
+            {
+                if(P.Suit && P.Suit->GetChildActor()) P.Suit->GetChildActor()->SetActorHiddenInGame(true);
+                if(P.Suit) P.Suit->SetVisibility(false,true);
+            }
+        }
+    }
+    if(PC && View.Key.IsValid() && !P.Shared->Shuttle) Present(P,PC,Dt);
     if(!Start && Now-Born>(Probe?130.:Headless?180.:Self<0?22.:185.)) { Fail(TEXT("Connection timeout")); return; }
     if(Probe && Start && Now-Start>(CombatProbe?(FullTrial?450.:105.):19.)) { Fail(TEXT("Test session timeout")); return; }
     if(!Authority && !Collected && LastState && Now-LastState>30.) { Fail(TEXT("Server timeout")); return; }
@@ -861,7 +1012,7 @@ void FFrontierLink::Step(AFrontierPilot& P,APlayerController* PC,float Dt)
     {
         bool Done=true;
         for(int32 I=0;I<World.Joined;++I) Done&=Seats[I].Confirmed || Seats[I].Departed;
-        if(!Done && Now-Finish<10.) return;
+        if(!Done && Now-Finish<(Expedition?31.:10.)) return;
         if(Probe && !Done)
         {
             for(int32 I=0;I<World.Joined;++I) if(!Seats[I].Confirmed && !Seats[I].Departed)
@@ -871,6 +1022,11 @@ void FFrontierLink::Step(AFrontierPilot& P,APlayerController* PC,float Dt)
         if(!AllConfirmedAt) AllConfirmedAt=Now;
         if(Now-AllConfirmedAt<.5) return;
         if(Headless && !Probe) { Printed=true; FPlatformMisc::RequestExit(false); return; }
+    }
+    if(Probe && Expedition && Collected && PC && !Headless && Now-Finish<3.)
+    {
+        if(Now-Finish>1.45 && !Screen) { FScreenshotRequest::RequestScreenshot(false); Screen=true; }
+        return;
     }
     if(Probe && (Headless || (Collected && Receipt))) Report(P);
 } // Step
@@ -894,6 +1050,11 @@ void FFrontierLink::Present(AFrontierPilot& P,APlayerController* PC,float Dt)
         const FVector Before=M.Age>0?M.At:Row.At();
         M.Id=I+1; M.Role=Row.Role; M.Age+=Dt; M.HP=Row.HP;
         M.At=I==Self?Focus:FMath::VInterpTo(Before,Row.At(),Dt,19.f);
+        if(Expedition && View.Route.Hop[I])
+        {
+            const double T=View.Route.Hop[I]/255.;
+            M.At.Z=Row.Z+4.*FFrontierMotion::JumpHeightCm*T*(1.-T);
+        }
         M.Flash=.1f;
         M.End=M.At+FRotator(0,Row.Yaw,0).Vector()*1000;
         M.Ammo=Row.Ammo; M.Wait=Row.Reload;
@@ -930,6 +1091,7 @@ void FFrontierLink::Present(AFrontierPilot& P,APlayerController* PC,float Dt)
 bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
 {
     if(!P.Link) return false;
+    if(P.Shared->Shuttle) { HUD.DrawFlight(P); return true; }
     auto& L=*P.Link;
     auto& Canvas=*HUD.Canvas;
     const bool EN=P.Preferences->bEnglish;
@@ -950,10 +1112,30 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
     {
         Label(0,338,520,FString::Printf(TEXT("%s    %d / %d"),EN?TEXT("WAITING FOR PILOTS"):TEXT("OCZEKIWANIE NA GRACZY"),
             V.Joined,L.World.Count),Mint,21);
+        if(L.Expedition && L.Self>=0)
+        {
+            Label(0,428,360,L.ReadyVote?(EN?TEXT("READY"):TEXT("GOTOWY")):(EN?TEXT("CONFIRM READY"):TEXT("ZGŁOŚ GOTOWOŚĆ")),L.ReadyVote?Mint:Gold);
+            for(int32 I=0;I<V.Joined;++I)
+            {
+                const auto& K=P.BaseClasses[V.Rows[I].Role];
+                const bool Ready=(V.Route.ReadyMask&(1u<<I))!=0;
+                Label((I==2?-1:I)*298,525,286,FString::Printf(TEXT("%s   %s"),*(EN?K.NameEN:K.Name),
+                    Ready?TEXT("OK"):TEXT("...")),Ready?Mint:Paper);
+            }
+        }
         return true;
     }
     if(L.Collected)
     {
+        const auto* MenuTitle=FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))?
+            (EN?TEXT("RETURN TO MENU"):TEXT("POWRÓT DO MENU")):
+            (EN?TEXT("ENTER    /    RETURN TO MENU"):TEXT("ENTER    /    POWRÓT DO MENU"));
+        if(V.Winner==R.Team || L.PvP())
+        {
+            const auto* Reward=L.PvP()?nullptr:P.Career->MapReward(V.Map,false);
+            const int32 Grade=L.PvP()?FrontierPersonalLoot::PvPGrade:Reward?Reward->Grade:0;
+            HUD.DrawLinkedChest(P,float(L.Now-L.Finish),Grade,C-162*S,38*S,324*S);
+        }
         if(L.IsDuel())
         {
             const bool Drawn=V.Winner==2,Won=V.Winner==R.Team;
@@ -962,13 +1144,13 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
             Label(0,293,560,FString::Printf(TEXT("1v1   /   %s   /   %d  -  %d"),Result,R.Lives,V.Rows[1-L.Self].Lives),
                 Drawn?Gold:Won?Mint:Red,21);
             Label(0,347,560,EN?TEXT("PERSONAL PVP CHEST RECEIVED"):TEXT("ODEBRANO OSOBISTĄ SKRZYNIĘ PVP"),Gold);
-            Label(0,401,560,EN?TEXT("ENTER    /    RETURN TO MENU"):TEXT("ENTER    /    POWRÓT DO MENU"),Paper);
+            Label(0,401,560,MenuTitle,Paper);
             return true;
         }
         Label(0,312,560,V.Winner==R.Team?(EN?TEXT("VICTORY   /   REWARD RECEIVED"):TEXT("ZWYCIĘSTWO   /   NAGRODA ODEBRANA")):
             L.PvP()?(EN?TEXT("MATCH OVER  /  PVP REWARD RECEIVED"):TEXT("KONIEC MECZU  /  ODEBRANO NAGRODĘ PVP")):
             (EN?TEXT("DEFEAT"):TEXT("PORAŻKA")),V.Winner==R.Team?Mint:Red,21);
-        Label(0,366,560,EN?TEXT("ENTER    /    RETURN TO MENU"):TEXT("ENTER    /    POWRÓT DO MENU"),Paper);
+        Label(0,366,560,MenuTitle,Paper);
         return true;
     }
     if(!R.Lives)
@@ -1010,6 +1192,21 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
         if(Friendly) FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("%02d"),I+1),At-FVector2D(0,13*S),42*S,14*S,Paper,.5f);
     }
     L.DrawCombat(HUD,P);
+    if(!L.Status && R.Lives && R.HP>0) L.DrawPads(HUD,P);
+    if(L.Expedition && !L.Status && L.Self>=0 && R.HP>0 && (V.Route.Phase==Uplink || V.Route.Phase==Transit))
+    {
+        const bool Moved=(V.Route.TransitMask&(1u<<L.Self))!=0;
+        if(Moved) Label(0,105,465,EN?TEXT("WAITING FOR THE SQUAD"):TEXT("OCZEKIWANIE NA DRUŻYNĘ"),Mint);
+        else
+        {
+            HUD.Arc(V.Route.Goal()+FVector(0,0,9),155.,0.,2.*PI,Mint);
+            const auto Delta=V.Route.Goal()-R.At();
+            const auto* Target=V.Route.Phase==Transit?(EN?TEXT("LIFT"):TEXT("WINDA")):TEXT("TERMINAL");
+            Label(0,105,465,FString::Printf(TEXT("%s   %.1f m   /   %d%%"),Target,Delta.Size()*.01,int32(100*V.Route.Progress)),Gold);
+            const auto Dir=Delta.GetSafeNormal2D();
+            HUD.GroundLine(R.At()+FVector(0,0,20),R.At()+FVector(0,0,20)+Dir*FMath::Min(500.,Delta.Size2D()),Gold,3.f);
+        }
+    }
     if(!L.Status && R.Lives && R.HP>0 && !P.PilotSubtitle.IsEmpty())
         Label(0,604,530,P.PilotSubtitle,Paper,16);
     if(L.Status)

@@ -362,6 +362,7 @@ void AFrontierHUD::DrawHUD()
         Label(P->LoadError,20,20,Danger);
         return;
     }
+    if (RewardCase && !P->Link && (!P->Shared->bCleared || P->Deck.bOpen || !P->bChest)) RewardCase.Reset();
     if (FFrontierLink::Draw(*this,*P)) return;
     TrimMobileDeck(*P);
     if (P->Shared->Shuttle) { DrawFlight(*P); return; }

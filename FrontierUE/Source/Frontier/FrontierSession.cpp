@@ -136,7 +136,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
             // On mobile the six PvP rewards remain inspectable without creating a fake session.
             Mode=V::Loot;
 #if PLATFORM_WINDOWS && !UE_BUILD_SHIPPING
-            if(!GIsEditor && !Current.Id && !Rules.Ban(Who) && !FrontierMobile::Enabled())
+            if(!GIsEditor && !Current.Id && !Rules.Ban(Who) && (!FrontierMobile::Enabled() || FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))))
             {
                 Mode=V::Network;
                 if(!FrontierLocal::Versus(LinkFormat)) LinkFormat=6;
@@ -205,8 +205,8 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
            !Campaign.Classes.IsValidIndex(Deck.Role)) break;
         if(GIsEditor)
         {
-            Lobby.Notice=EN?TEXT("Use the Windows Development build outside the editor."):
-                TEXT("Uruchom wersję Windows Development poza edytorem.");
+            Lobby.Notice=EN?TEXT("Launch a local UE test session with -game."):
+                TEXT("Uruchom lokalną sesję UE z opcją -game.");
             break;
         }
         if(FFrontierLink::Open(*this,N==1)) return;

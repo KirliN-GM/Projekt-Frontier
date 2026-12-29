@@ -21,6 +21,9 @@ struct FRONTIER_API FFrontierItem
     UPROPERTY(SaveGame) FString InstanceId;
     UPROPERTY(SaveGame) FString Id;
     UPROPERTY(SaveGame) int32 Grade = 0;
+    // 0 means no mission provenance (starter, legacy inventory or Unity import).
+    UPROPERTY(SaveGame) int32 SourceMap = 0;
+    UPROPERTY(SaveGame) uint32 BonusSeed = 0;
     UPROPERTY(SaveGame) int32 Stars = 0;
     UPROPERTY(SaveGame) int32 RoleMask = 0;
     UPROPERTY(SaveGame) int32 SideMask = 0;
@@ -37,6 +40,9 @@ struct FRONTIER_API FFrontierItem
     bool IsSecondary(int32 Role) const { return Role>=0 && Role<FrontierStash::RoleCount && (SideMask & (1<<Role))!=0; }
     FString Label(bool bEnglish) const;
     FString Rarity(bool bEnglish) const;
+    int32 BonusCount() const;
+    FString BonusLabel(int32 Index,bool bEnglish) const;
+    FString ScaleLabel(bool bEnglish) const;
     static FString GradeName(int32 GradeIndex,bool bEnglish);
     bool FitsClass(int32 Role) const;
     int32 Slot() const;
@@ -58,6 +64,8 @@ struct FRONTIER_API FFrontierMapReward
     UPROPERTY(SaveGame) int32 Large=0;
     UPROPERTY(SaveGame) TArray<int32> Materials;
     UPROPERTY(SaveGame) int32 Grade=0;
+    UPROPERTY(SaveGame) int32 SourceMap=0;
+    UPROPERTY(SaveGame) uint32 BonusSeed=0;
     UPROPERTY(SaveGame) TArray<FString> Models;
 };
 
@@ -193,6 +201,7 @@ private:
     friend class FFrontierRecurringTest;
     friend class FFrontierDurabilityTest;
     friend class FFrontierRestartTest;
+    friend class FFrontierLootTest;
     friend class FFrontierLedgerTest;
     friend class FFrontierB7Test;
 #if WITH_DEV_AUTOMATION_TESTS
@@ -210,6 +219,10 @@ private:
     static constexpr int32 RewardSlot(int32 Map,ERewardMode Mode)
     {
         return Mode==ERewardMode::PvP1 ? DuelSlotBase+Map : Map*4+int32(Mode);
+    }
+    static constexpr int32 RewardMap(int32 Key)
+    {
+        return Key>=DuelSlotBase ? Key-DuelSlotBase : Key/4;
     }
     UPROPERTY(SaveGame) TMap<int32,FFrontierMapReward> FirstRewards;
     bool ValidRewards() const;
@@ -230,7 +243,7 @@ private:
     UPROPERTY(SaveGame) int32 LargeKits = 0;
     friend class FFrontierStashTest;
     friend class FFrontierImportCheck;
-    static constexpr int32 CurrentVersion = 5;
+    static constexpr int32 CurrentVersion = 6;
     static constexpr int32 ClassCount = FrontierStash::RoleCount;
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
     UPROPERTY(SaveGame) int64 Revision = 0;

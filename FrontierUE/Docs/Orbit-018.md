@@ -1,6 +1,6 @@
 # Project Frontier 0.1.8 · sterowanie, radio i widok orbitalny
 
-29 grudnia 2026. Dołączony kod i konfiguracja Androida mają wersję 0.1.8 (9). Ostatnim instalatorem pozostaje poprzednio przygotowane wydanie 0.1.7. Kompilacja w tym etapie nie obejmowała pakowania APK.
+29 grudnia 2026. Dołączony kod i konfiguracja Androida mają wersję 0.1.8 (9). Sam etap sterowania nie obejmował pakowania. Instalator 0.1.8 przygotowano po dodaniu skrzyń. Zobacz [raport 0.1.8](QA-018.md).
 
 ## Jak sprawdzić zmiany
 

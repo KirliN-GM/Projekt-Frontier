@@ -43,7 +43,7 @@ if ($PSBoundParameters.ContainsKey('ExpectedVersionName') -and
 # Keep the offline checker usable on the previous signed installer as well.
 $orbitArt=@()
 if ([int]([regex]::Match($manifest[0]," versionCode='([0-9]+)'").Groups[1].Value) -ge 9) {
-    $orbitArt=@('Insignia.png','Kepler.png','Pelagos.png')
+    $orbitArt=@('Insignia.png','Kepler.png','Pelagos.png','Chest.wav')
 }
 if (!($badging -match "^launchable-activity: name='[^']+'")) { throw 'Missing launcher activity.' }
 if (!($badging -match "^targetSdkVersion:'36'")) { throw 'Unexpected target SDK. Expected API 36.' }
@@ -101,9 +101,9 @@ function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
         if ($LASTEXITCODE) { throw 'UnrealPak could not list the staged Android package.' }
         Test-FrontierAssetIndex $listFile
         $kinds=@('Music','Modes','Fauna','Cast')
-        if ($orbitArt) { $kinds+='Orbit' }
+        if ($orbitArt) { $kinds+=@('Orbit','Cargo') }
         foreach ($kind in $kinds) {
-            $pattern=if ($kind -eq 'Cast') { 'Cast*.bin' } elseif ($kind -eq 'Orbit') { '*.png' } else { "$kind/*" }
+            $pattern=if ($kind -eq 'Cast') { 'Cast*.bin' } elseif ($kind -eq 'Cargo') { 'Chest.wav' } elseif ($kind -eq 'Orbit') { '*.png' } else { "$kind/*" }
             & $program $pak -Extract $scratch "-Filter=*FrontierData/$pattern" "-abslog=$qa\Inspect-$kind.log" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
             if ($LASTEXITCODE) { throw "UnrealPak could not extract $kind." }
         }

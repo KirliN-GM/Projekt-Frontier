@@ -80,6 +80,7 @@ bool FFrontierRestartTest::RunTest(const FString&)
         for (const auto& Item:Save.GetItems())
         {
             State+=TEXT("|")+Item.Id+TEXT("|")+Item.InstanceId;
+            Value(Item.SourceMap); Value(Item.BonusSeed);
             Value(Item.Grade); Value(Item.Stars); Value(Item.RoleMask); Value(Item.SideMask);
             Value(Item.Rank); Value(Item.Fitting); Value(Item.Livery); Value(Item.bPending);
         }

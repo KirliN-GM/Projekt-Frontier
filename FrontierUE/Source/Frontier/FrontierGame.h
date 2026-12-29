@@ -54,7 +54,9 @@ class FRONTIER_API AFrontierHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD() override;
+    void DrawLinkedChest(AFrontierPilot& Pilot,float Seconds,int32 Grade,float Left,float Top,float Width);
 private:
+    TSharedPtr<struct FFrontierCargo> RewardCase;
     UTexture2D* ClassArt(int32 OperatorIndex);
     UPROPERTY(Transient) TObjectPtr<UTexture2D> ClassPortrait;
     int32 PortraitOwner=INDEX_NONE;
