@@ -131,6 +131,11 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     using A = FDeckAction;
     using P = FDeckPage;
     if (Deck.bTravel || Action == A::None) return;
+    if (Deck.bSiteOpen)
+    {
+        if (Action==A::Home) Action=A::BaseClose;
+        if (Action!=A::BaseClose && Action!=A::BaseScan && Action!=A::BaseService && Action!=A::Develop) return;
+    }
     if (Action==A::Track)
     {
         if ((Deck.Page==P::Home || Deck.Page==P::Options) && (Choice==-1 || Choice==1))
@@ -731,6 +736,8 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     {
         if (Deck.Drag==A::BaseOrbit)
         {
+            if (!Deck.bBaseMoved && (Pos-Deck.BasePress).SizeSquared()<49.) return;
+            Deck.bBaseMoved=true;
             Deck.BaseYaw=FMath::UnwindDegrees(Deck.BaseYaw-float(Pos.X-Deck.DragX)*.3f);
             Deck.DragX=Pos.X;
             return;
@@ -754,6 +761,11 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         if (HeldPointer && !bToggle) DragAt(Layout.ToDeck({X,Y}));
         else
         {
+            if (Deck.Drag==A::BaseOrbit && !Deck.bBaseMoved && !bTap && !bToggle && Deck.Ares)
+            {
+                const int32 Picked=Deck.Ares->Pick(Deck.BasePress-FVector2D(Deck.BaseLeft,FrontierDeck::FAres::Top));
+                if (Picked!=INDEX_NONE) DeckAction(A::BaseSite,Picked);
+            }
             const bool Fx=Deck.Drag==A::Effects;
             const bool Spin=Deck.Drag==A::Rotate || Deck.Drag==A::InspectOrbit || Deck.Drag==A::BaseOrbit;
             Deck.Drag=A::None;
@@ -764,7 +776,8 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     }
     if (bToggle || PC.WasInputKeyJustPressed(EKeys::BackSpace))
     {
-        if (Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::P)) DeckAction(A::Resume);
+        if (Deck.bSiteOpen) DeckAction(A::BaseClose);
+        else if (Deck.bPaused && PC.WasInputKeyJustPressed(EKeys::P)) DeckAction(A::Resume);
         else if (Deck.bDossier && !Deck.bPortraits) DeckAction(A::Dossier);
         else if (Deck.bSuitZoom && Deck.Page==P::Classes) DeckAction(A::SuitZoom);
         else if (Deck.Page==P::Account && Deck.bDelete) Deck.bDelete=false;
@@ -795,6 +808,8 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
             {
                 Deck.bDragTouch=bTap;
                 Deck.Drag=A::BaseOrbit;
+                Deck.BasePress=Point;
+                Deck.bBaseMoved=false;
                 Deck.DragX=Point.X;
             }
             else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::Rotate && Deck.Targets[T].Index==0)

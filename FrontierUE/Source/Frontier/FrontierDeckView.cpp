@@ -282,6 +282,9 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Box(-X/S,715-(N+1)*3,W/S,3.1f,Shade);
         Box(-X/S+N*12,84,12.1f,631,Shade);
     }
+    const bool bColony=D.Page==P::Base && D.BaseTab==0;
+    if (!bColony)
+    {
     Box(-X/S,-Y/S,W/S,84+Y/S,Panel);
     Box(-X/S,83,W/S,1.5f,Edge);
     Box(-X/S,715,W/S,95+Y/S,Panel);
@@ -325,6 +328,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Text(RoleName,1164,55,148,12,Aqua);
         Button(A::Quit,TEXT(""),1348,15,57,54);
         Icon(I::Power,1376,42,25,White);
+    }
+    }
+    if(!bModal)
+    {
         const A Links[]={A::Classes,A::Maps,A::Weapons,A::Options};
         const P Tabs[]={P::Classes,P::Maps,P::Weapons,P::Options};
         const I Marks[]={I::Classes,I::Globe,I::Weapon,I::Settings};
@@ -341,7 +348,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             if(!Enabled) Icon(I::Lock,X0+302,763,17,Faded);
         }
     }
-    if (D.bSaveError)
+    if (D.bSaveError && !bColony)
     {
         Box(873,16,207,51,Night);
         Text(L(TEXT("Błąd zapisu ustawień"),TEXT("Cannot save settings")),876,42,198,12,Gold);

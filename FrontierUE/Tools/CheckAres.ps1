@@ -1,7 +1,7 @@
 # Windows Development. Render the deck offscreen, using an isolated save and an isolated account.
 [CmdletBinding()]
 param([string]$Package,[string]$Output,[ValidateRange(640,3840)][int]$Width=1600,
-      [ValidateRange(360,2160)][int]$Height=900,[switch]$MobilePreview)
+      [ValidateRange(360,2160)][int]$Height=900,[switch]$MobilePreview,[switch]$English)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Package){ $Package=Join-Path $root 'Builds\Windows' }
@@ -19,6 +19,7 @@ $flags=@('/Game/Maps/RedArsenal','-FrontierMenuTest','-DeckFlow','-FrontierAresQ
     '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol',
     '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True',
     ('-UserDir="'+$dir+'"'),('-abslog="'+$log+'"'))
+if($English){$flags+='-FrontierAresEN'}
 if($MobilePreview){
     $flags+='-FrontierMobileQA'
     $i=[array]::IndexOf($flags,($flags -like '-ini:Engine:*')[0])
@@ -29,9 +30,19 @@ $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -A
 if(!$run.WaitForExit(160000)){ $run.Kill(); throw "Timed out: $log" }
 $body=[IO.File]::ReadAllText($log)
 if($run.ExitCode -ne 0 -or $body -match '(?im)^Log\w+: (Error|Fatal):|FRONTIER_MENU_TEST FAIL|Ensure condition failed|TravelFailure|fallback=1|FRONTIER_MUSIC unavailable' -or
-   !$body.Contains('FRONTIER_ARES PASS upgrades=119 sites=6 services=6')){throw "Ares checks failed. See $log"}
+   !$body.Contains('FRONTIER_ARES PASS upgrades=119 sites=6 services=6 pick=6 modal=1 cameraBlocked=1')){throw "Ares checks failed. See $log"}
 $screens=@(Get-ChildItem "$dir\Saved\Screenshots\Windows\*.png" -File|Sort-Object Name)
-if($screens.Count -ne 4 -or (Get-ChildItem $dir -Recurse -Filter *.sav)){ throw "Screenshots or profile isolation failed: $log" }
-$names=@('AresLanding','AresBuilding','AresMax','AresScan')
-for($n=0;$n -lt 4;++$n){Copy-Item -LiteralPath $screens[$n].FullName -Destination "$dir\$($names[$n]).png"}
-"PASS Ares. 119 upgrades, 6 services. $dir"
+$names=@('AresLanding','AresWarehouseDialog','AresBuilding','AresWarehouse','AresMax','AresScan','AresLabDialog')
+$labels=@('foundation','warehouse-dialog','assembly','warehouse-detail','colony','radar','laboratory-dialog')
+$captures=[regex]::Matches($body,'FRONTIER_MENU_SHOT frame=\d+ ([\w-]+)')
+if($screens.Count -ne $names.Count -or $captures.Count -ne $names.Count -or (Get-ChildItem $dir -Recurse -Filter *.sav)){ throw "Screenshots or profile isolation failed: $log" }
+for($n=0;$n -lt $names.Count;++$n){
+    if($captures[$n].Groups[1].Value -ne $labels[$n]){throw "Unexpected capture order: $log"}
+    $bytes=[IO.File]::ReadAllBytes($screens[$n].FullName)
+    if($bytes.Length -lt 24 -or [Text.Encoding]::ASCII.GetString($bytes,1,3) -ne 'PNG' -or
+        ($bytes[18]*256+$bytes[19]) -ne $Width -or ($bytes[22]*256+$bytes[23]) -ne $Height){
+        throw "Unexpected PNG or render dimensions for $($names[$n]): $log"
+    }
+    Copy-Item -LiteralPath $screens[$n].FullName -Destination "$dir\$($names[$n]).png"
+}
+"PASS Ares. 119 upgrades, 6 services, 6 pick tests, modal camera lock, 7 renders. $dir"

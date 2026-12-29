@@ -14,6 +14,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $tracks=@(1..10 | ForEach-Object { 'Music/{0:00}.bin' -f $_ })
 $cards=@('Modes/Pvp1.jpg','Modes/Pvp2.jpg','Modes/Pvp3.jpg','Modes/Pve.jpg')
 $fauna=@('Fauna/Field.bin','Fauna/Guide.bin') + @(0..47 | ForEach-Object { 'Fauna/{0:00}.bin' -f $_ })
+$cast=@(0..5 | ForEach-Object { "CastPL$_.bin"; "CastEN$_.bin" })
 if (!(Test-Path -LiteralPath $Apk -PathType Leaf)) { throw "APK not found: $Apk" }
 $Apk=(Get-Item -LiteralPath $Apk).FullName
 if (!$Sdk) { throw 'Specify -Sdk or set ANDROID_HOME.' }
@@ -66,7 +67,7 @@ function Test-FrontierAssetIndex([string]$ListFile) {
         if ($relative -in 'Creatures.bin','CreatureCards.bin') { throw "Obsolete file in Android PAK: $relative" }
         if (!$paths.Add($relative)) { throw "Repeated Android PAK path: $relative" }
     }
-    foreach ($relative in $tracks+$cards+$fauna) {
+    foreach ($relative in $tracks+$cards+$fauna+$cast) {
         if (!$paths.Contains($relative)) { throw "Missing or misnamed Android asset: $relative" }
     }
 }
@@ -94,12 +95,13 @@ function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
         & $program $pak -List "-abslog=$listFile" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
         if ($LASTEXITCODE) { throw 'UnrealPak could not list the staged Android package.' }
         Test-FrontierAssetIndex $listFile
-        foreach ($kind in 'Music','Modes','Fauna') {
-            & $program $pak -Extract $scratch "-Filter=*FrontierData/$kind/*" "-abslog=$qa\Inspect-$kind.log" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
+        foreach ($kind in 'Music','Modes','Fauna','Cast') {
+            $pattern=if ($kind -eq 'Cast') { 'Cast*.bin' } else { "$kind/*" }
+            & $program $pak -Extract $scratch "-Filter=*FrontierData/$pattern" "-abslog=$qa\Inspect-$kind.log" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
             if ($LASTEXITCODE) { throw "UnrealPak could not extract $kind." }
         }
         $distinct=@{}
-        foreach ($relative in $tracks+$cards+$fauna) {
+        foreach ($relative in $tracks+$cards+$fauna+$cast) {
             $inputFile=Join-Path $root "Content\FrontierData\$relative"
             $outputFile=Join-Path $scratch "Frontier\Content\FrontierData\$relative"
             $hash=(Get-FileHash -LiteralPath $outputFile -Algorithm SHA256).Hash
@@ -112,6 +114,7 @@ function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
         }
         Write-Output "PASS Offline APK media: $($tracks.Count) songs, $($cards.Count) menu images, all distinct and byte-matched."
         Write-Output "PASS Offline APK fauna: $($fauna.Count) exact paths and byte matches, no legacy creature bundles."
+        Write-Output "PASS Offline APK voices: $($cast.Count) exact bilingual Cast bank paths and byte matches."
     } finally {
         $actual=(Resolve-Path -LiteralPath $scratch).Path
         if ($actual -ne [IO.Path]::GetFullPath($scratch) -or
@@ -142,7 +145,8 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
                'Media.json','ColonyRoutes.bin','Kestrel.bin','RigWeapons.bin')
     $pending+=@(2..15 | ForEach-Object { 'Colony{0:00}.bin' -f $_ })
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
-    $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin"; "CastPL$_.bin"; "CastEN$_.bin" })
+    $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })
+    $pending+=$cast
     $pending+='Gunshots.bin'
     $mediaNames=@($tracks+$cards+$fauna | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object -Unique)
     $pending+=$mediaNames
@@ -176,7 +180,7 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
     if ($pending.Count) { throw "Required names not confirmed in UE development containers: $($pending -join ', ')" }
     else { Write-Output "Found all $expectedCount distinct campaign, audio, fauna, mode art and font filenames in embedded content." }
     if ($UnrealRoot) { Test-FrontierOfflineMedia $Archive }
-    else { Write-Output 'Filename hints only. Supply -UnrealRoot on the build machine to verify exact media and fauna paths and bytes.' }
+    else { Write-Output 'Filename hints only. Supply -UnrealRoot on the build machine to verify exact media, fauna and voice paths and bytes.' }
     Write-Output "OBB files=$($files.Count) PAK/UTOC containers=$($indices.Count)"
 }
 

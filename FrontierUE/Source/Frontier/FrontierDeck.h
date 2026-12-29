@@ -16,7 +16,7 @@ namespace FrontierDeck
         Builds, BuildSlot, BuildRequest, BuildConfirm, Briefing,
         InspectWeapon, InspectKind, InspectGrade, InspectStep, InspectZoom, InspectReset, InspectPan, InspectOrbit,
         Sticks, PilotVoice, VoiceSample, AimPriority, Dialogue, CrewReplies, Battery, Adaptive, Dossier, SuitZoom,
-        BaseCamera, BaseOrbit, BaseService, BaseScan,
+        BaseCamera, BaseOrbit, BaseService, BaseScan, BaseClose,
         CrewOpen, CrewBack, CrewBoard, CrewSeat, CrewNew, CrewLock, CrewDigit, CrewCreate, CrewJoin, CrewPin,
         CrewLeave, CrewChoose, CrewKick, CrewInvite, CrewOffer, CrewNick, CrewMap, CrewStart, CrewLoot,
         CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track };
@@ -54,7 +54,9 @@ namespace FrontierDeck
         bool bSuitZoom=false;
         int32 BaseTab=0,BaseSite=0,BaseSlot=0,BaseRole=0,BaseStatus=0;
         int32 BaseScanMap=1;
-        float BaseYaw=24.f, BaseZoom=1.f;
+        bool bSiteOpen=false,bBaseMoved=false;
+        FVector2D BasePress=FVector2D::ZeroVector;
+        float BaseYaw=24.f, BaseZoom=1.f, BaseLeft=0.f;
         TSharedPtr<FAres> Ares;
         FrontierBase::FRaid Raid;
         int32 Recipe=0, Variant=0, BenchStatus=0;
@@ -96,7 +98,7 @@ namespace FrontierDeck
             if (NewPage==EPage::Home && (Page!=NewPage || MatchArtwork==INDEX_NONE))
                 MatchArtwork=MatchArtwork==INDEX_NONE ? FMath::RandRange(0,2) : (MatchArtwork+FMath::RandRange(1,2))%3;
             if (NewPage!=EPage::Inspection) Inspector.Reset();
-            if (NewPage!=EPage::Base || BaseTab!=0) Ares.Reset();
+            if (NewPage!=EPage::Base || BaseTab!=0) { Ares.Reset(); bSiteOpen=false; }
             if (Page!=NewPage) bDossier=bSuitZoom=false;
             Page = NewPage;
             Focus = INDEX_NONE;

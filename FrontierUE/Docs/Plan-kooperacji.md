@@ -30,6 +30,10 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
 
+## 29.12.2026 · B8 i przebudowa Ares
+
+[Nowy układ, sterowanie i wyniki](Ares-Cytadela.md). Widok 3D odpowiada około 80% szerokości przy 16:9. Przeszły testy 119 ulepszeń i wyboru wszystkich sześciu budynków oraz dwie próby interfejsu z 615 dotknięciami. To próby na Windows z osobnym profilem. Ocena B8 pozostaje na 60% do pomiarów na urządzeniach. Prace nie zmieniają reguł A ani zakresu sprawdzonej komunikacji w C.
+
 ## 29.12.2026 · Pojedynki, dialogi i efekty
 
 W [raporcie z prób](C10-Pojedynek.md) są instrukcje uruchomienia 1v1, zakres testów i dane dla nowych głosów, beczek oraz silników. W 15 pojedynkach obie strony oddały celne strzały. Kontrola 30 potyczek PvE potwierdziła rozliczanie wybuchu przez serwer. Próby na tym samym komputerze nie obejmują warunków internetu. Po zwiększeniu promieni wybuchów należy sprawdzić liczbę przypadkowych śmierci na pełnych trasach z ekwipunkiem i apteczkami.

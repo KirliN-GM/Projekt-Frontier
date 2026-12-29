@@ -49,7 +49,8 @@ void AFrontierPilot::InspectDeck()
         if (!Check(Deck.bOpen && Deck.Targets.IsValidIndex(Index), TEXT("missing button"))) return;
         const auto Target = Deck.Targets[Index];
         const FVector2D Center = Target.Rect.GetCenter();
-        if (!Check(Center.X >= 0 && Center.X <= 1440 && Center.Y >= 0 && Center.Y <= 810
+        const double Left=Deck.Page==P::Base && Deck.BaseTab==0?Deck.BaseLeft:0.;
+        if (!Check(Center.X >= Left && Center.X <= 1440-Left && Center.Y >= 0 && Center.Y <= 810
             && Deck.Hit(Center) == Index, TEXT("button outside viewport or covered"))) return;
         DeckAction(Target.Action, Target.Index);
     };
@@ -178,29 +179,47 @@ void AFrontierPilot::InspectDeck()
         if(!Check(Career && Career->IsTransientCareer(),TEXT("isolated Ares profile"))) return;
         if(MenuFrame==4)
         {
+            Preferences->bEnglish=FParse::Param(FCommandLine::Get(),TEXT("FrontierAresEN"));
             Career->Materials.Init(50000,6);
             Career->Credits=500000;
             Click(A::Base);
         }
         if(MenuFrame==11)
         {
-            if(!Check(Deck.Ares && Deck.Ares->Frames>=2 && Deck.BaseSite==1 && !Career->DevelopBase(2,0),TEXT("first plot"))) return;
+            if(!Check(Deck.Ares && Deck.Ares->Frames>=2 && !Deck.bSiteOpen && Deck.BaseSite==1 &&
+                !Career->DevelopBase(2,0),TEXT("first plot"))) return;
             Shot(P::Base,TEXT("foundation"));
         }
-        if(MenuFrame==14) Click(A::Develop,0);
+        if(MenuFrame==12) Click(A::BaseSite,1);
+        if(MenuFrame==14)
+        {
+            if(!Check(Deck.bSiteOpen && Deck.BaseSite==1,TEXT("warehouse construction dialog"))) return;
+            // Neither a tap on the backdrop nor a stale command may orbit
+            // behind the dialog, even before the next layout is generated.
+            const float YawBefore=Deck.BaseYaw, ZoomBefore=Deck.BaseZoom;
+            DeckAction(A::BaseCamera,1);
+            DeckAction(A::BaseCamera,2);
+            if(!Check(Deck.bSiteOpen && Deck.BaseYaw==YawBefore && Deck.BaseZoom==ZoomBefore,
+                TEXT("modal camera isolation"))) return;
+            Shot(P::Base,TEXT("warehouse-dialog"));
+        }
+        if(MenuFrame==16) Click(A::Develop,0);
         if(MenuFrame==18)
         {
             const auto Cost=Career->GetColony();
-            if(!Check(Deck.Ares && Deck.Ares->IsBuilding() && Cost.Levels[1]==1 && Cost.Credits==499920 &&
+            if(!Check(Deck.Ares && !Deck.bSiteOpen && Deck.Ares->IsBuilding() && Cost.Levels[1]==1 && Cost.Credits==499920 &&
                 Cost.Stock[0]==49990 && !Career->DevelopBase(1,0),TEXT("single debit"))) return;
         }
         if(MenuFrame==28) Shot(P::Base,TEXT("assembly"));
+        if(MenuFrame>=64 && MenuFrame<=68) Click(A::BaseCamera,1);
         if(MenuFrame==74)
         {
-            if(!Check(Deck.Ares && !Deck.Ares->IsBuilding(),TEXT("assembly finished"))) return;
-            Click(A::BaseService,1);
+            if(!Check(Deck.Ares && !Deck.Ares->IsBuilding() && Deck.BaseZoom>2,TEXT("assembly finished"))) return;
+            Shot(P::Base,TEXT("warehouse-detail"));
         }
-        if(MenuFrame==76)
+        if(MenuFrame==75) Click(A::BaseCamera,0);
+        if(MenuFrame==77) Click(A::BaseService,1);
+        if(MenuFrame==79)
         {
             if(!Check(Deck.Page==P::Storage && !Deck.Ares,TEXT("warehouse service and release"))) return;
             for(int32 Target=1;Target<=20;++Target)
@@ -216,12 +235,40 @@ void AFrontierPilot::InspectDeck()
                 if(!Check(Career->GetColony().Levels[I]==20 && !Career->DevelopBase(I,20),TEXT("level cap"))) return;
             DeckAction(A::Base,0);
         }
-        if(MenuFrame==86) Shot(P::Base,TEXT("colony"));
+        if(MenuFrame==86)
+        {
+            if(!Check(Deck.Ares && Deck.BaseZoom==1.f && !Deck.bSiteOpen,TEXT("colony overview"))) return;
+            Shot(P::Base,TEXT("colony"));
+        }
+        if(MenuFrame==87)
+        {
+            if(!Check(Deck.Ares.IsValid(),TEXT("colony picking scene"))) return;
+            const int32 Picked=Deck.Ares->Pick(FVector2D(Deck.Ares->ViewWidth*.5,FrontierDeck::FAres::Height*.5-29.));
+            if(!Check(Picked==0 && Deck.Ares->Pick(FVector2D(-1,315))==INDEX_NONE &&
+                Deck.Ares->Pick(FVector2D(570,FrontierDeck::FAres::Height+1))==INDEX_NONE,TEXT("command center and viewport bounds"))) return;
+            // Projected roof markers, shifted down onto visible building surfaces.
+            for(int32 Index=1;Index<6;++Index)
+            {
+                bool Visible=false;
+                for(double Drop:{21.,48.,82.,110.})
+                    if(Deck.Ares->Pick(Deck.Ares->Markers[Index]+FVector2D(0.,Drop))==Index) {Visible=true;break;}
+                if(!Visible) UE_LOG(LogTemp,Error,TEXT("FRONTIER_ARES missed site=%d"),Index);
+                if(!Check(Visible,TEXT("visible district picking"))) return;
+            }
+            DeckAction(A::BaseSite,Picked);
+        }
+        if(MenuFrame==88)
+        {
+            if(!Check(Deck.bSiteOpen && Deck.BaseSite==0,TEXT("pick opens HQ"))) return;
+            Click(A::BaseClose);
+        }
+        if(MenuFrame==89 && !Check(!Deck.bSiteOpen && Deck.BaseSite==0,TEXT("close retains site"))) return;
         if(MenuFrame==90) Click(A::BaseSite,3);
         if(MenuFrame==92) Click(A::BaseScan,1);
         if(MenuFrame==93) Click(A::BaseScan,-1);
-        if(MenuFrame==94) Click(A::BaseCamera,2);
-        if(MenuFrame>=95 && MenuFrame<=98) Click(A::BaseCamera,1);
+        if(MenuFrame==94) Click(A::BaseClose);
+        if(MenuFrame==95) Click(A::BaseCamera,2);
+        if(MenuFrame>=96 && MenuFrame<=99) Click(A::BaseCamera,1);
         if(MenuFrame==105)
         {
             if(!Check(Deck.BaseZoom>2 && Deck.BaseYaw!=24 && Deck.BaseScanMap==Deck.Destination,TEXT("zoom and scan"))) return;
@@ -235,31 +282,37 @@ void AFrontierPilot::InspectDeck()
             DeckAction(A::Base,0);
         }
         if(MenuFrame==114) Click(A::BaseSite,4);
-        if(MenuFrame==116) Click(A::BaseService,4);
-        if(MenuFrame==118)
+        if(MenuFrame==116)
         {
-            if(!Check(Deck.BaseTab==1 && !Deck.Ares,TEXT("laboratory"))) return;
+            if(!Check(Deck.bSiteOpen && Deck.BaseSite==4,TEXT("laboratory dialog"))) return;
+            Shot(P::Base,TEXT("laboratory-dialog"));
+        }
+        if(MenuFrame==118) Click(A::BaseService,4);
+        if(MenuFrame==120)
+        {
+            if(!Check(Deck.BaseTab==1 && !Deck.bSiteOpen && !Deck.Ares,TEXT("laboratory"))) return;
             Click(A::BaseTab,0);
         }
-        if(MenuFrame==121) Click(A::BaseSite,5);
-        if(MenuFrame==123) Click(A::BaseService,5);
-        if(MenuFrame==125)
+        if(MenuFrame==123) Click(A::BaseSite,5);
+        if(MenuFrame==125) Click(A::BaseService,5);
+        if(MenuFrame==127)
         {
-            if(!Check(Deck.BaseTab==2 && !Deck.Ares,TEXT("fort"))) return;
+            if(!Check(Deck.BaseTab==2 && !Deck.bSiteOpen && !Deck.Ares,TEXT("fort"))) return;
             Click(A::BaseTab,0);
         }
-        if(MenuFrame==127) Click(A::BaseSite,2);
-        if(MenuFrame==129) Click(A::BaseService,2);
-        if(MenuFrame==131)
+        if(MenuFrame==129) Click(A::BaseSite,2);
+        if(MenuFrame==131) Click(A::BaseService,2);
+        if(MenuFrame==133)
         {
-            if(!Check(Deck.Page==P::Stash && !Deck.Ares,TEXT("armory"))) return;
+            if(!Check(Deck.Page==P::Stash && !Deck.bSiteOpen && !Deck.Ares,TEXT("armory"))) return;
             DeckAction(A::Base,0);
         }
-        if(MenuFrame==136) Click(A::BaseService,0);
-        if(MenuFrame==138)
+        if(MenuFrame==136) Click(A::BaseSite,0);
+        if(MenuFrame==138) Click(A::BaseService,0);
+        if(MenuFrame==140)
         {
-            if(!Check(Deck.BaseSite==1 && Deck.Ares,TEXT("command center"))) return;
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES PASS upgrades=119 sites=6 services=6"));
+            if(!Check(Deck.BaseSite==1 && !Deck.bSiteOpen && Deck.Ares,TEXT("command center"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES PASS upgrades=119 sites=6 services=6 pick=6 modal=1 cameraBlocked=1"));
             MenuFrame=-1;
             FPlatformMisc::RequestExit(false);
         }

@@ -24,6 +24,8 @@
             Text(Key,402,y,220,15,Ice,0,false);
             Text(Value,627,y,265,16,White,1);
         };
+        if(bRaid || bStudy)
+        {
         Box(35,104,1370,60,Panel);
         Icon(I::Base,68,134,30,Aqua);
         Text(L(TEXT("BAZA ARES"),TEXT("ARES BASE")),97,134,209,22,White);
@@ -35,6 +37,7 @@
         Text(L(TEXT("MATERIAŁY"),TEXT("MATERIALS")),1177,121,203,12,Ice,1);
         Text(FString::Printf(TEXT("%lld"),Colony.Total()),1177,145,203,18,Aqua,1);
 
+        }
         const FString ReadOnly=D.bPaused?L(TEXT("Dostępne po powrocie do menu"),TEXT("Available in the main menu")):
             L(TEXT("Kariera tylko do odczytu"),TEXT("Read-only career"));
         const FString CommitError=L(TEXT("Nie zapisano zmian. Sprawdź stan kariery."),TEXT("Changes not saved. Check your career."));

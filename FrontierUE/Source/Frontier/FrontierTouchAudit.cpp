@@ -108,11 +108,11 @@ struct FFrontierTouchAudit
         if(Extended) Panel(Fixture);
         Push(A::Base); Push(A::BaseCamera,1); Push(A::BaseCamera,2); Push(A::BaseCamera,-2);
         Push(A::BaseCamera,-1); Push(A::BaseCamera,0);
-        Push(A::BaseSite,0); Push(A::BaseService,0);
+        Push(A::BaseOrbit,0); Push(A::BaseService,0);
         Push(A::BaseSite,3);
         if(Extended) { Push(A::BaseScan,1); Push(A::BaseScan,-1); }
-        Push(A::BaseSite,2);
-        if(Extended) Push(A::Develop);
+        Push(A::BaseClose); Push(A::BaseSite,2);
+        if(Extended) Push(A::Develop); else Push(A::BaseClose);
         Push(A::BaseTab,1); Push(A::BaseRole,5); Push(A::BaseRole,3); Push(A::BaseSlot,0);
         if(Extended) Push(A::Research);
         Push(A::BaseTab,2);
@@ -372,6 +372,7 @@ bool AFrontierPilot::AuditTouch()
         {
             return FBox2D(Layout.Offset+T.Rect.Min*Layout.Scale,Layout.Offset+T.Rect.Max*Layout.Scale);
         };
+        if(Step.Action==A::BaseService && Id==0 && (!Deck.bSiteOpen || Deck.BaseSite!=0)) return Fail(TEXT("command pick failed"));
         int32 Index=INDEX_NONE;
         for(int32 K=0;K<Deck.Targets.Num();++K)
         {
@@ -392,7 +393,14 @@ bool AFrontierPilot::AuditTouch()
         if(Index==INDEX_NONE) return Fail(TEXT("missing target"));
         QA.Target=Index;
         QA.Triggered.Add(int32(Step.Action));
-        Point=Aim(Rect(Deck.Targets[Index]));
+        if(Step.Action==A::BaseOrbit)
+        {
+            // Tap the facade itself, well below its floating icon.
+            const FVector2D Mid=Rect(Deck.Targets[Index]).GetCenter();
+            Point=Mid-FVector2D(0.,22.*Layout.Scale);
+            if(Deck.Hit(Layout.ToDeck(Point))!=Index) return Fail(TEXT("3D picking obscured"));
+        }
+        else Point=Aim(Rect(Deck.Targets[Index]));
         Photo=QA.Cursor==0 || (Step.Action==A::Quality && Id==0) || (Step.Action==A::Entry && Id==43);
     }
     else if(Id<Q::Pad)
@@ -600,7 +608,7 @@ bool AFrontierPilot::AuditTouch()
             }
             else if(!Packet(0,QA.HeldPoint-FVector2D(8,3),ETouchType::Moved)) return Fail(TEXT("stick drag"));
         }
-        if(!Packet(Finger,Point,ETouchType::Began) || !Packet(Finger,{2,2},ETouchType::Ended))
+        if(!Packet(Finger,Point,ETouchType::Began) || !Packet(Finger,Step.Action==A::BaseOrbit?Point:FVector2D(2,2),ETouchType::Ended))
             return Fail(TEXT("contact packet"));
     }
     ++QA.Taps;
