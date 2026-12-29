@@ -23,10 +23,10 @@ void FLayout::PlaceButtons(float W,float H,float Floor,const FStickConfig& Confi
     // The automatic layout above is a known-safe fallback. Work in physical
     // pixels and install saved coordinates as a group, so exchanging two keys
     // works even if each was dropped on the other's original home.
-    FVector2D* const Keys[]={&Jump,&Dodge,&Power,&Swap,&Camera,&Menu,&Settings,&Trigger,&Weapon};
+    FVector2D* const Keys[]={&Jump,&Dodge,&Power,&Camera,&Menu,&Settings,&Trigger,&Weapon};
     static_assert(UE_ARRAY_COUNT(Keys)==ButtonCount);
     const FVector2D Middle(W*.5,H*.5);
-    const double ToolbarLeft=Swap.X-60*FMath::Max(Scale,ButtonScale(EControl::Swap));
+    const double ToolbarLeft=Camera.X-60*FMath::Max(Scale,ButtonScale(EControl::Camera));
     const auto Valid=[&](const FFootprint& B)
     {
         const double X=B.Radius+B.Half.X, Y=B.Radius+B.Half.Y;
@@ -424,7 +424,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         {
             const TCHAR* Names[]={EN?TEXT("LEFT STICK"):TEXT("LEWY DRĄŻEK"),EN?TEXT("RIGHT STICK"):TEXT("PRAWY DRĄŻEK"),
                 EN?TEXT("JUMP"):TEXT("SKOK"),EN?TEXT("DODGE"):TEXT("UNIK"),EN?TEXT("SKILL"):TEXT("MOC"),
-                EN?TEXT("SWAP"):TEXT("ZAMIEŃ"),EN?TEXT("VIEW"):TEXT("WIDOK"),EN?TEXT("PAUSE"):TEXT("PAUZA"),
+                EN?TEXT("VIEW"):TEXT("WIDOK"),EN?TEXT("PAUSE"):TEXT("PAUZA"),
                 EN?TEXT("SETTINGS"):TEXT("OPCJE"),EN?TEXT("FIRE"):TEXT("OGIEŃ"),EN?TEXT("SWITCH WEAPON"):TEXT("ZMIEŃ BROŃ")};
             static_assert(UE_ARRAY_COUNT(Names)==ButtonCount+2);
             Box(Panel.Rect(24,126,386,94),Blue);
@@ -632,7 +632,6 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         FrontierDeck::Glyph(*this,Mark,Center.X,Center.Y-14*U,42*U,Ink);
         FrontierDeck::DrawCaption(*Canvas,Title,Center+FVector2D(0,23*U),94*U,16.5f*U,Dim(White),.5f);
     };
-    Toolbar(Key::Swap,Layout.Swap,Icon::Swap,EN?TEXT("SWAP"):TEXT("ZAMIEŃ"));
     Toolbar(Key::Camera,Layout.Camera,Icon::Camera,EN?TEXT("VIEW"):TEXT("WIDOK"));
     Toolbar(Key::Menu,Layout.Menu,InCrew?Icon::Shield:Icon::Pause,InCrew?TEXT("STATUS"):EN?TEXT("PAUSE"):TEXT("PAUZA"));
     Toolbar(Key::Settings,Layout.Settings,InCrew?Icon::Classes:Icon::Settings,

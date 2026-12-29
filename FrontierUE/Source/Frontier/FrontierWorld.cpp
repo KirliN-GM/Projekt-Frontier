@@ -1635,8 +1635,8 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
     // objects to enemy acquisition or tracking unrelated containers on the HUD.
     if(P.AutoTarget==INDEX_NONE && P.PilotGear->Life>0 && !P.Shared->bCleared && !P.PilotGear->PilotMotion.Dodging())
     {
-        UPrimitiveComponent* First=nullptr;
-        const auto Point=P.TraceShot(P.FiringDirection(),&First);
+        const auto* First=P.AimSurface.Get();
+        const auto& Point=P.AimEnd;
         if(First) for(const auto& Box:S.Props)
         {
             if(Box.HP<=0 || Box.Hull.Get()!=First)continue;

@@ -18,7 +18,7 @@ private:
         int32 Index=INDEX_NONE;
     };
 
-    static FContact Trace(const AFrontierPilot& Lead,const AFrontierPilot& Shooter,const FVector& Ray,bool Bodies);
+    static FContact Trace(const AFrontierPilot& Lead,const AFrontierPilot& Shooter,const FVector& Ray);
     static bool Select(const AFrontierPilot& Lead,const AFrontierPilot& Shooter,FVector& Ray);
     static FVector Resolve(AFrontierPilot& Lead,AFrontierPilot& Shooter,const FVector& Ray,float Damage);
 #if WITH_DEV_AUTOMATION_TESTS

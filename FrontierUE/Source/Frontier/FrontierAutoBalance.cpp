@@ -85,7 +85,7 @@ void AFrontierPilot::VerifyAutoBalance()
             AutoTarget=INDEX_NONE;
             const bool Aligned=AutoAim(Dt,false);
             OK &= GetActorRotation().IsNearlyZero() && AimPitch==0.f;
-            AimEnd=TraceAim();
+            RefreshAim();
             if (Aligned && AutoTarget==Expected[Mode] && AutoShotClear()) ++Matched;
             else
             {
@@ -149,8 +149,11 @@ void AFrontierPilot::VerifyAutoBalance()
             const FRotator Facing=GetActorRotation();
             const bool Locked=AutoAim(Dt,Steering);
             OK &= GetActorRotation().Equals(Facing) && AimPitch==0.f;
+            RefreshAim();
+            const auto Predicted=AimEnd;
             Gait.Fired=false;
             Shoot(Dt,Locked,true);
+            if (Gait.Fired) OK &= ShotEnd.Equals(Predicted,.01) && SightPoint().Equals(Predicted,.01);
             // The benchmark skips UpdatePose. Verify its input for real shots
             // and frames during cooldown/reloads without changing the route.
             // A frame completing a reload can fire its first cartridge too.

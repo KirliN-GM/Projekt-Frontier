@@ -43,6 +43,7 @@ if ($Scenario -eq 'Private'){
 }
 if($run.ExitCode -ne 0 -or $body -match '(?im)^Log\w+: (Error|Fatal):|FRONTIER_TOUCH FAIL|Ensure condition failed|TravelFailure' -or
     !$body.Contains("FRONTIER_TOUCH PASS raw=${Width}x${Height} inset=$([int]$Inset.IsPresent) ") -or
-    !$body.Contains("slate=$([int]$Slate.IsPresent) dialogButtons=$(6*[int]($Slate.IsPresent -and $Scenario -eq 'Deck')) career=$([int]$Career.IsPresent)")){
+    ($Slate -and $Scenario -eq 'Deck' -and !$body.Contains('FRONTIER_TOUCH nickname PASS invalid=2 accepted=1 lobby=1')) -or
+    !$body.Contains("slate=$([int]$Slate.IsPresent) dialogButtons=$(9*[int]($Slate.IsPresent -and $Scenario -eq 'Deck')) career=$([int]$Career.IsPresent)")){
     throw "Touch checks failed. See $log"
 }

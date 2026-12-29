@@ -128,7 +128,6 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
     }
     if (!bReady) return false;
     bool bCameraPressed=PC->WasInputKeyJustPressed(EKeys::V);
-    bool bSwapPressed=PC->WasInputKeyJustPressed(EKeys::Tab);
 #if !UE_BUILD_SHIPPING
     // QA shortcut to the arena without simulating a completed map or granting rewards.
     if (!CoopSize() && !Shared->bShip && !Shared->bCheckpoint && PC->WasInputKeyJustPressed(EKeys::B))
@@ -178,7 +177,7 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
         if (bStickProbe) InspectSticks(Layout,Sample);
 #endif
         bool bMenuPressed=false, bSettingsPressed=false;
-        Pads.Read(Layout,Sample,bSwap,Controls,bFire,bPower,bSwapPressed,bMenuPressed,bCameraPressed,bSettingsPressed,false);
+        Pads.Read(Layout,Sample,bSwap,Controls,bFire,bPower,bMenuPressed,bCameraPressed,bSettingsPressed,false);
 #if WITH_DEV_AUTOMATION_TESTS
         if (TouchAudit) AuditTouchControl();
 #endif
@@ -190,14 +189,6 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
     }
     else Pads.Clear();
     if (bCameraPressed) CycleCamera();
-    if (bSwapPressed)
-    {
-        Pads.Clear();
-        bSwap=!bSwap;
-        SaveChoices();
-        Controls.bMoveHeld=Controls.bLookHeld=false;
-        bFire=PC->IsInputKeyDown(EKeys::SpaceBar);
-    }
     if (Deck.bSuppressFire) bFire=false;
     if(!Deck.bSuppressFire)
     {
@@ -238,7 +229,7 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
         float X=0,Y=0;
         PC->GetInputMouseDelta(X,Y);
         Input.YawDelta=FMath::Clamp(.19f*X,-180.f,180.f);
-        Input.PitchDelta=FMath::Clamp(.16f*Y,-105.f,105.f);
+        Input.PitchDelta=FMath::Clamp(.09f*Y,-24.f,24.f);
     }
     return true;
 }
@@ -278,7 +269,8 @@ void AFrontierPilot::ObserverView(float Seconds)
     const bool Available=Watched>0 && Watched<Shared->Crew.Count && NetworkDesk && CoopAllyAlive(Watched) &&
         NetworkDesk->Directory.CanAct(Shared->Crew.Seat[Watched].Id);
     const FVector Focus=Available ? CoopAllyFeet(Watched) : Feet();
-    const FVector Desired=Focus+FVector(-FFrontierMotion::CameraBackCm,0,FFrontierMotion::CameraHeightCm);
+    const float HeightCm=Preferences->TopCameraCm;
+    const FVector Desired=Focus+FVector(-FFrontierMotion::TacticalBack(HeightCm),0,HeightCm);
     const FVector Current=View->GetComponentLocation();
     const FVector Eye=(Current.Z<Focus.Z+600. || FVector::DistSquared(Current,Desired)>FMath::Square(2000.))?
         Desired:FMath::VInterpTo(Current,Desired,Seconds,10.f);
@@ -298,7 +290,9 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
     if (Shared->MapId>=2 && Shared->MapId<=15) FFrontierColony::Cutaway(*GetWorld(),Feet(),Mode==0);
     if (Mode==0)
     {
-        View->SetRelativeLocationAndRotation(FVector(-FFrontierMotion::CameraBackCm,0,Z-GetActorLocation().Z),
+        const float HeightCm=Preferences->TopCameraCm;
+        const double Ground=Z-FFrontierMotion::CameraHeightCm;
+        View->SetRelativeLocationAndRotation(FVector(-FFrontierMotion::TacticalBack(HeightCm),0,Ground+HeightCm-GetActorLocation().Z),
                                              FRotator(FFrontierMotion::CameraPitch,0,0));
         View->SetFieldOfView(FFrontierMotion::HorizontalFov(Aspect));
         ShoulderArm=1.f;
@@ -329,8 +323,9 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
         View->SetRelativeLocationAndRotation(Local,Look);
         const float HalfAngle=FMath::DegreesToRadians(Eyes?33.f:30.f);
         View->SetFieldOfView(2.f*FMath::RadiansToDegrees(FMath::Atan(Aspect*FMath::Tan(HalfAngle))));
-        AimEnd=TraceAim();
     }
+    // All three cameras project the same hit, including a manual shot in AUTO.
+    RefreshAim();
     UpdateCeiling(Mode!=0);
     bEyes=Mode==2 || (Mode==1 && bCloseCamera);
     // Keep cloak visibility independent. A freshly spawned class can change the set of parts.

@@ -532,7 +532,7 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
         P.Preferences->ViewMode=Mode;
         const bool Aligned=P.AutoAim(1.f/60.f,false);
         OK &= P.GetActorRotation().Equals(Facing) && P.AimPitch==0.f;
-        P.AimEnd=P.TraceAim();
+        P.RefreshAim();
         OK &= Aligned && P.AutoTarget==Index && P.AutoShotClear();
         if (OK)
         {
@@ -540,8 +540,11 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
             TGuardValue<float> Delay(P.PilotGear->GunDelay,0.f);
             TGuardValue<float> Loading(P.PilotGear->Reload,0.f);
             Dummy.HP=100000.f;
+            const FVector Predicted=P.AimEnd;
+            OK &= P.AimBody==Index && !P.AimSurface.IsValid();
             P.Shoot(1.f/60.f,Aligned,true);
-            OK &= P.PilotGear->Ammo==2 && Dummy.HP<100000.f;
+            OK &= P.PilotGear->Ammo==2 && Dummy.HP<100000.f &&
+                P.ShotEnd.Equals(Predicted,.01) && P.SightPoint().Equals(Predicted,.01);
             Dummy.HP=0;
             P.PilotGear->GunDelay=0;
             P.Shoot(1.f/60.f,true,true);

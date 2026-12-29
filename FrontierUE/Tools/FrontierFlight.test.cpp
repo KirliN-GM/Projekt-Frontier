@@ -271,15 +271,19 @@ int main()
     assert(Pitch(40,1,1,false,false,.1f)==0.f);
     assert(Pitch(-37,-1,1,true,true,.1f)==0.f);
     assert(Pitch(10,.09f,0,false,true,.05f)==10.f);
+    assert(Pitch(10,-.20f,0,false,true,.1f)==10.f);
+    assert(Pitch(10,.20f,0,false,true,.1f)==10.f);
+    assert(Pitch(0,.6f,0,false,true,.1f)>1.f && Pitch(0,.6f,0,false,true,.1f)<1.8f);
+    assert(Pitch(90,0,0,false,true,.01f)==30.f && Pitch(-90,0,0,false,true,.01f)==-25.f);
     for (int FPS : {30,60,120})
     {
         float Angle=0.f;
         for (int N=0;N<FPS/2;++N) Angle=Pitch(Angle,1,0,false,true,1.f/FPS);
-        assert(std::abs(Angle-35.f)<.001f);
+        assert(std::abs(Angle-18.f)<.001f);
         for (int N=0;N<FPS;++N) Angle=Pitch(Angle,0,1,false,true,1.f/FPS);
-        assert(Angle==55.f);
+        assert(Angle==30.f);
         for (int N=0;N<2*FPS;++N) Angle=Pitch(Angle,0,-1,false,true,1.f/FPS);
-        assert(Angle==-50.f);
+        assert(Angle==-25.f);
     }
     assert(BossHit(-500,0,123,1,0,0,1000)==370);
     assert(BossHit(-500,0,123,1,0,0,369)<0);

@@ -119,6 +119,7 @@ struct Mesh
                 color+=gas*(.23f*FMath::Exp(-FMath::Abs(arc)*19.f)*dust);
             }
             const int32 k=Add(dir*1750.,-dir,color);
+            section.ProcVertexBuffer[k].UV0=FVector2D(double(j)/cols,.5-FMath::Asin(dir.Z)/PI*.998);
             if(i && j)Grid(k,cols+1);
         }
     }
@@ -129,7 +130,7 @@ struct Mesh
     {
         const auto& site=FrontierLanding::Profiles[map-1];
         const bool ringed=item==Giant;
-        const double radius=ringed?222.:item==Moon?76.:161.;
+        const double radius=ringed?222.:item==Moon?137.:161.;
         const FLinearColor mineral=Hue(item==Moon?site.Beacon:item==FarWorld?site.Lamp:site.Horizon);
         const auto base=Hue(0x25314D);
         const auto belt=Hue(item==Moon?0xB58E73:site.Trim);
@@ -150,6 +151,9 @@ struct Mesh
             const auto halo=Hue(0x86D6FF)*(.11f+.65f*rays)+mineral*.11f;
             const auto tint=base*.42f+albedo*(.035f+1.06f*rays)+halo*(rim*rim*rim*rim*rim);
             const int32 k=Add(dir*radius,dir,tint);
+            // Orthographic plate on the visible hemisphere. The projected
+            // limb is just inside the equator at this orbital distance.
+            if(item==Moon)section.ProcVertexBuffer[k].UV0=FVector2D(.496+.466*dir.Y,.5-.466*dir.Z);
             if(i && j)Grid(k,cols+1);
         }
         if(!ringed)return;

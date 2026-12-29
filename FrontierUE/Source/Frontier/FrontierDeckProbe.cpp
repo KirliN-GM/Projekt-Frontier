@@ -40,11 +40,11 @@ void AFrontierPilot::InspectDeck()
         }
         return bOk;
     };
-    auto Click = [&](A Action, int32 Choice = INDEX_NONE)
+    auto Click = [&](A Action, int32 Choice = MIN_int32)
     {
         const int32 Index = Deck.Targets.IndexOfByPredicate([&](const FrontierDeck::FTarget& T)
         {
-            return T.Action == Action && (Choice == INDEX_NONE || Choice == T.Index);
+            return T.Action == Action && (Choice == MIN_int32 || Choice == T.Index);
         });
         if (!Check(Deck.bOpen && Deck.Targets.IsValidIndex(Index), TEXT("missing button"))) return;
         const auto Target = Deck.Targets[Index];
@@ -99,6 +99,7 @@ void AFrontierPilot::InspectDeck()
         // One class / language / voice per frame. Use the actual mixer and
         // partner bank loader, advancing only the playback clock in this probe.
         const int32 Sample=MenuFrame-4-FrontierPilotVoice::Voices;
+        if(Sample==0 && !Check(VerifySpeechReturn(),TEXT("pause and app lifecycle"))) return;
         const int32 Id=Sample/(2*FrontierPilotVoice::Voices);
         const int32 Style=Sample%FrontierPilotVoice::Voices;
         const bool English=(Sample/FrontierPilotVoice::Voices)%2!=0;
@@ -698,8 +699,16 @@ void AFrontierPilot::InspectDeck()
     case 171:
         if(!Check(Preferences->BatteryMode==0 && Preferences->Quality==2,TEXT("saver off")))break;
         Click(A::Battery); Click(A::Mute); break;
-    case 172: Click(A::Swap); break;
-    case 173: Click(A::Rate); break;
+    case 172: Click(A::Rate); Click(A::Controls); break;
+    case 173:
+        Click(A::Swap);
+        if(!Check(Preferences->TopCameraCm==1200.f,TEXT("initial camera height"))) break;
+        Click(A::Altitude,-1);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_ALTITUDE actual=%.2f"),Preferences->TopCameraCm);
+        if(!Check(Preferences->TopCameraCm==1175.f,TEXT("camera height decrement"))) break;
+        Click(A::Altitude,-2);
+        if(!Check(Preferences->TopCameraCm==1200.f,TEXT("camera height increment"))) break;
+        Click(A::Options); break;
     case 174:
         if (FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest")) &&
             !Check(PilotSubtitle.IsEmpty(),TEXT("stop preview on language change"))) break;

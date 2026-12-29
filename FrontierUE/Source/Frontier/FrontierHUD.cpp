@@ -463,18 +463,29 @@ void AFrontierHUD::DrawHUD()
     const FVector2D Dir = FVector2D(Relative.Y,-Relative.X).GetSafeNormal();
     const bool CloseView=P->Preferences->ViewMode!=0;
     const FVector2D Tip(W*.5 + 100*Scale*Dir.X,(CloseView?240*Scale:H*.5) + 100*Scale*Dir.Y);
-    if (CloseView && P->PilotGear->Life>0 && !P->PilotGear->PilotMotion.Dodging() && !P->Shared->bCleared)
+    if (P->PilotGear->Life>0 && !P->PilotGear->PilotMotion.Dodging() && !P->IsRushing() && !P->Shared->bCleared)
     {
-        FVector Aim=Project(P->Flash>0?P->ShotEnd:P->AimEnd);
-        const bool Blocked=Aim.Z<=0 || Aim.X<0 || Aim.X>=W || Aim.Y<0 || Aim.Y>=H ||
-            FVector::DistSquared(P->AimEnd,P->Feet())<FMath::Square(165.);
-        if (Blocked)
+        const auto& Point=P->SightPoint();
+        FVector Aim=Project(Point);
+        auto OnScreen=[&](float Margin)
         {
-            Aim=FVector(W*.5,H*.5,1);
+            return !Aim.ContainsNaN() && Aim.Z>0 && Aim.X>Margin && Aim.X<W-Margin &&
+                Aim.Y>Margin && Aim.Y<H-Margin;
+        };
+        // A shot can travel well beyond the overhead viewport. Place its
+        // guide along the actual tracer, not on the camera's forward axis.
+        if (!CloseView && !OnScreen(135.f*Scale))
+        {
+            const FVector Muzzle=P->VisualMuzzle();
+            Aim=Project(Muzzle+(Point-Muzzle).GetClampedToMaxSize(310.));
+        }
+        const bool Blocked=FVector::DistSquared(Point,P->Feet())<FMath::Square(165.) && P->AimBody==INDEX_NONE;
+        if (Blocked && OnScreen(9.f*Scale))
+        {
             for (float Sign:{-1.f,1.f})
                 DrawLine(Aim.X-7*Scale,Aim.Y-Sign*7*Scale,Aim.X+7*Scale,Aim.Y+Sign*7*Scale,Danger,3*Scale);
         }
-        else
+        else if (OnScreen(14.f*Scale))
         {
             for (const FVector2D Axis : {FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1)})
             {

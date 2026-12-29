@@ -37,6 +37,11 @@ public:
     UPROPERTY(SaveGame) int32 Portrait = 4;
     UPROPERTY(SaveGame) int32 Role = 4;
     UPROPERTY(SaveGame) int32 Map = 1;
+    // Saved independently of the three joystick layouts.
+    static constexpr float MinTopCm=900.f;
+    static constexpr float MaxTopCm=1400.f;
+    static constexpr float DefaultTopCm=1200.f;
+    UPROPERTY(SaveGame) float TopCameraCm = DefaultTopCm;
     UPROPERTY(SaveGame) bool bSwap = false;
     UPROPERTY(SaveGame) bool bEnglish = false;
     UPROPERTY(SaveGame) bool bMuted = false;

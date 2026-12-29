@@ -1,4 +1,5 @@
 #include "FrontierMenuSave.h"
+#include "FrontierCallsign.h"
 #include "FrontierVoiceIds.h"
 #include "FrontierPlaylist.h"
 #include "Kismet/GameplayStatics.h"
@@ -35,10 +36,8 @@ namespace
 
 bool UFrontierMenuSave::SetFirstNick(const FString& Value)
 {
-    const FString Trimmed=Value.TrimStartAndEnd();
-    if (!Nick.IsEmpty() || Trimmed.Len()<3 || Trimmed.Len()>20) return false;
-    for (TCHAR C : Trimmed) if (C<32 || C==127) return false;
-    Nick=Trimmed;
+    if (FrontierCallsign::Valid(Nick) || !FrontierCallsign::Valid(Value)) return false;
+    Nick=Value;
     return true;
 }
 
@@ -66,7 +65,7 @@ bool UFrontierMenuSave::HasValidSettings() const
     if (ActiveHudProfile<0 || ActiveHudProfile>2 || !ValidHud(*this)) return false;
     for (const auto& Layout:OtherHudProfiles)
         if (!ValidHud(Layout)) return false;
-    return Quality>=0 && Quality<=3 && MusicLevel>=0 && MusicLevel<=100 && EffectsLevel>=0 && EffectsLevel<=100
+    return TopCameraCm>=MinTopCm && TopCameraCm<=MaxTopCm && Quality>=0 && Quality<=3 && MusicLevel>=0 && MusicLevel<=100 && EffectsLevel>=0 && EffectsLevel<=100
         && FrontierPlaylist::Valid(MusicTrack)
         && DialogueLevel>=0 && DialogueLevel<=100 && AimPriority>=0 && AimPriority<4
         && BatteryMode>=0 && BatteryMode<=2
@@ -110,8 +109,13 @@ bool UFrontierMenuSave::WriteSlot(const FString& Slot)
     if (UGameplayStatics::DoesSaveGameExist(Slot, 0))
     {
         const auto* Saved = LoadMenuPreferences(Slot);
-        if (!Saved || !Saved->HasValidSettings() || (!Saved->Nick.IsEmpty() && Saved->Nick!=Nick)) return false;
+        if (!Saved || !Saved->HasValidSettings()) return false;
+        // Grandfather an old spelling. It can be corrected once, but a stale
+        // writer cannot erase, recase or replace an already valid callsign.
+        if (!Saved->Nick.Equals(Nick,ESearchCase::CaseSensitive) &&
+            (FrontierCallsign::Valid(Saved->Nick) || !FrontierCallsign::Valid(Nick))) return false;
     }
+    else if (!Nick.IsEmpty() && !FrontierCallsign::Valid(Nick)) return false;
     return UGameplayStatics::SaveGameToSlot(this, Slot, 0);
 }
 
@@ -132,10 +136,15 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 1 && Defaults->FrameRate == 60
         && Defaults->HudSizes.IsEmpty() && Defaults->BatteryMode==1 && Defaults->bAdaptiveResolution
         && Defaults->ActiveHudProfile==0 && Defaults->MusicTrack==0
-        && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted
+        && Defaults->TopCameraCm==1200.f && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted
         && Defaults->bAutoAim && Defaults->PilotVoice==0 && Defaults->StickLSize==1.5f && Defaults->StickRSize==1.f);
-    TestFalse(TEXT("Reject short name"),Defaults->SetFirstNick(TEXT("  X ")));
-    TestTrue(TEXT("Trim nick"),Defaults->SetFirstNick(TEXT("  Vega  ")));
+    for (const TCHAR* Bad : {TEXT("XY"),TEXT("123456789012345678901"),TEXT(" Vega"),TEXT("Vega "),TEXT("Ve ga"),
+        TEXT("V_ega"),TEXT("Ve-ga"),TEXT("V.e"),TEXT("Ve\nga"),TEXT("Ve\tga"),TEXT("Ve\u200Bga"),
+        TEXT("Ve\u00A0ga"),TEXT("Ve\u2605ga"),TEXT("V!3")})
+        TestFalse(TEXT("Reject malformed nickname"),Defaults->SetFirstNick(Bad));
+    TestTrue(TEXT("Numeric, maximum and mixed Polish names"),FrontierCallsign::Valid(TEXT("007")) &&
+        FrontierCallsign::Valid(TEXT("12345678901234567890")) && FrontierCallsign::Valid(TEXT("9ŁóDŹ3")));
+    TestTrue(TEXT("Preserve spelling and leading digits"),Defaults->SetFirstNick(TEXT("9V3gA2")));
     TestFalse(TEXT("No second change"),Defaults->SetFirstNick(TEXT("Nova")));
     Defaults->MusicLevel=0; Defaults->EffectsLevel=72; Defaults->Quality=3;
     Defaults->MusicTrack=FrontierPlaylist::Count-1;
@@ -145,14 +154,19 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Defaults->Map = 1;
     Defaults->FrameRate = 30;
     Defaults->ViewMode = 2;
+    Defaults->TopCameraCm=1037.5f;
     Defaults->bSwap = Defaults->bEnglish = Defaults->bMuted = true;
     TestTrue(TEXT("Store preferences"), Defaults->WriteSlot(Slot));
     auto* Saved = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("Reload preferences"), Saved->Portrait == 18 && Saved->Role == 0 && Saved->Map == 1 && Saved->FrameRate == 30
-        && Saved->ViewMode == 2 && Saved->bSwap && Saved->bEnglish && Saved->bMuted);
+        && Saved->TopCameraCm==1037.5f && Saved->ViewMode == 2 && Saved->bSwap && Saved->bEnglish && Saved->bMuted);
 
     TestTrue(TEXT("Independent channels, account and quality"),Saved->MusicLevel==0 && Saved->EffectsLevel==72
-        && Saved->Quality==3 && Saved->Nick==TEXT("Vega") && Saved->Unread()==1 && Saved->NoticesRead==4);
+        && Saved->Quality==3 && Saved->Nick.Equals(TEXT("9V3gA2"),ESearchCase::CaseSensitive) && Saved->Unread()==1 && Saved->NoticesRead==4);
+    {
+        const TGuardValue<FString> Changed(Saved->Nick,TEXT("9v3ga2"));
+        TestFalse(TEXT("No recasing from a stale writer"),Saved->WriteSlot(Slot));
+    }
     TestEqual(TEXT("Restore selected track even when muted"),Saved->MusicTrack,FrontierPlaylist::Count-1);
     Saved->MusicTrack=FrontierPlaylist::Count;
     TestFalse(TEXT("Reject unknown music track"),Saved->WriteSlot(Slot));
@@ -256,6 +270,12 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     TestTrue(TEXT("Keep the old pilot, settings and nick"),Migrated->Map==15 &&
         Migrated->Role==Saved->Role && Migrated->Nick==Saved->Nick && Migrated->StickRY==Saved->StickRY);
     TestTrue(TEXT("Allow a normal write after migration"),Migrated->WriteSlot(Slot));
+    Migrated->Nick=TEXT("Vega_01");
+    TestTrue(TEXT("Simulate legacy callsign"),UGameplayStatics::SaveGameToSlot(Migrated,Slot,0));
+    auto* Legacy=UFrontierMenuSave::ReadSlot(Slot);
+    TestTrue(TEXT("Keep old profile and permit one correction"),Legacy->Nick==Migrated->Nick &&
+        Legacy->Role==Migrated->Role && Legacy->WriteSlot(Slot) && Legacy->SetFirstNick(TEXT("01VEGA")) &&
+        Legacy->WriteSlot(Slot) && !Legacy->SetFirstNick(TEXT("02VEGA")) && !Migrated->WriteSlot(Slot));
     Saved->Map = 15;
     Saved->FrameRate = 33;
     TestFalse(TEXT("Reject invalid frame rate"), Saved->WriteSlot(Slot));

@@ -8,12 +8,14 @@
 // Lengths from HangarHudSkin in Unity (reference resolution 1920 x 1080).
 namespace FrontierTouch
 {
-    enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Swap, Camera, Menu, Settings, Fire, Weapon,
+    enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Camera, Menu, Settings, Fire, Weapon,
         KitLeft,KitMiddle,KitRight };
-    // Keep this order stable. Additional controls must not renumber old saves.
-    constexpr int32 ButtonCount=9;
+    // The v1 profile has nine slots. The retired swap key at slot 3 must
+    // neither occupy a hit area nor displace saved camera / fire positions.
+    constexpr int32 ButtonCount=8, SavedCount=9;
+    constexpr int32 SavedSlot(int32 I) { return I<3?I:I+1; }
     constexpr EControl Buttons[ButtonCount]={EControl::Jump,EControl::Dodge,EControl::Power,
-        EControl::Swap,EControl::Camera,EControl::Menu,EControl::Settings,EControl::Fire,EControl::Weapon};
+        EControl::Camera,EControl::Menu,EControl::Settings,EControl::Fire,EControl::Weapon};
     constexpr int32 IndexOf(EControl Key)
     {
         for (int32 I=0;I<ButtonCount;++I) if (Buttons[I]==Key) return I;
@@ -66,12 +68,17 @@ namespace FrontierTouch
             Out.StickOpacity=StickOpacity;
             Out.ButtonOpacity=ButtonOpacity;
             Out.HudCenters.Reset();
-            if (bCustom) Out.HudCenters.Append(Custom,ButtonCount);
+            if (bCustom)
+            {
+                Out.HudCenters.Init(FVector2D(-1.,-1.),SavedCount);
+                for(int32 I=0;I<ButtonCount;++I) Out.HudCenters[SavedSlot(I)]=Custom[I];
+            }
             Out.HudSizes.Reset();
             for (const int32 Percent:ButtonSize)
                 if (Percent!=100)
                 {
-                    Out.HudSizes.Append(ButtonSize,ButtonCount);
+                    Out.HudSizes.Init(100,SavedCount);
+                    for(int32 I=0;I<ButtonCount;++I) Out.HudSizes[SavedSlot(I)]=ButtonSize[I];
                     break;
                 }
         }
@@ -87,13 +94,13 @@ namespace FrontierTouch
             AimSensitivity=In.AimSensitivity;
             StickOpacity=In.StickOpacity;
             ButtonOpacity=In.ButtonOpacity;
-            if (In.HudSizes.Num()==ButtonCount)
+            if (In.HudSizes.Num()==SavedCount)
                 for (int32 I=0;I<ButtonCount;++I)
-                    ButtonSize[I]=FMath::Clamp(In.HudSizes[I],75,150);
-            if (In.HudCenters.Num()==ButtonCount)
+                    ButtonSize[I]=FMath::Clamp(In.HudSizes[SavedSlot(I)],75,150);
+            if (In.HudCenters.Num()==SavedCount)
                 for (int32 I=0;I<ButtonCount;++I)
                 {
-                    Custom[I]=In.HudCenters[I];
+                    Custom[I]=In.HudCenters[SavedSlot(I)];
                     bCustom|=Custom[I].X>=0.;
                 }
         }
@@ -105,7 +112,7 @@ namespace FrontierTouch
         float Radius, StickRadius[2], StickReach[2];
         bool bManualFire;
         int32 MoveSensitivity, AimSensitivity;
-        FVector2D Hat[2], Trigger, Jump, Dodge, Power, Menu, Swap, Camera, Settings, Weapon;
+        FVector2D Hat[2], Trigger, Jump, Dodge, Power, Menu, Camera, Settings, Weapon;
         float Unit[ButtonCount];
         FVector2D AidCenter;
         FVector2D Pocket(int32 I) const { return AidCenter+FVector2D((I-1)*126*Scale,0); }
@@ -117,10 +124,10 @@ namespace FrontierTouch
         float ButtonScale(EControl Key) const { return Unit[IndexOf(Key)]; }
         static float ToolbarReserve(const UFrontierMenuSave* Preferences)
         {
-            float Width=492;
-            if (Preferences && Preferences->HudSizes.Num()==ButtonCount)
-                for (int32 I=IndexOf(EControl::Swap);I<=IndexOf(EControl::Settings);++I)
-                    Width+=FMath::Clamp(Preferences->HudSizes[I]-100,0,50);
+            float Width=380;
+            if (Preferences && Preferences->HudSizes.Num()==SavedCount)
+                for (int32 I=IndexOf(EControl::Camera);I<=IndexOf(EControl::Settings);++I)
+                    Width+=FMath::Clamp(Preferences->HudSizes[SavedSlot(I)]-100,0,50);
             return Width;
         }
         // A circle for combat actions, a rectangular footprint for toolbar and
@@ -142,7 +149,7 @@ namespace FrontierTouch
             const auto Key=Buttons[I];
             const double U=Unit[I];
             if (Key==EControl::Weapon) return {Pos,FVector2D(234,34)*U,0};
-            if (Key>=EControl::Swap && Key<=EControl::Settings) return {Pos,FVector2D(50,50)*U,0};
+            if (Key>=EControl::Camera && Key<=EControl::Settings) return {Pos,FVector2D(50,50)*U,0};
             return {Pos,FVector2D::ZeroVector,(Key==EControl::Power?92:Key==EControl::Fire?85:83)*U};
         }
         explicit FLayout(float W, float H, const UFrontierMenuSave* Preferences=nullptr)
@@ -173,7 +180,6 @@ namespace FrontierTouch
             Settings=PlaceKey(EControl::Settings);
             Menu=PlaceKey(EControl::Menu);
             Camera=PlaceKey(EControl::Camera);
-            Swap=PlaceKey(EControl::Swap);
             const float Strip=ButtonScale(EControl::Weapon);
             Weapon={24*Scale+234*Strip,229*Scale+34*Strip};
             const float X=FMath::Max(197*Scale,.0875f*W);
@@ -219,7 +225,6 @@ namespace FrontierTouch
                 case EControl::Jump:return Jump;
                 case EControl::Dodge:return Dodge;
                 case EControl::Power:return Power;
-                case EControl::Swap:return Swap;
                 case EControl::Camera:return Camera;
                 case EControl::Menu:return Menu;
                 case EControl::Settings:return Settings;
@@ -292,7 +297,7 @@ namespace FrontierTouch
         {
             return FBox2D(FVector2D(X,Y)*Scale,FVector2D(X+W,Y+H)*Scale);
         }
-        // The toolbar at maximum size begins 666 reference pixels from the
+        // The toolbar at maximum size begins 504 reference pixels from the
         // right. Expand labels on wider phones without moving into that area.
         float Extra() const { return FMath::Clamp((Width/Scale-1920)/250,0.f,1.f); }
         FBox2D Tab(int32 I) const
@@ -361,7 +366,7 @@ namespace FrontierTouch
         }
         void Clear() { *this=FState{}; }
         void Read(const FLayout& Layout, const FSample& Frame, bool Swapped,
-                  FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Swap, bool& Menu, bool& Camera, bool& Settings, bool AutoFire=true)
+                  FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Menu, bool& Camera, bool& Settings, bool AutoFire=true)
         {
             WeaponPressed=false;
             AidPressed=INDEX_NONE;
@@ -385,7 +390,6 @@ namespace FrontierTouch
                     Motion.bJump |= Owner==EControl::Jump;
                     Motion.bDodge |= Owner==EControl::Dodge;
                     Ability |= Owner==EControl::Power;
-                    Swap |= Owner==EControl::Swap;
                     WeaponPressed |= Owner==EControl::Weapon;
                     Menu |= Owner==EControl::Menu;
                     Camera |= Owner==EControl::Camera;

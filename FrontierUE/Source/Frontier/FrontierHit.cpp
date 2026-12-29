@@ -10,7 +10,7 @@
 // Both the ship and the surface use the same occupied volumes for aiming
 // and dealing damage. No mesh socket, ragdoll, camera or widget is queried.
 FFrontierHit::FContact FFrontierHit::Trace(const AFrontierPilot& Lead,const AFrontierPilot& Shooter,
-                                         const FVector& Ray,bool Bodies)
+                                         const FVector& Ray)
 {
     FContact Hit;
     const bool Crew=&Lead!=&Shooter;
@@ -55,7 +55,7 @@ FFrontierHit::FContact FFrontierHit::Trace(const AFrontierPilot& Lead,const AFro
         if (Block.bStartPenetrating) { Hit.Surface=nullptr; return Hit; }
         Limit=Block.Distance;
     }
-    if (!Bodies || Limit<=0.) return Hit;
+    if (Limit<=0.) return Hit;
     const FString* Key=nullptr;
     auto Consider=[&](int32 Id,const FrontierAim::TTarget<FVector>& Body,const FString* Stable)
     {
@@ -154,7 +154,7 @@ FVector FFrontierHit::Resolve(AFrontierPilot& Lead,AFrontierPilot& Shooter,const
     if (Slot<0 || Slot>=3 || M.Pilots[Slot].Get()!=&Shooter || (Slot==0)!=(&Lead==&Shooter) ||
         (Slot ? !Lead.CoopAllyAlive(Slot) || M.AttackAccount!=Shooter.ActiveAccount() :
                 !(Lead.PilotGear->Life>0.f) || M.AttackAccount!=0)) return FVector::ZeroVector;
-    const auto Hit=Trace(Lead,Shooter,Ray,true);
+    const auto Hit=Trace(Lead,Shooter,Ray);
     const auto& Point=Hit.Point;
     const bool Body=Hit.Index!=INDEX_NONE;
     if (Body && !Slot)
@@ -208,6 +208,8 @@ bool FFrontierHit::Verify(AFrontierPilot& Lead)
     const FVector Centre=Original.GetLocation()+FVector(0,0,50000.);
     const FVector Ray=FVector::ForwardVector;
     TGuardValue<float> Pitch(Lead.AimPitch,0.f);
+    TGuardValue<int32> Auto(Lead.AutoTarget,INDEX_NONE);
+    TGuardValue<float> NoFlash(Lead.Flash,0.f);
     Lead.SetActorLocationAndRotation(Centre,FRotator::ZeroRotator,false,nullptr,ETeleportType::TeleportPhysics);
     const FVector Origin=Centre+FVector(0,0,25);
     const auto Add=[&](const TCHAR* Name)
@@ -240,7 +242,7 @@ bool FFrontierHit::Verify(AFrontierPilot& Lead)
     {
         return M.bShip?M.Patrol.Guards[Id].HP.Life:M.Field.Agents[Id].HP;
     };
-    const auto Test=[&](const FVector& Direction){ return Trace(Lead,Lead,Direction,true); };
+    const auto Test=[&](const FVector& Direction){ return Trace(Lead,Lead,Direction); };
     const FVector Base=Lead.Feet();
     At(Front)=Base+Ray*480.;
     At(Back)=Base+Ray*660.;
@@ -253,6 +255,9 @@ bool FFrontierHit::Verify(AFrontierPilot& Lead)
         OK &= Pass;
     };
     Check(OK,TEXT("direction"));
+    Lead.RefreshAim();
+    Check(Lead.AimBody==Front && !Lead.AimSurface.IsValid() && Lead.SightPoint().Equals(Test(Ray).Point,.01),
+        TEXT("pro preview hits nearest body"));
     At(Back)=At(Front);
     Check(Test(Ray).Index==Back,TEXT("coincident"));
     At(Back)=Base+Ray*660.;
@@ -273,11 +278,16 @@ bool FFrontierHit::Verify(AFrontierPilot& Lead)
     Block->RegisterComponent();
     const auto Cover=Test(Ray);
     Check(Cover.Index==INDEX_NONE && Cover.Surface==Block,TEXT("cover"));
+    Lead.RefreshAim();
+    Check(Lead.AimBody==INDEX_NONE && Lead.AimSurface.Get()==Block && Lead.SightPoint().Equals(Cover.Point,.01),
+        TEXT("pro preview stops at cover"));
     Resolve(Lead,Lead,Ray,10.f);
     Check(HP(Front)==100 && HP(Back)==100,TEXT("HP"));
     Block->SetBoxExtent(FVector(2));
     Block->SetWorldLocation((Lead.MuzzleLocation()+Origin)*.5);
     Check(Test(Ray).Index==INDEX_NONE,TEXT("barrel"));
+    Lead.RefreshAim();
+    Check(Lead.AimBody==INDEX_NONE && Lead.SightPoint().Equals(Test(Ray).Point,.01),TEXT("pro muzzle occlusion"));
     Block->SetBoxExtent(FVector(2,240,240));
     const auto Close=Test(Ray);
     Check(Close.Index==INDEX_NONE && Close.Surface==Block &&

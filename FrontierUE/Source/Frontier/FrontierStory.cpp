@@ -6,7 +6,8 @@
 void AFrontierPilot::UpdateRadio(float Seconds)
 {
     using namespace FrontierStory;
-    if (PilotGear->Life<=0 || Shared->bCleared || Deck.bOpen || Shared->Shuttle || bPractice) return;
+    if (PilotGear->Life<=0 || Shared->bCleared || Deck.bOpen || Deck.bPaused || Shared->Shuttle || bPractice ||
+        SpeechSuspensions || SpeechHold>0.f) return;
     const auto& Flight=Shared->Patrol.Mission;
     const bool SideDone=Shared->bShip?Flight.Side:Shared->Field.SideDone();
     const bool Dead=Shared->bCheckpoint && (Shared->bShip?Flight.Cleared(4):Shared->Duel.HP<=0);

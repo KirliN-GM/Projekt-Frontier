@@ -80,11 +80,15 @@ namespace FrontierFlight
         return P;
     }
 
+    constexpr float LookDown=-25.f, LookUp=30.f, TiltSpeed=36.f;
     inline float Pitch(float Current, float Stick, float Keys, bool Reset, bool Close, float Dt)
     {
         if (!Close || Reset) return 0.f;
-        const float Axis = std::copysign(std::max(0.f,std::abs(Stick)-.12f)/.88f,Stick);
-        return std::clamp(Current+std::clamp(Axis+Keys,-1.f,1.f)*70.f*std::clamp(Dt,0.f,.1f),-50.f,55.f);
+        // Ignore small vertical drift when sweeping the stick sideways. Keep
+        // fine tracking near the dead zone and full speed at the rim.
+        const float Travel=std::max(0.f,std::abs(Stick)-.20f)/.80f;
+        const float Axis=std::copysign(Travel*(.55f+.45f*Travel),Stick);
+        return std::clamp(Current+std::clamp(Axis+Keys,-1.f,1.f)*TiltSpeed*std::clamp(Dt,0.f,.1f),LookDown,LookUp);
     }
 
     // First hit on a finite cylinder, clipped to the barrier (all distances in cm).

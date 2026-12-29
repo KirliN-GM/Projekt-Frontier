@@ -20,15 +20,17 @@ void UFrontierSession::Open(const FString& Name,int32 DefaultRole,int64 PenaltyU
     Pump();
     if(Directory.Member(1).Id==0)
     {
-        if(!Directory.Register(1,Name)) Directory.Register(1,TEXT("Pilot 01"));
+        if(!Directory.Register(1,Name)) Directory.Register(1,TEXT("Pilot01"));
         const TCHAR* Callsigns[]={TEXT("Mira"),TEXT("Atlas"),TEXT("Żmija")};
         for(int32 I=2;I<=4;++I)
-            if(!Directory.Register(I,Callsigns[I-2])) Directory.Register(I,FString(Callsigns[I-2])+TEXT(" 02"));
+            if(!Directory.Register(I,Callsigns[I-2])) Directory.Register(I,FString(Callsigns[I-2])+TEXT("02"));
         Directory.Friend(1,2);
         Directory.Friend(3,4);
         for(int32 I=1;I<=4;++I) Directory.SetGuild(I,I%2+1);
         Choice[1]=DefaultRole;
     }
+    else if (!Name.IsEmpty() && !Directory.Member(1).Name.Equals(Name,ESearchCase::CaseSensitive))
+        Directory.SetLocalCallsign(Name);
     const int64 Left=PenaltyUntil-FDateTime::UtcNow().ToUnixTimestamp();
     if(Left>0 && !Directory.Ban(1)) Directory.RestorePenalty(1,int32(FMath::Min<int64>(180,Left)));
 }

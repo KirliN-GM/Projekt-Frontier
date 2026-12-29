@@ -60,7 +60,7 @@ void CheckOrbits(int map)
     Carrier(carrier,map);
     assert(carrier.top>55. && carrier.bottom< -30. && carrier.lights>=60);
     assert(carrier.triangles<3000);
-    for(int layer=Stars;layer<Layers;++layer)
+    for(int layer=Dusk;layer<Layers;++layer)
     {
         const Layer part=Layer(layer);
         const auto initial=Resolve(part,map,0.);
@@ -70,11 +70,11 @@ void CheckOrbits(int map)
         {
             const auto o=Resolve(part,map,double(i));
             assert(std::isfinite(o.pitch) && std::isfinite(o.yaw) && std::isfinite(o.roll));
-            if(part!=Stars)
+            if(part!=Stars && part!=Dusk)
             {
                 // Fog ends at 680 m. Account for the carrier's elongated
                 // profile, the full width of the rings and the long trails.
-                const double extent=part==Ark?198.:part==Giant?351.:part==Moon?76.:part==FarWorld?161.:0.;
+                const double extent=part==Ark?198.:part==Giant?351.:part==Moon?137.:part==FarWorld?161.:0.;
                 assert(o.radius-extent>680.);
                 if(part==Ice || part==Ember)assert(o.radius>680.); // tangential trails
                 assert(o.pitch>10. && o.pitch<53.);

@@ -19,7 +19,7 @@ namespace FrontierDeck
         BaseCamera, BaseOrbit, BaseService, BaseScan, BaseClose,
         CrewOpen, CrewBack, CrewBoard, CrewSeat, CrewNew, CrewLock, CrewDigit, CrewCreate, CrewJoin, CrewPin,
         CrewLeave, CrewChoose, CrewKick, CrewInvite, CrewOffer, CrewNick, CrewMap, CrewStart, CrewLoot,
-        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track };
+        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track, Altitude };
 
     struct FTarget
     {
@@ -83,6 +83,7 @@ namespace FrontierDeck
         bool bDragTouch = false;
         int32 PointerFinger = INDEX_NONE;
         static constexpr float BarStart=814.f, BarWidth=392.f;
+        static constexpr float HeightStart=316.f, HeightWidth=808.f;
         bool bEquipError = false;
         FVector2D Pointer = FVector2D(-1,-1);
         bool bOpen = false;

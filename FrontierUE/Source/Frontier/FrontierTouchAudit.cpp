@@ -1,6 +1,8 @@
 #include "FrontierGame.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierPlayerController.h"
+#include "FrontierMenuSave.h"
+#include "Widgets/Input/SEditableTextBox.h"
 #include "FrontierCareer.h"
 #include "FrontierWatch.h"
 #include "FrontierRewards.h"
@@ -25,11 +27,12 @@ struct FFrontierTouchAudit
     struct FStep { A Action; int32 Choice; };
     enum { Any=-99, Pad=100, Bench=200, Skip=300, Finish=301, DialogConfirm=302, DialogCancel=303, Fixture=304,
         Disconnect, Rejoin, AskLeave, CancelLeave, Resume, Die1, Die2, Die3, Next, Prev, Status, Watch, CrewEnd,
-        Side, Main, Use, Help, Close, Key0=340, Defeat=360, Retry, Reward, Reveal, ShipEnd, PrivateRoom, JoinedRoom };
+        Side, Main, Use, Help, Close, Key0=340, Defeat=360, Retry, Reward, Reveal, ShipEnd, PrivateRoom, JoinedRoom,
+        NameSpace, NamePunctuation, NameAccepted };
     TArray<FStep> Route;
     TSet<int32> Actions, Pages, Entries, Triggered;
     int32 Cursor=0, Taps=0, Samples=0, Errors=0, Blocked=0, Windows=0;
-    int32 Target=INDEX_NONE;
+    int32 Target=INDEX_NONE, SliderTap=0;
     C Control=C::None;
     bool Inset=false, Done=false, Slate=false, Extended=false, Holding=false;
     FVector2D HeldPoint=FVector2D::ZeroVector;
@@ -89,15 +92,21 @@ struct FFrontierTouchAudit
         Push(A::Track,1); Push(A::Track,-1); Push(A::Options);
         for(int32 I:{0,1,3,2}) Push(A::Quality,I);
         for(A Key:{A::Adaptive,A::Rate,A::Meter,A::Battery,A::Mute,A::Mute,A::AimPriority,
-            A::CrewReplies,A::Language,A::Swap,A::Camera}) Push(Key);
+            A::CrewReplies,A::Language,A::Camera}) Push(Key);
         for(A Key:{A::Music,A::Effects,A::Dialogue}) for(int32 I:{-3,-1,-2}) Push(Key,I);
         for(int32 I:{0,1,2}) Push(A::PilotVoice,I);
         Push(A::VoiceSample); Push(A::AimMode,1); Push(A::Sticks);
         for(int32 I:{1,10,11,12,13,14,2,15,16,17,18,19,20,3,15,16,17,18,19,20,
             0,4,5,6,7,9}) Panel(I);
         Push(A::Sticks); Panel(8);
-        Push(A::Controls); Push(A::Options); Push(A::AimMode,0); Push(A::Account,0);
+        if(Slate) Push(A::Language);
+        Push(A::Controls); Push(A::Swap);
+        for(int32 I:{-3,-3,-3,-1,-2,0}) Push(A::Altitude,I);
+        Push(A::Options);
+        if(Slate) Push(A::Language);
+        Push(A::AimMode,0); Push(A::Account,0);
         Push(A::Links); Push(A::Links); Dialog(A::Nick);
+        if(Slate) { Push(A::Nick); Panel(NameSpace); Panel(NamePunctuation); Panel(NameAccepted); }
         Push(A::Account,1); Push(A::Read,1); Push(A::Remove); Push(A::Remove);
         Push(A::Remove); Push(A::ConfirmRemove);
         Push(A::Account,2); Push(A::Read,0); Push(A::Account,3); Push(A::AccountPage,1);
@@ -171,9 +180,10 @@ struct FFrontierTouchAudit
         Push(A::Start); Panel(Skip);
         if(Extended) Action(C::Weapon);
         for(C Key:{C::Left,C::Right,C::Fire,C::Jump,C::Dodge,C::Power,C::KitLeft,C::KitMiddle,
-            C::KitRight,C::Camera,C::Swap,C::Menu}) Action(Key);
+            C::KitRight,C::Camera,C::Menu}) Action(Key);
         Push(A::Leave); Push(A::Home); Push(A::Resume);
-        Action(C::Settings); Push(A::AimMode,1); Push(A::Resume); Action(C::Fire); Panel(Finish);
+        Action(C::Settings); if(Slate) Push(A::Language);
+        Push(A::Controls); Push(A::Swap); Push(A::Options); Push(A::AimMode,1); Push(A::Resume); Action(C::Fire); Panel(Finish);
     }
 };
 
@@ -306,19 +316,28 @@ bool AFrontierPilot::AuditTouch()
         if(Type==ETouchType::Moved) return App.RoutePointerMoveEvent(Path,Touch,false);
         return App.RoutePointerUpEvent(Path,Touch).IsEventHandled();
     };
-    if(Id==Q::DialogConfirm || Id==Q::DialogCancel)
+    if(Id==Q::DialogConfirm || Id==Q::DialogCancel || (Id>=Q::NameSpace && Id<=Q::NameAccepted))
     {
         if(!TextOverlay) return Fail(TEXT("text dialog missing"));
         TArray<TSharedRef<SWidget>> Buttons;
+        TSharedPtr<SEditableTextBox> NameInput;
         TFunction<void(TSharedRef<SWidget>)> Visit=[&](TSharedRef<SWidget> Node)
         {
+            if(Node->GetType()==FName(TEXT("SEditableTextBox"))) { NameInput=StaticCastSharedRef<SEditableTextBox>(Node); return; }
             if(Node->GetType()==FName(TEXT("SButton"))) { Buttons.Add(Node); return; }
             if(auto* Children=Node->GetChildren())
                 for(int32 I=0;I<Children->Num();++I) Visit(Children->GetChildAt(I));
         };
         Visit(TextOverlay.ToSharedRef());
         if(Buttons.Num()!=2) return Fail(TEXT("dialog buttons missing"));
-        const auto& Button=Buttons[Id==Q::DialogConfirm?1:0];
+        if(Id>=Q::NameSpace)
+        {
+            if(!NameInput || !Preferences->Nick.IsEmpty() || !NetworkDesk || !Career->IsTransientCareer())
+                return Fail(TEXT("nickname form"));
+            const auto Value=Id==Q::NameSpace?TEXT("7Łódź 2"):Id==Q::NamePunctuation?TEXT("7Łódź_2"):TEXT("7ŁÓdź2z");
+            NameInput->SetText(FText::FromString(Value));
+        }
+        const auto& Button=Buttons[Id==Q::DialogCancel?0:1];
         const auto Box=Button->GetTickSpaceGeometry();
         const FVector2D Size=Box.GetLocalSize();
         for(double X:{2.,Size.X*.5,Size.X-2.})
@@ -331,7 +350,14 @@ bool AFrontierPilot::AuditTouch()
         const FVector2D Local=Geometry.AbsoluteToLocal(Box.LocalToAbsolute(Size-FVector2D(2,2)));
         const FVector2D Pos=Local*FVector2D(Raw)/FVector2D(Geometry.GetLocalSize())-Offset;
         if(!Packet(0,Pos,ETouchType::Began) || !Packet(0,Pos,ETouchType::Ended) ||
-            (Id==Q::DialogCancel)==TextOverlay.IsValid()) return Fail(TEXT("dialog validation or cancel"));
+            (Id==Q::DialogCancel || Id==Q::NameAccepted)==TextOverlay.IsValid()) return Fail(TEXT("dialog validation or cancel"));
+        if(Id==Q::NameAccepted)
+        {
+            if(Deck.bSaveError || !Preferences->Nick.Equals(TEXT("7ŁÓdź2z"),ESearchCase::CaseSensitive) ||
+                !NetworkDesk->Directory.Member(1).Name.Equals(Preferences->Nick,ESearchCase::CaseSensitive))
+                return Fail(TEXT("nickname spelling or lobby"));
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH nickname PASS invalid=2 accepted=1 lobby=1"));
+        }
         ++QA.Windows;
         ++QA.Taps;
         ++QA.Cursor;
@@ -372,6 +398,14 @@ bool AFrontierPilot::AuditTouch()
         {
             return FBox2D(Layout.Offset+T.Rect.Min*Layout.Scale,Layout.Offset+T.Rect.Max*Layout.Scale);
         };
+        if(Step.Action==A::Altitude && (Id==-3 || Id==-1) && QA.SliderTap>0)
+        {
+            constexpr float Expected[]={900.f,1400.f,1150.f};
+            if(QA.SliderTap>3 || FMath::Abs(Preferences->TopCameraCm-Expected[QA.SliderTap-1])>1.5f)
+                return Fail(TEXT("camera slider position failed"));
+        }
+        if(Deck.Page==P::Controls && Step.Action==A::Options && Preferences->TopCameraCm!=UFrontierMenuSave::DefaultTopCm)
+            return Fail(TEXT("camera reset failed"));
         if(Step.Action==A::BaseService && Id==0 && (!Deck.bSiteOpen || Deck.BaseSite!=0)) return Fail(TEXT("command pick failed"));
         int32 Index=INDEX_NONE;
         for(int32 K=0;K<Deck.Targets.Num();++K)
@@ -400,8 +434,16 @@ bool AFrontierPilot::AuditTouch()
             Point=Mid-FVector2D(0.,22.*Layout.Scale);
             if(Deck.Hit(Layout.ToDeck(Point))!=Index) return Fail(TEXT("3D picking obscured"));
         }
+        else if(Step.Action==A::Altitude && Id==-3)
+        {
+            const FBox2D Track=Rect(Deck.Targets[Index]);
+            Point=Track.GetCenter();
+            if(QA.SliderTap==0) Point.X=Track.Min.X+2.;
+            if(QA.SliderTap==1) Point.X=Track.Max.X-2.;
+            ++QA.SliderTap;
+        }
         else Point=Aim(Rect(Deck.Targets[Index]));
-        Photo=QA.Cursor==0 || (Step.Action==A::Quality && Id==0) || (Step.Action==A::Entry && Id==43);
+        Photo=Step.Action==A::Swap || QA.Cursor==0 || (Step.Action==A::Quality && Id==0) || (Step.Action==A::Entry && Id==43);
     }
     else if(Id<Q::Pad)
     {
@@ -573,7 +615,7 @@ bool AFrontierPilot::AuditTouch()
         if(QA.Errors || QA.Entries.Num()!=47 || QA.Pages.Num()!=20 || Deck.bOpen || Preferences->bAutoAim)
             return Fail(TEXT("geometry, guide or aim mode"));
         FString Missing, GeometryOnly;
-        for(int32 K=1;K<=int32(A::Track);++K)
+        for(int32 K=1;K<=int32(A::Altitude);++K)
         {
             if(!QA.Actions.Contains(K)) Missing+=FString::Printf(TEXT(" %d"),K);
             else if(!QA.Triggered.Contains(K)) GeometryOnly+=FString::Printf(TEXT(" %d"),K);

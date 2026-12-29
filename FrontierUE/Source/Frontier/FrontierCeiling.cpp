@@ -1,20 +1,27 @@
 #include "FrontierGame.h"
 #include "FrontierHabitatView.h"
 #include "FrontierOrbits.inl"
+#include "FrontierBridge.inl"
 #include "FrontierMenuSave.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-// Only the viewing pilot owns these transient components. Sections are
-// uploaded once. Animation changes rigid transforms, never vertex buffers.
+// Only the viewing pilot owns these transient components. The sky uses
+// rigid transforms. The bridge updates only its small live sections.
 struct FFrontierCanopy
 {
+    FrontierCanopy::Bridge Forward;
+    double Motion=0.;
+    uint64 MotionFrame=MAX_uint64;
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Parts;
     int32 Triangles=0;
     bool Indoor=false,Visible=true;
 #if WITH_DEV_AUTOMATION_TESTS
     TArray<FTransform> Initial;
+    FVector Sweep=FVector::ZeroVector;
+    FVector2D Drift=FVector2D::ZeroVector;
 #endif
 
     UProceduralMeshComponent* Piece(AFrontierPilot& Pilot)
@@ -47,10 +54,10 @@ struct FFrontierCanopy
         Part->RegisterComponent();
     }
 
-    void Build(AFrontierPilot& Pilot,const FFrontierMap& Site)
+    void Build(AFrontierPilot& Pilot,const FFrontierMap& Site,bool Orbital)
     {
         using namespace FrontierCanopy;
-        Indoor=Site.bIndoor;
+        Indoor=Site.bIndoor && !Orbital;
         const int32 Map=Site.Id;
         const bool Fine=!FrontierMobile::Enabled();
         auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
@@ -92,37 +99,56 @@ struct FFrontierCanopy
                 continue;
             }
             Mesh Surface(Item==Stars?(Fine?12800:8100):Item==Dusk || Item==Giant?(Fine?8064:5120):1580);
+            UMaterialInstanceDynamic* PlateShader=nullptr;
             switch(Item)
             {
-                case Dusk: Surface.Skydome(Map,Fine); break;
+                case Dusk:
+                    PlateShader=PlateMaterial(Pilot,Plate::Nebula,FLinearColor(.71f,.79f,.96f));
+                    Surface.Skydome(Map,Fine);
+                    break;
                 case Stars: Surface.Starfield(Map,Fine); break;
-                case Giant: case Moon: case FarWorld: Surface.World(Map,Item,Fine); break;
-                case Ice: case Ember: Surface.Comet(Item==Ember); break;
+                case Giant: case Moon: case FarWorld:
+                    if(Item==Moon)PlateShader=PlateMaterial(Pilot,Plate::Ocean,FLinearColor(1.2f,1.2f,1.2f));
+                    Surface.World(Map,Item,Fine);
+                    break;
+                case Ice: case Ember:
+                    PlateShader=PlateMaterial(Pilot,Plate::Tail,
+                        Item==Ice?FLinearColor(3.35f,3.8f,4.7f):FLinearColor(4.8f,2.1f,.84f));
+                    if(PlateShader)TrailMesh(Surface);
+                    else Surface.Comet(Item==Ember);
+                    break;
                 default: break;
             }
-            Finish(Pilot,Surface.section,Glow,FTransform::Identity);
+            Finish(Pilot,Surface.section,PlateShader?PlateShader:Glow,FTransform::Identity);
         }
     }
 
-    void Present(bool Enabled,int32 Map,const FVector& Eye,double Seconds)
+    void Present(bool Enabled,int32 Map,const FVector& Eye,bool Orbital)
     {
         using namespace FrontierCanopy;
-        if(Visible!=Enabled)
-        {
-            for(const auto& Part:Parts) if(Part.IsValid()) Part->SetVisibility(Enabled);
-            Visible=Enabled;
-        }
+        const double Seconds=Motion;
+        // Check the components as well as the cached mode. A restored
+        // viewport can be in the same mode with some layers still hidden.
+        for(const auto& Part:Parts) if(Part.IsValid() && Part->IsVisible()!=Enabled)Part->SetVisibility(Enabled);
+        Visible=Enabled;
         if(!Enabled || Indoor) return;
         for(int32 I=0;I<Parts.Num();++I)
         {
             auto* Part=Parts[I].Get();
             if(!Part)continue;
             const auto Body=Resolve(Layer(I),Map,Seconds);
-            const FRotator Sky(Body.pitch,Body.yaw,Body.roll);
+            FRotator Sky(Body.pitch,Body.yaw,Body.roll);
+            if(Orbital)
+            {
+                // The dock is in a much lower orbit than the ground levels.
+                // Leave clear space around the Kestrel's flight path.
+                if(I==Moon)Sky=FRotator(-5.,(Map==8?13.:-13.)+.24*Seconds,0.);
+                if(I==Giant || I==Ark)Sky.Yaw+=116.;
+            }
             const auto At=Eye+Sky.Vector()*(100.*Body.radius);
             FQuat Attitude=Sky.Quaternion();
             if(I==Ark) Attitude*=FRotator(3.,68.,2.*FMath::Sin(Seconds*.32)).Quaternion();
-            const FVector Scale=I==Ark?FVector(1.,1.16,1.36):FVector::OneVector;
+            const FVector Scale=I==Ark?FVector(1.,1.16,1.36):Orbital && I==Moon?FVector(2.42):FVector::OneVector;
             Part->SetWorldTransform(FTransform(Attitude,At,Scale));
         }
     }
@@ -130,13 +156,30 @@ struct FFrontierCanopy
 
 void AFrontierPilot::UpdateCeiling(bool Enabled)
 {
-    if(!Canopy)
+    if(!HasMissionView() || !Shared || !Campaign.Maps.IsValidIndex(Shared->MapId-1))return;
+    const int32 Map=Shared->MapId;
+    const auto& Site=Campaign.Maps[Map-1];
+    const bool Orbital=Shared->Shuttle && (Map==1 || Map==8);
+    if(HiddenBackdrop.IsValid() && !Deck.bOpen && !Range.Active())SetMenuBackdropHidden(false);
+    if(!Canopy && !Enabled && !Orbital && Map!=1)return;
+    if(!Canopy)Canopy=MakeShared<FFrontierCanopy>();
+    auto& C=*Canopy;
+    if(C.MotionFrame!=GFrameCounter)
     {
-        if(!Enabled || !HasMissionView() || !Campaign.Maps.IsValidIndex(Shared->MapId-1))return;
-        Canopy=MakeShared<FFrontierCanopy>();
-        Canopy->Build(*this,Campaign.Maps[Shared->MapId-1]);
+        C.MotionFrame=GFrameCounter;
+        // No real-time catch-up after backgrounding on a paused mission.
+        if(!Deck.bPaused && !Deck.bOpen)C.Motion+=FMath::Clamp(GetWorld()->GetDeltaSeconds(),0.f,.1f);
     }
-    Canopy->Present(Enabled,Shared->MapId,View->GetComponentLocation(),GetWorld()->GetTimeSeconds());
+    if(C.Parts.IsEmpty() || C.Indoor!=(Site.bIndoor && !Orbital))
+    {
+        for(const auto& Part:C.Parts)if(Part.IsValid())Part->DestroyComponent();
+        C.Parts.Reset();
+        C.Triangles=0;
+        C.Build(*this,Site,Orbital);
+    }
+    const FVector Eye=View->GetComponentLocation();
+    C.Present(Enabled || Orbital,Map,Eye,Orbital);
+    if(Map==1)C.Forward.Present(*this,C.Motion,Eye,!Orbital);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -145,7 +188,20 @@ void AFrontierPilot::InspectCanopy()
     if(FrameIndex==1) Preferences->ViewMode=0;
     if(FrameIndex==9) Preferences->ViewMode=1;
     if(FrameIndex==20) Preferences->ViewMode=2;
-    if(FrameIndex==31) AimPitch=Campaign.Maps[Shared->MapId-1].bIndoor?43.f:Shared->MapId==9?46.f:32.f;
+    if(FrameIndex==24 && Canopy)
+    {
+        // Simulate layers hidden by a stale viewport without forcing a
+        // camera mode change. The normal gameplay path must recover them.
+        if(Canopy->Parts.Num() && Canopy->Parts[0].IsValid())Canopy->Parts[0]->SetVisibility(false);
+        if(auto* Bridge=Canopy->Forward.deck.Get())Bridge->SetVisibility(false);
+        SetMenuBackdropHidden(true);
+    }
+    if(FrameIndex==31) AimPitch=30.f;
+    if(Shared->MapId==1 && FrameIndex>=31 && FrameIndex<=43)
+    {
+        View->SetWorldLocationAndRotation(FVector(2460,0,215),FRotator(8,0,0));
+        View->SetFieldOfView(100.f);
+    }
     if(FrameIndex==48) Preferences->ViewMode=0;
     if(FrameIndex==7 || FrameIndex==18 || FrameIndex==29 || FrameIndex==46 || FrameIndex==54)
     {
@@ -157,6 +213,30 @@ void AFrontierPilot::InspectCanopy()
             auto& C=*Canopy;
             OK &= Inside==C.Indoor && Enabled==C.Visible && C.Triangles>2000;
             OK &= Inside?C.Parts.Num()>=6:C.Parts.Num()==FrontierCanopy::Layers;
+            if(FrameIndex==29)OK &= !HiddenBackdrop.IsValid();
+            if(Shared->MapId==1)
+            {
+                using Bridge=FrontierCanopy::Bridge;
+                auto* B=C.Forward.deck.Get();
+                OK &= B && B->IsRegistered() && B->IsVisible() && C.Forward.textured &&
+                    B->GetCollisionEnabled()==ECollisionEnabled::NoCollision && !B->CanEverAffectNavigation();
+                for(int S=0;B && S<Bridge::Count;++S)
+                {
+                    const auto* Patch=B->GetProcMeshSection(S);
+                    if(!Patch || Patch->ProcVertexBuffer.IsEmpty() || !B->GetMaterial(S)){OK=false;continue;}
+                    const auto& V=Patch->ProcVertexBuffer[0];
+                    if(S==Bridge::Live)
+                    {
+                        if(FrameIndex==18)C.Sweep=V.Position;
+                        if(FrameIndex==46)OK &= !V.Position.Equals(C.Sweep,.01);
+                    }
+                    if(S==Bridge::Field)
+                    {
+                        if(FrameIndex==18)C.Drift=V.UV0;
+                        if(FrameIndex==46)OK &= !V.UV0.Equals(C.Drift,.00001);
+                    }
+                }
+            }
             for(int32 I=0;I<C.Parts.Num();++I)
             {
                 const auto* Part=C.Parts[I].Get();
@@ -165,13 +245,15 @@ void AFrontierPilot::InspectCanopy()
                 OK &= !Pose.ContainsNaN() && Part->IsRegistered() && Part->IsVisible()==Enabled &&
                     Part->GetCollisionEnabled()==ECollisionEnabled::NoCollision &&
                     !Part->CanEverAffectNavigation() && Part->GetMaterial(0)!=nullptr;
+                if(!Inside && (I==FrontierCanopy::Dusk || I==FrontierCanopy::Moon ||
+                    I==FrontierCanopy::Ice || I==FrontierCanopy::Ember))
+                    OK &= Cast<UMaterialInstanceDynamic>(Part->GetMaterial(0))!=nullptr;
                 if(FrameIndex==18) C.Initial.Add(Pose);
                 if(FrameIndex==46 && !Inside)
                 {
                     if(I==FrontierCanopy::Dusk)
                         OK &= Pose.GetLocation().Equals(View->GetComponentLocation(),1.);
-                    else
-                        OK &= C.Initial.IsValidIndex(I) && !C.Initial[I].GetRotation().Equals(Pose.GetRotation(),1.e-7);
+                    OK &= C.Initial.IsValidIndex(I) && !C.Initial[I].GetRotation().Equals(Pose.GetRotation(),1.e-7);
                 }
             }
         }

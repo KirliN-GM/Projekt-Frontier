@@ -199,6 +199,7 @@ void AFrontierPilot::BeginPlay()
         Member->BoundProfile=Member->Recipient->OwnerId();
     }
     PrepareGunAudio();
+    if (HasMissionView() && !IsCrewProxy() && !bCheckRun) BindSpeechLifecycle(true);
     if (HasMissionView()) for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
                               TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
                               TEXT("Warning"), TEXT("Wave"), TEXT("OrbBurst"), TEXT("Medic"), TEXT("Surge"), TEXT("Vent")})
@@ -250,11 +251,15 @@ void AFrontierPilot::BeginPlay()
                 Preferences->ViewMode=Mode;
                 const bool Aligned=AutoAim(1.f/60.f,false);
                 OK &= GetActorRotation().Equals(Facing) && AimPitch==0.f;
+                RefreshAim();
+                const FVector Predicted=AimEnd;
+                OK &= AimBody==0 && !AimSurface.IsValid();
                 const float Before=Dummy.HP.Life;
                 PilotGear->Ammo=3;
                 PilotGear->GunDelay=0;
                 Shoot(1.f/60.f,Aligned,true);
-                OK &= Aligned && PilotGear->Ammo==2 && Dummy.HP.Life<Before;
+                OK &= Aligned && PilotGear->Ammo==2 && Dummy.HP.Life<Before &&
+                    ShotEnd.Equals(Predicted,.01) && SightPoint().Equals(Predicted,.01);
                 ++Dummy.Post.Sector;
                 OK &= !AutoShotClear() && !AutoAim(.016f,false);
                 --Dummy.Post.Sector;
@@ -518,16 +523,14 @@ FVector AFrontierPilot::FiringDirection() const
     return FRotator(AimPitch,GetActorRotation().Yaw,0).Vector();
 }
 
-FVector AFrontierPilot::TraceAim() const
+void AFrontierPilot::RefreshAim()
 {
-    return TraceShot(FiringDirection());
-}
-
-FVector AFrontierPilot::TraceShot(const FVector& Ray,UPrimitiveComponent** First) const
-{
-    const auto Result=FFrontierHit::Trace(*this,*this,Ray,false);
-    if (First) *First=Result.Surface;
-    return Result.Point;
+    // Predict the centre pellet with the very same occupied volumes, muzzle
+    // clearance, range and tie-breaking as Resolve. Never apply preview damage.
+    const auto Contact=FFrontierHit::Trace(*this,*this,FiringDirection());
+    AimEnd=Contact.Point;
+    AimSurface=Contact.Surface;
+    AimBody=Contact.Index;
 }
 
 bool AFrontierPilot::AutoAim(float Seconds,bool bManualLook)
@@ -621,12 +624,9 @@ void AFrontierHUD::DrawAutoTarget(const AFrontierPilot& Pilot,float Scale)
         Pilot.PilotGear->PilotMotion.Dodging() || !Pilot.View) return;
     const auto Target=Pilot.CurrentAutoTarget();
     if (Target.Height<=0.) return;
-    // In the overhead camera AimEnd is only refreshed when a round is fired.
-    // Check alignment against the current pose even while reloading.
-    const FVector Origin=Pilot.GetActorLocation()+FVector(0,0,25);
-    const bool Locked=Target.Contact(Origin,Pilot.FiringDirection(),Pilot.Campaign.Classes[Pilot.RoleIndex].Range*100.)>=0.;
-    FrontierReticle::Draw(*this,Target.Base+FVector(0,0,.57*Target.Height),Pilot.View->GetRightVector(),
-        Target.Radius,.48*Target.Height,Scale,Locked);
+    if (Pilot.AimBody!=Pilot.AutoTarget) return;
+    FrontierReticle::Draw(*this,Pilot.SightPoint(),Pilot.View->GetRightVector(),
+        Target.Radius,.48*Target.Height,Scale,true);
 }
 
 bool AFrontierPilot::AutoShotClear() const
@@ -635,12 +635,7 @@ bool AFrontierPilot::AutoShotClear() const
     // contain several shots, or a checkpoint can close between aim and fire.
     if (AutoTarget==INDEX_NONE || PilotGear->Life<=0 || Shared->bCleared || Shared->Shuttle || Range.Active() ||
         Shared->Patrol.Panel!=INDEX_NONE || IsRushing() || PilotGear->PilotMotion.Dodging()) return false;
-    const auto Target=CurrentAutoTarget();
-    if (Target.Height<=0.) return false;
-    const FVector Origin=GetActorLocation()+FVector(0,0,25);
-    const FVector Ray=FiringDirection();
-    const double Limit=FVector::DotProduct(AimEnd-Origin,Ray);
-    return FVector::PointsAreNear(AimEnd,Origin+Ray*Limit,.5) && Target.Contact(Origin,Ray,Limit)>=0.;
+    return AimBody==AutoTarget && CurrentAutoTarget().Height>0.;
 }
 
 void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
@@ -662,7 +657,7 @@ void AFrontierPilot::Shoot(float Seconds, bool bFire, bool bAutomatic)
         Axis=FiringDirection();
         if (Axis.ContainsNaN() || !Axis.IsNormalized()) return false;
         if (!bAutomatic) return true;
-        AimEnd=TraceAim();
+        RefreshAim();
         return AutoShotClear();
     };
     const auto Dispatch=[&]()

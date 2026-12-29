@@ -71,6 +71,9 @@ public:
     TArray<FFrontierRoom> List() const;
 
 private:
+    friend class UFrontierSession;
+    // Only the local session may replace its temporary callsign after a save.
+    bool SetLocalCallsign(const FString& Name);
     struct FAccount
     {
         FString Name;

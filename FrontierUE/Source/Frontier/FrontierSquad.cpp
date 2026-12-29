@@ -1,4 +1,5 @@
 #include "FrontierSquad.h"
+#include "FrontierCallsign.h"
 #include "FrontierLoadoutRules.h"
 #include "FrontierMissions.h"
 #include "Internationalization/TextChar.h"
@@ -19,10 +20,9 @@ namespace FrontierSquadRules
 
     // FChar::ToLower works only for ASCII. FTextChar uses Unicode lowercasing
     // independent of the UI locale. Retain the Polish letters on non-ICU hosts.
-    static FString LookupName(const FString& Raw)
+    static FString LookupName(const FString& Name)
     {
-        const FString Name=Raw.TrimStartAndEnd();
-        if (Name.Len()<3 || Name.Len()>20) return FString();
+        if (!FrontierCallsign::Valid(Name)) return FString();
         FString Key;
         for (int32 Pos=0;Pos<Name.Len();)
         {
@@ -61,7 +61,34 @@ bool FFrontierSquad::Register(int32 Id,const FString& Name)
     if (const int32* Existing=Names.Find(Key)) return *Existing==Id;
     if (Accounts.Contains(Id)) return false;
     Names.Add(Key,Id);
-    Accounts.Add(Id).Name=Name.TrimStartAndEnd();
+    Accounts.Add(Id).Name=Name;
+    return true;
+}
+
+bool FFrontierSquad::SetLocalCallsign(const FString& Name)
+{
+    using FrontierSquadRules::LookupName;
+    const FString Key=LookupName(Name);
+    if (Key.IsEmpty() || !Accounts.Contains(1)) return false;
+    const auto Replace=[&](int32 Id,const FString& NewName)
+    {
+        FAccount& User=Accounts.FindChecked(Id);
+        Names.Remove(LookupName(User.Name));
+        User.Name=NewName;
+        Names.Add(LookupName(NewName),Id);
+        if (FLobby* Lobby=Rooms.Find(User.Current))
+            if (auto* Entry=Lobby->Find(Id)) Entry->Name=NewName;
+    };
+    // The local training roster may already have a bot called Mira or Atlas.
+    // Match UFrontierSession::Open, retaining IDs, existing rooms and penalties.
+    if (const int32* Taken=Names.Find(Key); Taken && *Taken!=1)
+    {
+        const int32 BotId=*Taken;
+        const FString Alias=Accounts.FindChecked(BotId).Name+TEXT("02");
+        if (BotId<2 || BotId>4 || !FrontierCallsign::Valid(Alias) || Names.Contains(LookupName(Alias))) return false;
+        Replace(BotId,Alias);
+    }
+    Replace(1,Name);
     return true;
 }
 
@@ -409,9 +436,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierCoopPolicyTest,"Frontier.Data.CoopPoli
 bool FFrontierCoopPolicyTest::RunTest(const FString&)
 {
     FFrontierSquad S;
-    TestTrue(TEXT("Registered a directory"),S.Register(1,TEXT("Aurora")) && S.Register(2,TEXT("  Łódź_Żuraw  ")) &&
+    TestFalse(TEXT("Reject spaces and punctuation"),S.Register(1,TEXT(" Pilot01")) || S.Register(1,TEXT("Łódź_Żuraw")));
+    TestTrue(TEXT("Registered a directory"),S.Register(1,TEXT("Aurora")) && S.Register(2,TEXT("7Łódź9Żuraw")) &&
         S.Register(3,TEXT("Rush")) && S.Register(4,TEXT("Mira")) && S.Register(5,TEXT("Astra")));
-    TestFalse(TEXT("Case cannot duplicate nick"),S.Register(9,TEXT("łÓDŹ_żURAW")));
+    TestFalse(TEXT("Case cannot duplicate nick"),S.Register(9,TEXT("7łÓDŹ9żURAW")));
     TestFalse(TEXT("Account cannot swap identity"),S.Register(2,TEXT("Raptor")));
     TestFalse(TEXT("Unknown principal"),S.Create(9,1,1) || S.Invite(9,TEXT("Aurora")) || S.CanAct(9));
     TestFalse(TEXT("Unknown room"),S.Join(1,7,1) || S.Eligible(7,1) || S.Finish(7,true));
@@ -429,7 +457,7 @@ bool FFrontierCoopPolicyTest::RunTest(const FString&)
     TestFalse(TEXT("No shared unassigned guild"),S.InviteGuild(1,3));
     TestFalse(TEXT("Friendship is required"),S.InviteFriend(1,3));
     TestFalse(TEXT("Cannot occupy two rooms"),S.Join(1,Other,1));
-    TestTrue(TEXT("Direct Polish nick skips PIN once"),S.Invite(1,TEXT("łÓDŹ_żURAW")) &&
+    TestTrue(TEXT("Direct Polish nick skips PIN once"),S.Invite(1,TEXT("7łÓDŹ9żURAW")) &&
         S.Invited(Match,2) && S.Join(2,Match,2) && !S.Invited(Match,2));
     TestFalse(TEXT("Only host can invite, kick or launch"),S.Invite(2,TEXT("Rush")) || S.Kick(2,1) || S.Start(2));
     TestTrue(TEXT("Join with correct PIN"),S.Join(3,Match,4,TEXT("007")));

@@ -915,7 +915,8 @@ void FFrontierLink::Present(AFrontierPilot& P,APlayerController* PC,float Dt)
     if(Alive) Offset=(Offset/Alive).GetClampedToMaxSize(850.)*(View.FinalBoss?.35:.27);
     Framing=FMath::VInterpTo(Framing,Offset,Dt,4.f);
     const FVector Framed=Focus+Framing;
-    const auto Eye=Framed+FVector(-FFrontierMotion::CameraBackCm,0,FFrontierMotion::CameraHeightCm);
+    const float HeightCm=P.Preferences->TopCameraCm;
+    const auto Eye=Framed+FVector(-FFrontierMotion::TacticalBack(HeightCm),0,HeightCm);
     P.View->SetWorldLocationAndRotation(Eye,(Framed+FVector(0,0,85)-Eye).Rotation());
     P.View->SetFieldOfView(FFrontierMotion::HorizontalFov(H>0?float(W)/H:16.f/9.f));
     PresentCombat(P,Dt);

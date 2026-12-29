@@ -11,6 +11,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 #if WITH_DEV_AUTOMATION_TESTS
+#include "FrontierFlight.h"
+#include "Misc/AutomationTest.h"
 #include "FrontierMenuSave.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -56,6 +58,20 @@ void Articulate(FTransform* Pose,const FTransform& Palm,double Release,double Tr
         const auto Hook=Flex(0,.35*(1.-TriggerPressure),TriggerPressure);
         Pose[FingerTrigger]=FTransform(FRotator(-Hook.Spread,-Hook.Proximal,0.),FVector(3.82,4.22,-3.85))*Pose[WristR];
     }
+}
+
+// Rotate the visible barrel about its grip. The sight lies on the extension
+// of the bore (not the grip), even for a minigun with its rotor below the hand.
+// The server owns the shot. Arm motion never rotates a pilot or their camera.
+static FQuat SightRotation(FQuat Carry,const FVector& ToSight,const FVector& Tip)
+{
+    const double Along2=ToSight.SizeSquared()-Tip.Y*Tip.Y-Tip.Z*Tip.Z;
+    if (Along2<=FMath::Square(Tip.X+2.)) return Carry;
+    const FVector Local(FMath::Sqrt(Along2),Tip.Y,Tip.Z);
+    const auto From=Carry.RotateVector(Local).GetSafeNormal();
+    const auto Toward=ToSight.GetSafeNormal();
+    if (From.Dot(Toward)<.72) return Carry; // contact beside or behind the barrel
+    return (FQuat::FindBetweenNormals(From,Toward)*Carry).GetNormalized();
 }
 
 void ReachGun(FTransform* Pose,const FQuat& Aim,FVector Desired,bool Titan,const FrontierAvatarMotion::FExchange& Feed)
@@ -371,6 +387,11 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const FQuat Aim=FQuat::Slerp(Rest,Turn,Feed.Hold*(1.-Tuck)*(1.-Fall.Hand));
     const FVector Displace=Gesture.Press*FVector(Signal.GripX,Signal.GripY,Signal.GripZ)
         +FVector(Stride.CarryX,Stride.CarryY,Stride.CarryZ+Flight.Carry())*(Bob*(1.-Feed.Hold));
+    const bool Sighted=!Portrait && !bCompanion && !Pilot.Shared->Shuttle && Pilot.PilotGear->Life>0 &&
+        !Pilot.PilotGear->PilotMotion.Dodging() && !Pilot.IsRushing() && !Pilot.Shared->bCleared &&
+        !Pilot.Deck.bOpen && !Pilot.SightPoint().IsNearlyZero() && Feed.Hold<.001;
+    const FVector Sight=Sighted ? Pilot.Suit->GetComponentTransform().InverseTransformPosition(Pilot.SightPoint()) :
+        FVector::ZeroVector;
     if (!FirstPerson)
     {
         const FQuat Elevation=FRotator(AimPitch*(1.-.72*Feed.Hold)*(1.-Tuck)*(1.-Collapse),0,0).Quaternion();
@@ -385,7 +406,12 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
             +FVector(-23.,Heavy?2.:22.,-28.)*Fall.Hand;
         const FVector Inspection=Act.Raise*FVector(-5.,Heavy?-9.:0.,9.)+(Act.Wave+Act.Vest)*FVector(-2.,7.,-4.)
             +Act.LowReady*FVector(-6.,0.,-13.);
-        ReachGun(Pose,Elevation*Aim,Grip+Inspection,Wide,Feed);
+        const FQuat CarryAngle=Elevation*Aim;
+        const auto Wanted=Grip+Inspection;
+        ReachGun(Pose,Sighted ? SightRotation(CarryAngle,Sight-Wanted,BarrelTip) : CarryAngle,Wanted,Wide,Feed);
+        // Account for reach limits before fitting the final arm chains.
+        if (Sighted && !Pose[Gun].GetTranslation().Equals(Wanted,.1))
+            ReachGun(Pose,SightRotation(CarryAngle,Sight-Pose[Gun].GetTranslation(),BarrelTip),Wanted,Wide,Feed);
         if (Act.Wave+Act.Vest+Gesture.Offhand+Fall.Hand>0.)
         {
             // Free the support arm from the gun, leaving the firing hand and its
@@ -421,8 +447,10 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         const FVector Pocket=ClassId==4?FVector(61.,18.6,-5.6):FVector(51.4,8.3,-11.5);
         const FVector Hold=FMath::Lerp(Grip,Pocket,Feed.Hold)+FVector(-2.2*Kick+.64*Settle,Drive*Swing,.6*Breath)+Displace*.55;
         // Keep solving the hidden hierarchy so switching view never reveals stale arms.
-        ReachGun(Pose,Eyes*Aim,FVector(0,0,169)+Eyes.RotateVector(Hold),Wide,Feed);
-        Pose[Gun]=FTransform(Eyes*Aim,FVector(0,0,169)+Eyes.RotateVector(Hold));
+        const auto HeldAt=FVector(0,0,169)+Eyes.RotateVector(Hold);
+        const auto HeldAim=Sighted ? SightRotation(Eyes*Aim,Sight-HeldAt,BarrelTip) : Eyes*Aim;
+        ReachGun(Pose,HeldAim,HeldAt,Wide,Feed);
+        Pose[Gun]=FTransform(HeldAim,HeldAt);
     }
     Pose[Rotor]=FTransform(FRotator(0,0,Barrel),FVector(29.6,0,-18))*Pose[Gun];
     // The full magazine emerges at the belt and travels with the hand. Once
@@ -533,3 +561,40 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     Muzzle=Pose[Gun].TransformPosition(BarrelTip);
     Apply(Pose,Portrait,FirstPerson);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierSightTest,"Frontier.Data.SightLine",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
+bool FFrontierSightTest::RunTest(const FString&)
+{
+    using FrontierRig::SightRotation;
+    for (double Height : {-18.,10.7})
+    for (double Distance : {240.,480.,1300.,5000.})
+    for (double Yaw : {-12.,0.,6.,12.})
+    for (double Pitch : {-25.,0.,30.})
+    {
+        const auto Rest=FRotator(Pitch,0,8).Quaternion();
+        const auto Tip=FVector(102,0,Height);
+        const auto Destination=FRotator(Pitch,Yaw,0).Vector()*Distance-FVector(42,36,19);
+        const auto Turn=SightRotation(Rest,Destination,Tip);
+        const auto Muzzle=Turn.RotateVector(Tip);
+        TestTrue(TEXT("Barrel axis intersects projected sight"),Turn.IsNormalized() &&
+            (Destination-Muzzle).GetSafeNormal().Equals(Turn.GetAxisX(),.00001));
+    }
+    TestTrue(TEXT("Contact behind the muzzle cannot flip the gun"),
+        SightRotation(FQuat::Identity,FVector(-410,12,0),FVector(84,0,8)).IsIdentity());
+    for (int32 Hz : {30,60,120})
+    {
+        float Tilt=0.f;
+        const float Dt=1.f/Hz;
+        for (int32 I=0;I<Hz;++I) Tilt=FrontierFlight::Pitch(Tilt,.19f,0,false,true,Dt);
+        TestEqual(TEXT("Horizontal drag tolerates drift"),Tilt,0.f);
+        for (int32 I=0;I<Hz;++I) Tilt=FrontierFlight::Pitch(Tilt,1,0,false,true,Dt);
+        TestEqual(TEXT("Upper limit"),Tilt,30.f);
+        for (int32 I=0;I<2*Hz;++I) Tilt=FrontierFlight::Pitch(Tilt,-1,0,false,true,Dt);
+        TestEqual(TEXT("Lower limit"),Tilt,-25.f);
+        TestEqual(TEXT("Top view stays level"),FrontierFlight::Pitch(Tilt,-1,0,false,false,Dt),0.f);
+    }
+    return true;
+}
+#endif

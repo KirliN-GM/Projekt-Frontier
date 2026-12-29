@@ -2,6 +2,7 @@
 #include "FrontierPlayerController.h"
 #include "FrontierScatter.h"
 #include "FrontierAim.h"
+#include "FrontierFlight.h"
 #include "FrontierReticle.h"
 #include "FrontierTouch.h"
 #include "FrontierBalance.h"
@@ -362,7 +363,7 @@ void FFrontierRange::Reset(AFrontierPilot& Pilot)
     for (auto& Captured:Contact) Captured=0;
     Hat[0]=Hat[1]=FVector2D::ZeroVector;
     Locked=INDEX_NONE;
-    bOnTarget=false;
+    bOnTarget=bManualTrigger=false;
     Nearest=1;
     bRunning=false;
     Time=Cooldown=Feedback=LastDamage=SoundAt=HitAt=0;
@@ -426,6 +427,7 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
 void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
 {
     using namespace FrontierBay;
+    bManualTrigger=Trigger;
     const auto& Spec=Choices[Weapon];
     const bool Laser=Role==4 || Role==3 || Role==5;
     const float Speed=Role==0 ? 4000.f:2000.f;
@@ -490,7 +492,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
         Score.Fire(Time);
         if (--Rounds==0) ReloadLeft=FMath::Max(.01f,Spec.Reload);
         P.At=Eye;
-        P.Direction=bAssist && !Trigger ? (AimPoint-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
+        P.Direction=Assisted() ? (AimPoint-Eye).GetSafeNormal():FRotator(Pitch,Yaw,0).Vector();
         P.Left=Spec.Reach/Speed;
         if (Role==5)
         {
@@ -604,7 +606,7 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
     const float Dt=bRunning ? FMath::Min(Seconds,.1f):0.f;
     Time+=Dt;
     Yaw=FMath::Clamp(Yaw+float(Turn)*62.f*Dt,-79.f,79.f);
-    Pitch=FMath::Clamp(Pitch+float(Tilt)*38.f*Dt,-32.f,40.f);
+    Pitch=FrontierFlight::Pitch(Pitch,-float(AimInput.Y),Axis(EKeys::Up,EKeys::Down),false,true,Dt);
     Eye+=FRotator(0,Yaw,0).RotateVector(FVector(-Walk.Y,Walk.X,0))*(450.*Dt/FMath::Max(1.,Walk.Size()));
     Eye.X=FMath::Clamp(Eye.X,Origin.X-300.,Origin.X+300.);
     Eye.Y=FMath::Clamp(Eye.Y,Origin.Y-570.,Origin.Y+570.);
@@ -691,11 +693,15 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
             HUD.DrawLine(A.X,A.Y,B.X,B.Y,Color,2*S);
         }
     };
-    Cross(FVector2D(Mid,H*.5)*S,Paper,0);
-    if (Locked>=0 && bAssist)
+    if (Assisted())
     {
-        FrontierReticle::Draw(HUD,Discs[Locked].Point,Pilot.View->GetRightVector(),Radius,Radius,S,bOnTarget);
+        // The lead point can be ahead of a moving plate. Use the same point
+        // as the projectile. A manual override immediately restores the axis.
+        const auto Sight=HUD.Project(AimPoint);
+        if (Sight.Z>0 && !Sight.ContainsNaN()) Cross(FVector2D(Sight.X,Sight.Y),Paper,0);
+        FrontierReticle::Draw(HUD,AimPoint,Pilot.View->GetRightVector(),Radius,Radius,S,true);
     }
+    else Cross(FVector2D(Mid,H*.5)*S,Paper,0);
     if (Time<Feedback)
     {
         const auto P=HUD.Project(Impact);
@@ -800,7 +806,13 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
     {
         Time+=1.f/60.f;
         Place(Pilot,16.f/9.f,1.f/60.f);
+        const int32 PreviousShots=Score.Shots;
         Step(Pilot,1.f/60.f,false);
+        if (Score.Shots!=PreviousShots)
+        {
+            const auto& Round=Pulses[Role==5 ? 0 : PreviousShots%Pulses.Num()];
+            OK &= Assisted() && Round.Direction.Equals((AimPoint-Eye).GetSafeNormal(),.00001);
+        }
     }
     OK &= Score.Shots>0 && Score.Hits>0 && Yaw==3.f && Pitch==ManualPitch;
     bAssist=bMoving=false;

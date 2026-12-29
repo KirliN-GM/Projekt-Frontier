@@ -32,7 +32,7 @@ if($Automation){
     # Don't drive the menu flow while running independent data tests.
     $flags=@($flags | Where-Object {$_ -ne '-DeckFlow'})
     $flags+=@('-NullRHI','-NoSound',
-        '-ExecCmds="Automation RunTests Frontier.Audio.DialogueBurst+Frontier.Audio.English+Frontier.Audio.Pilot+Frontier.Data.Radio;Quit"',
+        '-ExecCmds="Automation RunTests Frontier.Audio.DialogueBurst+Frontier.Audio.English+Frontier.Audio.Pilot+Frontier.Data.Radio+Frontier.Data.MenuSave+Frontier.Data.CoopPolicy;Quit"',
         '-TestExit="Automation Test Queue Empty"')
 }else{
     $flags+=@('-FrontierDialogueProbe','-FrontierVoiceTest','-AudioMixer','-MuteAudio',
@@ -47,13 +47,14 @@ if($run.ExitCode -ne 0 -or $body -match '(?im)^Log\w+: (Error|Fatal):|FRONTIER_M
 }
 if(Get-ChildItem -LiteralPath $dir -Filter '*.sav' -Recurse -File){throw "Unexpected file save under $dir"}
 if($Automation){
-    foreach($name in 'DialogueBurst','English','Pilot','Radio'){
+    foreach($name in 'DialogueBurst','English','Pilot','Radio','MenuSave','CoopPolicy'){
         if(!$body.Contains("Result={Success} Name={$name}")){throw "Missing automation success for $name in $log"}
     }
-    'PASS DialogueBurst, English, Pilot and Radio'
+    'PASS DialogueBurst, English, Pilot, Radio, MenuSave and CoopPolicy'
 }else{
     $samples=[regex]::Matches($body,'FRONTIER_DIALOGUE sample=(\d+) role=(\d+) en=(\d+) voice=(\d+)')
     if($samples.Count -ne 84 -or !$body.Contains('FRONTIER_DIALOGUE PASS samples=84 burst=30 idle=1200 stale=0') -or
+        !$body.Contains('FRONTIER_SPEECH_RETURN PASS cycles=8 burst=24 idle=120 fresh=1') -or
         !$body.Contains('voice selector') -or $body.Contains('FRONTIER_PILOT_AUDIO FAIL')){
         throw "Missing mixer coverage in $log"
     }
@@ -61,5 +62,5 @@ if($Automation){
         $expected='FRONTIER_DIALOGUE sample={0} role={1} en={2} voice={3}' -f $i,[Math]::Floor($i/14),([Math]::Floor($i/7)%2),($i%7)
         if($samples[$i].Value -ne $expected){throw "Unexpected mixer sample $i in $log"}
     }
-    'PASS 84 mixer scenarios, 588 preview plays, no stale responses, 84 positive controls'
+    'PASS 8 suspend cycles and fresh speech, 84 mixer scenarios, 588 preview plays, no stale responses, 84 positive controls'
 }

@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
+#include "FrontierCallsign.h"
 #include "FrontierPlaylist.h"
 #include "Engine/GameInstance.h"
 #include "FrontierMobile.h"
@@ -17,6 +18,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Input/SMultiLineEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -287,6 +289,7 @@ void AFrontierPilot::MixMusic(int32 Step)
 
 void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
 {
+    BindSpeechLifecycle(false);
     Link.Reset();
     SetMenuBackdropHidden(false);
     CloseAccountEditor();
@@ -315,7 +318,7 @@ void AFrontierPilot::EnterCrewName() { EditAccount(false); }
 void AFrontierPilot::EditAccount(bool bName)
 {
     if (TextOverlay.IsValid() || !GetWorld()->GetGameViewport() || !FSlateApplication::IsInitialized()) return;
-    if (bName && !Preferences->Nick.IsEmpty()) return;
+    if (bName && FrontierCallsign::Valid(Preferences->Nick)) return;
     const bool EN=Preferences->bEnglish;
     auto L=[EN](const TCHAR* PL,const TCHAR* English){return FText::FromString(EN?English:PL);};
     const bool bInvite=Deck.Page==FrontierDeck::EPage::Coop;
@@ -323,21 +326,30 @@ void AFrontierPilot::EditAccount(bool bName)
         bName?L(TEXT("Nick pilota  /  3–20 znaków"),TEXT("Pilot nickname  /  3–20 characters")):
         L(TEXT("Opisz problem  /  10–1000 znaków"),TEXT("Describe the issue  /  10–1000 characters"));
     const auto Warning=bInvite?L(TEXT("Wielkość liter nie ma znaczenia."),TEXT("Names are case insensitive.")):
-        bName?L(TEXT("Nick możesz zapisać tylko raz na tym urządzeniu."),TEXT("You can set your nickname only once on this device.")):
+        bName?L(TEXT("Tylko litery i cyfry w dowolnej kolejności. Nick zapiszesz raz."),TEXT("Letters and digits in any order. You can set your name once.")):
         L(TEXT("Nie podawaj haseł ani danych osobowych."),TEXT("Do not enter passwords or personal details."));
     const auto Invalid=bInvite?L(TEXT("Sprawdź nick i dostępność gracza."),TEXT("Check the name and player availability.")):
-        bName?L(TEXT("Wpisz od 3 do 20 znaków w jednym wierszu."),TEXT("Enter 3 to 20 characters on one line.")):
+        bName?L(TEXT("Wpisz 3–20 liter lub cyfr, bez spacji i znaków specjalnych."),TEXT("Use 3–20 letters or digits without spaces or punctuation.")):
         L(TEXT("Wpisz od 10 do 1000 znaków."),TEXT("Enter 10 to 1000 characters."));
     const auto BodyFont=FrontierDeck::CaptionStyle(12.f,false);
-    auto Input=SNew(SMultiLineEditableTextBox).Font(BodyFont)
-        .Text(FText::FromString((bName || bInvite)?FString():Deck.Report)).AutoWrapText(true);
+    TSharedPtr<SEditableTextBox> NameInput;
+    TSharedPtr<SMultiLineEditableTextBox> ReportInput;
+    TSharedPtr<SWidget> Input;
+    if (bName || bInvite)
+    {
+        Input=SAssignNew(NameInput,SEditableTextBox).Font(BodyFont)
+            .VirtualKeyboardType(Keyboard_AlphaNumeric).VirtualKeyboardOptions(FVirtualKeyboardOptions())
+            .HintText(FText::FromString(TEXT("7Nova42")));
+    }
+    else Input=SAssignNew(ReportInput,SMultiLineEditableTextBox).Font(BodyFont)
+        .Text(FText::FromString(Deck.Report)).AutoWrapText(true);
     auto Status=SNew(STextBlock).Font(BodyFont).Text(Warning).AutoWrapText(true).ColorAndOpacity(FLinearColor(.3f,.93f,.87f));
     TWeakObjectPtr<AFrontierPilot> OwnerPilot(this);
-    auto Confirm=[OwnerPilot,Input,Status,bName,Invalid,bInvite,EN]()
+    auto Confirm=[OwnerPilot,NameInput,ReportInput,Status,bName,Invalid,bInvite,EN]()
     {
         if (auto* Pawn=OwnerPilot.Get())
         {
-            const FString Value=Input->GetText().ToString().TrimStartAndEnd();
+            const FString Value=NameInput ? NameInput->GetText().ToString() : ReportInput->GetText().ToString().TrimStartAndEnd();
             if (bInvite)
             {
                 if (!Pawn->InviteByName(Value)) { Status->SetText(Invalid); return FReply::Handled(); }
@@ -345,9 +357,17 @@ void AFrontierPilot::EditAccount(bool bName)
             }
             else if (bName)
             {
+                const FString Original=Pawn->Preferences->Nick;
                 if (!Pawn->Preferences->SetFirstNick(Value)) { Status->SetText(Invalid); return FReply::Handled(); }
                 Pawn->SaveChoices();
-                if (Pawn->Deck.bSaveError) Pawn->Preferences->Nick.Reset();
+                if (Pawn->Deck.bSaveError)
+                {
+                    Pawn->Preferences->Nick=Original;
+                    Status->SetText(FText::FromString(EN?TEXT("Save failed. Try again."):TEXT("Zapis się nie udał. Spróbuj ponownie.")));
+                    return FReply::Handled();
+                }
+                if (Pawn->NetworkDesk)
+                    Pawn->NetworkDesk->Open(Value,Pawn->RoleIndex,Pawn->Preferences->CoopBlockedUntil);
             }
             else
             {
@@ -373,7 +393,7 @@ void AFrontierPilot::EditAccount(bool bName)
                 SNew(SVerticalBox)
                 +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(STextBlock).Text(Caption).Font(FrontierDeck::CaptionStyle(16.f)) ]
                 +SVerticalBox::Slot().AutoHeight().Padding(5)[ Status ]
-                +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(SBox).WidthOverride(520).HeightOverride((bName || bInvite)?52:112)[Input] ]
+                +SVerticalBox::Slot().AutoHeight().Padding(5)[ SNew(SBox).WidthOverride(520).HeightOverride((bName || bInvite)?52:112)[Input.ToSharedRef()] ]
                 +SVerticalBox::Slot().AutoHeight().Padding(4)
                 [
                     SNew(SHorizontalBox)

@@ -21,9 +21,10 @@ bool FFrontierHudProfilesTest::RunTest(const FString&)
         Preferences->StickLY=.62f;
         Preferences->MoveSensitivity=140;
         Preferences->ButtonOpacity=85;
-        Preferences->HudSizes.Init(100,ButtonCount);
-        Preferences->HudSizes[IndexOf(EControl::Fire)]=145;
-        Preferences->HudCenters.Init(FVector2D(-1.,-1.),ButtonCount);
+        Preferences->HudSizes.Init(100,SavedCount);
+        Preferences->HudSizes[3]=85; // formerly the swap key
+        Preferences->HudSizes[SavedSlot(IndexOf(EControl::Fire))]=145;
+        Preferences->HudCenters.Init(FVector2D(-1.,-1.),SavedCount);
         Preferences->HudCenters[IndexOf(EControl::Jump)]={.38,.36};
         Preferences->bSwap=true;
         Preferences->bAutoAim=true;
@@ -112,7 +113,7 @@ bool FFrontierHudProfilesTest::RunTest(const FString&)
         FStickConfig Large;
         for (auto& V:Large.ButtonSize) V=150;
         const FLayout Bounds(W,H,Large);
-        const auto FirstKey=Bounds.Bounds(IndexOf(EControl::Swap),Bounds.Swap);
+        const auto FirstKey=Bounds.Bounds(IndexOf(EControl::Camera),Bounds.Camera);
         TestTrue(TEXT("Profiles clear toolbar, tabs and command buttons"),
             Panel.Tab(3).Max.X<Panel.Profile(0).Min.X && Panel.Profile(0).Max.X<Panel.Profile(1).Min.X &&
             Panel.Profile(1).Max.X<Panel.Profile(2).Min.X && Panel.Profile(2).Max.X<Panel.Command(0).Min.X &&
@@ -138,12 +139,12 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         FState State;
         FSample Sample{};
         FFrontierMotion::FInput Input;
-        bool Fire=false, Ability=false, Swap=false, Menu=false, Camera=false, Settings=false;
+        bool Fire=false, Ability=false, Menu=false, Camera=false, Settings=false;
         auto Read = [&](bool Swapped=false)
         {
             Input = FFrontierMotion::FInput{};
-            Fire = Ability = Swap = Menu = Camera = Settings = false;
-            State.Read(Layout,Sample,Swapped,Input,Fire,Ability,Swap,Menu,Camera,Settings);
+            Fire = Ability = Menu = Camera = Settings = false;
+            State.Read(Layout,Sample,Swapped,Input,Fire,Ability,Menu,Camera,Settings);
             for (auto& Contact : Sample.Contacts) Contact.New = false;
         };
         auto Press = [&](int32 Id, FVector2D Point)
@@ -161,17 +162,17 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
               Layout.Hit(Right+East*.98)==EControl::Right && Layout.Hit(Right+East*1.02)==EControl::None,
               TEXT("touch radii match drawn rings"));
         Press(0,Right+East*.6);
-        State.Read(Layout,Sample,false,Input,Fire,Ability,Swap,Menu,Camera,Settings,false);
+        State.Read(Layout,Sample,false,Input,Fire,Ability,Menu,Camera,Settings,false);
         Check(Input.bLookHeld && !Fire,TEXT("manual aiming does not fire"));
         Press(1,Layout.Trigger);
-        State.Read(Layout,Sample,false,Input,Fire,Ability,Swap,Menu,Camera,Settings,false);
+        State.Read(Layout,Sample,false,Input,Fire,Ability,Menu,Camera,Settings,false);
         Check(Input.bLookHeld && Fire && State.Held(EControl::Fire),TEXT("aim and separate trigger"));
         State.Clear();
         Sample=FSample{};
         Press(FSample::Mouse,Layout.Settings);
         Press(3,Layout.Camera);
         Read();
-        Check(Settings && Camera && !Menu && !Swap && !Fire,TEXT("toolbar captures without firing"));
+        Check(Settings && Camera && !Menu && !Fire,TEXT("toolbar captures without firing"));
         Read();
         Check(!Settings && !Camera && !Fire,TEXT("hold does not cycle camera"));
         Check(Layout.Menu.X<Layout.Settings.X && Layout.Menu.X>Size.X*.8f &&
@@ -213,12 +214,13 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         Press(0,Layout.Jump);
         Press(1,Layout.Dodge);
         Press(2,Layout.Power);
-        Press(3,Layout.Swap);
+        Check(Layout.Hit(Layout.Camera-FVector2D(112*Layout.Scale,0))==EControl::None,TEXT("retired swap region is free"));
+        Press(3,Layout.Camera);
         Press(4,Layout.Menu);
         Read();
-        Check(Input.bJump && Input.bDodge && Ability && Swap && Menu && !Fire,TEXT("action hit regions"));
+        Check(Input.bJump && Input.bDodge && Ability && Camera && Menu && !Fire,TEXT("action hit regions"));
         Read();
-        Check(!Input.bJump && !Input.bDodge && !Ability && !Swap && !Menu && !Fire,TEXT("actions only on press"));
+        Check(!Input.bJump && !Input.bDodge && !Ability && !Camera && !Menu && !Fire,TEXT("actions only on press"));
         Sample=FSample{};
         Press(2,Right-FVector2D(0,Layout.StickRadius[1]*.8));
         Press(9,Left+FVector2D(Layout.StickRadius[0]*.6,0));
@@ -336,7 +338,7 @@ bool FFrontierTwinSticksTest::RunTest(const FString&)
         const FLayout Twice(Size.X*2,Size.Y*2,Preferences);
         Check((Layout.Hat[0]*2).Equals(Twice.Hat[0],.01) && (Layout.Hat[1]*2).Equals(Twice.Hat[1],.01),
             TEXT("normalized positions follow screen resolution"));
-        // All nine action keys use normalized centres, not just the visible
+        // All eight action keys use normalized centres, not just the visible
         // four combat tiles. The weapon key remains editable with one gun.
         Editor.Begin(Preferences);
         Tap(Panel.Command(0));
@@ -442,7 +444,7 @@ bool FFrontierButtonSizeTest::RunTest(const FString&)
         }
         TestTrue(TEXT("save has no unconfirmed sizes"),Preferences->HudSizes.IsEmpty());
         Editor.Apply(Preferences);
-        TestTrue(TEXT("stores nine sizes in button order"),Preferences->HudSizes.Num()==ButtonCount);
+        TestTrue(TEXT("legacy save order, empty swap slot"),Preferences->HudSizes.Num()==SavedCount && Preferences->HudSizes[3]==100);
         const FLayout Preview(W,H,Editor.Draft);
         FLayout Reload(W*2,H*2,Preferences);
         Reload.WeaponKey=true;

@@ -92,6 +92,7 @@ void AFrontierPilot::OpenPause(bool bOptions)
 
 void AFrontierPilot::SetDeckOpen(bool bOpen)
 {
+    if (Deck.bPaused && bOpen!=Deck.bOpen) InterruptSpeech();
     Pads.Clear();
     AutoTarget=INDEX_NONE;
     Deck.bOpen = bOpen;
@@ -135,6 +136,18 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     {
         if (Action==A::Home) Action=A::BaseClose;
         if (Action!=A::BaseClose && Action!=A::BaseScan && Action!=A::BaseService && Action!=A::Develop) return;
+    }
+    if (Action==A::Altitude)
+    {
+        if(Deck.Page!=P::Controls || (Choice!=0 && Choice!=-1 && Choice!=-2)) return;
+        // A drag is continuous and persisted once at release. The +/- keys
+        // give 25 cm steps, and the default button resets to 12 m.
+        using Save = UFrontierMenuSave;
+        const float Current=Preferences->TopCameraCm;
+        Preferences->TopCameraCm=Choice==-1 || Choice==-2 ?
+            FMath::Clamp(Current+(Choice==-1?-25.f:25.f),Save::MinTopCm,Save::MaxTopCm) : Save::DefaultTopCm;
+        SaveChoices();
+        return;
     }
     if (Action==A::Track)
     {
@@ -493,13 +506,15 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
                 Pref.MusicLevel=Snapshot.bMusicMuted?0:Snapshot.Volume;
                 Pref.bMeter=Snapshot.bMeter;
                 if (Snapshot.Quality>=0) Pref.Quality=Snapshot.Quality;
-                if (Pref.Nick.IsEmpty()) Pref.SetFirstNick(Snapshot.Nick);
+                const bool ImportedName=Pref.Nick.IsEmpty() && Pref.SetFirstNick(Snapshot.Nick);
                 Pref.InboxRead|=Snapshot.InboxRead;
                 Pref.InboxDeleted|=Snapshot.InboxDeleted;
                 Pref.NoticesRead|=Snapshot.NoticesRead;
                 ApplyGraphics();
                 RefreshLoadouts();
                 SaveChoices();
+                if (ImportedName && Deck.bSaveError) Pref.Nick.Reset();
+                else if (ImportedName && NetworkDesk) NetworkDesk->Open(Pref.Nick,Pref.Role,Pref.CoopBlockedUntil);
             }
         }
         break;
@@ -734,6 +749,12 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     };
     auto DragAt=[&](FVector2D Pos)
     {
+        if (Deck.Drag==A::Altitude)
+        {
+            const float Fraction=FMath::Clamp(float((Pos.X-Deck.HeightStart)/Deck.HeightWidth),0.f,1.f);
+            Preferences->TopCameraCm=FMath::Lerp(UFrontierMenuSave::MinTopCm,UFrontierMenuSave::MaxTopCm,Fraction);
+            return;
+        }
         if (Deck.Drag==A::BaseOrbit)
         {
             if (!Deck.bBaseMoved && (Pos-Deck.BasePress).SizeSquared()<49.) return;
@@ -819,7 +840,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
                 Deck.DragX=Point.X;
             }
             else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Index==-3 &&
-                (Deck.Targets[T].Action==A::Music || Deck.Targets[T].Action==A::Effects || Deck.Targets[T].Action==A::Dialogue))
+                (Deck.Targets[T].Action==A::Altitude || Deck.Targets[T].Action==A::Music || Deck.Targets[T].Action==A::Effects || Deck.Targets[T].Action==A::Dialogue))
             {
                 Deck.bDragTouch=bTap;
                 Deck.Drag=Deck.Targets[T].Action;
@@ -847,7 +868,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     if (Deck.bKeyboard && Deck.Targets.IsValidIndex(Deck.Focus))
     {
         const auto Selected=Deck.Targets[Deck.Focus];
-        if (Selected.Action==A::Effects || Selected.Action==A::Music || Selected.Action==A::Dialogue)
+        if (Selected.Action==A::Altitude || Selected.Action==A::Effects || Selected.Action==A::Music || Selected.Action==A::Dialogue)
         {
             if (PC.WasInputKeyJustPressed(EKeys::Left)) {DeckAction(Selected.Action,-1); return true;}
             if (PC.WasInputKeyJustPressed(EKeys::Right)) {DeckAction(Selected.Action,-2); return true;}

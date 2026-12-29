@@ -9,6 +9,12 @@ struct FFrontierMotion
     static constexpr float DodgeSeconds = 1.f, RecoverySeconds = 8.f, DodgeCm = 500.f;
     static constexpr float JumpHeightCm = 300.f, JumpSeconds = .7f;
     static constexpr float CameraPitch = -55.f, CameraBackCm = 800.f, CameraHeightCm = 1400.f;
+    // Keep the aim plane 85 cm above the floor under the same point in
+    // the frame at every height. 1400 cm reproduces the original view.
+    static constexpr float TacticalBack(float Height)
+    {
+        return CameraBackCm * ((Height-85.f)/(CameraHeightCm-85.f));
+    }
     static constexpr float VerticalFov = 60.3f, TurnRate = 120.f;
     // AFrontierPilot uses ACharacter::Jump() with these values. The sine
     // curve further below tracks the action phase, not the capsule path.

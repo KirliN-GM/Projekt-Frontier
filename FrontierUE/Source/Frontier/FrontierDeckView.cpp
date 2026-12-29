@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierVoiceIds.h"
+#include "FrontierCallsign.h"
 #include "FrontierInspection.h"
 #include "FrontierAres.h"
 #include "FrontierPersonalLoot.h"
@@ -285,7 +286,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     const bool bColony=D.Page==P::Base && D.BaseTab==0;
     if (!bColony)
     {
-    Box(-X/S,-Y/S,W/S,84+Y/S,Panel);
+    Box(-X/S,-Y/S,W/S,84+Y/S,FLinearColor::FromSRGBColor(FColor(7,22,35)));
     Box(-X/S,83,W/S,1.5f,Edge);
     Box(-X/S,715,W/S,95+Y/S,Panel);
     Box(-X/S,715,W/S,1,Edge);
@@ -296,7 +297,19 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Icon(I::Back,63,42,26,Hot?Aqua:White);
     }
     const float Logo=CanReturn?122:42;
-    Icon(I::Orbit,Logo+24,41,53,Aqua);
+    static const FName EmblemKey(TEXT("FrontierInsignia"));
+    if (!DeckArt.Contains(EmblemKey))
+    {
+        TArray<uint8> Encoded;
+        const FString File=FPaths::ProjectContentDir()/TEXT("FrontierData/Insignia.png");
+        UTexture2D* Mark=FFileHelper::LoadFileToArray(Encoded,*File) && Encoded.Num()<1024*1024 ?
+            FImageUtils::ImportBufferAsTexture2D(Encoded) : nullptr;
+        DeckArt.Add(EmblemKey,Mark);
+        if (!Mark) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_CARD failed Insignia")); }
+    }
+    if (auto* Mark=DeckArt.FindChecked(EmblemKey).Get())
+        DrawTexture(Mark,X+(Logo-12)*S,Y+5*S,72*S,72*S,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+    else Icon(I::Orbit,Logo+24,41,53,Aqua);
     Text(TEXT("F R O N T I E R"),Logo+65,41,249,24,White);
     if(!bModal)
     {
@@ -398,9 +411,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 else Image(TEXT("RoleHangars"),Left,Top,Width,Height,2,3,Versus?1:4);
                 Box(Left,Top+Height-41,Width,41,Hot?Active:FLinearColor(.002f,.008f,.018f,.86f));
                 Box(Left,Top+Height-41,4,41,Tint);
-                Text(Versus?TEXT("PvP"):TEXT("PvE"),Left+16,Top+Height-21,63,21,White);
-                Text(Versus?TEXT("1v1 / 3v3 / 5v5"):(EN?TEXT("CO-OP"):TEXT("KOOPERACJA")),Left+70,Top+Height-20,112,12,Tint,.5f);
-                Icon(I::Arrow,Left+191,Top+Height-21,16,White);
+                Text(Versus?TEXT("PvP"):TEXT("PvE"),Left,Top+Height-21,Width,22,White,.5f);
                 EdgeBox(Left,Top,Width,Height,Hot?White:Tint);
             };
             ModeCard(971,true);
@@ -998,8 +1009,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             }
             else
             {
-                Caption(L(TEXT("Nick można ustawić raz na tym urządzeniu."),TEXT("Set your nickname once on this device.")),455,Ice);
-                if (Pref.Nick.IsEmpty()) Button(A::Nick,L(TEXT("USTAW NICK"),TEXT("SET NICKNAME")),459,502,444,73,true);
+                const bool NeedsCorrection=!Pref.Nick.IsEmpty() && !FrontierCallsign::Valid(Pref.Nick);
+                Caption(NeedsCorrection?L(TEXT("Stary nick możesz poprawić jeden raz."),TEXT("You can correct your old nickname once.")):
+                    L(TEXT("Nick można ustawić raz na tym urządzeniu."),TEXT("Set your nickname once on this device.")),455,Ice);
+                if (Pref.Nick.IsEmpty() || NeedsCorrection) Button(A::Nick,L(TEXT("USTAW NICK"),TEXT("SET NICKNAME")),459,502,444,73,true);
                 else Caption(Pref.Nick,538,Aqua);
                 const FString LocalId=Career.OwnerId().ToString(EGuidFormats::Digits).Left(8);
                 Caption(Career.HasSavedOwner() && !Career.IsTransientCareer() ?
@@ -1094,20 +1107,21 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Box(497,337,908,353,Panel); EdgeBox(497,337,908,353,Edge);
         Icon(I::Settings,82,146,30,Aqua);
         Text(L(TEXT("USTAWIENIA"),TEXT("SETTINGS")),119,146,325,20,White);
-        const FString Labels[]={L(TEXT("Język"),TEXT("Language")),L(TEXT("Ruch"),TEXT("Movement")),L(TEXT("Kamera"),TEXT("Camera")),
-            L(TEXT("Układ i czułość HUD"),TEXT("HUD & sensitivity")),L(TEXT("Sterowanie"),TEXT("Controls")),L(TEXT("Konto i pomoc"),TEXT("Account & help"))};
-        const FString Values[]={EN?TEXT("English"):TEXT("Polski"),Pilot.bSwap?L(TEXT("Prawy drążek"),TEXT("Right stick")):L(TEXT("Lewy drążek"),TEXT("Left stick")),
+        const FString Labels[]={L(TEXT("Język"),TEXT("Language")),L(TEXT("Kamera"),TEXT("Camera")),
+            L(TEXT("Sterowanie i wysokość kamery"),TEXT("Controls & camera height")),
+            L(TEXT("Układ i czułość HUD"),TEXT("HUD & sensitivity")),L(TEXT("Konto i pomoc"),TEXT("Account & help"))};
+        const FString Values[]={EN?TEXT("English"):TEXT("Polski"),
             Pref.ViewMode==0?L(TEXT("Z góry"),TEXT("Top down")):Pref.ViewMode==1?L(TEXT("Zza ramienia"),TEXT("Shoulder")):L(TEXT("Z oczu postaci"),TEXT("First person"))};
-        const A Actions[]={A::Language,A::Swap,A::Camera,A::Sticks,A::Controls,A::Account};
-        const I Marks[]={I::Language,I::Swap,I::Camera,I::Control,I::Settings,I::Pilot};
-        for(int32 N=0;N<6;++N)
+        const A Actions[]={A::Language,A::Camera,A::Controls,A::Sticks,A::Account};
+        const I Marks[]={I::Language,I::Camera,I::Control,I::Settings,I::Pilot};
+        for(int32 N=0;N<UE_ARRAY_COUNT(Actions);++N)
         {
-            const float Pos=172+N*46;
-            const bool Hot=Button(Actions[N],TEXT(""),56,Pos,403,43);
-            Icon(Marks[N],89,Pos+21,23,Hot?White:Aqua);
-            Text(Labels[N],119,Pos+21,N<3?117:282,16,White);
-            if (N<3) Text(Values[N],240,Pos+21,163,15,Aqua,1);
-            Icon(I::Arrow,430,Pos+21,16,Hot?White:Ice);
+            const float Pos=172+N*55;
+            const bool Hot=Button(Actions[N],TEXT(""),56,Pos,403,51);
+            Icon(Marks[N],89,Pos+25,23,Hot?White:Aqua);
+            Text(Labels[N],119,Pos+25,N<2?117:282,16,White);
+            if (N<2) Text(Values[N],240,Pos+25,163,15,Aqua,1);
+            Icon(I::Arrow,430,Pos+25,16,Hot?White:Ice);
         }
         Text(L(TEXT("CELOWANIE I OGIEŃ"),TEXT("AIM AND FIRE")),56,466,403,14,Ice);
         Button(A::AimMode,L(TEXT("Asysta + auto"),TEXT("Assist + auto")),56,484,197,49,false,Pref.bAutoAim,0);
@@ -1247,20 +1261,73 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else Text(Status,626,622,571,15,Problem?Gold:Aqua,.5f,false);
         return;
     }
-    Icon(I::Control,262,167,34,Aqua);
-    Text(L(TEXT("STEROWANIE"),TEXT("CONTROLS")),304,167,589,21,White);
-    const FString Moves[]={L(TEXT("Ruch"),TEXT("Move")),L(TEXT("Obrót"),TEXT("Turn")),L(TEXT("Strzał"),TEXT("Fire")),L(TEXT("Skok"),TEXT("Jump")),
-        L(TEXT("Unik"),TEXT("Dodge")),L(TEXT("Umiejętność"),TEXT("Ability")),L(TEXT("Menu i pauza"),TEXT("Menu / pause")),
-        L(TEXT("Zmiana joysticków"),TEXT("Swap sticks")),L(TEXT("Zmień broń I / II"),TEXT("Switch weapon I / II")),L(TEXT("Przeładuj / ponów"),TEXT("Reload / retry")),
-        L(TEXT("Zmień widok"),TEXT("Change view")),L(TEXT("Ustawienia"),TEXT("Settings"))};
-    const FString Keys[]={TEXT("W A S D"),TEXT("Q / E"),L(TEXT("LPM / Spacja"),TEXT("LMB / Space")),TEXT("F"),
-        TEXT("Shift"),TEXT("C"),TEXT("P / Esc"),TEXT("Tab"),TEXT("X"),TEXT("R"),TEXT("V"),TEXT("O")};
-    for (int32 N=0;N<12;++N) Row(Moves[N],Keys[N],241+(N/6)*494,224+N%6*53,456);
-    Text(Pref.bAutoAim?
-        L(TEXT("AUTO strzela do wrogów. Przytrzymaj OGIEŃ, aby strzelić prosto w beczkę lub skrzynię. Apteczki 7 / 8 / 9."),
-          TEXT("AUTO fires at enemies. Hold FIRE to shoot straight at barrels and crates. Medkits 7 / 8 / 9.")):
-            L(TEXT("W trybie Pro celuj drążkiem lub myszą z wciśniętym PPM. Strzelaj przyciskiem OGIEŃ, spacją lub LPM."),
-              TEXT("In Pro, aim with the stick or hold RMB and move the mouse. Shoot with FIRE, Space or LMB.")),241,552,958,15,Ice,0,false);
-    Button(A::Sticks,L(TEXT("UKŁAD I CZUŁOŚĆ HUD"),TEXT("HUD & SENSITIVITY")),241,588,462,68);
-    Button(A::Options,L(TEXT("WRÓĆ DO USTAWIEŃ"),TEXT("BACK TO SETTINGS")),717,588,482,68);
+    Icon(I::Control,262,151,34,Aqua);
+    Text(L(TEXT("STEROWANIE"),TEXT("CONTROLS")),304,151,300,21,White);
+    Button(A::Swap,TEXT(""),639,121,560,60,false,Pilot.bSwap);
+    Icon(I::Swap,673,151,26,Aqua);
+    Text(L(TEXT("Zamień joysticki"),TEXT("Swap sticks")),702,151,203,17,White);
+    Text(Pilot.bSwap?L(TEXT("Ruch prawym"),TEXT("Move with right")):L(TEXT("Ruch lewym"),TEXT("Move with left")),
+        910,151,260,16,Aqua,1);
+    Text(L(TEXT("WYSOKOŚĆ KAMERY Z GÓRY"),TEXT("TOP VIEW HEIGHT")),241,220,500,17,White);
+    Text(FString::Printf(TEXT("%.1f m"),Pref.TopCameraCm*.01f),1104,220,95,20,Gold,1);
+    Button(A::Altitude,TEXT("−"),241,256,55,52,false,false,-1);
+    Button(A::Altitude,TEXT("+"),1144,256,55,52,false,false,-2);
+    Button(A::Altitude,L(TEXT("Domyślna"),TEXT("Default")),946,195,148,48,false,false,0);
+    const bool DragHeight=Hit(A::Altitude,-3,D.HeightStart-14,251,D.HeightWidth+28,62);
+    const float Fraction=(Pref.TopCameraCm-UFrontierMenuSave::MinTopCm)/(UFrontierMenuSave::MaxTopCm-UFrontierMenuSave::MinTopCm);
+    Box(D.HeightStart,278,D.HeightWidth,8,Edge);
+    Box(D.HeightStart,278,D.HeightWidth*Fraction,8,Aqua);
+    Box(D.HeightStart+D.HeightWidth*Fraction-7,264,14,36,DragHeight||D.Drag==A::Altitude?Gold:White);
+    if (FrontierMobile::Enabled())
+    {
+        Text(L(TEXT("STEROWANIE DOTYKOWE"),TEXT("TOUCH CONTROLS")),241,341,640,14,Aqua);
+        const auto HintRow=[&](I Symbol,int32 Slot,const FString& Title,const FString& Detail)
+        {
+            const float X0=241+(Slot%2)*494, Y0=389+(Slot/2)*78;
+            Icon(Symbol,X0+19,Y0+4,30,Aqua);
+            Text(Title,X0+53,Y0-9,399,17,White);
+            Text(Detail,X0+53,Y0+15,399,15,Ice,0,false);
+            if(Slot<4) Box(X0,Y0+42,456,1,Edge);
+        };
+        const bool Right=Pilot.bSwap;
+        HintRow(I::Control,0,L(TEXT("Ruch"),TEXT("Move")),Right ?
+            L(TEXT("Przeciągnij prawy joystick."),TEXT("Drag the right stick.")):
+            L(TEXT("Przeciągnij lewy joystick."),TEXT("Drag the left stick.")));
+        HintRow(I::Orbit,1,L(TEXT("Celowanie"),TEXT("Aim")),Right ?
+            L(TEXT("Przeciągnij lewy joystick."),TEXT("Drag the left stick.")):
+            L(TEXT("Przeciągnij prawy joystick."),TEXT("Drag the right stick.")));
+        HintRow(I::Weapon,2,Pref.bAutoAim?TEXT("AUTO"):TEXT("PRO"),Pref.bAutoAim ?
+            L(TEXT("W beczki i skrzynie strzelaj przyciskiem OGIEŃ."),TEXT("Hold FIRE to shoot barrels and crates.")):
+            L(TEXT("Przytrzymaj OGIEŃ, żeby strzelać."),TEXT("Hold FIRE to shoot.")));
+        HintRow(I::Camera,3,L(TEXT("Kamera"),TEXT("Camera")),
+            L(TEXT("Dotknij WIDOK, żeby zmienić perspektywę."),TEXT("Tap VIEW to switch perspective.")));
+        HintRow(I::Shield,4,L(TEXT("Leczenie"),TEXT("Healing")),
+            L(TEXT("Dotknij apteczki na dole ekranu."),TEXT("Tap a medkit at the bottom of the screen.")));
+        HintRow(I::Settings,5,L(TEXT("Układ przycisków"),TEXT("Button layout")),
+            L(TEXT("Wybierz profil i przeciągnij przyciski w edytorze."),TEXT("Choose a profile and drag controls in the editor.")));
+    }
+    else
+    {
+        Text(L(TEXT("SKRÓTY KLAWISZOWE"),TEXT("KEYBOARD SHORTCUTS")),241,335,640,13,Aqua);
+        const FString Moves[]={L(TEXT("Ruch"),TEXT("Move")),L(TEXT("Obrót"),TEXT("Turn")),L(TEXT("Strzał"),TEXT("Fire")),L(TEXT("Skok"),TEXT("Jump")),
+            L(TEXT("Unik"),TEXT("Dodge")),L(TEXT("Umiejętność"),TEXT("Ability")),L(TEXT("Menu i pauza"),TEXT("Menu / pause")),
+            L(TEXT("Sloty apteczek"),TEXT("Medkit slots")),L(TEXT("Zmień broń I / II"),TEXT("Switch weapon I / II")),L(TEXT("Przeładuj / ponów"),TEXT("Reload / retry")),
+            L(TEXT("Zmień widok"),TEXT("Change view")),L(TEXT("Ustawienia"),TEXT("Settings"))};
+        const FString Keys[]={TEXT("W A S D"),TEXT("Q / E"),L(TEXT("LPM / Spacja"),TEXT("LMB / Space")),TEXT("F"),
+            TEXT("Shift"),TEXT("C"),TEXT("P / Esc"),TEXT("7 / 8 / 9"),TEXT("X"),TEXT("R"),TEXT("V"),TEXT("O")};
+        for (int32 N=0;N<12;++N)
+        {
+            const float Column=241+(N/6)*494, YKey=366+N%6*34;
+            Text(Moves[N],Column,YKey,245,15,Ice,0,false);
+            Text(Keys[N],Column+250,YKey,206,16,White,1);
+            Box(Column,YKey+17,456,1,Edge);
+        }
+        Text(Pref.bAutoAim?
+            L(TEXT("AUTO strzela do wrogów. Przytrzymaj OGIEŃ, aby strzelić prosto w beczkę lub skrzynię. Apteczki 7 / 8 / 9."),
+              TEXT("AUTO fires at enemies. Hold FIRE to shoot straight at barrels and crates. Medkits 7 / 8 / 9.")):
+                L(TEXT("W trybie Pro celuj drążkiem lub myszą z wciśniętym PPM. Strzelaj przyciskiem OGIEŃ, spacją lub LPM."),
+                  TEXT("In Pro, aim with the stick or hold RMB and move the mouse. Shoot with FIRE, Space or LMB.")),241,583,958,15,Ice,0,false);
+    }
+    Button(A::Sticks,L(TEXT("UKŁAD I CZUŁOŚĆ HUD"),TEXT("HUD & SENSITIVITY")),241,611,462,58);
+    Button(A::Options,L(TEXT("WRÓĆ DO USTAWIEŃ"),TEXT("BACK TO SETTINGS")),717,611,482,58);
 }

@@ -275,11 +275,14 @@ namespace FrontierImpact
             Weapon.Clouds.Draw(Camera);
             for(const auto& Wave:Waves.Active)
                 if(!Camera.Outside(Wave.Base,Wave.Radius))DrawWave(Wave);
-            for(const auto& T:Traces)
+            for(auto& T:Traces)
             {
                 const double Age=T.Age/T.Life;
-                // In a shared view each tracer belongs to a different muzzle.
-                const FVector Start=(!UseTraceOrigin && (T.Age==0 || T.Beam)) ? Muzzle : T.Start;
+                // Frame zero comes after the grip IK solve. Persist that muzzle
+                // so the fading line cannot jump back to last frame's pose.
+                // A shared view already has distinct origins for each pilot.
+                if (!UseTraceOrigin && (T.Age==0 || T.Beam)) T.Start=Muzzle;
+                const FVector Start=T.Start;
                 const FVector Axis=T.End-Start;
                 const double Length=Axis.Size();
                 if(Length<4)continue;

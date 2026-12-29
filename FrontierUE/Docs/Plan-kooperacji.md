@@ -30,6 +30,10 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
 
+## 29.12.2026 · A5, A6 i B8 · sterowanie i widok orbitalny
+
+[Zakres i procedura testów](Orbit-018.md). Lokalny test celowania przeszedł na 15 mapach. Sprawdzono zapis wysokości kamery, nick i 638 dotknięć w dwóch rozdzielczościach. Przeszło osiem symulowanych powrotów do gry oraz kontrola tła i monitorów. A5 pozostaje na 96%, A6 na 96%, B8 na 60%. Kompilację ARM64 trzeba uzupełnić o próbę uśpienia aplikacji, ikony i płynności na urządzeniu. Zakres weryfikacji sieciowej w C pozostaje bez zmian.
+
 ## 29.12.2026 · B8 i przebudowa Ares
 
 [Nowy układ, sterowanie i wyniki](Ares-Cytadela.md). Widok 3D odpowiada około 80% szerokości przy 16:9. Przeszły testy 119 ulepszeń i wyboru wszystkich sześciu budynków oraz dwie próby interfejsu z 615 dotknięciami. To próby na Windows z osobnym profilem. Ocena B8 pozostaje na 60% do pomiarów na urządzeniach. Prace nie zmieniają reguł A ani zakresu sprawdzonej komunikacji w C.

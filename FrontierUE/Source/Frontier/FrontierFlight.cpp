@@ -349,9 +349,9 @@ struct FFrontierShuttle
             Shape.Bake(Part(Pilot,J<Dock),Plating?Alloy:J==Dock?Metal:Armor,Plating);
         }
         if (In.Cursor!=In.Data.Num()) return false;
-        // Indoor facilities have an exterior approach. Open maps share the
-        // live orbital view with gameplay, including during extraction.
-        if (Indoor)
+        // Surface facilities have an exterior approach. Orbital docks
+        // share the moving celestial layers with gameplay and extraction.
+        if (Indoor && Map!=1 && Map!=8)
         {
             FShuttleGeometry Sky;
             Sky.SkyDome(Map); Sky.Bake(Part(Pilot,false),Armor);

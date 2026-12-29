@@ -56,6 +56,8 @@ void AFrontierPilot::InspectFrame()
         if (FrameIndex==7) CaptureScene(Shared->MapId,TEXT("SkyTop"));
         if (FrameIndex==18) CaptureScene(Shared->MapId,TEXT("SkyShoulder"));
         if (FrameIndex==29) CaptureScene(Shared->MapId,TEXT("SkyEyes"));
+        if (Shared->MapId==1 && FrameIndex==33) CaptureScene(1,TEXT("BridgeA"));
+        if (Shared->MapId==1 && FrameIndex==43) CaptureScene(1,TEXT("BridgeB"));
         if (FrameIndex==46) CaptureScene(Shared->MapId,TEXT("SkyUp"));
         if (FrameIndex>=56) FPlatformMisc::RequestExit(false);
         return;

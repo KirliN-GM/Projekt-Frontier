@@ -13,6 +13,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $project="$root\Frontier.uproject"
+$release=& "$PSScriptRoot\AndroidRelease.ps1" -Root $root
 $logs="$root\Saved\AndroidQA"
 $engine="$UnrealRoot\Engine"
 # Optional machine-local paths live under Saved, never in the project configuration.
@@ -108,8 +109,8 @@ if ($CookOnly) { return }
 $outputs=@(Get-ChildItem -LiteralPath "$root\Binaries\Android" -File -Filter 'Frontier*arm64*.apk' |
     Where-Object { $_.Name -match '^Frontier(?:-Android-Development)?-arm64(?:-es3[12])?\.apk$' })
 if ($outputs.Count -ne 1) { throw "Expected one ARM64 development APK. Found $($outputs.Count)." }
-& "$PSScriptRoot\CheckAndroid.ps1" -Apk $outputs[0].FullName -Sdk $Sdk -UnrealRoot $UnrealRoot
-$destination="$root\Builds\Android\Frontier.apk"
+& "$PSScriptRoot\CheckAndroid.ps1" -Apk $outputs[0].FullName -Sdk $Sdk -UnrealRoot $UnrealRoot -ExpectedVersionCode $release.Code -ExpectedVersionName $release.Version
+$destination=$release.Path
 [void][IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
 Copy-Item -LiteralPath $outputs[0].FullName -Destination $destination -Force
 if ((Get-FileHash -LiteralPath $destination).Hash -ne (Get-FileHash -LiteralPath $outputs[0].FullName).Hash) {

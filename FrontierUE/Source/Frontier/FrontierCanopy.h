@@ -206,15 +206,15 @@ inline Orbit Resolve(Layer item,int map,double t)
     const double phase=std::sin(.037*t);
     switch(item)
     {
-        case Dusk: return {0,0,0,0};
-        case Stars: return {0,.24*t,0,0};
-        case Giant: return {1300,heading-21.+5.*phase,(map==9 || map==5?38.:20.)+2.8*std::sin(.03*t),-17.+phase*3.};
-        case Moon: return {1180,heading+42.+6.*std::sin(.06*t),31.+4.*std::cos(.044*t),2.*t};
+        case Dusk: return {0,heading-244.+.107*t,0,0};
+        case Stars: return {0,.164*t,0,0};
+        case Giant: return {1300,heading-31.+5.*phase,(map==9 || map==5?38.:20.)+2.8*std::sin(.03*t),-17.+phase*3.};
+        case Moon: return {1180,heading+34.+4.*std::sin(.044*t),27.+4.*std::cos(.037*t),5.*std::sin(.025*t)};
         case FarWorld: return {1320,145.+.14*t,23.+7.*std::sin(.022*t),-26.};
-        case Ark: return {915,heading+17.+13.*std::sin(.053*t),
+        case Ark: return {915,heading+4.+7.*std::sin(.053*t),
             (map==6 || map==9?37.:map==5 || map==2 || map==11?26.:19.)+2.*std::sin(.31*t),-4.};
-        case Ice: return {805,heading-4.+7.*t,27.-11.*std::sin(.12*t),-10.};
-        case Ember: return {780,heading+84.-5.4*t,31.+10.*std::cos(.094*t),175.};
+        case Ice: return {805,heading+21.-4.7*t,40.-10.*std::sin(.12*t),161.+18.*(1.-std::cos(.12*t))};
+        case Ember: return {780,heading-82.+3.9*t,31.+10.*std::cos(.094*t),9.};
         default: return {};
     }
 }

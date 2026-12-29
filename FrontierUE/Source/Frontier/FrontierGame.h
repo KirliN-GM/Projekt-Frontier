@@ -202,6 +202,14 @@ private:
     FrontierStory::FCadence RadioCadence;
     void UpdateRadio(float Seconds);
     TSharedPtr<struct FFrontierVoice> RadioVoice;
+    void BindSpeechLifecycle(bool Bind);
+    void InterruptSpeech();
+    void SpeechStateChanged(bool Suspended,uint8 Reason);
+    uint8 SpeechSuspensions=0;
+    float SpeechHold=0.f;
+#if WITH_DEV_AUTOMATION_TESTS
+    bool VerifySpeechReturn();
+#endif
     void SpeakRadioLine();
     void TickVoice();
     void TickLinkedVoice(float Dt,int32 PilotIndex,float HP,int32 Ammo,bool Power,bool Reloading,bool Active);
@@ -259,8 +267,15 @@ private:
     bool bCloseCamera = false;
     bool bEyes = false;
     FVector AimEnd = FVector::ZeroVector;
-    FVector TraceAim() const;
-    FVector TraceShot(const FVector& Ray,UPrimitiveComponent** First=nullptr) const;
+    TWeakObjectPtr<UPrimitiveComponent> AimSurface;
+    int32 AimBody = INDEX_NONE;
+    void RefreshAim();
+    // The impact is authoritative only on the dispatch frame. Flash lasts
+    // longer and must never drag a stale crosshair behind a turning player.
+    const FVector& SightPoint() const
+    {
+        return Flash>0 && (Gait.Fired || Gait.TimeSinceShot()==0.f) ? ShotEnd : AimEnd;
+    }
     int32 AutoTarget = INDEX_NONE;
     FVector AssistRay = FVector::ForwardVector;
     bool AutoAim(float Seconds, bool bManualLook);

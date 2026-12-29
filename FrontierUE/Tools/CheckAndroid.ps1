@@ -40,6 +40,11 @@ if ($PSBoundParameters.ContainsKey('ExpectedVersionName') -and
     [regex]::Match($manifest[0]," versionName='([^']+)'").Groups[1].Value -cne $ExpectedVersionName) {
     throw "Android versionName does not match $ExpectedVersionName."
 }
+# Keep the offline checker usable on the previous signed installer as well.
+$orbitArt=@()
+if ([int]([regex]::Match($manifest[0]," versionCode='([0-9]+)'").Groups[1].Value) -ge 9) {
+    $orbitArt=@('Insignia.png','Kepler.png','Pelagos.png')
+}
 if (!($badging -match "^launchable-activity: name='[^']+'")) { throw 'Missing launcher activity.' }
 if (!($badging -match "^targetSdkVersion:'36'")) { throw 'Unexpected target SDK. Expected API 36.' }
 if (!($badging -match "^native-code:.*'arm64-v8a'")) { throw 'No arm64-v8a support in package.' }
@@ -67,7 +72,7 @@ function Test-FrontierAssetIndex([string]$ListFile) {
         if ($relative -in 'Creatures.bin','CreatureCards.bin') { throw "Obsolete file in Android PAK: $relative" }
         if (!$paths.Add($relative)) { throw "Repeated Android PAK path: $relative" }
     }
-    foreach ($relative in $tracks+$cards+$fauna+$cast) {
+    foreach ($relative in $tracks+$cards+$fauna+$cast+$orbitArt) {
         if (!$paths.Contains($relative)) { throw "Missing or misnamed Android asset: $relative" }
     }
 }
@@ -95,13 +100,15 @@ function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
         & $program $pak -List "-abslog=$listFile" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
         if ($LASTEXITCODE) { throw 'UnrealPak could not list the staged Android package.' }
         Test-FrontierAssetIndex $listFile
-        foreach ($kind in 'Music','Modes','Fauna','Cast') {
-            $pattern=if ($kind -eq 'Cast') { 'Cast*.bin' } else { "$kind/*" }
+        $kinds=@('Music','Modes','Fauna','Cast')
+        if ($orbitArt) { $kinds+='Orbit' }
+        foreach ($kind in $kinds) {
+            $pattern=if ($kind -eq 'Cast') { 'Cast*.bin' } elseif ($kind -eq 'Orbit') { '*.png' } else { "$kind/*" }
             & $program $pak -Extract $scratch "-Filter=*FrontierData/$pattern" "-abslog=$qa\Inspect-$kind.log" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
             if ($LASTEXITCODE) { throw "UnrealPak could not extract $kind." }
         }
         $distinct=@{}
-        foreach ($relative in $tracks+$cards+$fauna+$cast) {
+        foreach ($relative in $tracks+$cards+$fauna+$cast+$orbitArt) {
             $inputFile=Join-Path $root "Content\FrontierData\$relative"
             $outputFile=Join-Path $scratch "Frontier\Content\FrontierData\$relative"
             $hash=(Get-FileHash -LiteralPath $outputFile -Algorithm SHA256).Hash
@@ -147,6 +154,7 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
     $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })
     $pending+=$cast
+    if ($orbitArt) { $pending+=$orbitArt }
     $pending+='Gunshots.bin'
     $mediaNames=@($tracks+$cards+$fauna | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object -Unique)
     $pending+=$mediaNames

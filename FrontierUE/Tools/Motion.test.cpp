@@ -231,6 +231,8 @@ static_assert(DodgeMemory(.12f,false,false,0,-1), "Movement retained for 120 ms"
 static_assert(DodgeMemory(.121f,false,false,1,0), "Default forward after release grace");
 static_assert(DodgeMemory(.04f,true,false,0,1), "Newer look wins over a released stick");
 static_assert(DodgeMemory(.04f,true,true,-1,0), "Keyboard overrides released movement and look");
+static_assert(Motor::TacticalBack(1400.f)==800.f && Motor::TacticalBack(1200.f)<700.f &&
+              Motor::TacticalBack(900.f)>490.f && Motor::TacticalBack(900.f)<500.f);
 static_assert(Camera() && Motor::CameraPitch == -55 && Motor::CameraBackCm == 800);
 static_assert(Near(Motor::HorizontalFov(16.f/9.f),91.83859f) && Near(Motor::HorizontalFov(1),60.3f));
 static_assert(Motor::GroundAxis(.08f) == 0 && Near(Motor::GroundAxis(.54f),.625f));

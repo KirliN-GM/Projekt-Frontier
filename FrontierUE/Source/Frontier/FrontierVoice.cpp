@@ -10,6 +10,8 @@
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/CoreDelegates.h"
+#include "Framework/Application/SlateApplication.h"
 
 // Per-map intercom. All audio goes through UE, including mute and pause.
 // No system speech or network service is required on the player's device.
@@ -86,8 +88,75 @@ struct FFrontierVoice
     ~FFrontierVoice(){Stop();}
 };
 
+namespace FrontierSpeech
+{
+    constexpr uint8 Inactive=1, Background=2, Desktop=4;
+    constexpr float QuietAfterResume=3.f;
+}
+
+void AFrontierPilot::BindSpeechLifecycle(bool Bind)
+{
+    using namespace FrontierSpeech;
+    if(Bind)
+    {
+        FCoreDelegates::ApplicationWillDeactivateDelegate.AddWeakLambda(this,[this]{SpeechStateChanged(true,Inactive);});
+        FCoreDelegates::ApplicationHasReactivatedDelegate.AddWeakLambda(this,[this]{SpeechStateChanged(false,Inactive);});
+        FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]{SpeechStateChanged(true,Background);});
+        FCoreDelegates::ApplicationHasEnteredForegroundDelegate.AddWeakLambda(this,[this]{SpeechStateChanged(false,Background);});
+#if PLATFORM_DESKTOP
+        if(FSlateApplication::IsInitialized() && !FApp::IsUnattended())
+            FSlateApplication::Get().OnApplicationActivationStateChanged().AddWeakLambda(this,
+                [this](bool Active){SpeechStateChanged(!Active,Desktop);});
+#endif
+    }
+    else
+    {
+        FCoreDelegates::ApplicationWillDeactivateDelegate.RemoveAll(this);
+        FCoreDelegates::ApplicationHasReactivatedDelegate.RemoveAll(this);
+        FCoreDelegates::ApplicationWillEnterBackgroundDelegate.RemoveAll(this);
+        FCoreDelegates::ApplicationHasEnteredForegroundDelegate.RemoveAll(this);
+#if PLATFORM_DESKTOP
+        if(FSlateApplication::IsInitialized()) FSlateApplication::Get().OnApplicationActivationStateChanged().RemoveAll(this);
+#endif
+    }
+}
+
+void AFrontierPilot::InterruptSpeech()
+{
+    // Cancel both procedural streams before Android suspends the mixer, not
+    // on a later tick. Drop stale callbacks, but retain Heard and cooldowns.
+    if(RadioVoice)
+    {
+        RadioVoice->Stop();
+        RadioVoice->StoryBank={};
+        auto& Pilot=RadioVoice->Pilot;
+        Pilot.Stop();
+        Pilot.Director.Tracking=false;
+    }
+    PilotSubtitle.Reset();
+    ReplySpeaker=INDEX_NONE;
+    RadioEvent=FrontierStory::None;
+    RadioTime=0.f;
+    RadioCadence.Discard();
+    SpeechHold=FrontierSpeech::QuietAfterResume;
+}
+
+void AFrontierPilot::SpeechStateChanged(bool Suspended,uint8 Reason)
+{
+    const uint8 Before=SpeechSuspensions;
+    if(Suspended) SpeechSuspensions|=Reason;
+    else SpeechSuspensions&=~Reason;
+    if((Before!=0)==(SpeechSuspensions!=0)) return;
+    InterruptSpeech();
+    Pads.Clear();
+    Deck.PointerFinger=INDEX_NONE;
+    Deck.Drag=FrontierDeck::EAction::None;
+    Deck.bSuppressFire=true;
+}
+
 void AFrontierPilot::SpeakRadioLine()
 {
+    if(SpeechSuspensions || SpeechHold>0.f || Deck.bPaused || Deck.bOpen) return;
     // A scripted line can arrive later in this very frame. Cut off combat chatter
     // immediately, even when the new story event only carries a subtitle.
     if(RadioVoice)RadioVoice->Pilot.Stop();
@@ -145,7 +214,7 @@ void AFrontierPilot::SpeakRadioLine()
 
 void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
 {
-    if(!Deck.bOpen || Deck.Page!=FrontierDeck::EPage::Options ||
+    if(SpeechSuspensions || !Deck.bOpen || Deck.Page!=FrontierDeck::EPage::Options ||
         bCheckRun || !FFrontierVoice::Audible(Preferences))return;
 #if WITH_DEV_AUTOMATION_TESTS
     if(bStickProbe || (bMenuProbe && !FParse::Param(FCommandLine::Get(),TEXT("FrontierVoiceTest"))))return;
@@ -171,7 +240,7 @@ void AFrontierPilot::PreviewPilotVoice(int32 PilotIndex)
 // state, predict kills, or invent squad replies for the other human players.
 void AFrontierPilot::TickLinkedVoice(float Dt,int32 PilotIndex,float HP,int32 Ammo,bool Power,bool Reloading,bool Active)
 {
-    if(!Active || !FFrontierVoice::Audible(Preferences))
+    if(SpeechSuspensions || !Active || !FFrontierVoice::Audible(Preferences))
     {
         if(RadioVoice)
         {
@@ -186,13 +255,15 @@ void AFrontierPilot::TickLinkedVoice(float Dt,int32 PilotIndex,float HP,int32 Am
     const int32 Style=Preferences->PilotVoice;
     const float Gain=.009f*Preferences->DialogueLevel;
     Chatter.Update(Dt,false,true,PilotIndex,Preferences->bEnglish,Style,Gain,PilotSubtitle);
-    const int32 Line=Chatter.Observe({HP,0,Ammo,Power,Reloading,false,false},Dt,true,false);
+    SpeechHold=FMath::Max(0.f,SpeechHold-FMath::Clamp(Dt,0.f,.1f));
+    const int32 Line=Chatter.Observe({HP,0,Ammo,Power,Reloading,false,false},Dt,SpeechHold<=0.f,false);
     if(Line!=INDEX_NONE)
         Chatter.Play(this,PilotIndex,Preferences->bEnglish,Style,Line,Gain,false,PilotSubtitle);
 }
 
 void AFrontierPilot::TickVoice()
 {
+    if(SpeechSuspensions) return;
     ReplySpeaker=INDEX_NONE;
     const bool Interrupted=Deck.bOpen || Deck.bPaused || Shared->Patrol.Panel!=INDEX_NONE ||
         Shared->Crew.Status || Shared->Crew.Spectating || Shared->Crew.Lost ||
@@ -207,6 +278,8 @@ void AFrontierPilot::TickVoice()
     }
     const bool InMission=!Deck.bOpen && !Deck.bPaused && PilotGear->Life>0 && !Shared->bCleared &&
         !Shared->Shuttle && !bPractice && !Range.Active();
+    const float Dt=FMath::Clamp(GetWorld()->GetDeltaSeconds(),0.f,.1f);
+    if(!Interrupted)SpeechHold=FMath::Max(0.f,SpeechHold-Dt);
     if(!RadioVoice && !InMission)return;
     if(bCheckRun || !FFrontierVoice::Audible(Preferences) ||
 #if WITH_DEV_AUTOMATION_TESTS
@@ -227,9 +300,8 @@ void AFrontierPilot::TickVoice()
         if((!Deck.bOpen && RadioTime<=0) || (FrontierStory::Extra(RadioEvent) &&
            RadioVoice->StoryEnglish!=Preferences->bEnglish))RadioVoice->Stop();
     }
-    const float Dt=GetWorld()->GetDeltaSeconds();
     const bool Options=Deck.bOpen && Deck.Page==FrontierDeck::EPage::Options;
-    const bool Free=InMission && !Interrupted && RadioTime<=0;
+    const bool Free=InMission && !Interrupted && RadioTime<=0 && SpeechHold<=0.f;
     auto& Chatter=RadioVoice->Pilot;
     Chatter.Update(Dt,Options,Free,Options?Deck.Role:RoleIndex,Preferences->bEnglish,
         Preferences->PilotVoice,Gain,PilotSubtitle);
@@ -255,6 +327,77 @@ void AFrontierPilot::TickVoice()
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+
+bool AFrontierPilot::VerifySpeechReturn()
+{
+    using namespace FrontierSpeech;
+    if(!bMenuProbe || !RadioVoice || !RadioVoice->Pilot.Channel.IsValid() || SpeechSuspensions) return false;
+    const TGuardValue<bool> InPause(Deck.bPaused,true);
+    const TGuardValue<int32> Heard(RadioHeard,1<<FrontierStory::Signal);
+    auto& Voice=*RadioVoice;
+    auto& Chatter=Voice.Pilot;
+    const auto Quiet=[&]()
+    {
+        return RadioHeard==(1<<FrontierStory::Signal) && RadioEvent==FrontierStory::None && RadioTime==0 &&
+            RadioCadence.Latest==FrontierStory::None && PilotSubtitle.IsEmpty() && ReplySpeaker==INDEX_NONE &&
+            !Voice.Channel.IsValid() && !Voice.StoryBank.IsValid() && !Chatter.Channel.IsValid() &&
+            !Chatter.Exchange.Next.Valid() && !Chatter.Loading.IsValid();
+    };
+    const auto FirstPreview=Chatter.Channel;
+    InterruptSpeech();
+    if(!Quiet() || (FirstPreview.IsValid() && FirstPreview->IsPlaying())) return false;
+    for(int32 Iteration=0;Iteration<8;++Iteration)
+    {
+        PreviewPilotVoice(Deck.Role);
+        const auto Sample=Chatter.Channel;
+        if(!Sample.IsValid() || !Sample->IsPlaying() || !Voice.Load(1)) return false;
+        // Stress both channels plus an uncancellable background bank read.
+        auto* Clip=Voice.Queue(this,FrontierStory::Signal);
+        if(!Clip) return false;
+        Voice.Channel=UGameplayStatics::SpawnSound2D(this,Clip,.2f);
+        if(!Voice.Channel.IsValid()) return false;
+        Voice.PauseRadio(true);
+        const auto Narration=Voice.Channel;
+        RadioTime=1.f;
+        RadioEvent=FrontierStory::Signal;
+        RadioCadence.Latest=FrontierStory::Receipt;
+        RadioCadence.Expires=2.f;
+        Voice.StoryBank=FrontierPilotVoice::ReadAsync(0,false,0);
+        Chatter.Exchange.Plan({1,3,0},0,0,false,.1f);
+        Chatter.Loading=FrontierPilotVoice::ReadAsync(1,false,0);
+        SpeechStateChanged(true,Inactive);
+        SpeechStateChanged(true,Background);
+        SpeechStateChanged(true,Background);
+        TickLinkedVoice(120.f,0,50,5,true,true,true);
+        PreviewPilotVoice(Deck.Role);
+        if(!Quiet() || (Sample.IsValid() && Sample->IsPlaying()) ||
+            (Narration.IsValid() && Narration->IsPlaying())) return false;
+        const uint8 Early=(Iteration%2)?Inactive:Background;
+        SpeechStateChanged(false,Early);
+        if(!SpeechSuspensions || !Quiet()) return false;
+        SpeechStateChanged(false,Early==Inactive?Background:Inactive);
+        if(SpeechSuspensions || !Deck.bPaused || !Quiet()) return false;
+    }
+    // A long frame after Android resumes may not use up the quiet period.
+    TickLinkedVoice(180.f,0,100,30,false,false,true);
+    if(SpeechHold<2.8f) return false;
+    for(int32 I=0;I<24;++I)
+    {
+        TickLinkedVoice(.1f,0,100-I,30-I,I%2==0,true,true);
+        if(!Quiet()) return false;
+    }
+    for(int32 I=0;I<120;++I)
+    {
+        TickLinkedVoice(.1f,0,76,6,false,true,true);
+        if(!Quiet()) return false;
+    }
+    TickLinkedVoice(.02f,0,76,6,true,true,true);
+    if(!Chatter.Channel.IsValid() || !Chatter.Channel->IsPlaying() || PilotSubtitle.IsEmpty()) return false;
+    TickLinkedVoice(.02f,0,76,6,true,false,false);
+    if(!Quiet()) return false;
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_SPEECH_RETURN PASS cycles=8 burst=24 idle=120 fresh=1"));
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierVoiceQA,"Frontier.Audio.English",
     EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
 bool FFrontierVoiceQA::RunTest(const FString&)

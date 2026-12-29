@@ -3,7 +3,7 @@
 # No uninstall, permission grants, force-stop, data wipe or logcat.
 [CmdletBinding(SupportsShouldProcess=$true)]
 param(
-    [string]$Apk=(Join-Path (Split-Path -Parent $PSScriptRoot) 'Builds\Android\Frontier.apk'),
+    [string]$Apk,
     [string]$Sdk,
     [string]$Serial,
     [ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$UpdateFromSha256,
@@ -13,6 +13,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$false
+if (!$Apk) { $Apk=(& "$PSScriptRoot\AndroidRelease.ps1").Path }
 $qa=Join-Path (Split-Path -Parent $PSScriptRoot) 'Saved\AndroidQA'
 if (Test-Path -LiteralPath "$qa\Toolchain.json" -PathType Leaf) {
     $paths=Get-Content -LiteralPath "$qa\Toolchain.json" -Raw | ConvertFrom-Json

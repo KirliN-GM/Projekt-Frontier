@@ -30,6 +30,31 @@ if ($Flights){
     $cameras+=@('Drop0','DropWash','Drop1','Drop2','Drop3')
 }
 Add-Type -AssemblyName System.Drawing
+# Compare the same camera at two instants. Ignore the HUD, joystick,
+# markers, weapon and subtitle band. A changed screenshot hash alone
+# would still pass if only a UI element animated over a frozen scene.
+function Test-BridgeMotion([string] $Folder) {
+    $a=[Drawing.Bitmap]::new((Join-Path $Folder 'Map1-BridgeA.png'))
+    $b=[Drawing.Bitmap]::new((Join-Path $Folder 'Map1-BridgeB.png'))
+    try {
+        foreach ($r in @(@('NAV',182,315,408,389),@('SCAN',526,318,747,414),
+                        @('LINK',995,342,1120,404),@('COMET',399,144,548,247),
+                        @('NEBULA',967,133,1134,219))) {
+            $changed=0
+            for ($y=$r[2];$y -lt $r[4];$y+=2) {
+                for ($x=$r[1];$x -lt $r[3];$x+=2) {
+                    $p=$a.GetPixel($x,$y)
+                    $q=$b.GetPixel($x,$y)
+                    $delta=[Math]::Abs($p.R-$q.R)+[Math]::Abs($p.G-$q.G)+[Math]::Abs($p.B-$q.B)
+                    if ($delta -gt 52) { $changed++ }
+                }
+            }
+            if ($changed -lt 6) { throw "Frozen $($r[0]) in $Folder ($changed samples)" }
+            Write-Output "PASS $($r[0]) changed_samples=$changed"
+        }
+    } finally { $a.Dispose(); $b.Dispose() }
+}
+$total=0
 foreach($id in $Maps){
     $record=$campaign[$id-1]
     if ($record.id -ne $id -or $record.indoor -isnot [bool]){throw "Unknown campaign record $id"}
@@ -66,7 +91,9 @@ foreach($id in $Maps){
         throw "Incomplete geometry for map $id in $log"
     }
     $seen=@{}
-    foreach ($camera in $cameras){
+    $views=$cameras
+    if($id -eq 1){ $views+=@('BridgeA','BridgeB') }
+    foreach ($camera in $views){
         $name="Map$id-$camera.png"
         $file=Join-Path $Output "Saved\Screenshots\Windows\$name"
         if (!$report.Contains("FRONTIER_VIEW $name") -or !(Test-Path -LiteralPath $file -PathType Leaf) -or
@@ -86,6 +113,8 @@ foreach($id in $Maps){
             if($colors.Count -lt 30){throw "Empty frame $name"}
         } finally {$image.Dispose()}
     }
-    Write-Output "PASS map=$id indoor=$indoor components=$components triangles=$triangles captures=$($cameras.Count)"
+    if ($id -eq 1) { Test-BridgeMotion (Join-Path $Output 'Saved\Screenshots\Windows') }
+    $total+=$views.Count
+    Write-Output "PASS map=$id indoor=$indoor components=$components triangles=$triangles captures=$($views.Count)"
 }
-Write-Output "Verified $($Maps.Count) maps with $($Maps.Count*$cameras.Count) fresh renders under $Output"
+Write-Output "Verified $($Maps.Count) maps with $total fresh renders under $Output"

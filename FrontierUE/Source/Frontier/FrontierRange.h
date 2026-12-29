@@ -61,6 +61,8 @@ private:
     float ReloadLeft=0;
     float Yaw=0, Pitch=0, Time=0, Cooldown=0, Feedback=0, LastDamage=0, SoundAt=0, HitAt=0;
     bool bOpen=false,bRunning=false,bMoving=true,bAssist=false,bOnTarget=false;
+    bool bManualTrigger=false;
+    bool Assisted() const { return bAssist && bOnTarget && Locked>=0 && !bManualTrigger; }
     void Close(AFrontierPilot& Pilot);
     void Centre();
     void Reset(AFrontierPilot& Pilot);

@@ -1,6 +1,6 @@
 # Project Frontier w Unreal Engine 5.9
 
-**27 grudnia 2026 · Android 0.1.5 (6), Windows i UE** · [Menu, tryby gry i muzyka offline](Docs/Plan-kooperacji.md#menu-i-muzyka-offline) · W lokalnej instalacji plik testowy jest w `Builds\Android\Frontier.apk`.
+**29 grudnia 2026 · Windows i UE 5.9** · [Sterowanie, radio i widok orbitalny](Docs/Orbit-018.md). Następny instalator otrzyma nazwę Builds/Android/ProjectFrontier-0.1.8.apk. Obecny lokalny Frontier.apk zawiera wersję 0.1.7.
 
 **25 grudnia 2026** · [Sześć postaci, asysta kierunkowa, przebudowa map 1–15 i wyniki testów](Docs/Roster-25.md)
 

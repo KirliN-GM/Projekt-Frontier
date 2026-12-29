@@ -49,7 +49,11 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     }
     if (StickFrame==62) Expect(!Pads.Held(Key::Left) && Pads.Held(Key::Right),TEXT("release"));
     if (StickFrame==73) Expect(Pads.Stick[0].IsNearlyZero() && Pads.Stick[1].IsNearlyZero(),TEXT("center"));
-    if (StickFrame==81) Touch(0,Layout.Swap,true);
+    if (StickFrame==81)
+    {
+        Expect(Layout.Hit(Layout.Camera-FVector2D(112*Layout.Scale,0))==Key::None,TEXT("no invisible swap key"));
+        DeckAction(FrontierDeck::EAction::Swap,0);
+    }
     if (StickFrame==90)
     {
         Expect(bSwap && Preferences->bSwap && UFrontierMenuSave::Read()->bSwap,TEXT("swap persisted"));
@@ -58,7 +62,7 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
     if (StickFrame>=97 && StickFrame<118)
         Touch(FrontierTouch::FSample::Mouse,Layout.Hat[1]+FVector2D(0,Layout.StickRadius[1]*.76),StickFrame==97);
     if (StickFrame==109) Expect(GetVelocity().Size2D()>1 && Pads.Held(Key::Right),TEXT("mouse in swapped layout"));
-    if (StickFrame==124) Touch(0,Layout.Swap,true);
+    if (StickFrame==124) DeckAction(FrontierDeck::EAction::Swap,0);
     if (StickFrame==129) Touch(2,Layout.Jump,true);
     if (StickFrame==135) Expect(GetCharacterMovement()->IsFalling(),TEXT("jump"));
     if (StickFrame==153)
