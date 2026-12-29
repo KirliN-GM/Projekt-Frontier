@@ -29,6 +29,7 @@
 
 namespace FrontierWeather
 {
+    static const FName RoundTank(TEXT("FrontierRoundTank"));
     struct FSite { int32 Map,Kind,X,Y,Z,Yaw; };
     static constexpr FSite Sites[]={
 #include "FrontierWorldSites.inl"
@@ -120,8 +121,8 @@ namespace FrontierWeather
         {
             const uint32 Body=Index?0x225498:0xA72A20;
             const uint32 Band=Index?Ice:Amber;
-            Art.Tube({0,0,1},{0,0,204},54,54,Body,16);
-            Art.Tube({0,0,204},{0,0,219},54,29,Rim,16);
+            Art.Tube({0,0,1},{0,0,204},FrontierAim::TankBody,FrontierAim::TankBody,Body,16);
+            Art.Tube({0,0,204},{0,0,219},FrontierAim::TankBody,29,Rim,16);
             Art.Tube({0,0,219},{0,0,225},21,21,Frame);
             Art.Tube({0,0,225},{0,0,229},17,16,Band,12);
             Art.Tube({0,0,229},{0,0,232},11,11,Frame);
@@ -131,10 +132,10 @@ namespace FrontierWeather
                 for(double Y:{-21.,21.})Art.Box({S*32,Y,219},{7,7,24},Frame);
                 Art.Box({S*32,0,232},{7,49,6},Rim);
             }
-            for(double H:{3.,45.,152.,196.})
+            for(double H:FrontierAim::TankBands)
             {
-                Art.Tube({0,0,H},{0,0,H+9},59,59,Frame,16);
-                Art.Tube({0,0,H+8},{0,0,H+12},59,59,Band,16);
+                Art.Tube({0,0,H},{0,0,H+9},FrontierAim::TankRim,FrontierAim::TankRim,Frame,16);
+                Art.Tube({0,0,H+8},{0,0,H+12},FrontierAim::TankRim,FrontierAim::TankRim,Band,16);
             }
             for(int32 I=0;I<4;++I)
             {
@@ -467,6 +468,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         const auto& Spec=Specs[Kind];
         TWeakObjectPtr<UBoxComponent> Guard;
         auto* Hull=W.Solid(Base+FVector(0,0,Spec.Height*.5),FVector(Spec.Length,Spec.Width,Spec.Height),Yaw,&Guard);
+        if (Spec.Radius>0) Hull->ComponentTags.Add(RoundTank);
         S.Props.Add(FContainer{Skin,Hull,Kind,float(Spec.Health),Guard,
             FAnchor::Site(S.Map,TEXT("P"),Base,Kind*360+(Entry.Yaw%360+360)%360)});
     }
@@ -541,14 +543,57 @@ UStaticMeshComponent* FFrontierWorld::ShowFuel(AFrontierPilot& P,const FVector& 
 
 void FFrontierWorld::LinkTrace(FVector Muzzle,FVector End,int32 Role)
 {
-    if(State) State->Impacts.Shot(Muzzle,End,Role);
+    if(State) State->Impacts.Shot(Muzzle,End,FrontierDischarge::Gear(Role),true);
+}
+
+bool FFrontierWorld::TraceSight(const UWorld& World,FHitResult& Out,const FVector& From,const FVector& To,
+                                const FCollisionQueryParams& Query)
+{
+    if (!World.LineTraceSingleByChannel(Out,From,To,ECC_Visibility,Query)) return false;
+    auto* Hull=Out.GetComponent();
+    if (!Hull || !Hull->ComponentHasTag(FrontierWeather::RoundTank)) return true;
+
+    // Keep broad-phase boxes for traversal. A corner is empty space, so
+    // continue through it, checking even for cover between box and shell.
+    const double Length=(To-From).Size();
+    if (Length<=UE_SMALL_NUMBER) return true;
+    const FVector Ray=(To-From)/Length;
+    FCollisionQueryParams Remaining(Query);
+    FHitResult Best;
+    double Limit=Length;
+    while (Hull && Hull->ComponentHasTag(FrontierWeather::RoundTank))
+    {
+        const FVector Centre=Hull->GetComponentLocation();
+        const FVector Base=Centre-FVector(0,0,FrontierWeather::Specs[0].Height*.5);
+        const double At=FrontierAim::TankContact(From,Ray,Limit,Base);
+        if (At>=0.)
+        {
+            Best=Out;
+            Limit=At;
+            Best.Location=Best.ImpactPoint=From+Ray*At;
+            Best.Distance=float(At);
+            Best.Time=float(At/Length);
+            Best.bStartPenetrating=At<=UE_SMALL_NUMBER;
+            const FVector Normal=(Best.ImpactPoint-Centre).GetSafeNormal2D();
+            Best.Normal=Best.ImpactNormal=Normal.IsNearlyZero() ? -Ray : Normal;
+            if (Best.bStartPenetrating) break;
+        }
+        Remaining.AddIgnoredComponent(Hull);
+        if (!World.LineTraceSingleByChannel(Out,From,To,ECC_Visibility,Remaining) || Out.Distance>Limit) break;
+        auto* Next=Out.GetComponent();
+        if (Next==Hull) break;
+        Hull=Next;
+        if (!Hull || !Hull->ComponentHasTag(FrontierWeather::RoundTank)) return true;
+    }
+    Out=Best;
+    return Out.bBlockingHit;
 }
 
 int32 FFrontierWorld::LinkBlock(AFrontierPilot& P,FVector From,FVector To,double& Limit) const
 {
     if(!State || !P.GetWorld() || From.ContainsNaN() || To.ContainsNaN() || Limit<=0.) return INDEX_NONE;
     FHitResult Hit;
-    if(!P.GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,
+    if(!TraceSight(*P.GetWorld(),Hit,From,To,
         FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkBlock),false,&P)) || Hit.Distance>Limit) return INDEX_NONE;
     Limit=Hit.Distance;
     const auto* Surface=Hit.GetComponent();
@@ -659,7 +704,7 @@ void FFrontierWorld::LinkFX(AFrontierPilot& P,float Seconds)
     auto& Pool=State->Impacts;
     if(!Pool.Ready()) return;
     if(P.Preferences) State->LinkQuality=P.Preferences->Quality;
-    Pool.Render(FFrontierFrustum(*P.View),P.Feet(),P.Feet(),P.GetActorForwardVector(),false,true);
+    Pool.Render(FFrontierFrustum(*P.View),P.Feet(),P.Feet(),P.GetActorForwardVector(),false);
 }
 
 bool FFrontierWorld::CaptureObjects(FFrontierObjects& Out) const
@@ -1012,8 +1057,8 @@ void FFrontierWorld::VerifyRescue(AFrontierPilot& P)
         FHitResult Hit;
         for(auto Axis:{FVector::ForwardVector,FVector::RightVector,-FVector::ForwardVector,-FVector::RightVector,FVector::UpVector})
         {
-            if(P.GetWorld()->LineTraceSingleByChannel(Hit,At+Obj.Hull->GetComponentQuat().RotateVector(Axis*(Radius+FVector(75))),
-                At,ECC_Visibility,Params) && Hit.GetComponent()==Obj.Hull.Get() && !Hit.bStartPenetrating) { Found=true; break; }
+            if(TraceSight(*P.GetWorld(),Hit,At+Obj.Hull->GetComponentQuat().RotateVector(Axis*(Radius+FVector(75))),
+                At,Params) && Hit.GetComponent()==Obj.Hull.Get() && !Hit.bStartPenetrating) { Found=true; break; }
         }
         if(!Found) continue;
         ++Seen;
@@ -1256,11 +1301,17 @@ void FFrontierWorld::Present(AFrontierPilot& P)
     {
         FVector Bore=P.FiringDirection();
         FVector Port=Muzzle-Bore*46.+P.GetActorRightVector()*5.;
+        Stage.Outlet={};
         for(const auto& Layer:P.SuitRig.Layers)
         {
             if(Layer.Joint!=FrontierRig::Gun || !Layer.Piece.IsValid())continue;
             const auto& T=Layer.Piece->GetComponentTransform();
             Bore=T.GetRotation().GetAxisX();
+            if(P.SuitRig.bReplacement)
+            {
+                const auto* Design=FrontierArsenal::Find(TCHAR_TO_UTF8(*P.Campaign.Classes[P.RoleIndex].Weapon));
+                Stage.Outlet=FrontierDischarge::ModelOutlet(Design,T.GetRotation(),P.BarrelAngle);
+            }
             Port=T.TransformPosition(FVector(P.RoleIndex==4?16.:9.,6.,P.SuitRig.BarrelTip.Z-1.6));
             break;
         }
@@ -1274,7 +1325,7 @@ void FFrontierWorld::Present(AFrontierPilot& P)
                ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FrontierSpentFloor),false,&P)))
                 Ground=Landing.ImpactPoint.Z;
         }
-        Stage.Discharge(Count,Muzzle,Bore,Port,P.GetVelocity(),Ground);
+        Stage.Discharge(Count,Muzzle+Stage.Outlet.Offset,Bore,Port,P.GetVelocity(),Ground);
     }
     if(Stage.Triggers.Activate(P.PilotGear->PowerLeft>0.f && P.PilotGear->Life>0.f))
     {
@@ -1283,6 +1334,26 @@ void FFrontierWorld::Present(AFrontierPilot& P)
     }
     State->Impacts.Render(FFrontierFrustum(*P.View),Muzzle,Feet,P.GetActorForwardVector(),P.bEyes);
 #if WITH_DEV_AUTOMATION_TESTS
+    if(P.bCheckRun && Count>0 && FParse::Param(FCommandLine::Get(),TEXT("FrontierFXProbe")))
+    {
+        const auto& Name=P.Campaign.Classes[P.RoleIndex].Weapon;
+        const auto Shape=FrontierDischarge::ForWeapon(TCHAR_TO_UTF8(*Name),P.RoleIndex);
+        const auto& Flashes=State->Impacts.Batch[Shape.Cold()?FrontierImpact::Ion:FrontierImpact::Hot].Transforms;
+        bool OK=Stage.Role==P.RoleIndex && FrontierDischarge::Gear(Stage.Role).Ammo==Shape.Ammo &&
+            Stage.Age==0.f && Stage.Origin.Equals(Muzzle+Stage.Outlet.Offset,.01) && Stage.Brass.IsEmpty()!=Shape.Eject &&
+            !Flashes.IsEmpty() && Flashes[0].IsValid() && FVector::Dist(Flashes[0].GetLocation(),Muzzle)<30.;
+        int32 Paths=0;
+        for(const auto& Trace:State->Impacts.Traces)
+        {
+            if(Trace.External)continue;
+            ++Paths;
+            OK &= Shape.VisiblePath() && Trace.Profile.Ammo==Shape.Ammo;
+        }
+        if(P.RoleIndex==4 && P.SuitRig.bReplacement)OK &= FMath::Abs(Stage.Outlet.Offset.Size()-9.09)<.01;
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_AMMO %s role=%d weapon=%s frame=%d triggers=%d paths=%d cases=%d fps=%d rotor_cm=%.2f"),
+            OK?TEXT("PASS"):TEXT("FAIL"),P.RoleIndex,*Name,P.FrameIndex+1,Count,Paths,Stage.Brass.Num(),int32(P.bEyes),
+            Stage.Outlet.Offset.Size());
+    }
     if(P.bCheckRun && (P.FrameIndex==19 || P.FrameIndex==39 || P.FrameIndex==59)
        && FParse::Param(FCommandLine::Get(),TEXT("FrontierFXProbe")))
     {
@@ -1430,7 +1501,10 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
     auto& S=*State;
     auto& Fx=S.Impacts;
     const bool WithView=P.HasMissionView() && P.View;
-    if(WithView && !P.Shared->AttackAccount)Fx.Shot(P.VisualMuzzle(),Point,P.RoleIndex);
+    // Both weapon mounts use the role's ammunition family. Skip even the
+    // muzzle lookup for individual pellets and conventional hits.
+    const auto Shape=FrontierDischarge::Gear(P.RoleIndex);
+    if(WithView && !P.Shared->AttackAccount && Shape.VisiblePath())Fx.Shot(P.VisualMuzzle(),Point,Shape);
     if(First && !ActorHit) for(auto& Obj:S.Props)
     {
         // A coincident face or a nearer enemy must not damage the prop behind it.
@@ -1524,7 +1598,17 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
     if(ActorHit || !WithView || !Fx.Ready() || FFrontierFrustum(*P.View).Outside(Point))return;
     // Range endpoints are not hits. Probe only the short, already clipped
     // segment at the end of the actual ray for a solid and its surface normal.
-    const FVector Origin=P.GetActorLocation()+FVector(0,0,25);
+    FVector Origin=P.GetActorLocation()+FVector(0,0,25);
+    bool Cold=Shape.Cold();
+    if(P.Shared->AttackAccount>0)
+        for(int32 I=1;I<P.CoopSize();++I)
+        {
+            const auto& Ally=P.Shared->Crew.Seat[I];
+            if(Ally.Id!=P.Shared->AttackAccount)continue;
+            Origin=Ally.At+FVector(0,0,120);
+            Cold=FrontierDischarge::Gear(Ally.Role).Cold();
+            break;
+        }
     const FVector Approach=(Point-Origin).GetSafeNormal();
     if(Approach.IsNearlyZero())return;
     FHitResult Hit;
@@ -1534,7 +1618,7 @@ void FFrontierWorld::Impact(AFrontierPilot& P,const FVector& Point,float Damage,
     Fx.Scorch(Hit,Damage);
     const FVector N=Hit.ImpactNormal;
     const FVector Reflection=Approach-2.*FVector::DotProduct(N,Approach)*N;
-    Fx.Spray(Hit.ImpactPoint+N,N+Reflection*.75,N.Z>.7?Point.Z:Point.Z-128.,P.RoleIndex==3,false,false);
+    Fx.Spray(Hit.ImpactPoint+N,N+Reflection*.75,N.Z>.7?Point.Z:Point.Z-128.,Cold,false,false);
 }
 
 void FFrontierWorld::Feedback(const AFrontierPilot& P,AFrontierHUD& Hud,float Scale) const
@@ -1597,7 +1681,7 @@ void FFrontierWorld::Feedback(const AFrontierPilot& P,AFrontierHUD& Hud,float Sc
     }
     const auto& M=State->Marker;
     if(P.PilotGear->Life<=0 || M.Age>=M.Duration())return;
-    const FVector At=Hud.Project(M.Point);
+        const FVector At=Hud.ProjectScene(M.Point);
     if(At.Z<=0 || At.X<0 || At.X>W || At.Y<0 || At.Y>H)return;
     const float T=M.Age/M.Duration(), Alpha=1.f-FrontierReaction::Smooth(T);
     const bool Strong=M.Kind>=EConfirm::Breach;
@@ -1636,14 +1720,14 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
     const FLinearColor Gold(1,.69f,.12f);
     // Expose one destructible under the player's actual sight, without adding
     // objects to enemy acquisition or tracking unrelated containers on the HUD.
-    if(P.AutoTarget==INDEX_NONE && P.PilotGear->Life>0 && !P.Shared->bCleared && !P.PilotGear->PilotMotion.Dodging())
+    if(P.AimBody==INDEX_NONE && P.PilotGear->Life>0 && !P.Shared->bCleared && !P.PilotGear->PilotMotion.Dodging() && !P.IsRushing())
     {
         const auto* First=P.AimSurface.Get();
-        const auto& Point=P.AimEnd;
-        if(First) for(const auto& Box:S.Props)
+        const auto& Point=P.SightPoint();
+        if(First && Point.Equals(P.AimEnd,.1)) for(const auto& Box:S.Props)
         {
             if(Box.HP<=0 || Box.Hull.Get()!=First)continue;
-            const auto XY=Hud.Project(Point);
+            const auto XY=Hud.ProjectScene(Point);
             const float U=FMath::Min(W/1280.f,H/720.f);
             if(XY.Z<=0 || XY.X<78*U || XY.X>W-78*U || XY.Y<165*U || XY.Y>H-135*U)break;
             const auto& Spec=Specs[Box.Kind];
@@ -1746,6 +1830,113 @@ void FFrontierWorld::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierAmmoVisualsTest,"Frontier.Data.AmmoVisuals",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
+bool FFrontierAmmoVisualsTest::RunTest(const FString&)
+{
+    using namespace FrontierDischarge;
+    using FrontierImpact::FTrace;
+    TArray<FTransform> Warm,Cool;
+    const FJets Jets{Warm,Cool};
+    int32 Families[9]={};
+    for(const auto& Design:FrontierArsenal::Designs)
+    {
+        const auto Shape=ForWeapon(Design.Id,-1);
+        const bool Beam=Design.Kind==7, Moving=Design.Kind==6 || Design.Kind==8;
+        const bool Blue=Beam || Design.Kind==8;
+        if(Design.Kind<0 || Design.Kind>=9)return false;
+        ++Families[Design.Kind];
+        bool OK=Shape.VisiblePath()==(Beam || Moving) && Shape.Cold()==Blue && Shape.Eject==(Design.Kind<=5);
+        const auto Part=FrontierArms::PatternFor(Design.Kind,Design.Style);
+        const auto Gun=FRotator(-15.,50.,23.).Quaternion();
+        for(int32 Angle=0;Angle<360;Angle+=11)
+        {
+            const auto Outlet=ModelOutlet(&Design,Gun,float(Angle));
+            const FVector Offset=Gun.UnrotateVector(Outlet.Offset);
+            if(Design.Kind==5)
+            {
+                const FVector Local=FRotator(0,0,Angle).UnrotateVector(Offset);
+                bool Aligned=false;
+                for(int32 I=0;I<Part.front;++I)
+                {
+                    const auto Tube=FrontierArms::RotorPort(I,Part.front);
+                    Aligned |= Local.Equals(FVector(0,Tube.y,Tube.z),.001);
+                }
+                OK &= Aligned && Offset.Z>=9.09*FMath::Cos(UE_DOUBLE_PI/Part.front)-.001;
+            }
+            else OK &= Offset.IsNearlyZero();
+            if(Design.Kind<=4 && Part.brake==2)
+            {
+                Warm.Reset();
+                Cool.Reset();
+                MuzzleBurst(Jets,Shape,FVector::ZeroVector,Gun.GetAxisX(),1.f,0.f,true,2,Outlet);
+                OK &= Warm.Num()==4 && Cool.IsEmpty() &&
+                    Gun.UnrotateVector(Warm[2].GetLocation()).Y<0. && Gun.UnrotateVector(Warm[3].GetLocation()).Y>0.;
+            }
+            else OK &= Outlet.Side.IsNearlyZero();
+            if(Design.Kind!=5)break;
+        }
+        for(bool External:{false,true})
+        {
+            const FVector Nozzle(100,50,150);
+            const FVector Source=External?Nozzle:Nozzle+FVector(51,0,0);
+            const FVector Muzzle=External?Nozzle-FVector(480,0,0):Nozzle;
+            const FVector End=Nozzle+FVector(2000,0,0);
+            FTrace Event{Source,End,0.f,FTrace::Duration(Shape,2000.,External),Shape,External};
+            OK &= (Event.Life>0.f)==(External || Beam || Moving);
+            for(float T:{0.f,.5f,1.f})
+            {
+                Warm.Reset();
+                Cool.Reset();
+                Event.Age=T*Event.Life;
+                Event.Draw(Jets,Muzzle);
+                const auto& Active=Blue?Cool:Warm;
+                OK &= (Blue?Warm:Cool).IsEmpty();
+                if(T==1.f || (!External && !Beam && !Moving))
+                {
+                    OK &= Active.IsEmpty();
+                    continue;
+                }
+                OK &= !Active.IsEmpty();
+                bool Spans=false, InFlight=false;
+                for(const auto& Pose:Active)
+                {
+                    const double Length=Pose.GetScale3D().X*100.;
+                    const double Travel=Pose.GetLocation().X-Nozzle.X;
+                    OK &= Pose.IsValid() && Length>0.;
+                    if(!Beam)OK &= Length<32.;
+                    if(!Beam && !Moving)OK &= FMath::Abs(Travel)<32.;
+                    Spans |= FMath::Abs(Length-2000.)<.1;
+                    InFlight |= FMath::Abs(Travel-1000.)<24.;
+                }
+                OK &= Spans==Beam;
+                if(Moving)OK &= InFlight==(T==.5f);
+            }
+        }
+        TestTrue(FString::Printf(TEXT("Muzzle, path, expiry / %s"),UTF8_TO_TCHAR(Design.Id)),OK);
+    }
+    for(int32 N:Families)TestTrue(TEXT("Every catalogue family covered"),N>0);
+    // At very close range the muzzle must not create invalid transforms.
+    for(int32 Role=0;Role<FrontierStash::RoleCount;++Role)
+        for(bool Eyes:{false,true})
+        {
+            Warm.Reset();
+            Cool.Reset();
+            const auto Shape=Gear(Role);
+            MuzzleBurst(Jets,Shape,FVector::ZeroVector,FVector::UpVector,1.f,1.5f,Eyes,2);
+            const auto& Active=Shape.Cold()?Cool:Warm;
+            TestTrue(TEXT("Compact mobile muzzle"),Active.Num()>=2 && Active.Num()<=4);
+            for(const auto& Pose:Active)
+                TestTrue(TEXT("Finite gas core"),Pose.IsValid() && Pose.GetLocation().Size()<32.);
+            Warm.Reset();
+            Cool.Reset();
+            FTrace Contact{FVector::ZeroVector,FVector::UpVector,0.f,.05f,Shape,true};
+            Contact.Draw(Jets,FVector::ZeroVector);
+            TestTrue(TEXT("No reverse path on a blocked muzzle"),Warm.IsEmpty() && Cool.IsEmpty());
+        }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierCombatFXTest,"Frontier.Data.CombatFX",
     EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
 bool FFrontierCombatFXTest::RunTest(const FString&)

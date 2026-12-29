@@ -30,6 +30,10 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 12 | Testy jakości połączenia | 97% | [Pomiary C12](C12-siec.md) w UE. 50 lokalnych misji, 100 powrotów i 30 201 zgodnych porównań stanu. Do rozszerzenia o pełną kombinację profili na żywo i sprawdzenie przełączeń rzeczywistej sieci. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
 
+## 29.12.2026 · Celowanie i oprawa walki w 0.1.11
+
+[Raport z testów](QA-0111.md). W A5 wspólne wyznaczanie trafień omija puste rogi kolizji beczek. Serwerowy test UE objął statek i kolonię. W B8 sprawdzono 20 map w podglądzie mobilnym, cztery warianty marginesów i sześć klas. Dwie nowe tekstury po kompresji ETC2 mają razem 1,33 MiB w plikach danych mipmap. Zmiany C10 obejmują prezentację strzałów pozostałych graczy. Oceny pozostają bez zmian do pomiaru na Androidzie i prób z wieloma klientami.
+
 ## 29.12.2026 · Wybór trybu i survival w 0.1.10
 
 [Raport z testów](QA-0110.md). A2, A6 i B8 mają nowe próby. Przejście od menu przez wybór trasy i powrót z reaktora sprawdzono w UE. Nagrody są osobne dla każdego trybu. Przejścia sześciu klas sprawdzają logikę fal i zapis, ale nie wystarczają do ponownej oceny balansu. Zachowano oceny etapów. Wybór formatu PvP i lokalna kooperacja z SI nie zapewniają infrastruktury C13.

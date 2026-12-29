@@ -1,4 +1,5 @@
 #include "../Source/Frontier/FrontierDischarge.h"
+#include "../Source/Frontier/FrontierArms.h"
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
@@ -6,6 +7,46 @@ using namespace FrontierDischarge;
 
 int main()
 {
+    constexpr EPayload Families[]={EPayload::Bullet,EPayload::Bullet,EPayload::Bullet,
+        EPayload::Buckshot,EPayload::Bullet,EPayload::Bullet,EPayload::Rocket,
+        EPayload::Laser,EPayload::Plasma};
+    int catalog=0,beam=0,kinetic=0,available=0,rotary=0;
+    for(const auto& row:FrontierArsenal::Designs)
+    {
+        assert(row.Kind>=0 && row.Kind<9);
+        const auto shape=ForWeapon(row.Id,-1);
+        const auto pattern=FrontierArms::PatternFor(row.Kind,row.Style);
+        if(row.Kind==5)
+        {
+            assert(pattern.front>=3 && pattern.front<=6);
+            for(int i=0;i<pattern.front;++i)
+            {
+                const auto port=FrontierArms::RotorPort(i,pattern.front);
+                assert(std::abs(std::sqrt(port.dot(port))-9.09)<.00001);
+                ++rotary;
+            }
+        }
+        assert(shape.Ammo==Families[row.Kind]);
+        assert(shape.VisiblePath()==(row.Kind>=6));
+        assert(shape.Eject==(row.Kind<=5));
+        assert(shape.Cold()==(row.Kind==7 || row.Kind==8));
+        assert(shape.Flash>0 && shape.Flash<30 && shape.FlashLife()>.03f && shape.FlashLife()<.08f);
+        for(int role=0;role<FrontierStash::RoleCount;++role)
+            if(FrontierStash::WeaponKinds[role]==row.Kind)
+            {
+                assert(Gear(role).Ammo==shape.Ammo);
+                ++available;
+            }
+        ++catalog;
+        if(shape.Ammo==EPayload::Laser)++beam;
+        if(!shape.VisiblePath())++kinetic;
+    }
+    assert(catalog==89 && available==60 && beam==9 && kinetic==64);
+    assert(!Gear(-1).VisiblePath() && !Gear(6).VisiblePath());
+    assert(!ForWeapon(nullptr,1).VisiblePath() && ForWeapon("unknown",5).Ammo==EPayload::Buckshot);
+    std::printf("PASS: %d designs, %d compatible with current roles, %d ballistic, %d lasers, %d bounded bolts.\n",
+        catalog,available,kinetic,beam,catalog-kinetic-beam);
+    std::printf("PASS: %d individual rotary outlets.\n",rotary);
     FTriggers T;
     assert(T.Fire(1)==1);
     for(int pellet=1;pellet<7;++pellet) assert(T.Fire(1)==0);

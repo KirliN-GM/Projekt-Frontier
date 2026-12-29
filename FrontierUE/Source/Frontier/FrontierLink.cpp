@@ -1252,7 +1252,7 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
         if(I>=V.Joined && (L.PvP() || I<Max)) continue;
         const auto& Row=V.Rows[I];
         FVector2D At;
-        if(Row.HP<=0 || !Row.Online || !PC->ProjectWorldLocationToScreen(Row.At()+FVector(0,0,228),At) || At.Y<80*S) continue;
+        if(Row.HP<=0 || !Row.Online || !HUD.ProjectScene(Row.At()+FVector(0,0,228),At) || At.Y<80*S) continue;
         const bool Friendly=Row.Team==R.Team;
         if(!Friendly && I<Max && Row.Role==0 && Row.PowerLeft>0) continue;
         HUD.DrawRect(Friendly?Mint:Red,At.X-15*S,At.Y,30*S,3*S);

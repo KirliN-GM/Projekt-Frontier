@@ -1,7 +1,9 @@
 #include "FrontierGame.h"
+#include "FrontierDischarge.h"
 #include "FrontierPlayerController.h"
-#if WITH_DEV_AUTOMATION_TESTS
 #include "CanvasTypes.h"
+#include "SceneView.h"
+#if WITH_DEV_AUTOMATION_TESTS
 #include "Math/TranslationMatrix.h"
 #include "Misc/ScopeExit.h"
 #endif
@@ -124,7 +126,7 @@ namespace
 
 void AFrontierHUD::GroundLine(const FVector& A, const FVector& B, FLinearColor Color, float Thickness)
 {
-    const FVector From = Project(A), To = Project(B);
+    const FVector From = ProjectScene(A), To = ProjectScene(B);
     if (From.Z > 0 && To.Z > 0)
         DrawLine(From.X,From.Y,To.X,To.Y,Color,Thickness);
 }
@@ -324,6 +326,20 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
         Crew.Confirm?Danger:FLinearColor(.13f,.032f,.024f),Crew.Confirm?Ink:Danger);
 }
 
+FVector AFrontierHUD::ProjectScene(const FVector& Point) const
+{
+    const FVector Raw=Project(Point);
+    return FVector(SceneProjection.X(Raw.X),SceneProjection.Y(Raw.Y),Raw.Z);
+}
+
+bool AFrontierHUD::ProjectScene(const FVector& Point,FVector2D& Out) const
+{
+    const FVector At=ProjectScene(Point);
+    if (At.Z<=0 || At.ContainsNaN()) return false;
+    Out=FVector2D(At.X,At.Y);
+    return true;
+}
+
 void AFrontierHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -333,23 +349,74 @@ void AFrontierHUD::DrawHUD()
     // Exercise a real translated and reduced HUD on a desktop mobile preview.
     static const bool InsetTest = FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchInset")) &&
         FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchAudit")) && FrontierMobile::Enabled();
-    if (InsetTest)
+    static const bool ProbeSight=FParse::Param(FCommandLine::Get(),TEXT("FrontierSightQA"));
+    const bool SightQA=ProbeSight && P->bCheckRun && Canvas->SceneView && Canvas->Canvas &&
+        P->FrameIndex>=1 && P->FrameIndex<=60;
+    const int32 InsetCase=SightQA && !InsetTest ? ((P->FrameIndex-1)%20)/5 : 0;
+    const int32 CutWidth=InsetTest || InsetCase==3 ? 80 : InsetCase ? 78 : 0;
+    const int32 CutHeight=InsetTest || InsetCase==3 ? 32 : 0;
+    if (CutWidth)
     {
-        Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(FVector(64,21,0)));
-        Canvas->SizeX-=80; Canvas->SizeY-=32;
-        Canvas->ClipX-=80; Canvas->ClipY-=32;
+        const FVector Inset=CutHeight ? FVector(64,21,0) : FVector(InsetCase==1?78:0,0,0);
+        Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(Inset));
+        Canvas->SizeX-=CutWidth; Canvas->SizeY-=CutHeight;
+        Canvas->ClipX-=CutWidth; Canvas->ClipY-=CutHeight;
     }
     ON_SCOPE_EXIT
     {
-        if (InsetTest)
+        if (CutWidth)
         {
             Canvas->Canvas->PopTransform();
-            Canvas->SizeX+=80; Canvas->SizeY+=32;
-            Canvas->ClipX+=80; Canvas->ClipY+=32;
+            Canvas->SizeX+=CutWidth; Canvas->SizeY+=CutHeight;
+            Canvas->ClipX+=CutWidth; Canvas->ClipY+=CutHeight;
         }
     };
 #endif
     if (auto* Local = Cast<AFrontierPlayerController>(GetOwningPlayerController())) Local->CaptureSurface(*Canvas);
+    SceneProjection={};
+    if (Canvas->SceneView && Canvas->Canvas)
+    {
+        const FIntRect& Rect=Canvas->SceneView->UnscaledViewRect;
+        const FVector Offset=Canvas->Canvas->GetTransform().GetOrigin();
+        SceneProjection=FrontierAim::FProjection::From(Canvas->ClipX,Canvas->ClipY,
+            Rect.Width(),Rect.Height(),Rect.Min.X,Rect.Min.Y,Offset.X,Offset.Y);
+#if WITH_DEV_AUTOMATION_TESTS
+        if (SightQA && P->FrameIndex%5==0)
+        {
+            // Independent full-viewport projection, including the actual shot
+            // if visible. Test the edges as well as a centred target because
+            // simply subtracting half the safe inset fails off axis.
+            const auto& Scene=*Canvas->SceneView;
+            const FVector Centre=Scene.ViewMatrices.GetViewOrigin()+Scene.GetViewDirection()*1000.;
+            int32 Samples=0;
+            double Worst=0.,Old=0.;
+            auto CheckPixel=[&](const FVector& WorldPoint)
+            {
+                FVector2D Expected,Projected;
+                if (!Scene.WorldToPixel(WorldPoint,Expected) || !ProjectScene(WorldPoint,Projected)) return;
+                const FVector Raw=Project(WorldPoint);
+                const FVector2D Local=Expected-FVector2D(Offset.X,Offset.Y);
+                Worst=FMath::Max(Worst,(Local-Projected).Size());
+                Old=FMath::Max(Old,(Local-FVector2D(Raw.X,Raw.Y)).Size());
+                ++Samples;
+            };
+            for (double DX:{-320.,0.,320.})
+                for (double DY:{-125.,0.,125.})
+                    CheckPixel(Centre+Scene.GetViewRight()*DX+Scene.GetViewUp()*DY);
+            CheckPixel(P->SightPoint());
+            if (Samples<9 || Worst>.1 || (InsetCase && Old<1.))
+            {
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_SIGHT FAIL frame=%d case=%d n=%d delta=%.4f old=%.2f"),
+                    P->FrameIndex,InsetCase,Samples,Worst,Old);
+            }
+            else
+            {
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_SIGHT PASS frame=%d case=%d n=%d delta=%.4f old=%.2f"),
+                    P->FrameIndex,InsetCase,Samples,Worst,Old);
+            }
+        }
+#endif
+    }
     const float W = Canvas->SizeX, H = Canvas->SizeY;
     const float Scale = FMath::Max(.01f,FMath::Min(W/1280.f,H/720.f));
     auto Label = [&](const FString& Text, float X, float Y, FLinearColor Color, float Zoom = 1.f)
@@ -415,19 +482,20 @@ void AFrontierHUD::DrawHUD()
             Arc(Ground,500.,Look-.36,.72,Tints[5]);
         }
     }
-    if (P->Flash > 0 && !P->Shared->WorldFx.Traces3D() && P->RoleIndex==3)
+    if (!P->Shared->WorldFx.Traces3D())
     {
-        const FVector Muzzle=P->VisualMuzzle();
-        GroundLine(Muzzle,P->ShotEnd,FLinearColor(.07f,.47f,1.f,.4f),6*Scale);
-        GroundLine(Muzzle,P->ShotEnd,FLinearColor(.75f,.98f,1.f),2*Scale);
-    }
-    else if (P->Flash > 0 && !P->Shared->WorldFx.Traces3D())
-        GroundLine(P->VisualMuzzle(),P->ShotEnd,P->RoleIndex==4 && P->PilotGear->PowerLeft>0 ? Danger : HudSignalTint,3);
-    for (int32 I=1;I<P->CoopSize();++I)
-    {
-        const auto& Ally=P->Shared->Crew.Seat[I];
-        if (Ally.Flash>0 && Ally.HP>0)
-            GroundLine(Ally.At+FVector(0,0,120),Ally.End,FLinearColor(.24f,.75f,1.f,.9f),2.f*Scale);
+        if (P->Flash>0 && FrontierDischarge::Gear(P->RoleIndex).Ammo==FrontierDischarge::EPayload::Laser)
+        {
+            const FVector Muzzle=P->VisualMuzzle();
+            GroundLine(Muzzle,P->ShotEnd,FLinearColor(.07f,.47f,1.f,.4f),5*Scale);
+            GroundLine(Muzzle,P->ShotEnd,FLinearColor(.75f,.98f,1.f),1.5f*Scale);
+        }
+        for (int32 I=1;I<P->CoopSize();++I)
+        {
+            const auto& Ally=P->Shared->Crew.Seat[I];
+            if (Ally.Flash>0 && Ally.HP>0 && FrontierDischarge::Gear(Ally.Role).Ammo==FrontierDischarge::EPayload::Laser)
+                GroundLine(Ally.At+FVector(0,0,120),Ally.End,FLinearColor(.24f,.75f,1.f,.9f),2.f*Scale);
+        }
     }
     if (P->Shared->bShip) P->Shared->Patrol.DrawWarnings(*P,*this);
     else P->Shared->Field.Draw(*P,*this);
@@ -467,7 +535,7 @@ void AFrontierHUD::DrawHUD()
     if (P->PilotGear->Life>0 && !P->PilotGear->PilotMotion.Dodging() && !P->IsRushing() && !P->Shared->bCleared)
     {
         const auto& Point=P->SightPoint();
-        FVector Aim=Project(Point);
+        FVector Aim=ProjectScene(Point);
         auto OnScreen=[&](float Margin)
         {
             return !Aim.ContainsNaN() && Aim.Z>0 && Aim.X>Margin && Aim.X<W-Margin &&
@@ -475,10 +543,11 @@ void AFrontierHUD::DrawHUD()
         };
         // A shot can travel well beyond the overhead viewport. Place its
         // guide along the actual tracer, not on the camera's forward axis.
-        if (!CloseView && !OnScreen(135.f*Scale))
+        const bool Offscreen=!OnScreen(14.f*Scale);
+        if (!CloseView && Offscreen)
         {
             const FVector Muzzle=P->VisualMuzzle();
-            Aim=Project(Muzzle+(Point-Muzzle).GetClampedToMaxSize(310.));
+            Aim=ProjectScene(Muzzle+(Point-Muzzle).GetClampedToMaxSize(310.));
         }
         const bool Blocked=FVector::DistSquared(Point,P->Feet())<FMath::Square(165.) && P->AimBody==INDEX_NONE;
         if (Blocked && OnScreen(9.f*Scale))
@@ -496,12 +565,12 @@ void AFrontierHUD::DrawHUD()
                 DrawLine(Start.X,Start.Y,End.X,End.Y,HudPaperTint,2*Scale);
             }
             DrawRect(HudSignalTint,Aim.X-1.5*Scale,Aim.Y-1.5*Scale,3*Scale,3*Scale);
+            if (!Offscreen) DrawAutoTarget(*P,Scale);
         }
     }
     if (!P->Shared->Survival.Active) for (int32 Sign : {-1,1})
         DrawLine(Tip.X,Tip.Y,Tip.X+Scale*(-12*Dir.X+Sign*7*Dir.Y),Tip.Y+Scale*(-12*Dir.Y-Sign*7*Dir.X),HudSignalTint,3);
 
-    DrawAutoTarget(*P,Scale);
     P->Shared->WorldFx.Feedback(*P,*this,Scale);
     // Fixed-width gauges on the left, mission in the centre and touch targets on the right.
     const auto& Stats=P->Career->ForRole(P->RoleIndex);

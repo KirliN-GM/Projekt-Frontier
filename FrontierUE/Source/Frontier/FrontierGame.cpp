@@ -609,7 +609,8 @@ bool AFrontierPilot::AcquireTarget(float Seconds,bool bManualLook,int32 Priority
             // The real muzzle follows the player; never predict a rotated barrel.
             auto Blocked=[&](const FVector& From,const FVector& To)
             {
-                return GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility,Sight);
+                FHitResult Cover;
+                return FFrontierWorld::TraceSight(*GetWorld(),Cover,From,To,Sight);
             };
             return !Blocked(Origin,Point) && !Blocked(Origin,Muzzle) && !Blocked(Muzzle,Point);
         },Target.LifeFraction,Target.Threat);

@@ -71,8 +71,53 @@ namespace FrontierImpact
     struct FTrace
     {
         FVector Start,End;
-        float Age,Life,Width;
-        bool Beam;
+        float Age,Life;
+        FrontierDischarge::FProfile Profile;
+        bool External;
+
+        static float Duration(const FrontierDischarge::FProfile& Shape,double Distance,bool Other)
+        {
+            using FrontierDischarge::EPayload;
+            if(Shape.Ammo==EPayload::Laser)return Shape.FlashLife();
+            if(Shape.VisiblePath())
+                return FMath::Clamp(float(Distance/(Shape.Cold()?14000.:9800.)),.075f,.33f);
+            // The local muzzle is driven once per trigger by FStage, never per pellet.
+            return Other?Shape.FlashLife():0.f;
+        }
+
+        void Draw(const FrontierDischarge::FJets& Jets,const FVector& Muzzle)
+        {
+            if(Age>=Life)return;
+            const bool Laser=Profile.Ammo==FrontierDischarge::EPayload::Laser;
+            // Only a local laser tracks the moving barrel. Other pilots have
+            // independent origins. A flying payload keeps its launch position.
+            if(!External && (Age==0.f || Laser))Start=Muzzle;
+            const FVector Axis=End-Start;
+            const double Distance=Axis.Size();
+            if(Distance<4.)return;
+            const FVector Dir=Axis/Distance;
+            if(External)
+                FrontierDischarge::MuzzleBurst(Jets,Profile,Start,Dir,
+                    1.f-FrontierReaction::Smooth(Age/Profile.FlashLife()),0.f,false,1);
+            if(!Profile.VisiblePath())return;
+            const double T=Age/Life;
+            if(Laser)
+            {
+                const double Width=1.85*(1.-T*T);
+                Jets.Line(true,Start,End,Width);
+                Jets.Line(true,End,Start,Width);
+                return;
+            }
+            // A compact plasma core or rocket exhaust, bounded in centimetres
+            // regardless of range. Neither connects the barrel to the target.
+            const bool Blue=Profile.Cold();
+            const double Span=FMath::Min(Blue?16.:24.,Distance*.4);
+            const FVector Tail=Start+Dir*((Distance-Span)*T);
+            const FVector Core=Tail+Dir*(Span*(Blue?.55:.82));
+            const double Width=Blue?8.:5.;
+            Jets.Line(Blue,Tail,Core,Width);
+            Jets.Line(Blue,Tail+Dir*Span,Core,Width);
+        }
     };
     struct FMark
     {
@@ -119,6 +164,7 @@ namespace FrontierImpact
             auto* Owner=Batch[Plate].Mesh->GetOwner();
             if(!Owner)return;
             Weapon.Reset(Shots);
+            Traces.Reset();
             auto* NewCase=Weapon.Init(*Owner,Role,Shots,Batch[Plate].Mesh->GetMaterial(0));
             if(auto* Part=Batch[Shell].Mesh.Get())
             {
@@ -172,12 +218,15 @@ namespace FrontierImpact
                     Traces.RemoveAt(I,1,EAllowShrinking::No);
             }
         }
-        void Shot(FVector Start,FVector End,int32 Role)
+        void Shot(FVector Start,FVector End,const FrontierDischarge::FProfile& Shape,bool Other=false)
         {
-            if(!Ready() || FVector::DistSquared(Start,End)<16)return;
+            if((!Other && !Shape.VisiblePath()) || !Ready() || Start.ContainsNaN() || End.ContainsNaN())return;
+            const double Distance=FVector::Dist(Start,End);
+            if(Distance<4.)return;
+            const float Life=FTrace::Duration(Shape,Distance,Other);
             if(Traces.Num()>=FrontierReaction::TraceBudget(Detail))
                 Traces.RemoveAt(0,1,EAllowShrinking::No);
-            Traces.Add(FTrace{Start,End,0,Role==3?.068f:.074f,Role==3?3.8f:Role==0?3.5f:Role==4?3.1f:2.6f,Role==3});
+            Traces.Add(FTrace{Start,End,0.f,Life,Shape,Other});
         }
         void Scorch(const FHitResult& Hit,float Power)
         {
@@ -264,7 +313,7 @@ namespace FrontierImpact
             }
         }
         void Render(const FFrontierFrustum& Camera,const FVector& Muzzle,const FVector& Feet,const FVector& Forward,
-                    bool FirstPerson,bool UseTraceOrigin=false)
+                    bool FirstPerson)
         {
             if(!Ready())return;
             for(auto& Layer:Batch)Layer.Transforms.Reset();
@@ -275,28 +324,7 @@ namespace FrontierImpact
             Weapon.Clouds.Draw(Camera);
             for(const auto& Wave:Waves.Active)
                 if(!Camera.Outside(Wave.Base,Wave.Radius))DrawWave(Wave);
-            for(auto& T:Traces)
-            {
-                const double Age=T.Age/T.Life;
-                // Frame zero comes after the grip IK solve. Persist that muzzle
-                // so the fading line cannot jump back to last frame's pose.
-                // A shared view already has distinct origins for each pilot.
-                if (!UseTraceOrigin && (T.Age==0 || T.Beam)) T.Start=Muzzle;
-                const FVector Start=T.Start;
-                const FVector Axis=T.End-Start;
-                const double Length=Axis.Size();
-                if(Length<4)continue;
-                const auto Turn=Axis.Rotation().Quaternion();
-                const double Width=T.Width*(1.-Age*Age);
-                const double Tail=T.Beam?0.:Age*Age;
-                Batch[T.Beam?Ion:Hot].Transforms.Emplace(Turn,Start+Axis*(.5+.5*Tail),
-                    FVector(Length*(1.-Tail),Width,Width)*.01);
-                if(Age<.56)
-                {
-                    const double D=Width*(1.-Age);
-                    Batch[T.Beam?Ion:Hot].Transforms.Emplace(Turn,Start+Axis*(9./Length),FVector(.18,D*.038,D*.038));
-                }
-            }
+            for(auto& T:Traces)T.Draw(Jets,Muzzle);
             for(const auto& S:Sparks)
             {
                 if(Camera.Outside(S.Point)) continue;
@@ -306,7 +334,7 @@ namespace FrontierImpact
                     Batch[Plate].Transforms.Emplace(FQuat(S.Axis,S.Spin*S.Age),S.Point,FVector(Size));
                 else
                 {
-                    const double Stretch=FMath::Clamp(.00044*S.Velocity.Size(),.065,.51)*(1.-T*T);
+                    const double Stretch=FMath::Clamp(.00019*S.Velocity.Size(),.035,.21)*(1.-T*T);
                     Batch[S.Layer].Transforms.Emplace(S.Velocity.Rotation().Quaternion(),S.Point,FVector(Stretch,Size,Size));
                 }
             }

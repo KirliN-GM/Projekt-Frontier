@@ -32,13 +32,13 @@ FFrontierHit::FContact FFrontierHit::Trace(const AFrontierPilot& Lead,const AFro
     // A lateral obstruction cancels this pellet even when the centre line
     // is clear. At point-blank range we can still hit a crate if both paths
     // meet the same solid. Damage is applied at the centre-line contact.
-    if (World->LineTraceSingleByChannel(Block,Origin,Muzzle,ECC_Visibility,Query))
+    if (FFrontierWorld::TraceSight(*World,Block,Origin,Muzzle,Query))
     {
         Hit.Point=Block.ImpactPoint;
         FHitResult Direct;
         if (!Block.bStartPenetrating && Block.GetComponent() &&
-            World->LineTraceSingleByChannel(Direct,Origin,Origin+Ray*FMath::Min(Range,(Muzzle-Origin).Size()),
-                                             ECC_Visibility,Query) && !Direct.bStartPenetrating &&
+            FFrontierWorld::TraceSight(*World,Direct,Origin,Origin+Ray*FMath::Min(Range,(Muzzle-Origin).Size()),
+                                       Query) && !Direct.bStartPenetrating &&
             Direct.GetComponent()==Block.GetComponent() && Direct.Item==Block.Item)
         {
             Hit.Point=Direct.ImpactPoint;
@@ -48,7 +48,7 @@ FFrontierHit::FContact FFrontierHit::Trace(const AFrontierPilot& Lead,const AFro
     }
     Hit.Point=Origin+Ray*Range;
     double Limit=Range;
-    if (World->LineTraceSingleByChannel(Block,Origin,Hit.Point,ECC_Visibility,Query))
+    if (FFrontierWorld::TraceSight(*World,Block,Origin,Hit.Point,Query))
     {
         Hit.Surface=Block.GetComponent();
         Hit.Point=Block.ImpactPoint;
@@ -93,7 +93,7 @@ FFrontierHit::FContact FFrontierHit::Trace(const AFrontierPilot& Lead,const AFro
     // A weapon offset to the right can clip a corner where the centre ray
     // is clear. Only a genuinely visible impact is allowed to change HP.
     if ((Hit.Index!=INDEX_NONE || Hit.Surface) &&
-        World->LineTraceSingleByChannel(Block,Muzzle,Hit.Point,ECC_Visibility,Query) &&
+        FFrontierWorld::TraceSight(*World,Block,Muzzle,Hit.Point,Query) &&
         (!Hit.Surface || Block.GetComponent()!=Hit.Surface))
     {
         Hit.Point=Block.ImpactPoint;
@@ -127,7 +127,8 @@ bool FFrontierHit::Select(const AFrontierPilot& Lead,const AFrontierPilot& Shoot
         const auto Contact=From+Direction*Distance;
         auto Blocked=[&](const FVector& A,const FVector& B)
         {
-            return Lead.GetWorld()->LineTraceTestByChannel(A,B,ECC_Visibility,Query);
+            FHitResult Cover;
+            return FFrontierWorld::TraceSight(*Lead.GetWorld(),Cover,A,B,Query);
         };
         if (Blocked(From,Contact) || Blocked(From,Muzzle) || Blocked(Muzzle,Contact)) return;
         Best=Distance;
@@ -283,6 +284,40 @@ bool FFrontierHit::Verify(AFrontierPilot& Lead)
         TEXT("pro preview stops at cover"));
     Resolve(Lead,Lead,Ray,10.f);
     Check(HP(Front)==100 && HP(Back)==100,TEXT("HP"));
+    // A diagonal through the square traversal hull can pass 78 cm from
+    // the centre, missing even the wide reinforcing rings. The same ray
+    // through the centre must stop on the visible shell, not the box.
+    auto* Tank=NewObject<UBoxComponent>(&M);
+    Tank->SetGenerateOverlapEvents(false);
+    Tank->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Tank->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Tank->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+    Tank->InitBoxExtent(FVector(62.5,62.5,112.5));
+    Tank->ComponentTags.Add(TEXT("FrontierRoundTank"));
+    // Far enough along the lane for even the widest muzzle offset (49 cm)
+    // to clear the shell before converging on the guard.
+    Tank->SetWorldLocationAndRotation(Origin+Ray*315.,FRotator(0,45,0));
+    Tank->RegisterComponent();
+    const auto Shell=Test(Ray);
+    Lead.RefreshAim();
+    Check(Shell.Index==INDEX_NONE && Shell.Surface==Tank && Shell.Point.Equals(Origin+Ray*261.,.1) &&
+          Lead.AimSurface.Get()==Tank && Lead.SightPoint().Equals(Shell.Point,.01),TEXT("tank shell"));
+    for (double Side:{-78.,78.})
+    {
+        Tank->SetWorldLocation(Origin+Ray*315.+FVector(0,Side,0));
+        FHitResult Raw;
+        const FCollisionQueryParams Sight(SCENE_QUERY_STAT(FrontierTankQA),false,&Lead);
+        Check(Lead.GetWorld()->LineTraceSingleByChannel(Raw,Origin,Origin+Ray*340.,ECC_Visibility,Sight) &&
+            Raw.GetComponent()==Tank,TEXT("tank corner intersects traversal hull"));
+        Lead.RefreshAim();
+        Check(Lead.AimSurface.Get()==Block && Lead.SightPoint().Equals(Cover.Point,.01),TEXT("cover behind tank corner"));
+        Block->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Lead.RefreshAim();
+        Check(Lead.AimBody==Front && !Lead.AimSurface.IsValid() && Test(Ray).Index==Front,
+              TEXT("enemy behind tank corner"));
+        Block->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    }
+    Tank->DestroyComponent();
     Block->SetBoxExtent(FVector(2));
     Block->SetWorldLocation((Lead.MuzzleLocation()+Origin)*.5);
     Check(Test(Ray).Index==INDEX_NONE,TEXT("barrel"));

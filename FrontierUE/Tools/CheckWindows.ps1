@@ -83,9 +83,9 @@ if ($PilotControls) {
         Write-Output "PASS $Name"
     }
     if (1 -in $Maps) {
-        $tests='MVP','CommandStream','TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','EnemyBudget','Debrief','Career','SquadRules','CoopPolicy','PersonalLoot','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
+        $tests='MVP','CommandStream','TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','AmmoVisuals','EnemyBudget','Debrief','Career','SquadRules','CoopPolicy','PersonalLoot','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
         Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
-            '-ExecCmds="Automation RunTests Frontier.Data.MVP+Frontier.Data.CommandStream+Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.CoopPolicy+Frontier.Data.PersonalLoot+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
+            '-ExecCmds="Automation RunTests Frontier.Data.MVP+Frontier.Data.CommandStream+Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.AmmoVisuals+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.CoopPolicy+Frontier.Data.PersonalLoot+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
             '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
         # A fixed timestep/benchmark suppresses UE's actual FPS limiter.
         $normalFlags=$common
@@ -152,6 +152,13 @@ if ($FieldArms -or $Tour) {
         if($WeaponFX) {
             $metal=if($pilot -eq 3){'0'}else{'[1-9][0-9]*'}
             $mist=if($pilot -eq 3){0}else{1}
+            $paths=if($pilot -eq 3){'[1-9][0-9]*'}else{'0'}
+            $rotor=if($pilot -eq 4){'9\.09'}else{'0\.00'}
+            $weaponName=[regex]::Escape($expected[$pilot])
+            if($report.Contains('FRONTIER_AMMO FAIL') -or
+                $report -notmatch "FRONTIER_AMMO PASS role=$pilot weapon=$weaponName frame=40 triggers=[1-9]\d* paths=$paths cases=$metal fps=[01] rotor_cm=$rotor"){
+                throw "Failed ammunition, beam or rotary muzzle check for class $pilot. Check $log"
+            }
             if($report -notmatch "FRONTIER_DISCHARGE role=$pilot frame=20 shots=\d+ active=1" -or
                 $report -notmatch "FRONTIER_DISCHARGE role=$pilot frame=40 shots=[1-9]\d* active=0 cases=$metal vapor=[01] flash=1" -or
                 $report -notmatch "FRONTIER_DISCHARGE role=$pilot frame=60 shots=[1-9]\d* active=0 cases=$metal vapor=$mist flash=0"){

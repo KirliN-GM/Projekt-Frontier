@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 class AFrontierPilot;
 class AFrontierHUD;
+struct FHitResult;
+struct FCollisionQueryParams;
 struct FFrontierEnvironment;
 struct FFrontierObjects;
 namespace FrontierWeather { struct FSpec; void SetMotor(UWorld& World,double Clock); }
@@ -30,6 +32,8 @@ struct FFrontierWorld
     void ArmorHit(AFrontierPilot& Pilot,const FVector& From,float Damage=10.f);
     void Explosion(AFrontierPilot& Pilot,const FVector& Centre,float Radius,bool Cold);
     class UStaticMeshComponent* ShowFuel(AFrontierPilot& Pilot,const FVector& At);
+    static bool TraceSight(const UWorld& World,FHitResult& Out,const FVector& From,const FVector& To,
+                           const FCollisionQueryParams& Query);
     // Both endpoints are at muzzle height, Limit counts centimetres from From.
     // Any solid limits travel. Only destructible surfaces return a slot.
     int32 LinkBlock(AFrontierPilot& Pilot,FVector From,FVector To,double& Limit) const;

@@ -21,6 +21,44 @@ namespace
 int main()
 {
     using namespace FrontierAim;
+    constexpr auto Phone=FProjection::From(1458,698,1536,698,0,0,78,0);
+    static_assert(Phone.X(729)+78>767.999 && Phone.X(729)+78<768.001 && Phone.Y(349)==349);
+    int ProjectedPoints=0;
+    for (double Width:{1280.,1536.,2400.})
+    for (double Height:{698.,720.,1080.})
+    for (double Left:{0.,64.,78.})
+    for (double Right:{0.,16.,78.})
+    for (double Top:{0.,21.})
+    for (double Bottom:{0.,11.})
+    for (double Origin:{0.,40.})
+    {
+        const double W=Width-Left-Right,H=Height-Top-Bottom;
+        const auto Screen=FProjection::From(W,H,Width,Height,Origin,Origin,Origin+Left,Origin+Top);
+        for (double X:{.03,.22,.45,.5,.75,.98})
+        for (double Y:{.02,.37,.5,.88,.99})
+        {
+            assert(std::abs(Screen.X(W*X)+Origin+Left-(Origin+Width*X))<1.e-8);
+            assert(std::abs(Screen.Y(H*Y)+Origin+Top-(Origin+Height*Y))<1.e-8);
+            ++ProjectedPoints;
+        }
+    }
+    const auto Tank=[](double Side,double Z,double Limit=500.)
+    {
+        return TankContact(V{-265,Side,Z},V{1,0,0},Limit,V{0,0,0});
+    };
+    assert(Tank(0,100)==211. && Tank(0,100,210)<0. && Tank(0,100,211)==211.);
+    assert(Tank(0,100,0)<0. && Tank(0,227)<0.);
+    for (double Sign:{-1.,1.})
+    {
+        assert(Tank(Sign*78.,110)<0. && Tank(Sign*58.,110)<0.);
+        assert(Tank(Sign*53.,110)>0. && Tank(Sign*54.,110)==265.);
+        assert(Tank(Sign*45.,211)<0. && Tank(Sign*33.,216)>0. && Tank(Sign*30.,220)<0.);
+        for (double Z:TankBands)
+            assert(Tank(Sign*58.,Z+6.)>0. && Tank(Sign*60.,Z+6.)<0.);
+    }
+    assert(TankContact(V{0,0,300},V{0,0,-1},400.,V{0,0,0})==75.);
+    assert(TankContact(V{0,0,110},V{1,0,0},400.,V{0,0,0})==0.);
+    std::printf("PASS: %d safe-zone samples and tank contacts\n",ProjectedPoints);
     int Queries=0;
     const auto Clear=[&](){ ++Queries; return true; };
     const auto Blocked=[&](){ ++Queries; return false; };

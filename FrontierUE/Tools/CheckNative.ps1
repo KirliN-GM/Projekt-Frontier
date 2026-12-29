@@ -34,6 +34,8 @@ try {
     [Environment]::SetEnvironmentVariable('UE-LocalDataCachePath',"$root\Saved\Cache",'Process')
     $map = '/Game/Maps/RedArsenal'
     Invoke-FrontierCase Data $map 'Automation RunTests Frontier.Data;Quit' @(
+        'Result=\{Success\} Name=\{AmmoVisuals\}',
+        'Result=\{Success\} Name=\{FirstPersonGrips\}',
         'Result=\{Success\} Name=\{SquadRules\}',
         'Result=\{Success\} Name=\{PilotRig\}', 'Result=\{Success\} Name=\{Patrol\}', 'Result=\{Success\} Name=\{Range\}',
         'Result=\{Success\} Name=\{MenuSave\}', 'Result=\{Success\} Name=\{Career\}',

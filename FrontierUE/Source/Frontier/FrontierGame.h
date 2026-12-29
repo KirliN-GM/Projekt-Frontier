@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
+#include "FrontierAim.h"
 #include "FrontierData.h"
 #include "FrontierDuel.h"
 #include "FrontierMotion.h"
@@ -54,9 +55,12 @@ class FRONTIER_API AFrontierHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD() override;
+    FVector ProjectScene(const FVector& Point) const;
+    bool ProjectScene(const FVector& Point,FVector2D& Out) const;
     void DrawLinkedChest(AFrontierPilot& Pilot,float Seconds,int32 Grade,float Left,float Top,float Width);
 private:
     TSharedPtr<struct FFrontierCargo> RewardCase;
+    FrontierAim::FProjection SceneProjection;
     UTexture2D* ClassArt(int32 OperatorIndex);
     UPROPERTY(Transient) TObjectPtr<UTexture2D> ClassPortrait;
     int32 PortraitOwner=INDEX_NONE;

@@ -6,9 +6,10 @@
         const FVector Origin=P->Feet()+FVector(0,0,108);
         auto VisibleThreat=[&](int32 Index,const FVector& At,bool Alert,float Age)
         {
-            const float Score=FFrontierVitals::Priority(Index==P->AutoTarget,Alert,Age,float(FVector::Dist2D(At,Origin)));
-            if(Score<=Best || P->GetWorld()->LineTraceTestByChannel(Origin,At+FVector(0,0,95),ECC_Visibility,
-                    FCollisionQueryParams(SCENE_QUERY_STAT(ThreatCard),false,P))) return false;
+            const bool Direct=Index==P->AimBody;
+            const float Score=FFrontierVitals::Priority(Direct,Alert,Age,float(FVector::Dist2D(At,Origin)));
+            if(Score<=Best || (!Direct && P->GetWorld()->LineTraceTestByChannel(Origin,At+FVector(0,0,95),ECC_Visibility,
+                    FCollisionQueryParams(SCENE_QUERY_STAT(ThreatCard),false,P)))) return false;
             Best=Score;
             return true;
         };

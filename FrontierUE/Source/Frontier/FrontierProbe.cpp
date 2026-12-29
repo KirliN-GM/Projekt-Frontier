@@ -13,6 +13,7 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -50,6 +51,34 @@ void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
 void AFrontierPilot::InspectFrame()
 {
     ++FrameIndex;
+    if(bCheckRun && HasMissionView() && Shared->bShip && FParse::Param(FCommandLine::Get(),TEXT("FrontierFoundryQA")))
+    {
+        // Laboratory fuel drum, seen across the aisle. Exercise the real prediction,
+        // HUD and collider while turning past both edges of the cylindrical shell.
+        Preferences->ViewMode=2;
+        const FVector Site(1250.,9200.,0.);
+        if(FrameIndex==1)
+            SetActorLocation(FVector(670.,8720.,98.),false,nullptr,ETeleportType::TeleportPhysics);
+        const double Sweep=FrameIndex<21?-9.:FrameIndex>40?9.:(FrameIndex-30)*.9;
+        const double Yaw=(Site-GetActorLocation()).Rotation().Yaw+Sweep;
+        AimPitch=-3.f;
+        AutoTarget=INDEX_NONE;
+        SetActorRotation(FRotator(0.,Yaw,0.));
+        FollowFloor(1.f/30.f,1536,698);
+        if(FrameIndex>=20 && FrameIndex<=40)
+        {
+            const auto* Obj=AimSurface.Get();
+            const bool Drum=Obj && Obj->ComponentHasTag(TEXT("FrontierRoundTank")) &&
+                FVector::Dist2D(Obj->GetComponentLocation(),Site)<2.;
+            const bool Correct=Drum==(FMath::Abs(Sweep)<4.4);
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_DRUM %s frame=%d angle=%.1f hit=%d end=%s"),
+                Correct?TEXT("PASS"):TEXT("FAIL"),FrameIndex,Sweep,int32(Drum),*AimEnd.ToString());
+            if(FrameIndex==20 || FrameIndex==30 || FrameIndex==40)
+                CaptureScene(1,FrameIndex==30?TEXT("Drum"):FrameIndex==20?TEXT("DrumLeft"):TEXT("DrumRight"));
+        }
+        if(FrameIndex==45) FPlatformMisc::RequestExit(false);
+        return;
+    }
     if (bCheckRun && HasMissionView() && FParse::Param(FCommandLine::Get(),TEXT("FrontierSkyQA")))
     {
         InspectCanopy();

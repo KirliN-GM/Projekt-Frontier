@@ -199,9 +199,8 @@ void Glove(FBuilder& B,const FEquipment& Kit,bool Heavy)
     B.Tube(FVector(0,0,5),FVector(0,0,14),R*1.29,R*1.43,Pad,12);
 }
 
-// Bind only one set of movable digits. The Breacher uses the same set on
-// the camera glove and on the full body. The four skinned suits keep their
-// authored body hands. In the mobile path tip pads share the proximal pivot.
+// The firing finger can be driven by either the body or the camera glove.
+// In the mobile path tip pads share the proximal pivot.
 void FingerPart(FBuilder& B,int32 Key,bool Folding,uint32 Pad)
 {
     using namespace FrontierOperatorAction;
@@ -525,6 +524,58 @@ FrontierBreacher::Paints PlateColors(const FEquipment& Kit)
     }
     return P;
 }
+
+// Camera-only right glove in the weapon's grip frame. Leave a channel
+// through the centre for the backstrap, and leave the index to the trigger
+// joint. The forearm has its own pivot so it can roll under the hand while
+// the receiver turns during a magazine change.
+static void FiringGlove(FrontierBreacher::Suit<FPlateWriter>& G,bool Forearm,
+    uint32 Enamel,uint32 Stripe)
+{
+    namespace B=FrontierBreacher;
+    if(Forearm)
+    {
+        G.mould({{{0,0,-1.7},4.52,4.47,B::Seal},{{0,0,2.1},5.28,5.14,B::Black},
+            {{0,0,5.6},6.12,5.95,B::Nylon},{{0,0,9.3},6.24,6.12,B::Fabric},
+            {{0,0,12.4},6.91,6.36,B::Black},{{0,0,14.6},6.8,6.34,B::Nylon},
+            {{0,0,21.5},7.19,7.05,B::Fabric},{{0,0,32},8.64,8.35,B::Nylon},
+            {{0,0,36},8.11,7.93,B::Seal},{{0,0,53},9.02,8.98,B::Black}},true);
+        G.tube({0,0,2.2},{0,0,4.4},5.88,B::Seal,16);
+        G.tube({0,0,3.4},{0,0,3.8},5.99,Stripe,16);
+        G.front({5.64,0,11.3},10.8,15.2,3.8,Enamel,2.2);
+        G.front({7.52,0,10.6},7.9,9.1,1.22,B::Rail,1.4);
+        for(int I=0;I<3;++I)
+            G.front({8.2,0,8.3+2.32*I},5.7,1.,.51,I==0?Stripe:B::Black,.38,9.);
+        for(int S:{-1,1})
+        {
+            G.bolt({7.58,S*3.1,5.5},B::X,.51);
+            G.side({.4,S*5.52,14.8},7.03,13.2,2.37,Enamel,1.8);
+        }
+        return;
+    }
+
+    G.mould({{{-3.,4.7,-6.8},2.4,1.65,B::Black},{{-2.7,4.55,-4.5},4.9,2.46,B::Nylon},
+        {{-2.7,4.93,1.4},5.12,2.92,B::Fabric},{{-3.1,4.95,4.8},3.84,2.14,B::Black}},true);
+    G.side({-3.1,7.01,-.66},7.79,8.4,2.42,Enamel,1.53,-8.);
+    G.side({-3.1,8.13,-.66},5.76,5.83,.64,B::Rail,1.31,-8.);
+    G.side({-3.1,8.5,.57},4.45,.87,.19,Stripe,.39,-8.);
+    G.tube({-5.3,4.14,-1.86},{-5.3,.17,1.4},2.78,B::Fabric,14);
+    G.tube({-5.3,.17,1.4},{-3.28,-3.93,3.46},2.06,B::Nylon,14);
+    G.tube({-3.28,-3.93,3.46},{.35,-4.23,4.32},1.53,B::Black,12);
+    G.side({-2.,-5.,3.84},4.54,2.18,1.1,Enamel,.69,11.);
+    for(int I=0;I<3;++I)
+    {
+        const double Z=.33-2.48*I;
+        const double X=3.65-.57*I;
+        G.tube({-.51,5.34,Z},{X,3.65,Z},1.41,B::Black,10);
+        G.tube({X,3.65,Z},{X+.47,-.25,Z},1.29,B::Fabric,10);
+        G.tube({X+.47,-.25,Z},{X-.56,-3.34,Z},1.23,B::Nylon,10);
+        G.tube({X-.56,-3.34,Z},{X-3.29,-3.81,Z},1.13,B::Black,10);
+        G.side({1.,5.46,Z},3.32,1.96,1.41,Enamel,.68);
+        G.front({X+1.15,1.64,Z},2.75,1.94,.97,B::Rail,.51);
+        G.side({X-1.85,-4.51,Z},2.34,1.81,.84,B::Rail,.61);
+    }
+}
 }
 
 void FFrontierRig::Build(AFrontierPilot& Pilot)
@@ -654,7 +705,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         static TWeakObjectPtr<UStaticMesh> Digits[2][Count-FingerIndex];
         for(int32 I=FingerIndex;I<Count;++I)
         {
-            if((I==FingerTrigger && !Hands) || (I>=TipIndex && I<=TipLittle && !bFoldingTips)) continue;
+            if((I==FingerTrigger && !Hands && bCompanion) || (I>=TipIndex && I<=TipLittle && !bFoldingTips)) continue;
             auto& Cached=Digits[bFoldingTips?1:0][I-FingerIndex];
             const auto& Leather=Kit.Slots[3];
             if(!Leather.On() && Cached.IsValid()) { Store(Cached.Get(),I); continue; }
@@ -669,6 +720,23 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         {
             if (I==Spent) continue;
             if (I==Gun || I==Rotor) continue;
+            if (I==TriggerPalm || I==TriggerCuff)
+            {
+                if(bCompanion) continue;
+                FBuilder Shell;
+                FPlateWriter Writer{Shell,Shell.Group,Shell.Group};
+                FrontierBreacher::Suit<FPlateWriter> GloveSkin{Writer,BreacherPaint,bFoldingTips};
+                const auto& Worn=Kit.Slots[3];
+                const auto& Palette=FrontierWornKit::Cuts[Role];
+                FiringGlove(GloveSkin,I==TriggerCuff,Worn.On() && Worn.Livery>0 ? Worn.Color():Palette.Enamel,
+                    Worn.On()?Worn.Trim():Palette.Light);
+                if(Alloy) FrontierPilotSurface::FinishMesh(Shell);
+                else Shell.FitEquipmentUVs();
+                Writer.Occlude(GloveSkin.shade);
+                if(!Store(Shell.Bake(Clothing),I))
+                    UE_LOG(LogTemp,Error,TEXT("FRONTIER_RIG camera hand missing %d"),I);
+                continue;
+            }
             if (Scanned && I<Bones && I!=WristL && I!=WristR)
             {
                 FBuilder Mount;
@@ -712,6 +780,21 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                 FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,!PLATFORM_ANDROID && !PLATFORM_IOS && !FrontierMobile::Enabled()};
                 if(I==Sleeve || I==WristL || I==WristR) Suit.hand(I==WristR?1.:-1.,I==Sleeve,true);
                 else Suit.joint(I);
+                if(I==Sleeve)
+                {
+                    // Inside seam and fasteners face the camera. The outer
+                    // plate is usually hidden behind the support forearm.
+                    namespace B=FrontierBreacher;
+                    Suit.side({-.3,4.3,-7.2},7.3,8.7,1.9,B::Nylon,1.46);
+                    Suit.side({-.3,5.23,-7.2},6.1,5.1,.95,B::Rail,1.13);
+                    for(int Iseam=-1;Iseam<=1;++Iseam)
+                        Suit.side({-.3,5.76,-7.2+Iseam*1.41},4.52,.64,.26,B::Black,.25,-6.);
+                    Suit.tube({0,0,5.36},{0,0,5.85},8.61,BreacherPaint.trim[3]?BreacherPaint.trim[3]:B::Edge,16);
+                    Suit.side({-1.6,8.36,14.4},9.4,12.5,2.1,B::Rail,1.72);
+                    Suit.side({-1.6,9.37,14.4},7.6,10.6,.64,B::Black,1.15);
+                    for(int ISlit=0;ISlit<3;++ISlit)
+                        Suit.side({-1.6,9.8,12.1+2.36*ISlit},5.,.97,.36,ISlit==0?B::Edge:B::Rail,.39,9.);
+                }
                 if(Scanned) FrontierWornKit::Attach(Shell,Role,I,Kit,bFoldingTips);
                 if(Alloy) FrontierPilotSurface::FinishMesh(Shell);
                 else Shell.FitEquipmentUVs();
@@ -808,9 +891,8 @@ void FFrontierRig::ShowModel(bool BodyVisible,bool GunVisible) const
         auto* Part=Layer.Piece.Get();
         if (!Part) continue;
         const int32 Key=Layer.Joint;
-        const bool Visible=Key==FingerTrigger?BodyVisible && Hands:
-            Key>=FingerIndex?GunVisible && (!BodyVisible || Hands):
-            Key==Sleeve?!BodyVisible && GunVisible:
+        const bool Visible=Key>=FingerIndex?GunVisible && (!BodyVisible || Hands):
+            Key>=Sleeve?!BodyVisible && GunVisible:
             Key==Spent?GunVisible && Part->GetRelativeScale3D().X>.001:
             Key>=Gun?GunVisible:BodyVisible;
         Show(Part,Visible);
@@ -862,8 +944,7 @@ void FFrontierRig::Apply(const FTransform* Pose,bool Portrait,bool FirstPerson) 
             // Hidden FPS fingers are already bound and can switch immediately,
             // but need no scene proxy updates while the skinned hand is active.
             if(Layer.Joint>=FingerIndex && !bTailored && ClassId!=5 && !FirstPerson) continue;
-            if(Layer.Joint==FingerTrigger && FirstPerson) continue;
-            if(Layer.Joint==Sleeve && !FirstPerson) continue;
+            if(Layer.Joint>=Sleeve && Layer.Joint<FingerIndex && !FirstPerson) continue;
             if(Layer.Joint==Spent)
             {
                 const bool Show=(LastVisibility & 2)!=0 && Pose[Spent].GetScale3D().X>.001;

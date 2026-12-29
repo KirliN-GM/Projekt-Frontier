@@ -1,20 +1,20 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/HUD.h"
+#include "FrontierGame.h"
 
 namespace FrontierReticle
 {
     // World-space centre and radius keep the mark attached to the target in
     // every camera mode. Limit its screen footprint at point-blank range.
-    inline void Draw(AHUD& HUD,const FVector& Center,const FVector& Right,double Radius,
+    inline void Draw(AFrontierHUD& HUD,const FVector& Center,const FVector& Right,double Radius,
                      double HalfHeight,float Scale,bool Locked)
     {
-        const FVector C=HUD.Project(Center);
+        const FVector C=HUD.ProjectScene(Center);
         if (C.Z<=0 || C.ContainsNaN()) return;
-        const FVector Side=HUD.Project(Center+Right*Radius);
+        const FVector Side=HUD.ProjectScene(Center+Right*Radius);
         if (Side.Z<=0 || Side.ContainsNaN()) return;
-        const FVector Top=HUD.Project(Center+FVector(0,0,HalfHeight));
+        const FVector Top=HUD.ProjectScene(Center+FVector(0,0,HalfHeight));
         const double Width=FMath::Clamp(FMath::Abs(Side.X-C.X)+5.*Scale,17.*Scale,53.*Scale);
         const double Projected=Top.Z>0 && !Top.ContainsNaN() ? FMath::Abs(Top.Y-C.Y) : 0.;
         const double Height=FMath::Clamp(Projected+5.*Scale,Width,69.*Scale);

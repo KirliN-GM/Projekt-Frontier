@@ -39,7 +39,8 @@ void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
                 if(A.Kind==FrontierEncounters::Blast)
                     FrontierLinked::Zones(Old,V.Map,V.FinalBoss!=0,A,[&](FVector Point)
                     { Fx.Explosion(P,Point+FVector(0,0,92),A.Width*100.f,false); });
-                else Fx.LinkTrace(R.At()+FVector(0,0,122),Old.Anchor()+FVector(0,0,90),3);
+                else if(A.Kind==FrontierEncounters::Shot)
+                    Fx.LinkTrace(R.At()+FVector(0,0,122),Old.Anchor()+FVector(0,0,90),1);
             }
             const float Wind=R.PowerLeft>0?1.f-R.PowerLeft/FMath::Max(.01f,R.PowerCooldown):0.f;
             Foes[J].Draw(P,R.Role,R.At(),R.Yaw,Clock,V.FinalBoss?335.f:J==0?223.f:169.f,Wind,Strike?1.f:0.f,HitNow?.85f:0.f);
@@ -80,7 +81,11 @@ void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
         if(R.Fire>Old.Fire && !(R.Team!=V.Rows[Self].Team && FrontierLinked::Hidden(R)))
         {
             const auto Axis=FRotator(0,R.Yaw,0).Vector();
-            const auto Muzzle=Models[I].At+Axis*75.+FVector(0,0,119);
+            const auto& Model=Models[I];
+            const auto* Avatar=Model.Avatar.Get();
+            const FVector Muzzle=Avatar && Model.Rig.ClassId!=INDEX_NONE ?
+                Avatar->GetActorTransform().TransformPosition(Model.Rig.Muzzle):
+                Model.At+Axis*75.+FVector(0,0,119);
             FVector End=Models[I].At+Axis*R.TraceCm+FVector(0,0,110);
             FHitResult Contact;
             if(P.GetWorld()->LineTraceSingleByChannel(Contact,Muzzle,End,ECC_Visibility,
@@ -111,7 +116,7 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
         for(int32 N=0;N<=40;++N)
         {
             const FVector Offset=FRotator(0,9.*N,0).Vector()*Radius;
-            const bool Good=PC->ProjectWorldLocationToScreen(At+Offset+FVector(0,0,8),To);
+            const bool Good=HUD.ProjectScene(At+Offset+FVector(0,0,8),To);
             if(Good && Prior) HUD.DrawLine(From.X,From.Y,To.X,To.Y,Hue,2*S);
             Prior=Good;
             if(Good) From=To;
@@ -184,7 +189,7 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
         if(V.Fuel.HP>0)
         {
             FVector2D At;
-            if(PC->ProjectWorldLocationToScreen(V.Fuel.At()+FVector(0,0,249),At))
+            if(HUD.ProjectScene(V.Fuel.At()+FVector(0,0,249),At))
             {
                 const auto& Spec=FrontierWeather::Specs[0];
                 const bool Danger=Spec.Reaches(FVector::DistSquared(V.Fuel.At()+FVector(0,0,Spec.Height*.5),R.At()+FVector(0,0,100)));

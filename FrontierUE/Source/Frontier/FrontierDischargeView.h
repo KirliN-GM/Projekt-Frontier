@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FrontierDischarge.h"
+#include "FrontierArms.h"
 #include "FrontierFrustum.h"
 #include "FrontierMobile.h"
 #include "FrontierRigMesh.h"
@@ -156,9 +157,81 @@ namespace FrontierDischarge
         }
     };
 
+    // Cosmetic offsets only. A spinning barrel must never move the aim ray.
+    struct FOutlet
+    {
+        FVector Offset=FVector::ZeroVector, Side=FVector::ZeroVector;
+        double Reach=1., Width=1.;
+    };
+
+    inline FOutlet ModelOutlet(const FrontierArsenal::FDesign* Model,const FQuat& Gun,float BarrelAngle)
+    {
+        FOutlet Result;
+        if(!Model)return Result;
+        const auto Part=FrontierArms::PatternFor(Model->Kind,Model->Style);
+        if(Model->Kind==5 && Part.front>0)
+        {
+            // Same angle as Pose[Rotor]. Choose the tube nearest the upper
+            // firing position, including when a low frame rate skips a port.
+            const int32 Index=FMath::RoundToInt(-BarrelAngle*Part.front/360.f);
+            const auto Port=FrontierArms::RotorPort(Index,Part.front);
+            Result.Offset=Gun.RotateVector(FRotator(0,0,BarrelAngle).RotateVector(FVector(0,Port.y,Port.z)));
+        }
+        else if(Model->Kind<=4)
+        {
+            if(Part.brake==2)
+            {
+                Result.Side=Gun.GetAxisY();
+                Result.Reach=.74;
+            }
+            else if(Part.brake==3)
+            {
+                Result.Reach=.88;
+                Result.Width=.81;
+            }
+            else if(Part.brake==1)Result.Width=1.09;
+        }
+        return Result;
+    }
+
+    // Both local and replicated poses use the same short gas jet. The thin
+    // end of the instanced mesh is A. Keep the wide end at the pressure peak.
+    inline void MuzzleBurst(const FJets& Jets,const FProfile& Shape,const FVector& Origin,
+        const FVector& Bore,float Flame,float Roll,bool FirstPerson,int32 Vents,const FOutlet& Outlet={})
+    {
+        if(Flame<=0.f || Bore.IsNearlyZero())return;
+        const bool Blue=Shape.Cold();
+        const double Reach=Outlet.Reach*Flame*Shape.Flash*(FirstPerson?.73:1.)*(1.+.11*Roll);
+        const double Width=Outlet.Width*Flame*Shape.Radius*(FirstPerson?.64:1.);
+        const FVector Core=Origin+Bore*(Reach*.22);
+        Jets.Line(Blue,Origin,Core,Width);
+        Jets.Line(Blue,Origin+Bore*Reach,Core,Width);
+        if(Blue || Vents<1)return;
+        if(!Outlet.Side.IsNearlyZero())
+        {
+            // Slots on the sides of the rectangular cage, just behind the tip.
+            for(double Sign:{-1.,1.})
+            {
+                const FVector Side=Outlet.Side*Sign;
+                const FVector Slot=Origin-Bore*2.7+Side*2.;
+                Jets.Line(false,Slot+Side*(Width*1.35)+Bore*(Reach*.18),Slot,Width*.48);
+            }
+            return;
+        }
+        const FQuat Angle=Bore.Rotation().Quaternion();
+        for(int32 I=0;I<Vents;++I)
+        {
+            const double A=Roll+I*2.*PI/Vents;
+            const FVector Side=Angle.GetAxisY()*FMath::Cos(A)+Angle.GetAxisZ()*FMath::Sin(A);
+            const FVector Tip=Origin+Bore*Reach*(.36+.08*((3*I)%5))+Side*Width*(1.12+.18*FMath::Sin(3.*A));
+            Jets.Line(false,Tip,Core,Width*.37);
+        }
+    }
+
     struct FStage
     {
         FTriggers Triggers;
+        FOutlet Outlet;
         bool Mobile=false;
         int32 Role=0, Detail=0;
         FClouds Clouds;
@@ -188,7 +261,7 @@ namespace FrontierDischarge
             }
             if(auto* Lamp=Light.Get())
             {
-                Lamp->SetLightColor(Role==3?FLinearColor(.07f,.5f,1.f):FLinearColor(1.f,.39f,.08f));
+                Lamp->SetLightColor(Gear(Role).Cold()?FLinearColor(.07f,.5f,1.f):FLinearColor(1.f,.51f,.19f));
                 Lamp->SetAttenuationRadius(Role==5?310.f:216.f);
             }
             if(!Gear(Pilot).Eject)return nullptr;
@@ -261,34 +334,20 @@ namespace FrontierDischarge
         }
         void Flash(const FJets& Jets,bool FirstPerson)
         {
-            const bool Beam=Role==3;
-            const float Life=Beam?.078f:Role==5?.072f:.056f;
-            const float Flame=1.f-FrontierReaction::Smooth(Age/Life);
+            const auto Shape=Gear(Role);
+            const float Flame=1.f-FrontierReaction::Smooth(Age/Shape.FlashLife());
             if(auto* Lamp=Light.Get())
             {
                 if(Detail>=2 && Flame>0.f)
                 {
                     Lamp->SetWorldLocation(Origin+Bore*7.);
                     // Keep the operator readable above reflective ice and pale decking.
-                    Lamp->SetIntensity(Flame*(Role==5?36.f:23.f));
+                    Lamp->SetIntensity(Flame*(Role==5?24.f:15.f)*(FirstPerson?.55f:1.f));
                     Lit=true;
                 }
                 else if(Lit){Lamp->SetIntensity(0.f);Lit=false;}
             }
-            if(Flame<=0.f)return;
-            const auto Shape=Gear(Role);
-            const double Height=Flame*Shape.Flash;
-            const double Width=Flame*Shape.Radius*(FirstPerson?.72:1.);
-            Jets.Line(Beam,Origin+Bore*Height,Origin,Width*1.42);
-            const int32 Rays=Mobile?3:4+Detail;
-            const FQuat Angle=Bore.Rotation().Quaternion();
-            for(int32 I=0;I<Rays;++I)
-            {
-                const double A=Roll+I*2.*PI/Rays;
-                const FVector Offset=Angle.GetAxisY()*FMath::Cos(A)+Angle.GetAxisZ()*FMath::Sin(A);
-                const FVector Tip=Origin+Bore*Height*(.42+.09*((3*I)%5))+Offset*Width*(Beam?.74:1.55);
-                Jets.Line(Beam,Tip,Origin+Bore*1.5,Width*.56);
-            }
+            MuzzleBurst(Jets,Shape,Origin,Bore,Flame,Roll,FirstPerson,Mobile?2:3+Detail,Outlet);
         }
         void Ejected(TArray<FTransform>& Instances,const FFrontierFrustum& Camera)
         {

@@ -1,4 +1,5 @@
 #include "FrontierRange.h"
+#include "FrontierDischarge.h"
 #include "FrontierPlayerController.h"
 #include "FrontierScatter.h"
 #include "FrontierAim.h"
@@ -20,6 +21,7 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Kismet/GameplayStatics.h"
 #endif
@@ -236,20 +238,28 @@ bool FFrontierRange::Build(AFrontierPilot& Pilot)
         Light->RegisterComponent();
         Room.Add(Light);
     }
-    FBuild Beam(FVector::ZeroVector,1.);
-    Beam.Box(FVector::ZeroVector,FVector(1,4,4),Ice);
-    Beam.Box(FVector(.31,0,0),FVector(.26,5,5),White);
-    UStaticMesh* Tracer=Beam.Bake(Material);
-    if (!Tracer) return false;
+    // Keep every physical round for time of flight, moving discs and pellet
+    // accounting. Only the optical emitter needs a longitudinal mesh.
     int32 Capacity=1;
     if (Role!=4 && Role!=3)
         for (const auto& W : Choices)
             Capacity=FMath::Max(Capacity,FMath::Clamp(FMath::CeilToInt(W.Reach/(2000.f*W.Interval))+2,8,128));
-    for (int32 I=0;I<Capacity;++I)
+    Pulses.SetNum(Capacity);
+    if(FrontierDischarge::Gear(Role).Ammo==FrontierDischarge::EPayload::Laser)
     {
-        auto* Component=Spawn(Tracer);
+        FBuild Beam(FVector::ZeroVector,1.);
+        Beam.Tube({-.5,0,0},{.5,0,0},.69,.69,Ice,6);
+        UStaticMesh* Optical=Beam.Bake(Material);
+        if(!Optical)return false;
+        auto* Component=Spawn(Optical);
         Component->SetVisibility(false);
-        Pulses.AddDefaulted_GetRef().Visual=Component;
+        if(auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal")))
+        {
+            auto* Tint=UMaterialInstanceDynamic::Create(Signal,Component);
+            Tint->SetVectorParameterValue(TEXT("Color"),FLinearColor(.13f,2.38f,5.1f));
+            Component->SetMaterial(0,Tint);
+        }
+        Pulses[0].Visual=Component;
     }
     return true;
 }
@@ -359,7 +369,7 @@ void FFrontierRange::Reset(AFrontierPilot& Pilot)
     using namespace FrontierRangeRules;
     Full=Profile==3 ? FShield{Zone.HP,Zone.Armor} : Profile>0 ? Guard(Profile,Profile,Map):FShield{};
     for (auto& D:Discs) { D.Shield=Full; D.Until=0; }
-    for (auto& Pulse:Pulses) { Pulse.Left=0; Pulse.Visual->SetVisibility(false); }
+    for (auto& Pulse:Pulses) { Pulse.Left=0; if(auto* Beam=Pulse.Visual.Get())Beam->SetVisibility(false); }
     for (auto& Captured:Contact) Captured=0;
     Hat[0]=Hat[1]=FVector2D::ZeroVector;
     Locked=INDEX_NONE;
@@ -377,7 +387,7 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
     using namespace FrontierBay;
     Pilot.View->SetFieldOfView(FMath::RadiansToDegrees(2.f*FMath::Atan(Aspect*FMath::Tan(FMath::DegreesToRadians(28.5f)))));
     const auto Dir=FRotator(Pitch,Yaw,0).Vector();
-    const bool Laser=Role==4 || Role==3 || Role==5;
+    const bool Instant=Role==4 || Role==3 || Role==5;
     const double Reach=Choices[Weapon].Reach;
     FrontierAim::FSelection Pick(Locked,Pilot.Preferences->AimPriority);
     Locked=INDEX_NONE;
@@ -405,7 +415,7 @@ void FFrontierRange::Place(AFrontierPilot& Pilot,float Aspect,float AutoSeconds,
         if (!bAssist || AutoSeconds<=0 || Delta.Size()-Radius>Reach || !FrontierAim::InCone(Dot,ManualLook)) continue;
         // This isolated bay has no blockers between the bench and lanes.
         // Predict the same finite flight time used by Step, not a hitscan.
-        const auto Point=FrontierAim::Lead(Eye,Laser || !bMoving ? 0. : Role==0 ? 4000. : 2000.,
+        const auto Point=FrontierAim::Lead(Eye,Instant || !bMoving ? 0. : Role==0 ? 4000. : 2000.,
             [&](double Ahead){ return Origin+Position(I,bMoving ? Time+float(Ahead) : 0.f,Role==5); });
         const auto Offset=Point-Eye;
         const double LeadDot=FVector::DotProduct(Dir,Offset.GetSafeNormal());
@@ -429,7 +439,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
     using namespace FrontierBay;
     bManualTrigger=Trigger;
     const auto& Spec=Choices[Weapon];
-    const bool Laser=Role==4 || Role==3 || Role==5;
+    const bool Instant=Role==4 || Role==3 || Role==5;
     const float Speed=Role==0 ? 4000.f:2000.f;
     float PatternDamage[3]={};
     auto RegisterHit=[&](int32 HitIndex,float Power,const FVector& Point)
@@ -449,10 +459,9 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
         double Distance=Length;
         for (int32 I=0;I<3;++I)
         {
-            const double D=Hit(P.At,P.Direction,Distance,Discs[I].Point,Radius+(Laser ? 0.:7.5));
+            const double D=Hit(P.At,P.Direction,Distance,Discs[I].Point,Radius+(Instant ? 0.:7.5));
             if (D>=0) { HitIndex=I; Distance=D; }
         }
-        const FVector From=P.At;
         P.At+=P.Direction*Distance;
         if (HitIndex>=0)
         {
@@ -460,20 +469,26 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
             else RegisterHit(HitIndex,Spec.Power,P.At);
             P.Left=0;
         }
-        const double Long=Laser ? Distance:48.;
-        P.Visual->SetWorldLocationAndRotation(Laser ? (P.At+From)*.5:P.At-P.Direction*24.,P.Direction.Rotation());
-        P.Visual->SetWorldScale3D(FVector(Long,1,1));
-        P.Visual->SetVisibility(Laser || P.Left>0);
+        if(auto* Beam=P.Visual.Get())
+        {
+            // Converge from the bench below the eye rather than filling
+            // the entire reticle with the end cap of a tube.
+            const FVector Nozzle=Eye+FRotator(Pitch,Yaw,0).RotateVector(FVector(53,15,-18));
+            const FVector Ray=P.At-Nozzle;
+            Beam->SetWorldLocationAndRotation((P.At+Nozzle)*.5,Ray.Rotation());
+            Beam->SetWorldScale3D(FVector(Ray.Size(),1,1));
+            Beam->SetVisibility(Distance>60.);
+        }
     };
     for (auto& P:Pulses)
     {
         if (P.Left<=0) continue;
         const float Duration=FMath::Min(Dt,P.Left);
         P.Left-=Duration;
-        if (!Laser) Sweep(P,Speed*Duration);
-        else if (P.Left<=0) P.Visual->SetVisibility(false);
+        if (!Instant) Sweep(P,Speed*Duration);
+        else if (P.Left<=0 && P.Visual.IsValid()) P.Visual->SetVisibility(false);
     }
-    // Match Shoot(): the last shot starts reloading immediately. Tracers
+    // Match Shoot(): the last shot starts reloading immediately. Rounds
     // already in flight still hit and the live player's magazine is untouched.
     if (ReloadLeft>0)
     {
@@ -515,7 +530,7 @@ void FFrontierRange::Step(AFrontierPilot& Pilot,float Dt,bool Trigger)
                 }
             if(Score.Hits>PreviousHits) Score.Hits=PreviousHits+1;
         }
-        else if (Laser)
+        else if (Instant)
         {
             Sweep(P,Spec.Reach);
             P.Left=.044f;
@@ -697,14 +712,18 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
     {
         // The lead point can be ahead of a moving plate. Use the same point
         // as the projectile. A manual override immediately restores the axis.
-        const auto Sight=HUD.Project(AimPoint);
+        const auto Sight=HUD.ProjectScene(AimPoint);
         if (Sight.Z>0 && !Sight.ContainsNaN()) Cross(FVector2D(Sight.X,Sight.Y),Paper,0);
         FrontierReticle::Draw(HUD,AimPoint,Pilot.View->GetRightVector(),Radius,Radius,S,true);
     }
-    else Cross(FVector2D(Mid,H*.5)*S,Paper,0);
+    else
+    {
+        FVector2D Axis;
+        if (HUD.ProjectScene(Eye+FRotator(Pitch,Yaw,0).Vector()*1000.,Axis)) Cross(Axis,Paper,0);
+    }
     if (Time<Feedback)
     {
-        const auto P=HUD.Project(Impact);
+        const auto P=HUD.ProjectScene(Impact);
         if (P.Z>0) Cross(FVector2D(P.X,P.Y),Gold,PI*.25f);
     }
     Button(Mode,bAssist ? TEXT("AUTO"):TEXT("PRO"));
@@ -755,6 +774,9 @@ bool FFrontierRange::VerifyBench(AFrontierPilot& Pilot)
     bool OK=Time>0 && Score.Shots>0 && Score.Hits>0 && Score.Hits<=Score.Shots &&
         Score.Useful>0 && !bRunning && !Room.IsEmpty();
     const int32 Size=Choices[Weapon].Capacity;
+    const auto Payload=FrontierDischarge::ForWeapon(TCHAR_TO_UTF8(*Choices[Weapon].WeaponId),Role);
+    for(int32 I=0;I<Pulses.Num();++I)
+        OK &= Pulses[I].Visual.IsValid()==(I==0 && Payload.Ammo==FrontierDischarge::EPayload::Laser);
     if (Role==5)
     {
         Reset(Pilot);

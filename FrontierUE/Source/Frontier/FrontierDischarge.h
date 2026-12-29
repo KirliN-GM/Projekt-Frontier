@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FrontierArsenal.h"
+#include "FrontierLoadoutRules.h"
 #include "FrontierReaction.h"
 #include <cmath>
 
@@ -7,23 +9,50 @@
 // Everything here runs in centimetres and seconds and never samples gameplay RNG.
 namespace FrontierDischarge
 {
+    // A hit scan is a timing rule, independent of how ammunition looks.
+    // In particular, heavy guns and shotguns are instant but never draw rays.
+    enum class EPayload : unsigned char { Bullet, Buckshot, Rocket, Laser, Plasma };
     struct FProfile
     {
         float Flash, Radius, Length, Width, Peak;
         bool Eject;
+        EPayload Ammo;
+        constexpr bool VisiblePath() const
+        {
+            return Ammo==EPayload::Laser || Ammo==EPayload::Rocket || Ammo==EPayload::Plasma;
+        }
+        constexpr bool Cold() const { return Ammo==EPayload::Laser || Ammo==EPayload::Plasma; }
+        constexpr float FlashLife() const
+        {
+            return Cold()?.067f:Ammo==EPayload::Buckshot?.061f:.044f;
+        }
     };
+
+    constexpr FProfile ForKind(int Kind)
+    {
+        constexpr FProfile Specs[]={
+            {12.f,4.2f,2.4f,1.03f,.34f,true,EPayload::Bullet},    // SMG
+            {21.f,5.8f,5.1f,1.12f,.21f,true,EPayload::Bullet},    // assault rifle
+            {29.f,6.4f,6.7f,1.35f,.18f,true,EPayload::Bullet},    // precision rifle
+            {24.f,10.f,7.1f,2.04f,.25f,true,EPayload::Buckshot},
+            {10.f,3.8f,2.1f,.97f,.21f,true,EPayload::Bullet},     // pistol
+            {25.f,7.6f,5.7f,1.38f,.22f,true,EPayload::Bullet},    // rotating barrels
+            {21.f,9.f,0.f,0.f,.21f,false,EPayload::Rocket},
+            {8.f,3.6f,0.f,0.f,.29f,false,EPayload::Laser},
+            {13.f,7.f,0.f,0.f,.29f,false,EPayload::Plasma}
+        };
+        return Specs[Kind>=0 && Kind<int(sizeof(Specs)/sizeof(Specs[0])) ? Kind:1];
+    }
 
     constexpr FProfile Gear(int Role)
     {
-        constexpr FProfile Specs[]={
-            {38.f,8.f,6.7f,1.35f,.18f,true},  // precision rifle
-            {29.f,7.f,5.1f,1.12f,.21f,true},  // assault rifle
-            {16.f,5.f,2.4f,1.03f,.34f,true},  // SMG
-            {22.f,4.f,0.f,0.f,.29f,false},    // sealed optical cell
-            {34.f,8.f,5.7f,1.38f,.22f,true},  // rotating barrels
-            {45.f,13.f,7.1f,2.04f,.25f,true}  // shotgun
-        };
-        return Specs[Role>=0 && Role<6 ? Role:1];
+        return ForKind(FrontierStash::WeaponKinds[Role>=0 && Role<FrontierStash::RoleCount ? Role:1]);
+    }
+
+    constexpr FProfile ForWeapon(const char* Id,int Role)
+    {
+        const auto* Weapon=FrontierArsenal::Find(Id);
+        return Weapon ? ForKind(Weapon->Kind):Gear(Role);
     }
 
     constexpr int CaseLimit(int Detail,bool Mobile)

@@ -162,6 +162,11 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
         $pending+=@('M_Voyage.uasset','M_VoyageIon.uasset','T_Patina.uasset','T_Quench.uasset')
         $pending+=@(17..21 | ForEach-Object {"T_Voyage$_.uasset"})
     }
+    if ($ExpectedVersionCode -ge 12) {
+        $pending+=@('T_FrontierSeepage.uasset','T_FrontierAbrasion.uasset','M_StationWear.uasset',
+            'M_Vanguard.uasset','M_Lifeline.uasset','M_Relay.uasset','M_Bulwark.uasset','M_Pathfinder.uasset',
+            'M_DeckDetail.uasset','M_DockFloor.uasset','M_Ship.uasset','M_FieldPlate.uasset','M_BreachCeramic.uasset')
+    }
     $pending+=@(2..15 | ForEach-Object { 'Colony{0:00}.bin' -f $_ })
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
     $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })

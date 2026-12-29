@@ -503,7 +503,7 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
         G.Tell-=Dt;
         if (Hidden || Truce>0) { G.Tell=0; G.Cooldown=.95f; return; }
         if (G.Tell>0) return;
-        // The beam stays fixed to the advertised line, so strafing, dodging
+        // The shot stays fixed to the advertised line, so strafing, dodging
         // or reaching cover during the warning avoids the incoming hit.
         const FVector Ray=(G.Aim-Mount).GetSafeNormal();
         const double Along=FVector::DotProduct(Player-Mount,Ray);
@@ -637,9 +637,18 @@ void FFrontierPatrol::Draw(AFrontierPilot& P,FGuard& G,int32 Index,const FFronti
     G.Alert->SetWorldTransform(FTransform(FRotator(0,45,0),FVector(G.Aim.X,G.Aim.Y,
         FrontierRangeRules::DeckHeight(G.Post.Sector,G.Aim.Y)+8.),FVector(1.4,.065,.065)));
     const auto From=GunAt+Face.Vector()*47.*Scale;
-    const double Beam=G.Burst>0 ? .072:.023;
-    G.Track->SetWorldTransform(FTransform((G.Aim-From).Rotation(),(G.Aim+From)*.5,
-        FVector(FVector::Dist(From,G.Aim)*.01,Beam,Beam)));
+    if(G.Tell>0)
+    {
+        // A visible warning gives the player time to move. It ends on fire.
+        G.Track->SetWorldTransform(FTransform((G.Aim-From).Rotation(),(G.Aim+From)*.5,
+            FVector(FVector::Dist(From,G.Aim)*.01,.018,.018)));
+    }
+    else
+    {
+        const double Flare=Scale*FMath::Clamp(double(G.Burst)/.11,0.,1.);
+        G.Track->SetWorldTransform(FTransform(Face,From+Face.Vector()*(8.*Flare),
+            FVector(.16,.055,.055)*Flare));
+    }
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

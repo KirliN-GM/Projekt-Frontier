@@ -1083,7 +1083,14 @@ void FFrontierField::Draw(AFrontierPilot& P,AFrontierHUD& Hud) const
             for (int32 S:{1,-1}) Hud.GroundLine(Tip,Tip-Along*46.+Right*S*32.,Gold,3);
         }
     }
-    for (const auto& Shot:Shots) Hud.GroundLine(Shot.Position,Shot.Position-Shot.Velocity*.065,Red,5);
+    // A dodgeable projectile keeps a compact core at its simulated position.
+    // Do not turn fast rounds into metre-long streaks.
+    for (const auto& Shot:Shots)
+    {
+        const FVector Axis=Shot.Velocity.GetSafeNormal();
+        Hud.GroundLine(Shot.Position,Shot.Position-Axis*11.,Red,6);
+        Hud.GroundLine(Shot.Position,Shot.Position-Axis*5.,FLinearColor(1.f,.82f,.34f),3);
+    }
     for (const auto& A:Agents)
     {
         if (!A.Visible || !A.Action || A.HP<=0) continue;

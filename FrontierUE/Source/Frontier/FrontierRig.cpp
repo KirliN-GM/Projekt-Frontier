@@ -11,6 +11,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/StaticMeshComponent.h"
+#include "FrontierArms.h"
+#include "FrontierLoadoutRules.h"
 #include "FrontierFlight.h"
 #include "Misc/AutomationTest.h"
 #include "FrontierMenuSave.h"
@@ -72,6 +75,69 @@ static FQuat SightRotation(FQuat Carry,const FVector& ToSight,const FVector& Tip
     const auto Toward=ToSight.GetSafeNormal();
     if (From.Dot(Toward)<.72) return Carry; // contact beside or behind the barrel
     return (FQuat::FindBetweenNormals(From,Toward)*Carry).GetNormalized();
+}
+
+// Keep the shooting wrist in the lower right of the 66 degree vertical
+// frustum. The original grip was below its bottom edge, and the shoulder
+// reload swung the butt directly between the camera and both palms.
+static FVector CameraGrip(int32 Role,double Exchange)
+{
+    const FVector Ready=Role==4?FVector(56.,32.,-27.):
+        Role==2?FVector(47.,20.5,-21.5):FVector(47.,24.,-21.7);
+    const FVector Service=Role==4?FVector(67.,23.,-19.):FVector(51.,21.,-18.5);
+    return FMath::Lerp(Ready,Service,Exchange);
+}
+
+static FQuat CameraExchange(int32 Role,const FrontierAvatarMotion::FExchange& Feed)
+{
+    // Expose the feed *side* of the gun and allow the box to descend
+    // towards screen left. The heavy has a horizontal yoke and side feed.
+    if(Role==4) return FRotator(-6.+Feed.Latch,-10.,5.+Feed.Pull*13.).Quaternion();
+    return FRotator(.18*Feed.Rise-1.8*Feed.Pull+2.*Feed.Latch,
+        -11.2-.15*Feed.Sweep,27.+.43*Feed.Cant+3.*Feed.Pull).Quaternion();
+}
+
+static FQuat CameraCarry(int32 Role,const FQuat& Rest,const FrontierAvatarMotion::FExchange& Feed)
+{
+    // Let the butt rest outboard of the shooting wrist rather than covering
+    // the thumb. Keep this twist on the bore axis before solving convergence.
+    const auto Ready=Role==4 ? Rest : Rest*FRotator(0.,0.,12.).Quaternion();
+    return FQuat::Slerp(Ready,CameraExchange(Role,Feed),Feed.Hold);
+}
+
+static FVector CameraBrace(int32 Role,int32 Clip,const FrontierAvatarMotion::FExchange& Feed)
+{
+    // A separate rail socket comes forward when a drum occupies the mag
+    // well. At full grasp retain the exact animated magazine pivot.
+    const FVector Offset=Role==4?FVector::ZeroVector:
+        FVector((Role==2?1.8:1.2)+(Clip==2?2.75:0.),-2.6,.95);
+    return FVector(Feed.HandX,Feed.HandY,Feed.HandZ)+Offset*(1.-Feed.Grasp);
+}
+
+static void CameraHands(FTransform* Pose,const FQuat& Eyes,int32 Role,int32 Clip,
+    const FrontierAvatarMotion::FExchange& Feed,double Pressure)
+{
+    const auto& Weapon=Pose[Gun];
+    const bool Rotary=Role==4;
+    const auto HandFrame=Rotary?FRotator(0.,0.,-90.).Quaternion():FQuat::Identity;
+    Pose[TriggerPalm]=FTransform(HandFrame,FVector::ZeroVector)*Weapon;
+    // The trigger finger curls from the receiver to the trigger on a shot,
+    // then straightens outside its guard during the exchange.
+    const double Press=Pressure*(1.-Feed.Hold);
+    Pose[FingerTrigger]=FTransform(FRotator(6.-5.*Press,-32.-12.*Press+28.*Feed.Hold,0.),
+        FVector(1.05,5.55,3.37))*Pose[TriggerPalm];
+    const auto& Right=Pose[TriggerPalm];
+    const FVector Socket=Right.TransformPosition(FVector(-5.3,4.14,-1.86));
+    const FVector Back=Eyes.RotateVector(Rotary?FVector(-.76,.98,-.99):FVector(-.62,1.,-.76)).GetSafeNormal();
+    const FQuat Roll=FRotationMatrix::MakeFromZX(Back,Right.GetUnitAxis(EAxis::Y)).ToQuat();
+    Pose[TriggerCuff]=FTransform(Roll,Socket);
+
+    // Keep the support fingertips and glove together even on the first frame
+    // of recoil. The support arm leads out on the opposite side of the screen.
+    const FQuat Wrist=Weapon.GetRotation()*WristTurn(Feed);
+    const FVector Out=Eyes.RotateVector(Rotary?FVector(-.74,-.59,-.76):FVector(-.65,-.88,-.73)).GetSafeNormal();
+    const FQuat Cuff=(FQuat::FindBetweenNormals(Wrist.GetAxisZ(),Out)*Wrist).GetNormalized();
+    Pose[Sleeve]=FTransform(Cuff,Weapon.TransformPosition(CameraBrace(Role,Clip,Feed))+Out*7.4);
 }
 
 void ReachGun(FTransform* Pose,const FQuat& Aim,FVector Desired,bool Titan,const FrontierAvatarMotion::FExchange& Feed)
@@ -441,14 +507,12 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         // Keep the gun in camera space through vertical aim, including the
         // automatic wall fallback. Tilt during reload is a rotation at the grip.
         const FQuat Eyes=Pilot.View->GetRelativeRotation().Quaternion();
-        // The tall Cyclone receiver used to cover the crosshair. This offset
-        // changes only the first-person rig, never the physical muzzle or aim.
-        const FVector Grip=ClassId==4?FVector(50.,45.,-31.):FVector(41.,21.,-29.);
-        const FVector Pocket=ClassId==4?FVector(61.,18.6,-5.6):FVector(51.4,8.3,-11.5);
-        const FVector Hold=FMath::Lerp(Grip,Pocket,Feed.Hold)+FVector(-2.2*Kick+.64*Settle,Drive*Swing,.6*Breath)+Displace*.55;
+        const FVector Hold=CameraGrip(ClassId,Feed.Hold)+
+            FVector(-2.2*Kick+.64*Settle,Drive*Swing,.6*Breath)+Displace*.55;
         // Keep solving the hidden hierarchy so switching view never reveals stale arms.
         const auto HeldAt=FVector(0,0,169)+Eyes.RotateVector(Hold);
-        const auto HeldAim=Sighted ? SightRotation(Eyes*Aim,Sight-HeldAt,BarrelTip) : Eyes*Aim;
+        const auto Service=CameraCarry(ClassId,Rest,Feed);
+        const auto HeldAim=Sighted ? SightRotation(Eyes*Service,Sight-HeldAt,BarrelTip) : Eyes*Service;
         ReachGun(Pose,HeldAim,HeldAt,Wide,Feed);
         Pose[Gun]=FTransform(HeldAim,HeldAt);
     }
@@ -480,12 +544,11 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         }
     }
     else bDropActive=false;
-    const FQuat Wrist=WristTurn(Feed);
-    const FVector CuffDirection=Pose[Gun].GetRotation().UnrotateVector(
-        Pilot.View->GetRelativeRotation().RotateVector(FVector(-.78,ClassId==4?-.24:-.48,-.94).GetSafeNormal()));
-    const FQuat Cuff=FQuat::FindBetweenNormals(Wrist.GetAxisZ(),CuffDirection)*Wrist;
-    const FVector Hand=FVector(Feed.HandX,Feed.HandY,Feed.HandZ)+Cuff.GetAxisZ()*7.4;
-    Pose[Sleeve]=FTransform(Cuff,Hand)*Pose[Gun];
+    const double TriggerPull=1.-FrontierAvatarMotion::Ramp(Age,.015,.122);
+    if(FirstPerson)
+        CameraHands(Pose,Pilot.View->GetRelativeRotation().Quaternion(),ClassId,FeedShape,Feed,TriggerPull);
+    else
+        Pose[Sleeve]=Pose[TriggerPalm]=Pose[TriggerCuff]=FTransform::Identity;
     if(FirstPerson && Gesture.Offhand>0.)
     {
         const FQuat Eyes=Pilot.View->GetRelativeRotation().Quaternion();
@@ -499,7 +562,6 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     if(FirstPerson || Hands)
     {
         const double Open=FMath::Max(Feed.Thumb,Gesture.Curl)+.35*Act.Vest+.84*Fall.Hand;
-        const double TriggerPull=1.-FrontierAvatarMotion::Ramp(Age,.015,.122);
         Articulate(Pose,Pose[FirstPerson?Sleeve:WristL],Open,TriggerPull,bFoldingTips,Hands && !FirstPerson);
     }
 #if WITH_DEV_AUTOMATION_TESTS
@@ -509,6 +571,14 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         const FVector Centre=GripPose.TransformPosition(FVector(0,0,-7.4));
         const double Gap=FVector::Distance(Centre,Pose[Magazine].GetLocation());
         bool Valid=FMath::IsFinite(Gap) && (Feed.Grasp<1. || Gap<.05);
+        if(FirstPerson && !Pilot.PilotGear->PilotMotion.Dodging())
+        {
+            Valid&=Pose[TriggerPalm].GetLocation().Equals(Pose[Gun].GetLocation(),.01);
+            Valid&=FVector::Dist(Centre,Pose[TriggerPalm].GetLocation())>8.;
+            for(int32 Key:{int32(Sleeve),int32(TriggerPalm),int32(TriggerCuff),int32(FingerTrigger)})
+                Valid&=Layers.ContainsByPredicate([Key](const FLayer& L)
+                    { return L.Joint==Key && L.Piece.IsValid() && L.Piece->IsVisible(); });
+        }
         for(int32 I=0;I<FingerIndex;++I)
             Valid&=!Pose[I].ContainsNaN() && Pose[I].GetRotation().IsNormalized();
         if(FirstPerson || Hands)
@@ -563,6 +633,55 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierCameraGloveTest,"Frontier.Data.FirstPersonGrips",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
+bool FFrontierCameraGloveTest::RunTest(const FString&)
+{
+    using namespace FrontierRig;
+    int32 Models=0;
+    for(int32 Role=0;Role<FrontierStash::RoleCount;++Role)
+    for(const auto& Design:FrontierArsenal::Designs)
+    {
+        if(Design.Kind!=FrontierStash::WeaponKinds[Role]) continue;
+        const auto Shape=FrontierArms::PatternFor(Design.Kind,Design.Style);
+        ++Models;
+        for(double Pitch:{-25.,0.,30.})
+        for(int32 Step=-1;Step<=100;++Step)
+        {
+            const auto Eyes=FRotator(Pitch,0.,0.).Quaternion();
+            const bool Firing=Step<0;
+            const double Balance=FMath::Clamp((Shape.length-51.)*.108,-1.7,1.7);
+            const auto Feed=FrontierAvatarMotion::Reload(Role,Role==3,.01*Step,Balance,Shape.clip);
+            const FVector Handle=CameraGrip(Role,Feed.Hold)-FVector(Firing?3.:0.,0,0);
+            const FVector Tip(Shape.length,0.,Role==4?-18.:10.7);
+            const auto Service=CameraCarry(Role,FQuat::Identity,Feed);
+            const auto Attitude=Firing?SightRotation(Service,FVector(770.,0,0)-Handle,Tip):Service;
+            FTransform Joints[Count];
+            Joints[Gun]=FTransform(Eyes*Attitude,Eyes.RotateVector(Handle));
+            CameraHands(Joints,Eyes,Role,Shape.clip,Feed,Firing?1.:0.);
+            const FVector Right=Joints[TriggerPalm].GetLocation();
+            const FVector Left=Joints[Sleeve].TransformPosition(FVector(0,0,-7.4));
+            const FVector Grip=Eyes.UnrotateVector(Right);
+            bool Valid=Grip.Equals(Handle,.001) && FMath::Abs(Grip.Z)<.64*Grip.X &&
+                FVector::Dist(Left,Right)>(Feed.Grasp<.001?12.:8.);
+            if(Feed.Grasp>=1.)
+                Valid&=Left.Equals(Joints[Gun].TransformPosition(FVector(Feed.X,Feed.Y,Feed.Z)),.001);
+            const auto RightJoint=Joints[TriggerPalm].TransformPosition(FVector(-5.3,4.14,-1.86));
+            Valid&=Joints[TriggerCuff].GetLocation().Equals(RightJoint,.001);
+            Valid&=Eyes.UnrotateVector(Joints[TriggerCuff].GetUnitAxis(EAxis::Z)).Y>.4;
+            Valid&=Eyes.UnrotateVector(Joints[Sleeve].GetUnitAxis(EAxis::Z)).Y<-.4;
+            if(!Valid)
+            {
+                AddError(FString::Printf(TEXT("Misaligned grips %s step=%d pitch=%.1f gap=%.2f"),
+                    ANSI_TO_TCHAR(Design.Id),Step,Pitch,FVector::Dist(Left,Right)));
+                return false;
+            }
+        }
+    }
+    TestTrue(TEXT("Playable models tested"),Models>=60);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierSightTest,"Frontier.Data.SightLine",
     EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
 bool FFrontierSightTest::RunTest(const FString&)

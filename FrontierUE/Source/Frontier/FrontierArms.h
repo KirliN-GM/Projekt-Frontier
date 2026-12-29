@@ -36,6 +36,12 @@ constexpr Color Iron=0x394550, Gunmetal=0x222C38, Seal=0x121A24, Black=0x090F18,
 constexpr Color Tier[]={0xDCE3E8,0x78E68E,0x6CBAFF,0xD49AFF,0xFFC352,0xFF717F};
 constexpr Color Paint[]={0xAEB8C7,0x2AC7D2,0xFA6E26,0xA8C354,0xA16EE0,0xEECF6E};
 constexpr double Circle=6.283185307179586;
+// In the rotating joint's local frame, shared by the mesh and the firing FX.
+inline Point RotorPort(int index,int count)
+{
+    const double angle=index*Circle/count;
+    return {0.,9.09*std::sin(angle),9.09*std::cos(angle)};
+}
 // Campaign.json mount numbers. Keep modules on the same buffers as the
 // corresponding moving part so a full loadout adds no rendering sections.
 struct Accessory
@@ -805,8 +811,8 @@ struct Sculpt:Surface
         const double r=p.front<=4?4.12:3.53;
         for(int j=0;j<p.front;++j)
         {
-            const double a=j*Circle/p.front;
-            double y=9.09*std::sin(a),z=-18+9.09*std::cos(a);
+            const auto port=RotorPort(j,p.front);
+            double y=port.y,z=-18+port.z;
             ring(29,tip-3,z,r,Gunmetal,0,y);
             ring(29.3,36,z,r+.49,Iron,0,y);
             ring(36,37.22,z,r+.31,f.mark,0,y);

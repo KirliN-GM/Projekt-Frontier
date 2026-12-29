@@ -278,6 +278,15 @@ void AFrontierPilot::PresentCompanion(FCrewSeat& Seat,const FVector& Previous,fl
             0.f,true,false,Seat.Role>=4,Loading);
         if(Seat.Rig.ClassId!=INDEX_NONE)
             Seat.Rig.Solve(*this,Seat.Gait,Seconds,Seat.Age,0,0,Seat.Age*900,Loading,false,false);
+        // Linked pilots provide their own fire events. Local companions emit
+        // once per trigger here, after the rig has positioned the muzzle.
+        if(Fired && !Link.IsValid() && Seat.HP>0)
+        {
+            const FVector Nozzle=Seat.Rig.ClassId!=INDEX_NONE ?
+                Actor->GetActorTransform().TransformPosition(Seat.Rig.Muzzle):
+                Seat.At+Facing.Vector()*75.+FVector(0,0,120);
+            Shared->WorldFx.LinkTrace(Nozzle,Seat.End,Seat.Role);
+        }
     }
 }
 

@@ -21,7 +21,7 @@ namespace FrontierRig
         Pelvis, Spine, Head,
         ThighL, KneeL, AnkleL, ShoulderL, ElbowL, WristL, CoatL, HemL,
         ThighR, KneeR, AnkleR, ShoulderR, ElbowR, WristR, CoatR, HemR,
-        Gun, Rotor, Magazine, Spent, Sleeve,
+        Gun, Rotor, Magazine, Spent, Sleeve, TriggerPalm, TriggerCuff,
         FingerIndex, FingerMiddle, FingerRing, FingerLittle, FingerThumb,
         TipIndex, TipMiddle, TipRing, TipLittle, FingerTrigger, Count
     };

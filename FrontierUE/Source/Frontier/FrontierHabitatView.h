@@ -50,6 +50,10 @@ namespace FrontierHabitat
     {
         if(FrontierMissions::Voyage(Level))
             return LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Voyage.M_Voyage"));
+        // The station shader reads the material code in vertex alpha on both renderers.
+        // Never weather operator gear with world coordinates, it follows the skeleton.
+        if(auto* Station=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_StationWear.M_StationWear")))
+            return Station;
         if(FrontierMobile::Enabled())return Basic;
         auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy"));
         return Metal?Metal:Basic;

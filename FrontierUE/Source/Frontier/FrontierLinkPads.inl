@@ -100,7 +100,6 @@ void FFrontierLink::DrawPads(AFrontierHUD& HUD,AFrontierPilot& P)
         FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("+  ×%d"),int32(View.Route.Kits[Self])),At,104*S,26*S,Aqua,.5f);
     }
     FVector2D Aim;
-    if(const APlayerController* PC=Cast<APlayerController>(P.GetController()))
-        if(PC->ProjectWorldLocationToScreen(R.At()+FRotator(0,CurrentYaw,0).Vector()*310.+FVector(0,0,90),Aim))
-            Ring(Aim,8*S,Light,2);
+    if(HUD.ProjectScene(R.At()+FRotator(0,CurrentYaw,0).Vector()*310.+FVector(0,0,90),Aim))
+        Ring(Aim,8*S,Light,2);
 }
