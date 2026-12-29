@@ -261,7 +261,7 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Saved->PilotVoice=FrontierPilotVoice::Voices;
     TestFalse(TEXT("Reject invalid pilot voice"),Saved->WriteSlot(Slot));
     Saved->PilotVoice=1;
-    Saved->Map = 17;
+    Saved->Map = FrontierMissions::Last+1;
     TestFalse(TEXT("Reject unplayable map"), Saved->WriteSlot(Slot));
     Saved->Map = 16;
     TestFalse(TEXT("Reject a new retired landing"), Saved->WriteSlot(Slot));
@@ -270,6 +270,15 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     TestTrue(TEXT("Keep the old pilot, settings and nick"),Migrated->Map==15 &&
         Migrated->Role==Saved->Role && Migrated->Nick==Saved->Nick && Migrated->StickRY==Saved->StickRY);
     TestTrue(TEXT("Allow a normal write after migration"),Migrated->WriteSlot(Slot));
+    for (int32 Destination=17;Destination<=FrontierMissions::Last;++Destination)
+    {
+        Migrated->Map=Destination;
+        TestTrue(TEXT("Allow a new landing after migrating a legacy pilot"),Migrated->WriteSlot(Slot));
+        Migrated=UFrontierMenuSave::ReadSlot(Slot);
+        TestTrue(TEXT("Round-trip the sparse map ID without resetting preferences"),
+            Migrated->Map==Destination && Migrated->Role==Saved->Role &&
+            Migrated->Nick==Saved->Nick && Migrated->StickRY==Saved->StickRY);
+    }
     Migrated->Nick=TEXT("Vega_01");
     TestTrue(TEXT("Simulate legacy callsign"),UGameplayStatics::SaveGameToSlot(Migrated,Slot,0));
     auto* Legacy=UFrontierMenuSave::ReadSlot(Slot);

@@ -7,9 +7,9 @@ const assert = require('node:assert/strict');
 
 const root = path.resolve(process.argv[2] || path.join(__dirname, '../Saved/WindowsQA/Coop'));
 const seats = Number(process.argv[3] ?? 3);
-const maps = process.argv[4] ? process.argv[4].split(',').map(Number) : Array.from({length:15}, (_,i)=>i+1);
+const maps = process.argv[4] ? process.argv[4].split(',').map(Number) : Array.from({length:21}, (_,i)=>i+1).filter(id=>id!==16);
 assert([0,1,2,3].includes(seats));
-assert(maps.length && maps.every(m=>Number.isInteger(m)&&m>=1&&m<=15) && new Set(maps).size===maps.length);
+assert(maps.length && maps.every(m=>Number.isInteger(m)&&m>=1&&m<=21&&m!==16) && new Set(maps).size===maps.length);
 
 function read(file, map) {
     const b = fs.readFileSync(file);

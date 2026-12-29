@@ -1,4 +1,5 @@
 #include "FrontierWorld.h"
+#include "FrontierMissions.h"
 #include "FrontierIdentity.h"
 #include "FrontierCareer.h"
 #include "FrontierWorldRules.h"
@@ -38,7 +39,7 @@ namespace FrontierWeather
     static constexpr int32 LinkSlots=64;
     static_assert([]() constexpr
     {
-        int32 Counts[17]={};
+        int32 Counts[FrontierMissions::Last+1]={};
         for(const auto& Site:Sites)
         {
             if(Site.Map<1 || Site.Map>=int32(UE_ARRAY_COUNT(Counts)))return false;
@@ -443,7 +444,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
     if(!WithView && S.Map==1)FrontierHabitat::InstallShields(*Site,1);
     else if(S.Map==1)FrontierHabitat::Build(*Site,1,5,{});
 #if WITH_DEV_AUTOMATION_TESTS
-    if(P.bCheckRun && S.Map<=15) FFrontierColony::VerifyTraversal(P,S.Map);
+    if(P.bCheckRun && FrontierMissions::Playable(S.Map)) FFrontierColony::VerifyTraversal(P,S.Map);
 #endif
     UStaticMesh* Library[5]={};
     for(const FSite& Entry:Sites)
@@ -1160,7 +1161,7 @@ void FFrontierWorld::AdvanceEffects(AFrontierPilot& P,float Seconds,int32 Before
         P.PlayCue(TEXT("Warning"));
         S.AlarmAt=C.Time+2.55f;
     }
-    if(S.Map>=2 && S.Map<=15)SetMotor(*P.GetWorld(),C.Motor);
+    if(S.Map>=2 && FrontierMissions::Playable(S.Map))SetMotor(*P.GetWorld(),C.Motor);
     if(Previous>0 && C.Deadline<=0)
     {
         if(C.Won)Say(En?TEXT("Bounty complete   +6 supplies"):TEXT("Zlecenie wykonane   +6 materiałów"));

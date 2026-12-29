@@ -1,4 +1,5 @@
 #include "FrontierVitals.h"
+#include "FrontierMissions.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierCareer.h"
 #include "FrontierColony.h"
@@ -40,7 +41,7 @@ bool FFrontierVitalsTest::RunTest(const FString&)
     TestTrue(TEXT("Lock > hit > alert > idle"),V::Priority(true,false,9,500)>V::Priority(false,true,0,20) &&
         V::Priority(false,false,2,500)>V::Priority(false,true,5,50) && !V::Priority(false,false,3,200));
     int32 Pools=0,Count[CatalogCount]={};
-    for(int32 Map=2;Map<=15;++Map)
+    for(int32 Map=2;Map<=FrontierMissions::Last;++Map) if(FrontierMissions::Playable(Map))
     {
         FPopulation Roster(Map);
         int32 Ordinal[26]={},K=0;
@@ -58,7 +59,7 @@ bool FFrontierVitalsTest::RunTest(const FString&)
         {
             const auto& T=Levels[BaseId(Id)][Map-1];
             const auto& Row=FrontierCodex::Records[Id];
-            if(!TestTrue(TEXT("Journal matches combat data"),FMath::Abs(Row.HP[Map-1]-(T.Integrity-T.Armor))<.51f &&
+            if(Map<=15 && !TestTrue(TEXT("Journal matches combat data"),FMath::Abs(Row.HP[Map-1]-(T.Integrity-T.Armor))<.51f &&
                 FMath::Abs(Row.Armor[Map-1]-T.Armor)<.51f)) return false;
             for(int32 Size:{0,2,3}) for(bool Leader:{false,true})
             {

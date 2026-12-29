@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {build, validate, read, assets, output} = require('./MigrateData.cjs');
+const {build, buildText, validate, read, assets, output} = require('./MigrateData.cjs');
 const data = JSON.parse(read(output));
 
 // Changes in fixtures stay in memory, even when running from the Unity checkout.
@@ -16,16 +16,16 @@ function changed(file, before, after) {
 }
 
 test('rebuilding from Unity and native designs produces the checked-in JSON byte for byte', () => {
-    assert.equal(JSON.stringify(build(), null, 2) + '\n', read(output));
+    assert.equal(buildText(),read(output));
 });
 
 test('maps, localized objectives and unclaimed rewards', () => {
     const {maps} = data;
-    assert.equal(maps.reduce((n,m) => n + m.sectors,0),154);
-    assert.equal(maps.flatMap(m => m.sideMissions).length,48);
-    assert.equal(maps.flatMap(m => m.sideMissions.flatMap(s => s.actions)).length,79);
+    assert.equal(maps.reduce((n,m) => n + m.sectors,0),214);
+    assert.equal(maps.flatMap(m => m.sideMissions).length,63);
+    assert.equal(maps.flatMap(m => m.sideMissions.flatMap(s => s.actions)).length,109);
     assert.equal(maps[1].sideMissions[maps[1].initialSideMission].nameEN,'Escort the canyon convoy');
-    const m = maps.at(-1);
+    const m = maps[15];
     assert.deepEqual([m.namePL,m.nameEN,m.bossPL,m.bossEN], ['Czerwony Arsenał','Red Arsenal','Komendant','Commandant']);
     assert.equal(m.sectorNames.at(-1).namePL,'Plac konwoju');
     assert.equal(m.sideMissions[2].actions[1].seconds,9);
@@ -33,6 +33,15 @@ test('maps, localized objectives and unclaimed rewards', () => {
     assert.deepEqual(m.bridgeSectors,[2,4,6,9,11]);
     assert.deepEqual(maps[11].bridgeSectors,[1,2,3,4,5,6,7,9,10,11]);
     assert.equal(data.gantry.rise,4.5);
+    assert.deepEqual(maps.slice(16).map(row=>row.id),[17,18,19,20,21]);
+    for(const route of maps.slice(16)){
+        assert.deepEqual(route.bridgeSectors,[2,5,8,11]);
+        assert.equal(route.sectors,12);
+        assert.equal(route.objectives.length,14);
+        assert.equal(route.objectives.filter(task=>task.onDeck).length,4);
+        assert.equal(route.indoor,route.id!==17);
+        assert(route.sideMissions.every(s=>s.requestPL&&s.requestEN&&s.reply?.namePL&&s.reply?.nameEN));
+    }
 });
 
 test('starting class stats agree with the historical balance simulation', () => {
@@ -59,23 +68,23 @@ test('native Breacher keeps slot 5 and unlocks all imported shotguns', () => {
 
 test('boss checks from FoeCatalog include unscaled armor and both phase openers', () => {
     const {maps,enemies} = data;
-    assert.deepEqual(maps.slice(10).map(m => [m.hp,m.armor]), [
+    assert.deepEqual(maps.slice(10,16).map(m => [m.hp,m.armor]), [
         [49000,28000],[52360,31270],[55720,34710],[59080,38320],[62440,42100],[65800,46060]
     ]);
     assert.deepEqual([maps[0].hp,maps[0].armor],[15400,4840]);
     assert.deepEqual([maps[2].press.hp,maps[2].press.armor],[5800,2900]);
     const allMoves = [...enemies.flatMap(e => e.attacks), ...maps.flatMap(m => m.attacks.concat(m.specials)),
         ...maps[2].press.attacks];
-    assert.equal(allMoves.length,142);
+    assert.equal(allMoves.length,172);
     for (const map of maps) {
         const {hp,armor} = enemies[map.bossId].stats[map.id-1];
         assert.deepEqual([map.hp,map.armor],[hp,armor]);
         assert.equal(map.specials[0].cells,map.specials[1].echoCells);
         for (const move of map.specials) assert.match(move.cells,/^[1-4]*5[6-9]*$/);
     }
-    assert.equal(maps.at(-1).attacks[1].pattern,'Battery');
-    assert.equal(maps.at(-1).attacks[0].interval,.075);
-    assert.equal(maps.at(-1).attacks[2].speed,Number((18.6/.89).toFixed(7)));
+    assert.equal(maps[15].attacks[1].pattern,'Battery');
+    assert.equal(maps[15].attacks[0].interval,.075);
+    assert.equal(maps[15].attacks[2].speed,Number((18.6/.89).toFixed(7)));
 });
 
 test('the chest roll is separate from item rolls, tier gates and materials', () => {
@@ -140,8 +149,8 @@ test('Arsenal geometry, mission targets and campaign sectors share one coordinat
 
 test('mission routes and localized handovers match FieldJobs', () => {
     const {maps}=data;
-    assert.equal(maps.flatMap(m=>m.objectives).length,107);
-    assert.equal(maps.flatMap(m=>m.sideMissions.filter(s=>s.reply)).length,39);
+    assert.equal(maps.flatMap(m=>m.objectives).length,177);
+    assert.equal(maps.flatMap(m=>m.sideMissions.filter(s=>s.reply)).length,54);
     assert.equal(maps[15].contact.name,'Borys');
     assert.equal(maps[15].contact.nameEN,'Arsenal quartermaster');
     assert.match(maps[15].sideMissions[0].reply.nameEN,/medical shipment/);
@@ -158,6 +167,11 @@ test('mission routes and localized handovers match FieldJobs', () => {
 test('reject relinked IDs, unknown materials and incomplete routes', () => {
     for(const mutate of [
         d=>d.maps[0].bossId=2,
+        d=>d.maps[16].sideMissions[2].reply.namePL='',
+        d=>d.maps[17].specials[1].echoCells='13579',
+        d=>d.maps[18].objectives.pop(),
+        d=>d.maps[19].specials[1].cells=d.maps[0].specials[1].cells,
+        d=>d.maps[20].specials[1].cells='2458',
         d=>d.maps[15].objectives[0].id=1,
         d=>d.maps[15].objectives[0].kind='Unknown',
         d=>d.maps[2].sideMissions[1].id=2,

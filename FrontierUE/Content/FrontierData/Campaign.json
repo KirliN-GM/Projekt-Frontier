@@ -5182,6 +5182,2136 @@
         "namePL": "Kwatermistrz arsenału",
         "nameEN": "Arsenal quartermaster"
       }
+    },
+    {
+      "id": 17,
+      "namePL": "Przystań Kobalt",
+      "nameEN": "Cobalt Dock",
+      "descriptionPL": "Terminal paliwowy przy nadbrzeżu",
+      "descriptionEN": "Waterfront fuel terminal",
+      "accentRGBA": [
+        255,
+        136,
+        70,
+        255
+      ],
+      "indoor": false,
+      "bossId": 20,
+      "bossPL": "Nadzorca Nabrzeża",
+      "bossEN": "Harbourmaster",
+      "hp": 69160,
+      "armor": 50192,
+      "sectors": 12,
+      "sectorNames": [
+        {
+          "id": 1,
+          "namePL": "Pomost dostaw",
+          "nameEN": "Receiving dock"
+        },
+        {
+          "id": 2,
+          "namePL": "Wieża kontroli",
+          "nameEN": "Control tower"
+        },
+        {
+          "id": 3,
+          "namePL": "Sortownia paliwa",
+          "nameEN": "Fuel separator"
+        },
+        {
+          "id": 4,
+          "namePL": "Cysterna Alfa",
+          "nameEN": "Alpha tanker"
+        },
+        {
+          "id": 5,
+          "namePL": "Nastawnia",
+          "nameEN": "Switch house"
+        },
+        {
+          "id": 6,
+          "namePL": "Rurociąg",
+          "nameEN": "Transfer line"
+        },
+        {
+          "id": 7,
+          "namePL": "Zbiorniki rezerwowe",
+          "nameEN": "Reserve tanks"
+        },
+        {
+          "id": 8,
+          "namePL": "Przekaźnik K-8",
+          "nameEN": "Relay K-8"
+        },
+        {
+          "id": 9,
+          "namePL": "Myjnia filtrów",
+          "nameEN": "Filter wash"
+        },
+        {
+          "id": 10,
+          "namePL": "Przepompownia",
+          "nameEN": "Pump station"
+        },
+        {
+          "id": 11,
+          "namePL": "Estakada Kobaltu",
+          "nameEN": "Cobalt overpass"
+        },
+        {
+          "id": 12,
+          "namePL": "Płyta załadunkowa",
+          "nameEN": "Freight apron"
+        }
+      ],
+      "bridgeSectors": [
+        2,
+        5,
+        8,
+        11
+      ],
+      "missionPL": "Odłącz skażoną magistralę",
+      "missionEN": "Disconnect the tainted fuel line",
+      "mainXP": 210,
+      "mainCredits": 500,
+      "sideXP": 110,
+      "sideCredits": 300,
+      "killXP": 4460,
+      "bossXP": 669,
+      "initialSideMission": 0,
+      "sideMissions": [
+        {
+          "id": 0,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Zwolnij rygiel",
+              "nameEN": "Release the latch"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Oczyść filtr",
+              "nameEN": "Purge the filter"
+            }
+          ],
+          "namePL": "Odblokuj śluzę ratunkową",
+          "nameEN": "Free the rescue hatch",
+          "requestPL": "Pod śluzą są ludzie. Zwalniam ci blokadę zaworu.",
+          "requestEN": "People are trapped below the hatch. I am unlocking the valve.",
+          "reply": {
+            "namePL": "Śluza otwarta. Widzę ich światła.",
+            "nameEN": "The hatch is open. I see their lights."
+          }
+        },
+        {
+          "id": 1,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Otwórz syfon",
+              "nameEN": "Open the trap"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Odczytaj filtr",
+              "nameEN": "Read the filter"
+            }
+          ],
+          "namePL": "Sprawdź odpływ",
+          "nameEN": "Test the drain",
+          "requestPL": "Paliwo wraca do pomp. Otwórz syfon i sprawdź, co zatrzymał filtr.",
+          "requestEN": "Fuel is backing up into the pumps. Open the trap and check the filter.",
+          "reply": {
+            "namePL": "To osad z cysterny. Odcinam ten przewód.",
+            "nameEN": "Tanker residue. I’m isolating that line."
+          }
+        },
+        {
+          "id": 2,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Przekieruj dopływ",
+              "nameEN": "Divert the flow"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Wymień wkład",
+              "nameEN": "Swap the cartridge"
+            }
+          ],
+          "namePL": "Uratuj rezerwę",
+          "nameEN": "Save the reserves",
+          "requestPL": "Maszyny ratunkowe jadą na rezerwie. Zmień dopływ, zanim wymienisz wkład.",
+          "requestEN": "The rescue vehicles are running on reserves. Divert the flow before you swap the cartridge.",
+          "reply": {
+            "namePL": "Ciśnienie rośnie. Starczy na drogę do kwater.",
+            "nameEN": "Pressure is rising. We have enough fuel to reach the quarters."
+          }
+        }
+      ],
+      "attacks": [
+        {
+          "kind": "Shot",
+          "namePL": "Odłamki wtrysku",
+          "nameEN": "Injector shards",
+          "reach": 32,
+          "width": 9.5,
+          "count": 5,
+          "delay": 1.03,
+          "power": 14,
+          "speed": 47,
+          "interval": 0.116,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Blast",
+          "namePL": "Zapłon oparów",
+          "nameEN": "Vapour ignition",
+          "reach": 35,
+          "width": 1.87,
+          "count": 1,
+          "delay": 1.515,
+          "power": 24,
+          "speed": 0,
+          "interval": 0.51,
+          "pattern": "Lockdown"
+        },
+        {
+          "kind": "Nova",
+          "namePL": "Zrzut ciśnienia",
+          "nameEN": "Pressure dump",
+          "reach": 8.84,
+          "width": 2.91,
+          "count": 3,
+          "delay": 1.42,
+          "power": 12,
+          "speed": 0,
+          "interval": 0.42,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Cut",
+          "namePL": "Hak dźwigu",
+          "nameEN": "Crane hook",
+          "reach": 5.86,
+          "width": 83,
+          "count": 2,
+          "delay": 0.87,
+          "power": 16,
+          "speed": 0,
+          "interval": 0.235,
+          "pattern": "Disc"
+        }
+      ],
+      "specials": [
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Rozlewisko",
+          "nameEN": "Fuel spill",
+          "cells": "134578",
+          "width": 1.72,
+          "count": 1,
+          "power": 19
+        },
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Drugi zapłon",
+          "nameEN": "Reflash",
+          "cells": "135679",
+          "echoCells": "134578",
+          "width": 1.85,
+          "count": 2,
+          "power": 12
+        }
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Zbadaj osad z filtra",
+          "nameEN": "Scan the filter residue",
+          "depth": 14,
+          "lateral": 5.9,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Sprawdź numer dostawy",
+          "nameEN": "Check the shipment ID",
+          "depth": 44,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Console",
+          "namePL": "Otwórz zawór na pomoście",
+          "nameEN": "Release the bridge valve",
+          "depth": 74,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Valve",
+          "namePL": "Odłącz przewód do kwater",
+          "nameEN": "Isolate the quarters line",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Case",
+          "namePL": "Zabezpiecz próbkę paliwa",
+          "nameEN": "Secure a fuel sample",
+          "depth": 141,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Console",
+          "namePL": "Sprawdź ciśnienie cysterny",
+          "nameEN": "Read the tanker pressure",
+          "depth": 193,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Generator",
+          "namePL": "Włącz pompy z galerii",
+          "nameEN": "Start the pumps upstairs",
+          "depth": 225,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Wyślij próbkę do Miry",
+          "nameEN": "Send the sample to Mira",
+          "depth": 292,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Cell",
+          "namePL": "Wyjmij ogniwo zapłonowe",
+          "nameEN": "Remove the ignition cell",
+          "depth": 343,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "Generator",
+          "namePL": "Osłoń rozruch awaryjny",
+          "nameEN": "Protect backup startup",
+          "depth": 376,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 10,
+          "kind": "Archive",
+          "namePL": "Odczytaj zapis skażenia",
+          "nameEN": "Read the contamination log",
+          "depth": 442,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 11,
+          "kind": "Valve",
+          "namePL": "Zamknij ostatnią pompę",
+          "nameEN": "Shut down the last pump",
+          "depth": 493,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 12,
+          "kind": "CommandKey",
+          "namePL": "Zabierz klucz z estakady",
+          "nameEN": "Take the overpass key",
+          "depth": 525,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 13,
+          "kind": "Beacon",
+          "namePL": "Broń łącza z kwaterami",
+          "nameEN": "Defend the quarters link",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 13
+        }
+      ],
+      "contact": {
+        "name": "Ivo",
+        "namePL": "Główny mechanik",
+        "nameEN": "Chief engineer"
+      }
+    },
+    {
+      "id": 18,
+      "namePL": "Kwatery Miry",
+      "nameEN": "Mira’s Quarters",
+      "descriptionPL": "Zalany pokład mieszkalny",
+      "descriptionEN": "Flooded crew quarters",
+      "accentRGBA": [
+        96,
+        238,
+        214,
+        255
+      ],
+      "indoor": true,
+      "bossId": 20,
+      "bossPL": "Dozorca Sekcji B",
+      "bossEN": "Ward B Custodian",
+      "hp": 72520,
+      "armor": 54496,
+      "sectors": 12,
+      "sectorNames": [
+        {
+          "id": 1,
+          "namePL": "Świetlica",
+          "nameEN": "Common room"
+        },
+        {
+          "id": 2,
+          "namePL": "Most łączności",
+          "nameEN": "Comms bridge"
+        },
+        {
+          "id": 3,
+          "namePL": "Kuchnia",
+          "nameEN": "Galley"
+        },
+        {
+          "id": 4,
+          "namePL": "Sypialnie załogi",
+          "nameEN": "Crew cabins"
+        },
+        {
+          "id": 5,
+          "namePL": "Galeria ambulatorium",
+          "nameEN": "Clinic gallery"
+        },
+        {
+          "id": 6,
+          "namePL": "Magazyn leków",
+          "nameEN": "Pharmacy"
+        },
+        {
+          "id": 7,
+          "namePL": "Mesy ratunkowe",
+          "nameEN": "Relief mess"
+        },
+        {
+          "id": 8,
+          "namePL": "Obserwatorium",
+          "nameEN": "Observatory"
+        },
+        {
+          "id": 9,
+          "namePL": "Zaplecze medyków",
+          "nameEN": "Medics’ stores"
+        },
+        {
+          "id": 10,
+          "namePL": "Kwatery oficerów",
+          "nameEN": "Officers’ cabins"
+        },
+        {
+          "id": 11,
+          "namePL": "Górny azyl",
+          "nameEN": "Upper refuge"
+        },
+        {
+          "id": 12,
+          "namePL": "Hala ewakuacji",
+          "nameEN": "Evacuation hall"
+        }
+      ],
+      "bridgeSectors": [
+        2,
+        5,
+        8,
+        11
+      ],
+      "missionPL": "Wyprowadź rannych z kwater",
+      "missionEN": "Evacuate the wounded",
+      "mainXP": 220,
+      "mainCredits": 525,
+      "sideXP": 115,
+      "sideCredits": 315,
+      "killXP": 4890,
+      "bossXP": 733,
+      "initialSideMission": 0,
+      "sideMissions": [
+        {
+          "id": 0,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Pobierz listę dyżurów",
+              "nameEN": "Retrieve the shift log"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Przynieś insulinę",
+              "nameEN": "Bring insulin"
+            }
+          ],
+          "namePL": "Odszukaj załogę nocną",
+          "nameEN": "Find the night shift",
+          "requestPL": "Ktoś otworzył apteczkę po ewakuacji. Sprawdź nazwiska z nocnego dyżuru.",
+          "requestEN": "Someone opened the medkit after evacuation. Check the night shift names.",
+          "reply": {
+            "namePL": "Cała trójka już w kapsule.",
+            "nameEN": "All three are in the pod."
+          }
+        },
+        {
+          "id": 1,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Odczytaj grafik",
+              "nameEN": "Read the roster"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Uzupełnij leki",
+              "nameEN": "Refill the kit"
+            }
+          ],
+          "namePL": "Przywróć dyżur",
+          "nameEN": "Restore the night watch",
+          "requestPL": "Od trzech godzin nikt nie zmienił warty. Znajdź grafik i uzupełnij leki na posterunku.",
+          "requestEN": "The watch is three hours overdue for relief. Find the roster and restock the guard post.",
+          "reply": {
+            "namePL": "Mam nazwiska. Wyślę po nich ludzi.",
+            "nameEN": "I have their names. I’ll send a team."
+          }
+        },
+        {
+          "id": 2,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Zgraj historię leczenia",
+              "nameEN": "Copy patient notes"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Przejmij szczepionki",
+              "nameEN": "Collect vaccines"
+            }
+          ],
+          "namePL": "Odzyskaj dokumentację",
+          "nameEN": "Recover the records",
+          "requestPL": "Odczytaj karty pacjentów. Muszę wiedzieć, komu podać ostatnie dawki szczepionki.",
+          "requestEN": "Recover the patient notes. I need to know who gets the last vaccine doses.",
+          "reply": {
+            "namePL": "Dwie dawki dla dyżurnych, jedna dla pilota. Dziękuję.",
+            "nameEN": "Two for the watch, one for the pilot. Thank you."
+          }
+        }
+      ],
+      "attacks": [
+        {
+          "kind": "Dash",
+          "namePL": "Taran noszy",
+          "nameEN": "Stretcher rush",
+          "reach": 18.4,
+          "width": 2.15,
+          "count": 1,
+          "delay": 1.205,
+          "power": 26,
+          "speed": 22.7160494,
+          "interval": 0,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Nova",
+          "namePL": "Wyrzut tlenu",
+          "nameEN": "Oxygen vent",
+          "reach": 8.6,
+          "width": 3.35,
+          "count": 2,
+          "delay": 1.33,
+          "power": 15,
+          "speed": 0,
+          "interval": 0.42,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Shot",
+          "namePL": "Drzazgi szkła",
+          "nameEN": "Glass splinters",
+          "reach": 31,
+          "width": 4.5,
+          "count": 7,
+          "delay": 0.92,
+          "power": 11,
+          "speed": 25,
+          "interval": 0.104,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Blast",
+          "namePL": "Wstrząs grodzi",
+          "nameEN": "Bulkhead shock",
+          "reach": 34,
+          "width": 2.08,
+          "count": 1,
+          "delay": 1.455,
+          "power": 23,
+          "speed": 0,
+          "interval": 0.51,
+          "pattern": "Anvil"
+        }
+      ],
+      "specials": [
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Obława w kwaterach",
+          "nameEN": "Quarters sweep",
+          "cells": "234567",
+          "width": 1.72,
+          "count": 1,
+          "power": 19
+        },
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Ślepa klatka",
+          "nameEN": "Blind stairwell",
+          "cells": "125689",
+          "echoCells": "234567",
+          "width": 1.85,
+          "count": 2,
+          "power": 12
+        }
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Wykryj oznaki życia",
+          "nameEN": "Scan for vital signs",
+          "depth": 14,
+          "lateral": 5.9,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Odczytaj listę załogi",
+          "nameEN": "Read the crew manifest",
+          "depth": 44,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Console",
+          "namePL": "Wezwij Mirę z mostu",
+          "nameEN": "Call Mira from the bridge",
+          "depth": 74,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Valve",
+          "namePL": "Odblokuj dopływ tlenu",
+          "nameEN": "Restore the oxygen flow",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Case",
+          "namePL": "Zabierz maski dla rannych",
+          "nameEN": "Collect masks for the injured",
+          "depth": 141,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Console",
+          "namePL": "Namierz ocalałych",
+          "nameEN": "Locate the survivors",
+          "depth": 193,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Generator",
+          "namePL": "Uruchom klinikę z góry",
+          "nameEN": "Power the clinic upstairs",
+          "depth": 225,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Wyślij leki rannym",
+          "nameEN": "Send medicine to the injured",
+          "depth": 292,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Cell",
+          "namePL": "Zasil nosze ratunkowe",
+          "nameEN": "Power the rescue stretchers",
+          "depth": 343,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "Generator",
+          "namePL": "Chroń respirator",
+          "nameEN": "Guard the ventilator",
+          "depth": 376,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 10,
+          "kind": "Archive",
+          "namePL": "Sprawdź odczyty cewki",
+          "nameEN": "Read the coil measurements",
+          "depth": 442,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 11,
+          "kind": "Console",
+          "namePL": "Przekaż trasę ewakuacji",
+          "nameEN": "Broadcast the escape route",
+          "depth": 493,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 12,
+          "kind": "CommandKey",
+          "namePL": "Weź przepustkę z galerii",
+          "nameEN": "Take the gallery pass",
+          "depth": 525,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 13,
+          "kind": "Beacon",
+          "namePL": "Osłoń ewakuację załogi",
+          "nameEN": "Cover the evacuation",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 13
+        }
+      ],
+      "contact": {
+        "name": "Mira",
+        "namePL": "Ratowniczka",
+        "nameEN": "Rescue medic"
+      }
+    },
+    {
+      "id": 19,
+      "namePL": "Kondensator",
+      "nameEN": "Capacitor",
+      "descriptionPL": "Pierścień indukcyjny",
+      "descriptionEN": "Induction ring",
+      "accentRGBA": [
+        113,
+        221,
+        254,
+        255
+      ],
+      "indoor": true,
+      "bossId": 20,
+      "bossPL": "Zwornik Faz",
+      "bossEN": "Phase Keeper",
+      "hp": 75880,
+      "armor": 58972,
+      "sectors": 12,
+      "sectorNames": [
+        {
+          "id": 1,
+          "namePL": "Rdzeń odbiorczy",
+          "nameEN": "Intake core"
+        },
+        {
+          "id": 2,
+          "namePL": "Most synchronizacji",
+          "nameEN": "Sync bridge"
+        },
+        {
+          "id": 3,
+          "namePL": "Cewki wejściowe",
+          "nameEN": "Input coils"
+        },
+        {
+          "id": 4,
+          "namePL": "Rezonator",
+          "nameEN": "Resonator"
+        },
+        {
+          "id": 5,
+          "namePL": "Styk pierwotny",
+          "nameEN": "Primary contact"
+        },
+        {
+          "id": 6,
+          "namePL": "Uziemienie",
+          "nameEN": "Grounding chamber"
+        },
+        {
+          "id": 7,
+          "namePL": "Pętla fazowa",
+          "nameEN": "Phase loop"
+        },
+        {
+          "id": 8,
+          "namePL": "Most indukcyjny",
+          "nameEN": "Induction bridge"
+        },
+        {
+          "id": 9,
+          "namePL": "Serwis izolatorów",
+          "nameEN": "Insulator service"
+        },
+        {
+          "id": 10,
+          "namePL": "Komora szczytowa",
+          "nameEN": "Peak chamber"
+        },
+        {
+          "id": 11,
+          "namePL": "Rozdzielnia",
+          "nameEN": "Switchyard"
+        },
+        {
+          "id": 12,
+          "namePL": "Studnia energii",
+          "nameEN": "Energy well"
+        }
+      ],
+      "bridgeSectors": [
+        2,
+        5,
+        8,
+        11
+      ],
+      "missionPL": "Przerwij rezonans cewek",
+      "missionEN": "Break the coil resonance",
+      "mainXP": 230,
+      "mainCredits": 550,
+      "sideXP": 120,
+      "sideCredits": 330,
+      "killXP": 5340,
+      "bossXP": 801,
+      "initialSideMission": 0,
+      "sideMissions": [
+        {
+          "id": 0,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Włóż ogniwo rezerwowe",
+              "nameEN": "Fit a spare cell"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Zmierz obciążenie",
+              "nameEN": "Read grid load"
+            }
+          ],
+          "namePL": "Ocal zasilanie kliniki",
+          "nameEN": "Save the clinic grid",
+          "requestPL": "Odcięcie cewki zatrzyma respiratory. Podepnij rezerwę.",
+          "requestEN": "The ventilators will stop when we cut the coil. Switch to backup power.",
+          "reply": {
+            "namePL": "Napięcie stabilne. Klinika jest bezpieczna.",
+            "nameEN": "Voltage stable. The clinic is safe."
+          }
+        },
+        {
+          "id": 1,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Podepnij akumulator",
+              "nameEN": "Fit the battery"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Zbadaj obwód",
+              "nameEN": "Test the circuit"
+            }
+          ],
+          "namePL": "Zasil śluzę",
+          "nameEN": "Power the airlock",
+          "requestPL": "Śluza nie puści bez podtrzymania. Podłącz akumulator i sprawdź obwód.",
+          "requestEN": "The airlock needs backup power. Fit the battery and test the circuit.",
+          "reply": {
+            "namePL": "Rygiel cofnięty. Drzwi już działają.",
+            "nameEN": "Bolt retracted. The doors are back online."
+          }
+        },
+        {
+          "id": 2,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Zainstaluj ogniwo",
+              "nameEN": "Install the cell"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Skontroluj temperaturę",
+              "nameEN": "Check temperature"
+            }
+          ],
+          "namePL": "Uruchom chłodzenie",
+          "nameEN": "Power the cooler",
+          "requestPL": "Temperatura cewek rośnie. Zasil chłodnicę i sprawdź odczyt przed wyjściem.",
+          "requestEN": "Coil temperature is rising. Power the cooler and check the reading before you leave.",
+          "reply": {
+            "namePL": "Temperatura spada. Możemy odłączyć reaktor.",
+            "nameEN": "Temperature is dropping. We can disconnect the reactor."
+          }
+        }
+      ],
+      "attacks": [
+        {
+          "kind": "Blast",
+          "namePL": "Przebicie",
+          "nameEN": "Flashover",
+          "reach": 34,
+          "width": 2.06,
+          "count": 1,
+          "delay": 1.57,
+          "power": 25,
+          "speed": 0,
+          "interval": 0.51,
+          "pattern": "Pour"
+        },
+        {
+          "kind": "Shot",
+          "namePL": "Iskrownik",
+          "nameEN": "Spark gap",
+          "reach": 31,
+          "width": 7.5,
+          "count": 7,
+          "delay": 0.98,
+          "power": 11,
+          "speed": 20,
+          "interval": 0.088,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Nova",
+          "namePL": "Pierścień indukcji",
+          "nameEN": "Induction ring",
+          "reach": 8.4,
+          "width": 3.15,
+          "count": 2,
+          "delay": 1.365,
+          "power": 17,
+          "speed": 0,
+          "interval": 0.42,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Cut",
+          "namePL": "Cięcie łukiem",
+          "nameEN": "Arc cut",
+          "reach": 6.12,
+          "width": 68,
+          "count": 1,
+          "delay": 1.0,
+          "power": 27,
+          "speed": 0,
+          "interval": 0.235,
+          "pattern": "Disc"
+        }
+      ],
+      "specials": [
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Węzły pola",
+          "nameEN": "Field nodes",
+          "cells": "13579",
+          "width": 1.72,
+          "count": 1,
+          "power": 19
+        },
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Odwrócenie faz",
+          "nameEN": "Phase inversion",
+          "cells": "134569",
+          "echoCells": "13579",
+          "width": 1.85,
+          "count": 2,
+          "power": 12
+        }
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Zbadaj nietypowy impuls",
+          "nameEN": "Scan the anomalous pulse",
+          "depth": 14,
+          "lateral": 5.9,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Odczytaj dziennik Rhei",
+          "nameEN": "Read Rhea’s log",
+          "depth": 44,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Console",
+          "namePL": "Zsynchronizuj most",
+          "nameEN": "Synchronise the bridge",
+          "depth": 74,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Valve",
+          "namePL": "Schłodź cewki",
+          "nameEN": "Cool the coils",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Case",
+          "namePL": "Pobierz izolator",
+          "nameEN": "Collect the insulator",
+          "depth": 141,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Console",
+          "namePL": "Dostrój rezonator",
+          "nameEN": "Tune the resonator",
+          "depth": 193,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Generator",
+          "namePL": "Rozewrzyj górny styk",
+          "nameEN": "Open the upper contact",
+          "depth": 225,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Sprawdź uziemienie dronem",
+          "nameEN": "Survey the ground circuit",
+          "depth": 292,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Cell",
+          "namePL": "Wyjmij wadliwe ogniwo",
+          "nameEN": "Remove the faulty cell",
+          "depth": 343,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "Generator",
+          "namePL": "Osłoń wygaszanie pola",
+          "nameEN": "Cover field shutdown",
+          "depth": 376,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 10,
+          "kind": "Archive",
+          "namePL": "Odczytaj widmo sygnału",
+          "nameEN": "Read the signal spectrum",
+          "depth": 442,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 11,
+          "kind": "Console",
+          "namePL": "Odłącz nadajnik",
+          "nameEN": "Disconnect the transmitter",
+          "depth": 493,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 12,
+          "kind": "CommandKey",
+          "namePL": "Zabierz klucz z rozdzielni",
+          "nameEN": "Take the switchyard key",
+          "depth": 525,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 13,
+          "kind": "Beacon",
+          "namePL": "Utrzymaj namiar na oddział",
+          "nameEN": "Hold the signal lock",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 13
+        }
+      ],
+      "contact": {
+        "name": "Rhea",
+        "namePL": "Energetyczka",
+        "nameEN": "Power specialist"
+      }
+    },
+    {
+      "id": 20,
+      "namePL": "Strefa Ciszy",
+      "nameEN": "Silent Ward",
+      "descriptionPL": "Odcięty oddział zakaźny",
+      "descriptionEN": "Sealed isolation ward",
+      "accentRGBA": [
+        136,
+        252,
+        149,
+        255
+      ],
+      "indoor": true,
+      "bossId": 11,
+      "bossPL": "Pacjent Zero",
+      "bossEN": "Patient Zero",
+      "hp": 79240,
+      "armor": 63620,
+      "sectors": 12,
+      "sectorNames": [
+        {
+          "id": 1,
+          "namePL": "Śluza kwarantanny",
+          "nameEN": "Quarantine lock"
+        },
+        {
+          "id": 2,
+          "namePL": "Posterunek straży",
+          "nameEN": "Watch station"
+        },
+        {
+          "id": 3,
+          "namePL": "Poddział chirurgii",
+          "nameEN": "Surgical unit"
+        },
+        {
+          "id": 4,
+          "namePL": "Izolatka północna",
+          "nameEN": "North isolation"
+        },
+        {
+          "id": 5,
+          "namePL": "Sterownia sanitarna",
+          "nameEN": "Sanitation control"
+        },
+        {
+          "id": 6,
+          "namePL": "Archiwum pacjentów",
+          "nameEN": "Patient archive"
+        },
+        {
+          "id": 7,
+          "namePL": "Blok operacyjny",
+          "nameEN": "Operating theatre"
+        },
+        {
+          "id": 8,
+          "namePL": "Galeria filtrów",
+          "nameEN": "Filter gallery"
+        },
+        {
+          "id": 9,
+          "namePL": "Sterylizatornia",
+          "nameEN": "Sterilisation"
+        },
+        {
+          "id": 10,
+          "namePL": "Sektor nosicieli",
+          "nameEN": "Carrier sector"
+        },
+        {
+          "id": 11,
+          "namePL": "Most dekontaminacji",
+          "nameEN": "Decontamination bridge"
+        },
+        {
+          "id": 12,
+          "namePL": "Oddział zamknięty",
+          "nameEN": "Sealed ward"
+        }
+      ],
+      "bridgeSectors": [
+        2,
+        5,
+        8,
+        11
+      ],
+      "missionPL": "Odizoluj nosicieli sygnału",
+      "missionEN": "Isolate signal carriers",
+      "mainXP": 240,
+      "mainCredits": 575,
+      "sideXP": 125,
+      "sideCredits": 345,
+      "killXP": 5810,
+      "bossXP": 871,
+      "initialSideMission": 0,
+      "sideMissions": [
+        {
+          "id": 0,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Pobierz osocze",
+              "nameEN": "Collect plasma"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Zamknij filtr",
+              "nameEN": "Seal the filter"
+            }
+          ],
+          "namePL": "Zachowaj czystą próbkę",
+          "nameEN": "Keep a clean sample",
+          "requestPL": "W chłodni jest krew sprzed awarii. To nasza jedyna próbka porównawcza.",
+          "requestEN": "The cold store has blood from before the breach. It is our only control.",
+          "reply": {
+            "namePL": "Próbka czysta. Zaczynam analizę.",
+            "nameEN": "Sample clear. Starting analysis."
+          }
+        },
+        {
+          "id": 1,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Pobierz wymaz",
+              "nameEN": "Take a swab"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Zamknij komorę",
+              "nameEN": "Seal the chamber"
+            }
+          ],
+          "namePL": "Zbadaj osad",
+          "nameEN": "Inspect residue",
+          "requestPL": "Na ścianie komory pojawił się nalot. Pobierz wymaz i uszczelnij drzwi.",
+          "requestEN": "There’s a film on the chamber wall. Take a swab and seal the door.",
+          "reply": {
+            "namePL": "Widzę włókna pod mikroskopem. Komora zostaje zamknięta.",
+            "nameEN": "I can see fibres under the microscope. The chamber stays sealed."
+          }
+        },
+        {
+          "id": 2,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Zabezpiecz odpady",
+              "nameEN": "Contain waste"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Wymień filtr",
+              "nameEN": "Swap filter"
+            }
+          ],
+          "namePL": "Oczyść zaplecze",
+          "nameEN": "Purge the annex",
+          "requestPL": "Worek z odpadami pękł przy wyciągu. Zabezpiecz odpady i zmień filtr.",
+          "requestEN": "A waste bag split by the vent. Secure the waste and replace the filter.",
+          "reply": {
+            "namePL": "Powietrze w śluzie jest czyste. Można wejść.",
+            "nameEN": "The airlock is clear. You can enter."
+          }
+        }
+      ],
+      "attacks": [
+        {
+          "kind": "Shot",
+          "namePL": "Chmura zarodników",
+          "nameEN": "Spore cloud",
+          "reach": 34,
+          "width": 5.8,
+          "count": 8,
+          "delay": 1.08,
+          "power": 12,
+          "speed": 29,
+          "interval": 0.084,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Blast",
+          "namePL": "Strefa kaszlu",
+          "nameEN": "Cough cloud",
+          "reach": 36,
+          "width": 1.74,
+          "count": 1,
+          "delay": 1.555,
+          "power": 24,
+          "speed": 0,
+          "interval": 0.51,
+          "pattern": "Chorus"
+        },
+        {
+          "kind": "Dash",
+          "namePL": "Konwulsja",
+          "nameEN": "Convulsion",
+          "reach": 20.8,
+          "width": 1.88,
+          "count": 1,
+          "delay": 1.28,
+          "power": 28,
+          "speed": 24.7619048,
+          "interval": 0,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Nova",
+          "namePL": "Pęknięcie cysty",
+          "nameEN": "Cyst rupture",
+          "reach": 9.15,
+          "width": 3.54,
+          "count": 3,
+          "delay": 1.45,
+          "power": 14,
+          "speed": 0,
+          "interval": 0.42,
+          "pattern": "Disc"
+        }
+      ],
+      "specials": [
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Izolatka",
+          "nameEN": "Isolation",
+          "cells": "134568",
+          "width": 1.72,
+          "count": 1,
+          "power": 19
+        },
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Nawrót",
+          "nameEN": "Relapse",
+          "cells": "235678",
+          "echoCells": "134568",
+          "width": 1.85,
+          "count": 2,
+          "power": 12
+        }
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Zbadaj powietrze w śluzie",
+          "nameEN": "Sample the airlock",
+          "depth": 14,
+          "lateral": 5.9,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Znajdź raport Orina",
+          "nameEN": "Find Orin’s report",
+          "depth": 44,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Console",
+          "namePL": "Otwórz blok z posterunku",
+          "nameEN": "Open the ward upstairs",
+          "depth": 74,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Valve",
+          "namePL": "Wpuść czysty tlen",
+          "nameEN": "Admit clean oxygen",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Case",
+          "namePL": "Zabierz zestaw operacyjny",
+          "nameEN": "Collect a surgical kit",
+          "depth": 141,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Console",
+          "namePL": "Sprawdź stan nosicieli",
+          "nameEN": "Check the carriers",
+          "depth": 193,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Generator",
+          "namePL": "Odizoluj obwód na górze",
+          "nameEN": "Isolate the upper circuit",
+          "depth": 225,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Wyślij kartoteki Orinowi",
+          "nameEN": "Send records to Orin",
+          "depth": 292,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Cell",
+          "namePL": "Aktywuj lampę UV",
+          "nameEN": "Power the UV lamp",
+          "depth": 343,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "Generator",
+          "namePL": "Osłoń wymianę filtrów",
+          "nameEN": "Cover filter replacement",
+          "depth": 376,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 10,
+          "kind": "Archive",
+          "namePL": "Sprawdź skład zarodników",
+          "nameEN": "Read the spore analysis",
+          "depth": 442,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 11,
+          "kind": "Console",
+          "namePL": "Zlokalizuj jądra roju",
+          "nameEN": "Locate the hive nuclei",
+          "depth": 493,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 12,
+          "kind": "CommandKey",
+          "namePL": "Zabierz kod ze sterowni",
+          "nameEN": "Take the control room code",
+          "depth": 525,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 13,
+          "kind": "Beacon",
+          "namePL": "Broń śluzy odkażania",
+          "nameEN": "Guard the sanitation lock",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 13
+        }
+      ],
+      "contact": {
+        "name": "Orin",
+        "namePL": "Lekarz zakaźnik",
+        "nameEN": "Infectious disease specialist"
+      }
+    },
+    {
+      "id": 21,
+      "namePL": "Serce Roju",
+      "nameEN": "Hive Heart",
+      "descriptionPL": "Inkubatory organizmu nadrzędnego",
+      "descriptionEN": "Brood incubators",
+      "accentRGBA": [
+        80,
+        233,
+        249,
+        255
+      ],
+      "indoor": true,
+      "bossId": 20,
+      "bossPL": "Matka Echa",
+      "bossEN": "Echo Mother",
+      "hp": 82600,
+      "armor": 68440,
+      "sectors": 12,
+      "sectorNames": [
+        {
+          "id": 1,
+          "namePL": "Próbki kolonii",
+          "nameEN": "Colony specimens"
+        },
+        {
+          "id": 2,
+          "namePL": "Galeria lęgowa",
+          "nameEN": "Brood gallery"
+        },
+        {
+          "id": 3,
+          "namePL": "Hodowla tkanek",
+          "nameEN": "Tissue culture"
+        },
+        {
+          "id": 4,
+          "namePL": "Węzeł wzrostu",
+          "nameEN": "Growth node"
+        },
+        {
+          "id": 5,
+          "namePL": "Ruszt receptorów",
+          "nameEN": "Receptor gantry"
+        },
+        {
+          "id": 6,
+          "namePL": "Przekaźniki roju",
+          "nameEN": "Hive relays"
+        },
+        {
+          "id": 7,
+          "namePL": "Komory nerwowe",
+          "nameEN": "Neural wells"
+        },
+        {
+          "id": 8,
+          "namePL": "Galeria impulsów",
+          "nameEN": "Pulse gallery"
+        },
+        {
+          "id": 9,
+          "namePL": "Włókna przewodzące",
+          "nameEN": "Conductive fibres"
+        },
+        {
+          "id": 10,
+          "namePL": "Kolebka jąder",
+          "nameEN": "Core nursery"
+        },
+        {
+          "id": 11,
+          "namePL": "Most separacji",
+          "nameEN": "Separation bridge"
+        },
+        {
+          "id": 12,
+          "namePL": "Wnętrze roju",
+          "nameEN": "Inner hive"
+        }
+      ],
+      "bridgeSectors": [
+        2,
+        5,
+        8,
+        11
+      ],
+      "missionPL": "Zniszcz jądra sterujące roju",
+      "missionEN": "Destroy the hive control nuclei",
+      "mainXP": 250,
+      "mainCredits": 600,
+      "sideXP": 130,
+      "sideCredits": 360,
+      "killXP": 6300,
+      "bossXP": 945,
+      "initialSideMission": 0,
+      "sideMissions": [
+        {
+          "id": 0,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Zabezpiecz hodowlę",
+              "nameEN": "Secure the culture"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Wygaszaj rdzeń",
+              "nameEN": "Quench the core"
+            }
+          ],
+          "namePL": "Przerwij sygnał zwrotny",
+          "nameEN": "Sever the feedback",
+          "requestPL": "Nawet martwe komórki nadają. Zamknij hodowlę i wyłącz jej rdzeń.",
+          "requestEN": "Even dead cells are transmitting. Seal the culture and power down its core.",
+          "reply": {
+            "namePL": "Odbiorniki w Ares wreszcie milczą.",
+            "nameEN": "At last the Ares receivers are silent."
+          }
+        },
+        {
+          "id": 1,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Odłącz inkubator",
+              "nameEN": "Detach incubator"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Zgaś rdzeń",
+              "nameEN": "Damp the core"
+            }
+          ],
+          "namePL": "Odetnij kolonię",
+          "nameEN": "Isolate the colony",
+          "requestPL": "Ten inkubator nadaje do kolonii. Odłącz go od gniazda i wygaś rdzeń.",
+          "requestEN": "That incubator is transmitting to the colony. Disconnect it from the nest and shut down the core.",
+          "reply": {
+            "namePL": "Ostatni sygnał urwał się przy śluzie. Mamy drogę odwrotu.",
+            "nameEN": "The last signal died at the airlock. We have a way out."
+          }
+        },
+        {
+          "id": 2,
+          "actions": [
+            {
+              "kind": "Archive",
+              "circuit": 0,
+              "seconds": 0,
+              "namePL": "Odseparuj tkankę",
+              "nameEN": "Isolate tissue"
+            },
+            {
+              "kind": "Scanner",
+              "circuit": -2,
+              "seconds": 0,
+              "namePL": "Odłącz zasilanie",
+              "nameEN": "Cut the power"
+            }
+          ],
+          "namePL": "Zbadaj lęg",
+          "nameEN": "Inspect the brood",
+          "requestPL": "Potrzebujemy próbki z żywego lęgu. Odizoluj tkankę przed odcięciem zasilania.",
+          "requestEN": "We need a sample from the live brood. Isolate the tissue before you cut the power.",
+          "reply": {
+            "namePL": "Próbka jest w kapsule. Zabieramy ją do laboratorium.",
+            "nameEN": "The sample is in the pod. We’re taking it to the lab."
+          }
+        }
+      ],
+      "attacks": [
+        {
+          "kind": "Dash",
+          "namePL": "Skok larwy",
+          "nameEN": "Larval leap",
+          "reach": 18.4,
+          "width": 2.15,
+          "count": 1,
+          "delay": 1.205,
+          "power": 26,
+          "speed": 22.7160494,
+          "interval": 0,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Nova",
+          "namePL": "Fala lęgu",
+          "nameEN": "Brood wave",
+          "reach": 8.6,
+          "width": 3.35,
+          "count": 2,
+          "delay": 1.33,
+          "power": 15,
+          "speed": 0,
+          "interval": 0.42,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Shot",
+          "namePL": "Żądła",
+          "nameEN": "Stingers",
+          "reach": 31,
+          "width": 4.5,
+          "count": 7,
+          "delay": 0.92,
+          "power": 11,
+          "speed": 25,
+          "interval": 0.104,
+          "pattern": "Disc"
+        },
+        {
+          "kind": "Blast",
+          "namePL": "Kokon",
+          "nameEN": "Cocoon",
+          "reach": 34,
+          "width": 2.08,
+          "count": 1,
+          "delay": 1.455,
+          "power": 23,
+          "speed": 0,
+          "interval": 0.51,
+          "pattern": "Anvil"
+        }
+      ],
+      "specials": [
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Synapsa",
+          "nameEN": "Synapse",
+          "cells": "1235678",
+          "width": 1.72,
+          "count": 1,
+          "power": 19
+        },
+        {
+          "kind": "Blast",
+          "pattern": "BossGrid",
+          "reach": 36,
+          "delay": 1.77,
+          "speed": 0,
+          "interval": 1.12,
+          "namePL": "Ostatnie echo",
+          "nameEN": "Last echo",
+          "cells": "145679",
+          "echoCells": "1235678",
+          "width": 1.85,
+          "count": 2,
+          "power": 12
+        }
+      ],
+      "objectives": [
+        {
+          "id": 0,
+          "kind": "Scanner",
+          "namePL": "Przeskanuj tkankę roju",
+          "nameEN": "Scan the hive tissue",
+          "depth": 14,
+          "lateral": 5.9,
+          "onDeck": false,
+          "circuit": -2,
+          "seconds": 0
+        },
+        {
+          "id": 1,
+          "kind": "Archive",
+          "namePL": "Odszukaj rytm jąder",
+          "nameEN": "Identify the core rhythm",
+          "depth": 44,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 2,
+          "kind": "Console",
+          "namePL": "Odłącz galerię lęgową",
+          "nameEN": "Isolate the brood gallery",
+          "depth": 74,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 3,
+          "kind": "Valve",
+          "namePL": "Odetnij płyn odżywczy",
+          "nameEN": "Cut the nutrient flow",
+          "depth": 93,
+          "lateral": 7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 4,
+          "kind": "Case",
+          "namePL": "Zabierz inhibitor",
+          "nameEN": "Collect the inhibitor",
+          "depth": 141,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 5,
+          "kind": "Console",
+          "namePL": "Wyłącz pierwszy węzeł",
+          "nameEN": "Disable the first node",
+          "depth": 193,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": -3,
+          "seconds": 0
+        },
+        {
+          "id": 6,
+          "kind": "Generator",
+          "namePL": "Odwróć pole receptorów",
+          "nameEN": "Reverse the receptor field",
+          "depth": 225,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 7,
+          "kind": "Drone",
+          "namePL": "Rozpyl inhibitor",
+          "nameEN": "Disperse the inhibitor",
+          "depth": 292,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 2,
+          "seconds": 0
+        },
+        {
+          "id": 8,
+          "kind": "Cell",
+          "namePL": "Wyjmij ogniwo impulsowe",
+          "nameEN": "Remove the pulse cell",
+          "depth": 343,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 9,
+          "kind": "Generator",
+          "namePL": "Broń tłumika impulsów",
+          "nameEN": "Defend the pulse dampener",
+          "depth": 376,
+          "lateral": 1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 10
+        },
+        {
+          "id": 10,
+          "kind": "Archive",
+          "namePL": "Odczytaj drogę do jąder",
+          "nameEN": "Trace the path to the nuclei",
+          "depth": 442,
+          "lateral": 6.7,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 11,
+          "kind": "Console",
+          "namePL": "Rozłącz kolebkę",
+          "nameEN": "Disconnect the nursery",
+          "depth": 493,
+          "lateral": -6.8,
+          "onDeck": false,
+          "circuit": 3,
+          "seconds": 0
+        },
+        {
+          "id": 12,
+          "kind": "CommandKey",
+          "namePL": "Przejmij klucz separacji",
+          "nameEN": "Take the separation key",
+          "depth": 525,
+          "lateral": -1.3,
+          "onDeck": true,
+          "circuit": 0,
+          "seconds": 0
+        },
+        {
+          "id": 13,
+          "kind": "Beacon",
+          "namePL": "Osłoń rozpad jąder roju",
+          "nameEN": "Cover the nuclei breakdown",
+          "depth": 543,
+          "lateral": -7.45,
+          "onDeck": false,
+          "circuit": 0,
+          "seconds": 13
+        }
+      ],
+      "contact": {
+        "name": "Jan",
+        "namePL": "Dowódca kolonii",
+        "nameEN": "Colony commander"
+      }
     }
   ],
   "classes": [
@@ -9853,6 +11983,36 @@
           "hp": 912,
           "armor": 183,
           "speed": 4.42
+        },
+        {
+          "map": 17,
+          "hp": 948.8,
+          "armor": 191.0,
+          "speed": 4.498
+        },
+        {
+          "map": 18,
+          "hp": 985.6,
+          "armor": 199.0,
+          "speed": 4.576
+        },
+        {
+          "map": 19,
+          "hp": 1022.4,
+          "armor": 207.0,
+          "speed": 4.654
+        },
+        {
+          "map": 20,
+          "hp": 1059.2,
+          "armor": 215.0,
+          "speed": 4.732
+        },
+        {
+          "map": 21,
+          "hp": 1096.0,
+          "armor": 223.0,
+          "speed": 4.81
         }
       ]
     },
@@ -9989,6 +12149,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     },
@@ -10098,6 +12288,36 @@
           "hp": 65800,
           "armor": 46060,
           "speed": 4.6784
+        },
+        {
+          "map": 17,
+          "hp": 69160,
+          "armor": 50192,
+          "speed": 4.76096
+        },
+        {
+          "map": 18,
+          "hp": 72520,
+          "armor": 54496,
+          "speed": 4.84352
+        },
+        {
+          "map": 19,
+          "hp": 75880,
+          "armor": 58972,
+          "speed": 4.92608
+        },
+        {
+          "map": 20,
+          "hp": 79240,
+          "armor": 63620,
+          "speed": 5.00864
+        },
+        {
+          "map": 21,
+          "hp": 82600,
+          "armor": 68440,
+          "speed": 5.0912
         }
       ]
     },
@@ -10234,6 +12454,36 @@
           "hp": 209,
           "armor": 0,
           "speed": 4.42
+        },
+        {
+          "map": 17,
+          "hp": 216.66667,
+          "armor": 0.0,
+          "speed": 4.498
+        },
+        {
+          "map": 18,
+          "hp": 224.33333,
+          "armor": 0.0,
+          "speed": 4.576
+        },
+        {
+          "map": 19,
+          "hp": 232.0,
+          "armor": 0.0,
+          "speed": 4.654
+        },
+        {
+          "map": 20,
+          "hp": 239.66667,
+          "armor": 0.0,
+          "speed": 4.732
+        },
+        {
+          "map": 21,
+          "hp": 247.33333,
+          "armor": 0.0,
+          "speed": 4.81
         }
       ]
     },
@@ -10370,6 +12620,36 @@
           "hp": 3872,
           "armor": 1935,
           "speed": 3.4816
+        },
+        {
+          "map": 17,
+          "hp": 4036.0,
+          "armor": 2016.66667,
+          "speed": 3.54304
+        },
+        {
+          "map": 18,
+          "hp": 4200.0,
+          "armor": 2098.33333,
+          "speed": 3.60448
+        },
+        {
+          "map": 19,
+          "hp": 4364.0,
+          "armor": 2180.0,
+          "speed": 3.66592
+        },
+        {
+          "map": 20,
+          "hp": 4528.0,
+          "armor": 2261.66667,
+          "speed": 3.72736
+        },
+        {
+          "map": 21,
+          "hp": 4692.0,
+          "armor": 2343.33333,
+          "speed": 3.7888
         }
       ]
     },
@@ -10506,6 +12786,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     },
@@ -10642,6 +12952,36 @@
           "hp": 912,
           "armor": 183,
           "speed": 4.42
+        },
+        {
+          "map": 17,
+          "hp": 948.8,
+          "armor": 191.0,
+          "speed": 4.498
+        },
+        {
+          "map": 18,
+          "hp": 985.6,
+          "armor": 199.0,
+          "speed": 4.576
+        },
+        {
+          "map": 19,
+          "hp": 1022.4,
+          "armor": 207.0,
+          "speed": 4.654
+        },
+        {
+          "map": 20,
+          "hp": 1059.2,
+          "armor": 215.0,
+          "speed": 4.732
+        },
+        {
+          "map": 21,
+          "hp": 1096.0,
+          "armor": 223.0,
+          "speed": 4.81
         }
       ]
     },
@@ -10778,6 +13118,36 @@
           "hp": 3872,
           "armor": 1935,
           "speed": 3.4816
+        },
+        {
+          "map": 17,
+          "hp": 4036.0,
+          "armor": 2016.66667,
+          "speed": 3.54304
+        },
+        {
+          "map": 18,
+          "hp": 4200.0,
+          "armor": 2098.33333,
+          "speed": 3.60448
+        },
+        {
+          "map": 19,
+          "hp": 4364.0,
+          "armor": 2180.0,
+          "speed": 3.66592
+        },
+        {
+          "map": 20,
+          "hp": 4528.0,
+          "armor": 2261.66667,
+          "speed": 3.72736
+        },
+        {
+          "map": 21,
+          "hp": 4692.0,
+          "armor": 2343.33333,
+          "speed": 3.7888
         }
       ]
     },
@@ -10914,6 +13284,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     },
@@ -11050,6 +13450,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     },
@@ -11159,6 +13589,36 @@
           "hp": 65800,
           "armor": 46060,
           "speed": 4.6784
+        },
+        {
+          "map": 17,
+          "hp": 69160,
+          "armor": 50192,
+          "speed": 4.76096
+        },
+        {
+          "map": 18,
+          "hp": 72520,
+          "armor": 54496,
+          "speed": 4.84352
+        },
+        {
+          "map": 19,
+          "hp": 75880,
+          "armor": 58972,
+          "speed": 4.92608
+        },
+        {
+          "map": 20,
+          "hp": 79240,
+          "armor": 63620,
+          "speed": 5.00864
+        },
+        {
+          "map": 21,
+          "hp": 82600,
+          "armor": 68440,
+          "speed": 5.0912
         }
       ]
     },
@@ -11268,6 +13728,36 @@
           "hp": 65800,
           "armor": 46060,
           "speed": 4.6784
+        },
+        {
+          "map": 17,
+          "hp": 69160,
+          "armor": 50192,
+          "speed": 4.76096
+        },
+        {
+          "map": 18,
+          "hp": 72520,
+          "armor": 54496,
+          "speed": 4.84352
+        },
+        {
+          "map": 19,
+          "hp": 75880,
+          "armor": 58972,
+          "speed": 4.92608
+        },
+        {
+          "map": 20,
+          "hp": 79240,
+          "armor": 63620,
+          "speed": 5.00864
+        },
+        {
+          "map": 21,
+          "hp": 82600,
+          "armor": 68440,
+          "speed": 5.0912
         }
       ]
     },
@@ -11404,6 +13894,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     },
@@ -11540,6 +14060,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 3.426112
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 3.48657
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 3.54703
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 3.60749
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 3.66796
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 3.72842
         }
       ]
     },
@@ -11676,6 +14226,36 @@
           "hp": 1435.2,
           "armor": 288,
           "speed": 3.4816
+        },
+        {
+          "map": 17,
+          "hp": 1492.8,
+          "armor": 300.0,
+          "speed": 3.54304
+        },
+        {
+          "map": 18,
+          "hp": 1550.4,
+          "armor": 312.0,
+          "speed": 3.60448
+        },
+        {
+          "map": 19,
+          "hp": 1608.0,
+          "armor": 324.0,
+          "speed": 3.66592
+        },
+        {
+          "map": 20,
+          "hp": 1665.6,
+          "armor": 336.0,
+          "speed": 3.72736
+        },
+        {
+          "map": 21,
+          "hp": 1723.2,
+          "armor": 348.0,
+          "speed": 3.7888
         }
       ]
     },
@@ -11812,6 +14392,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     },
@@ -11948,6 +14558,36 @@
           "hp": 912,
           "armor": 183,
           "speed": 4.42
+        },
+        {
+          "map": 17,
+          "hp": 948.8,
+          "armor": 191.0,
+          "speed": 4.498
+        },
+        {
+          "map": 18,
+          "hp": 985.6,
+          "armor": 199.0,
+          "speed": 4.576
+        },
+        {
+          "map": 19,
+          "hp": 1022.4,
+          "armor": 207.0,
+          "speed": 4.654
+        },
+        {
+          "map": 20,
+          "hp": 1059.2,
+          "armor": 215.0,
+          "speed": 4.732
+        },
+        {
+          "map": 21,
+          "hp": 1096.0,
+          "armor": 223.0,
+          "speed": 4.81
         }
       ]
     },
@@ -12084,6 +14724,36 @@
           "hp": 3872,
           "armor": 1935,
           "speed": 3.4816
+        },
+        {
+          "map": 17,
+          "hp": 4036.0,
+          "armor": 2016.66667,
+          "speed": 3.54304
+        },
+        {
+          "map": 18,
+          "hp": 4200.0,
+          "armor": 2098.33333,
+          "speed": 3.60448
+        },
+        {
+          "map": 19,
+          "hp": 4364.0,
+          "armor": 2180.0,
+          "speed": 3.66592
+        },
+        {
+          "map": 20,
+          "hp": 4528.0,
+          "armor": 2261.66667,
+          "speed": 3.72736
+        },
+        {
+          "map": 21,
+          "hp": 4692.0,
+          "armor": 2343.33333,
+          "speed": 3.7888
         }
       ]
     },
@@ -12220,6 +14890,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     },
@@ -12356,6 +15056,36 @@
           "hp": 3872,
           "armor": 1935,
           "speed": 3.4816
+        },
+        {
+          "map": 17,
+          "hp": 4036.0,
+          "armor": 2016.66667,
+          "speed": 3.54304
+        },
+        {
+          "map": 18,
+          "hp": 4200.0,
+          "armor": 2098.33333,
+          "speed": 3.60448
+        },
+        {
+          "map": 19,
+          "hp": 4364.0,
+          "armor": 2180.0,
+          "speed": 3.66592
+        },
+        {
+          "map": 20,
+          "hp": 4528.0,
+          "armor": 2261.66667,
+          "speed": 3.72736
+        },
+        {
+          "map": 21,
+          "hp": 4692.0,
+          "armor": 2343.33333,
+          "speed": 3.7888
         }
       ]
     },
@@ -12465,6 +15195,36 @@
           "hp": 65800,
           "armor": 46060,
           "speed": 4.6784
+        },
+        {
+          "map": 17,
+          "hp": 69160,
+          "armor": 50192,
+          "speed": 4.76096
+        },
+        {
+          "map": 18,
+          "hp": 72520,
+          "armor": 54496,
+          "speed": 4.84352
+        },
+        {
+          "map": 19,
+          "hp": 75880,
+          "armor": 58972,
+          "speed": 4.92608
+        },
+        {
+          "map": 20,
+          "hp": 79240,
+          "armor": 63620,
+          "speed": 5.00864
+        },
+        {
+          "map": 21,
+          "hp": 82600,
+          "armor": 68440,
+          "speed": 5.0912
         }
       ]
     },
@@ -12601,6 +15361,36 @@
           "hp": 912,
           "armor": 183,
           "speed": 4.42
+        },
+        {
+          "map": 17,
+          "hp": 948.8,
+          "armor": 191.0,
+          "speed": 4.498
+        },
+        {
+          "map": 18,
+          "hp": 985.6,
+          "armor": 199.0,
+          "speed": 4.576
+        },
+        {
+          "map": 19,
+          "hp": 1022.4,
+          "armor": 207.0,
+          "speed": 4.654
+        },
+        {
+          "map": 20,
+          "hp": 1059.2,
+          "armor": 215.0,
+          "speed": 4.732
+        },
+        {
+          "map": 21,
+          "hp": 1096.0,
+          "armor": 223.0,
+          "speed": 4.81
         }
       ]
     },
@@ -12737,6 +15527,36 @@
           "hp": 3872,
           "armor": 1935,
           "speed": 3.4816
+        },
+        {
+          "map": 17,
+          "hp": 4036.0,
+          "armor": 2016.66667,
+          "speed": 3.54304
+        },
+        {
+          "map": 18,
+          "hp": 4200.0,
+          "armor": 2098.33333,
+          "speed": 3.60448
+        },
+        {
+          "map": 19,
+          "hp": 4364.0,
+          "armor": 2180.0,
+          "speed": 3.66592
+        },
+        {
+          "map": 20,
+          "hp": 4528.0,
+          "armor": 2261.66667,
+          "speed": 3.72736
+        },
+        {
+          "map": 21,
+          "hp": 4692.0,
+          "armor": 2343.33333,
+          "speed": 3.7888
         }
       ]
     },
@@ -12873,6 +15693,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     },
@@ -13009,6 +15859,36 @@
           "hp": 912,
           "armor": 183,
           "speed": 4.42
+        },
+        {
+          "map": 17,
+          "hp": 948.8,
+          "armor": 191.0,
+          "speed": 4.498
+        },
+        {
+          "map": 18,
+          "hp": 985.6,
+          "armor": 199.0,
+          "speed": 4.576
+        },
+        {
+          "map": 19,
+          "hp": 1022.4,
+          "armor": 207.0,
+          "speed": 4.654
+        },
+        {
+          "map": 20,
+          "hp": 1059.2,
+          "armor": 215.0,
+          "speed": 4.732
+        },
+        {
+          "map": 21,
+          "hp": 1096.0,
+          "armor": 223.0,
+          "speed": 4.81
         }
       ]
     },
@@ -13145,6 +16025,36 @@
           "hp": 146,
           "armor": 0,
           "speed": 5.1136
+        },
+        {
+          "map": 17,
+          "hp": 151.66667,
+          "armor": 0.0,
+          "speed": 5.20384
+        },
+        {
+          "map": 18,
+          "hp": 157.33333,
+          "armor": 0.0,
+          "speed": 5.29408
+        },
+        {
+          "map": 19,
+          "hp": 163.0,
+          "armor": 0.0,
+          "speed": 5.38432
+        },
+        {
+          "map": 20,
+          "hp": 168.66667,
+          "armor": 0.0,
+          "speed": 5.47456
+        },
+        {
+          "map": 21,
+          "hp": 174.33333,
+          "armor": 0.0,
+          "speed": 5.5648
         }
       ]
     }

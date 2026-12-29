@@ -8,7 +8,7 @@
 constexpr bool SquadBalance()
 {
     using namespace FrontierBalance;
-    for (int id=1;id<=16;++id)
+    for (int id=1;id<=FrontierMissions::Last;++id)
     {
         float hp=70000.f,armor=24000.f;
         SoloBoss(id,hp,armor);
@@ -24,8 +24,8 @@ constexpr bool SquadBalance()
     return hp==120.f && armor==80.f && BossWindup(12,1.f,20.f)==1.f &&
         BossWindup(5,1.f,4.7f)==1.f && BossWindup(6,1.f,10.f)>1.17f &&
         BossWindup(6,1.f,10.01f)==1.f && BossWindup(13,1.f,19.f)>1.f &&
-        BossWindup(15,1.f,9.3f)>1.27f && BossWindup(16,1.f,6.04f)==1.f &&
-        BossDamage(12,10.f)==10.f && BossDamage(13,10.f)<10.f && BossDamage(16,10.f)==5.f &&
+        BossWindup(17,1.f,9.3f)>1.27f && BossWindup(15,1.f,9.3f)>1.27f && BossWindup(16,1.f,6.04f)==1.f &&
+        BossDamage(12,10.f)==10.f && BossDamage(13,10.f)<10.f && BossDamage(16,10.f)==5.f && BossDamage(21,10.f)==9.5f &&
         Defence(3,true,true)==.5f && Defence(1,true,true)==.75f && Defence(0,false,true)==.75f &&
         Defence(5,true,true)==.65f && Defence(5,true,false)==.65f && Defence(5,false,false)==1.f &&
         Pellets==7 && payload>.99999f && payload<1.00001f && Payload(0)>Payload(1) &&
@@ -290,7 +290,7 @@ int main()
         const float dps=FrontierBalance::Sustained(k.hit,k.rate,k.capacity,k.reload);
         CHECK(dps>=160 && dps<=175);
     }
-    for(mapId=1;mapId<=16;mapId++)
+    for(mapId=1;mapId<=FrontierMissions::Last;mapId++)
     {
         Map m;int id,njobs,nposts;
         CHECK(std::cin>>id>>m.sectors>>m.boss>>m.hp>>m.armor>>m.budget>>m.gate>>m.spawn>>m.exit>>njobs>>nposts);
@@ -307,7 +307,7 @@ int main()
             ++completed;
         }
     }
-    CHECK(completed==16*roles&&bosses==completed);
-    std::cout<<"PASS "<<completed<<"/"<<16*roles<<" offline sorties, "<<volleys<<" waves, "<<downs<<" enemies, "
+    CHECK(completed==FrontierMissions::Last*roles&&bosses==completed);
+    std::cout<<"PASS "<<completed<<"/"<<FrontierMissions::Last*roles<<" offline sorties (including QA fixture 16), "<<volleys<<" waves, "<<downs<<" enemies, "
              <<goals<<" main objectives, "<<panels<<" panels, "<<bosses<<" bosses, "<<bullets<<" shots.\n";
 }

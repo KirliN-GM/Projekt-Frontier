@@ -1,4 +1,5 @@
 #include "FrontierColony.h"
+#include "FrontierMissions.h"
 #include "FrontierTraversal.h"
 #include "FrontierTerrain.h"
 #include "FrontierWorld.h"
@@ -130,13 +131,23 @@ const FSurvey* Survey(int32 MapId)
             return Result;
         FReader R{Bytes};
         if(!R.Magic("FCR5"))return Result;
-        Result.SetNum(15);
+        Result.SetNum(FrontierMissions::Last-1);
         for(int32 Id=2;Id<=16;Id++)
             if (R.Int()!=Id || !Result[Id-2].Read(R)) { Result.Reset(); return Result; }
-        if(!R.Done())Result.Reset();
+        if(!R.Done()) return TArray<FSurvey>{};
+        TArray<uint8> Extra;
+        if(FFileHelper::LoadFileToArray(Extra,*FPaths::Combine(FPaths::ProjectContentDir(),TEXT("FrontierData/VoyageRoutes.bin"))))
+        {
+            FReader SurveyReader{Extra};
+            bool Valid=SurveyReader.Magic("FCR5");
+            for(int32 Id=17;Valid && Id<=FrontierMissions::Last;++Id)
+                Valid=SurveyReader.Int()==Id && Result[Id-2].Read(SurveyReader);
+            if(Valid && SurveyReader.Done())return Result;
+        }
+        Result.SetNum(15); // Keep the original routes usable if the extension is missing.
         return Result;
     }();
-    return MapId>=2 && MapId<=16 && Routes.Num()==15 ? &Routes[MapId-2] : nullptr;
+    return MapId>=2 && Routes.IsValidIndex(MapId-2) ? &Routes[MapId-2] : nullptr;
 }
 
 struct FClimate
@@ -158,7 +169,13 @@ constexpr FClimate Climate[]={
     {0xDAEAFF,0x95AECE,0x426781,0x88EBFF,1.96f,.017f}, // Helios
     {0xFFD3A6,0xCAA284,0x69402C,0xFF8438,1.82f,.022f}, // Ferrum
     {0x9CC8FF,0xB690E9,0x30214E,0xFF55CB,1.32f,.019f}, // Night Arcade
-    {0xE6F5FF,0x97C3E4,0xA4C7DD,0x5FFFE3,2.22f,.021f}  // Polar Station
+    {0xE6F5FF,0x97C3E4,0xA4C7DD,0x5FFFE3,2.22f,.021f}, // Polar Station
+    {}, // reserved
+    {0xFFDCBB,0xAFC3FF,0x666699,0xFF8432,2.06f,.013f},
+    {0xFFDBAB,0x82C9D0,0x366363,0x63FFDF,1.60f,.022f},
+    {0xC5E6FF,0x8CBFED,0x35526F,0x5EDEFF,1.78f,.018f},
+    {0xC0D4EF,0x94ABBA,0x283D45,0x88FFAB,1.19f,.023f},
+    {0xFFF0CB,0x8BCDD5,0x275461,0x53F5FF,1.79f,.018f}
 };
 FLinearColor Color(uint32 Code)
 {
@@ -170,8 +187,10 @@ struct FCut
     TWeakObjectPtr<UProceduralMeshComponent> Component;
     int32 Kind=0, Sector=0;
 };
+#include "FrontierVoyageFX.inl"
 struct FView
 {
+    FSignalField Discharge;
     TArray<FCut> Parts;
     double Motor=0;
 };
@@ -195,7 +214,7 @@ void Atmosphere(AActor& Site,int32 MapId,const FFrontierData& Data)
         {
             const bool Primary=Sun->ForwardShadingPriority>0;
             Sun->SetLightColor(Color(Primary?C.Sun:C.Fill));
-            Sun->SetIntensity(Primary?C.Intensity:1.04f);
+            Sun->SetIntensity(Primary?C.Intensity:(FrontierMissions::Voyage(MapId)?.68f:1.04f));
         }
     }
     auto* Fog=Piece<UExponentialHeightFogComponent>(Site);
@@ -387,7 +406,8 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
         if(!Basic) Basic=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
         Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
         if(!Basic||!Glow)return false;
-        Materials[0]=FrontierHabitat::Coating(Basic);
+        Materials[0]=FrontierHabitat::Coating(Basic, MapId);
+        if (!Materials[0])return false;
         bAlloy=Materials[0]!=Basic;
     }
     const bool bHandheld=View && FrontierMobile::Enabled();
@@ -738,7 +758,7 @@ bool FFrontierColony::Build(UWorld& World,int32 MapId,FFrontierData& Data,FStrin
     using namespace FrontierColony;
     const FSurvey* Info=Survey(MapId);
     TArray<uint8> Bytes;
-    if(MapId<2 || MapId>15 || !Info || !LoadMap(MapId,Bytes))
+    if(MapId<2 || !FrontierMissions::Playable(MapId) || !Info || !LoadMap(MapId,Bytes))
     {
         Error=FString::Printf(TEXT("Nie można odczytać trasy mapy %02d"),MapId);
         return false;
@@ -778,6 +798,7 @@ bool FFrontierColony::Build(UWorld& World,int32 MapId,FFrontierData& Data,FStrin
     Data.Exit=Route(MapId,MapId==2?251.:Gate+61.);
     if(!WithView)return true;
     Atmosphere(*Site,MapId,Data);
+    State.Discharge.Create(*Site,MapId);
     for(auto It=Views.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
     Views.Add(TWeakObjectPtr<UWorld>(&World),MoveTemp(State));
     Cutaway(World,Data.Spawn,true);
@@ -794,6 +815,7 @@ void FFrontierColony::Cutaway(UWorld& World,const FVector& Feet,bool bTopDown)
     auto* State=FrontierColony::Views.Find(TWeakObjectPtr<UWorld>(&World));
     if(!State)return;
     const double Clock=State->Motor;
+    State->Discharge.Update(Feet,Clock);
     for(const auto& Item:State->Parts)
     {
         auto* Part=Item.Component.Get();

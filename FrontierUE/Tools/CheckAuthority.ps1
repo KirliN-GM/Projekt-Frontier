@@ -4,7 +4,7 @@ param(
     [string]$Package,
     [string]$Output,
     [ValidateSet('Combat','Audio','Suite')][string]$Mode='Combat',
-    [ValidateRange(1,15)][int[]]$Maps=(1..15),
+    [ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$Maps=(1..15)+(17..21),
     [ValidateRange(0,5)][int[]]$Pilots=(0..5),
     [ValidateRange(0,3)][int]$Seats=3,
     [ValidateRange(15,144)][int]$Hz=30
@@ -57,7 +57,7 @@ if ($Mode -eq 'Suite') {
         '-FrontierMobileQA','-ExecCmds="Automation RunTests Frontier.Data+Frontier.Audio;Quit"','-TestExit="Automation Test Queue Empty"') @(
         'FRONTIER_GUNBANK models=89 clips=267 distinct=267 rates=3',
         'Result=\{Success\} Name=\{CareerRecovery\}','Result=\{Success\} Name=\{CareerLedger\}',
-        'FRONTIER_LEDGER PASS cases=270 maps=15 roles=6 sizes=3',
+        'FRONTIER_LEDGER PASS cases=360 maps=20 roles=6 sizes=3',
         'Result=\{Success\} Name=\{WeaponClock\}','Result=\{Success\} Name=\{GunReports\}',
         'Result=\{Success\} Name=\{ProjectileSweep\}','Result=\{Success\} Name=\{AbilityClock\}')
     return

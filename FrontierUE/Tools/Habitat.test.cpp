@@ -1,6 +1,7 @@
 // Standalone C++17 mesh regression. To exercise the shipped route packets,
 // pass this executable to "node Tools/Habitat.test.cjs <executable>".
 #include "../Source/Frontier/FrontierHabitat.h"
+#include "../Source/Frontier/FrontierMissions.h"
 #include "../Source/Frontier/FrontierMotion.h"
 #include "../Source/Frontier/FrontierTraversal.h"
 #include <algorithm>
@@ -129,7 +130,7 @@ int main(int argc,char** argv)
         mesh.open(argv[2],std::ios::binary);
         if(!mesh)return 2;
     }
-    constexpr int expected[]={5,5,10,6,6,8,9,10,11,12,12,12,12,12,12};
+    constexpr int expected[]={5,5,10,6,6,8,9,10,11,12,12,12,12,12,12,0,12,12,12,12,12};
     std::vector<double> speeds{425.,575.};
     if(real)
     {
@@ -141,8 +142,9 @@ int main(int argc,char** argv)
     }
     std::set<Tone> schemes;
     int total=0,handheld=0;
-    for(int id=1;id<=15;++id)
+    for(int id=1;id<=21;++id)
     {
+        if(id==16)continue;
         const int count=expected[id-1];
         ValidateBarriers(id,count,speeds);
         std::vector<Bed> axis;
@@ -184,11 +186,25 @@ int main(int argc,char** argv)
                 scan.level=id;
                 if(fine&&mesh.is_open())scan.mesh=&mesh;
                 Studio<Audit> art(scan,id,fine);
-                art.District(k,count,route);
-                assert(scan.palette.size()>=5 && scan.bulbs>0 && scan.triangles>=90);
-                assert(scan.tallest>(id==1?4.:9.));
+                // Match FrontierHabitatView. On Voyage the FCO5 packet itself contains
+                // the architecture. Only tactical barriers use this second mesh pass.
+                if(FrontierMissions::Voyage(id))
+                {
+                    int kept=0;
+                    for(const auto& site:Shields)
+                        if(site.level==id&&site.district==k){art.Shelter(site);++kept;}
+                    assert(kept==int(k<count-1));
+                    if(!kept){assert(!scan.triangles);continue;}
+                    assert(scan.palette.size()>=4 && scan.triangles>=90 && scan.tallest>=1.25);
+                }
+                else
+                {
+                    art.District(k,count,route);
+                    assert(scan.palette.size()>=5 && scan.bulbs>0 && scan.triangles>=90);
+                    assert(scan.tallest>(id==1?4.:9.));
+                }
                 const int before=scan.triangles;
-                for(auto box:boxes)
+                if(!FrontierMissions::Voyage(id))for(auto box:boxes)
                 {
                     const double x=box.center.x;
                     const int part=id==2?(x<44.?0:x<94.?1:x<155.?2:x<207.?3:4):
@@ -209,7 +225,7 @@ int main(int argc,char** argv)
                  <<" max_sector "<<peak<<" wall_tris "<<fitted<<'\n'<<std::flush;
         assert(low<high);
         assert(high<50000 && low<20000);
-        if(real&&id>1)assert(fitted>0);
+        if(real&&id>1)assert(FrontierMissions::Voyage(id) ? fitted==0 : fitted>0);
         total+=high;handheld+=low;
     }
     assert(handheld*10<total*6);

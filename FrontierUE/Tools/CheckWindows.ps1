@@ -1,6 +1,6 @@
 # Run the cooked Development game using its own PAK and shaders, without an editor.
 [CmdletBinding()]
-param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..15),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1,
+param([string]$Package,[string]$Output,[switch]$DX11,[switch]$Route,[switch]$Armory,[switch]$FieldArms,[int[]]$Maps=(1..15)+(17..21),[switch]$MobilePreview,[switch]$PilotControls,[switch]$PilotAudio,[ValidateRange(-1,5)][int]$ForcePilot=-1,
     [switch]$Roster,[switch]$SuitQA,[switch]$Tour,[ValidateRange(-1,1)][int]$KitTrial=-1,[switch]$PressureQA,
     [ValidateRange(0,18)][float]$PoseTime,[switch]$WeaponFX,[switch]$ActionPoses)
 if ($ActionPoses -and $WeaponFX){throw 'Use separate runs for action keyframes and live weapon effects.'}
@@ -100,7 +100,7 @@ if ($PilotControls) {
             '-FrontierAutoBalance','-seconds=2') @('FRONTIER_AUTO_BALANCE PASS trials=12')
     }
     foreach ($id in $Maps) {
-        if ($id -lt 1 -or $id -gt 16){throw "Invalid map $id"}
+        if ($id -lt 1 -or $id -gt 21){throw "Invalid map $id"}
         if ($id -in 1,15) {
             $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
             Invoke-FrontierControlCheck "Sticks-$id" @("/Game/Maps/$($level)?Launch",'-FrontierStickTest','-seconds=12') @("FRONTIER_STICKS PASS map=$id")
@@ -108,7 +108,7 @@ if ($PilotControls) {
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
         $pilot=if($ForcePilot -ge 0){$ForcePilot}else{($id+3)%6}
         $aimChecks=@("FRONTIER_AUTO_AIM PASS map=$id role=$pilot")
-        if ($id -le 15) { $aimChecks+=@("FRONTIER_RESCUE PASS map=$id role=$pilot","FRONTIER_TRAVERSAL_AUDIT PASS map=$id ") }
+        if ($id -ne 16) { $aimChecks+=@("FRONTIER_RESCUE PASS map=$id role=$pilot","FRONTIER_TRAVERSAL_AUDIT PASS map=$id ") }
         if ($id -eq 4) { $aimChecks+='FRONTIER_TRAVERSAL PASS map=4' }
         Invoke-FrontierControlCheck "Aim-$id" @("/Game/Maps/$($level)?Pilot=$($pilot)?Mission=$($id)?Launch",
             '-FrontierVerify','-FrontierAutoAimTest','-FrontierRescueTest','-FrontierTraversalTest','-seconds=2','-ExecCmds="showflag.Rendering 0"') $aimChecks
@@ -119,7 +119,7 @@ if ($FieldArms -or $Tour) {
     $expected='Horizon','Vektor','Mica','Spectra','Cyclone','Breach'
     $scenes=if($Tour){$Maps}else{1..6}
     foreach($id in $scenes) {
-        if($id -lt 1 -or $id -gt 15){throw "Invalid scene $id"}
+        if($id -lt 1 -or $id -gt 21 -or $id -eq 16){throw "Invalid scene $id"}
         $pilot=($id-1)%6
         if($ForcePilot -ge 0 -and $ForcePilot -ne $pilot){
             if(!$Tour){continue}
@@ -187,7 +187,7 @@ if ($Route) {
     # Cooked meshes need a graphics device, even when running without a window.
     # Skip drawing the world, not the RHI or the mission/character simulation.
     foreach ($id in $Maps) {
-        if ($id -lt 1 -or $id -gt 16){throw "Invalid map $id"}
+        if ($id -lt 1 -or $id -gt 21){throw "Invalid map $id"}
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
         $pilot=if($ForcePilot -ge 0){$ForcePilot}else{($id-1)%6}
         $log=Join-Path $Output "Route-$id.log"

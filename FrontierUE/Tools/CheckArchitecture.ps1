@@ -1,11 +1,11 @@
 # Run on a cooked Win64 Development build, with one isolated profile per case.
 # .\Tools\CheckArchitecture.ps1 -Maps 1,4,6,15 -Size 3 -MobilePreview
-# .\Tools\CheckArchitecture.ps1 -Maps (1..15) -OnlyHeadless
+# .\Tools\CheckArchitecture.ps1 -Maps ((1..15)+(17..21)) -OnlyHeadless
 [CmdletBinding()]
 param(
     [string]$Package,
     [string]$Output,
-    [ValidateNotNullOrEmpty()][ValidateRange(1,15)][int[]]$Maps=@(1,4,6,15),
+    [ValidateNotNullOrEmpty()][ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$Maps=@(1,4,6,15),
     [ValidateNotNullOrEmpty()][ValidateRange(1,3)][int[]]$Size=@(3),
     [ValidateRange(0,5)][int]$ForcePilot=1,
     [switch]$OnlyHeadless,

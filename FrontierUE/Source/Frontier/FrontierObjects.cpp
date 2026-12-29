@@ -1,4 +1,5 @@
 #include "FrontierMissionState.h"
+#include "FrontierMissions.h"
 #include "FrontierGame.h"
 #include "FrontierIdentity.h"
 #include "FrontierGate.h"
@@ -42,7 +43,7 @@ bool AFrontierMissionState::Catalog(FFrontierObjects& Out)
 {
     using namespace FrontierObjects;
     auto* P=Director.Get();
-    if (!HasAuthority() || !P || !P->bReady || bFinal || bCleared || MapId<1 || MapId>15 || bShip!=(MapId==1)) return false;
+    if (!HasAuthority() || !P || !P->bReady || bFinal || bCleared || !FrontierMissions::Playable(MapId) || bShip!=(MapId==1)) return false;
     WorldFx.PrepareObjects(*P);
     if (!WorldFx.CaptureObjects(Out) || !Out.Add(Stage(MapId),{0,0,0,Crew.Stage,Crew.Checkpoint})) return false;
     if (bShip)

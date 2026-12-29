@@ -217,7 +217,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     case A::CrewMap:
         if(Mode==V::Create || Mode==V::Network)
         {
-            Lobby.Map=(Lobby.Map-1+FrontierMissions::Last+FMath::Clamp(N,-1,1))%FrontierMissions::Last+1;
+            if(N) Lobby.Map=N>0?FrontierMissions::Next(Lobby.Map):FrontierMissions::Prev(Lobby.Map);
             OK=true;
         }
         break;

@@ -47,12 +47,37 @@ namespace
         return Top+(Guard?GuardHeight-Overlap:0.)>Launch+MaxRise+Step+Clearance;
     }
 
+    bool VerifyBytes(int Map,int Hulls)
+    {
+        if (Map==1) return true; // Ship uses JSON instead of an FCO5 stream.
+        std::string Hex;
+        if (!(std::cin>>Hex) || Hex.size()!=2*(4+36*std::size_t(Hulls))) return false;
+        const auto Digit=[](char C){return C>='0' && C<='9' ? C-'0' : C>='a' && C<='f' ? C-'a'+10 : -1;};
+        std::vector<unsigned char> Bytes(Hex.size()/2);
+        for (std::size_t I=0;I<Bytes.size();++I)
+        {
+            const int A=Digit(Hex[I*2]),B=Digit(Hex[I*2+1]);
+            if (A<0 || B<0) return false;
+            Bytes[I]=static_cast<unsigned char>(16*A+B);
+        }
+        const int Size=int(Bytes.size());
+        if (!FrontierTerrain::MatchesSurvey(Map,Bytes.data(),Size)) return false;
+        Bytes.back()^=1;
+        return !FrontierTerrain::MatchesSurvey(Map,Bytes.data(),Size);
+    }
+
     int AuditMaps()
     {
-        for (int Map=1;Map<=15;++Map)
+        for (int Position=1;Position<=FrontierMissions::Count;++Position)
         {
+            const int Map=FrontierMissions::Id(Position);
             int Id=0,Count=0,Stations=0;
             if (!(std::cin>>Id>>Count>>Stations) || Id!=Map || Count<1 || Stations<0) return 1;
+            if (!VerifyBytes(Map,Count))
+            {
+                std::cerr<<"stale terrain or missing signature on map "<<Map<<"\n";
+                return 1;
+            }
             std::vector<double> Elevations(Stations);
             for (auto& V : Elevations) std::cin>>V;
             std::vector<FBox> Boxes(Count);
@@ -173,22 +198,44 @@ int main(int argc,char** argv)
 {
     if (argc==2 && std::string(argv[1])=="--survey") return AuditMaps();
     using namespace FrontierMissions;
-    for (int Id=-2;Id<=18;++Id)
+    static_assert(Count==20 && Last==21 && Retired==16);
+    constexpr int VoyagePages[]={33,36,38,35,39};
+    assert(Id(0)==0 && Id(Count+1)==0 && Next(Last)==1 && Prev(1)==Last);
+    assert(Next(15)==17 && Prev(17)==15 && BossPage(Retired)==41);
+    for (int Map=-2;Map<=23;++Map)
     {
-        assert(Playable(Id)==(Id>=1 && Id<=15));
-        assert(Resolve(true,Id,false)==1);
-        assert(Resolve(false,Id,false)==(Id>=2 && Id<=15 ? Id : 15));
-        assert((Resolve(false,Id,true)==16)==(Id==16));
-        assert(FromSave(Id)==(Id==16 ? 15 : Id));
-        assert(LandingYaw(Id,true)==0);
-        const int Opening=(Id==3 || Id==6 || Id==9) ? 1 : (Id==5 || Id==10) ? -1 : 0;
-        assert(LandingYaw(Id,false)==50*Opening);
+        const bool New=Map>=17 && Map<=21,Active=(Map>=1 && Map<=15) || New;
+        assert(Playable(Map)==Active && Voyage(Map)==New);
+        assert(Resolve(true,Map,false)==1);
+        assert(Resolve(false,Map,false)==(Active && Map>=2 ? Map : 15));
+        assert((Resolve(false,Map,true)==16)==(Map==16));
+        assert(FromSave(Map)==(Map==16 ? 15 : Map));
+        assert(Ordinal(Map)==(Active ? Map-int(New) : 0));
+        if (Active)
+        {
+            assert(Id(Ordinal(Map))==Map && Playable(Next(Map)) && Playable(Prev(Map)));
+            assert(Next(Prev(Map))==Map && Prev(Next(Map))==Map);
+            assert(BossPage(Map)==(New ? VoyagePages[Map-17] : Map+25));
+        }
+        assert(LandingYaw(Map,true)==0);
+        const int Opening=(Map==3 || Map==6 || Map==9) ? 1 : (Map==5 || Map==10) ? -1 : 0;
+        assert(LandingYaw(Map,false)==50*Opening);
     }
 
     using namespace FrontierTraversal;
     using S=ESurface;
     // Unauthorised low props stay fixed. Height caps apply to stale tags as
     // well, regardless of origin and of the local floor under a high platform.
+    for (const auto& Entry:FrontierTerrain::VoyageEntries)
+    {
+        assert(Voyage(Entry.Map));
+        assert(FrontierTerrain::Lookup(Entry.Map,Entry.X,Entry.Y,Entry.Z)==Entry.Kind);
+    }
+    const unsigned char Example[4]={};
+    for (int Map:{-1,0,1,16,22})
+        assert(!FrontierTerrain::MatchesSurvey(Map,Example,4));
+    assert(!FrontierTerrain::MatchesSurvey(17,nullptr,4) && !FrontierTerrain::MatchesSurvey(21,Example,3));
+    assert(FrontierTerrain::Lookup(16,123,456,789,true)==S::Fixed);
     assert(FrontierTerrain::Lookup(1,2780,0,45)==S::Ground);
     assert(FrontierTerrain::Lookup(1,3076,0,55)==S::Fixed);
     assert(FrontierTerrain::Lookup(11,42.01,3000,54)==S::Fixed);
@@ -257,5 +304,5 @@ int main(int argc,char** argv)
         }
         assert(Peak>=Launch+MaxRise-3.);
     }
-    std::printf("PASS: missions 1-15, retired save and QA routing, walkable decks, stale tags, five prop types, %d ballistic samples\n",Cases);
+    std::printf("PASS: missions 1-15 and 17-21, retired save and QA routing, walkable decks, stale tags, five prop types, %d ballistic samples\n",Cases);
 }

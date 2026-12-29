@@ -5,7 +5,7 @@ namespace FrontierLinked
     constexpr uint16 Care=1,Drone=2,Paused=4,Concealed=8,RushActive=16;
     constexpr int Fuel=13;
     constexpr int Body=10;
-    constexpr int BossPage(int Map) { return Map+25; }
+    constexpr int BossPage(int Map) { return FrontierMissions::BossPage(Map); }
     inline FVector2D Health(const FFrontierMap& Map,int Players,int Id,bool Boss,bool Captain,bool Worn)
     {
         const float Scale=FrontierCoopStages::Scale(Players,Captain && !Boss);

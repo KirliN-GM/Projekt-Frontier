@@ -139,10 +139,11 @@ struct FFrontierTouchAudit
         Push(A::Details,0); Push(A::Slot,0); Push(A::Home);
         Push(A::Builds); Push(A::BuildSlot,1); Push(A::BuildRequest,1); Push(A::BuildConfirm); Push(A::Home); Push(A::Home);
         Push(A::Guide);
-        for(int32 I=2;I<=15;++I) Push(A::GuideMap,I);
+        for(int32 I=2;I<=FrontierMissions::Last;++I) if(FrontierMissions::Playable(I))Push(A::GuideMap,I);
         for(int32 I=0;I<26;++I) Push(A::Entry,I);
         for(int32 I=42;I<48;++I) Push(A::Entry,I);
         for(int32 I=26;I<=40;++I) Push(A::Entry,I);
+        for(int32 I=48;I<=52;++I) Push(A::Entry,I);
         Push(A::Home); Push(A::Classes);
         for(int32 I=0;I<6;++I) Push(A::Role,I);
         Push(A::SuitZoom); Push(A::SuitZoom); Push(A::Dossier,0); Push(A::Dossier,0);
@@ -176,7 +177,12 @@ struct FFrontierTouchAudit
         for(int32 I=2;I<=13;++I) Panel(Bench+I);
         Panel(Bench+1);
         Push(A::Maps); Push(A::Browse,7); Push(A::Browse,13);
-        Push(A::Map,15); Push(A::Briefing); Push(A::Briefing); Push(A::Apply);
+        for(int32 I=17;I<=21;++I)
+        {
+            if(I==20)Push(A::Browse,20);
+            Push(A::Map,I);Push(A::Briefing);Push(A::Briefing);
+        }
+        Push(A::Browse,13); Push(A::Map,15); Push(A::Briefing); Push(A::Briefing); Push(A::Apply);
         Push(A::Start); Panel(Skip);
         if(Extended) Action(C::Weapon);
         for(C Key:{C::Left,C::Right,C::Fire,C::Jump,C::Dodge,C::Power,C::KitLeft,C::KitMiddle,
@@ -612,7 +618,7 @@ bool AFrontierPilot::AuditTouch()
     }
     else
     {
-        if(QA.Errors || QA.Entries.Num()!=47 || QA.Pages.Num()!=20 || Deck.bOpen || Preferences->bAutoAim)
+        if(QA.Errors || QA.Entries.Num()!=52 || QA.Pages.Num()!=20 || Deck.bOpen || Preferences->bAutoAim)
             return Fail(TEXT("geometry, guide or aim mode"));
         FString Missing, GeometryOnly;
         for(int32 K=1;K<=int32(A::Altitude);++K)

@@ -101,7 +101,7 @@
             }
             const auto Place=Campaign.Jobs[Run.LastJob].Point;
             const bool Device=Run.LastJob==0 && Shared->MapId<=3;
-            const bool Upper=Shared->MapId==16 && Place.Z>400.;
+            const bool Upper=Shared->MapId>=16 && Place.Z>400.;
             if ((Device && Shared->Field.Breakable>0) ||
                 (!Device && (FVector::Dist2D(Here,Place)>250.01 || FMath::Abs(Here.Z-Place.Z)>115.01)) ||
                 (FrontierEncounters::Circuits[Shared->MapId-1][Run.LastJob] && !Shared->Patrol.Solved(Run.LastJob)))
@@ -147,7 +147,7 @@
             const bool Ready=Shared->bShip ? Shared->Patrol.Mission.Paid && Shared->Patrol.Mission.Main && Shared->Patrol.Mission.Side &&
                 Shared->Patrol.Mission.Cleared(4) && FVector::Dist2D(Here,FVector(FrontierShip::EvacNorth,FrontierShip::EvacEast,0))<=212.01 :
                 Shared->Duel.HP<=0 && Shared->JobIndex==Campaign.Jobs.Num() && Run.DetectedJobs==Shared->JobIndex && Shared->JobIndex>0 &&
-                FVector::Dist2D(Here,Campaign.Exit)<=250.01 && (Shared->MapId!=16 || Run.DeckJobs==2);
+                FVector::Dist2D(Here,Campaign.Exit)<=250.01 && (Shared->MapId!=16 || Run.DeckJobs==2) && (!FrontierMissions::Voyage(Shared->MapId) || Run.DeckJobs==4);
             if (!Ready || Run.Respawns!=Shared->Deaths || !Run.Crossed || Run.Sectors!=((1u<<Required)-1u) ||
                 bChest || OutcomeFirst!=INDEX_NONE || PilotGear->Life<=0 || Run.Distance<10000.)
             {

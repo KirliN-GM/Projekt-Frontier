@@ -6,18 +6,26 @@ const src=name=>fs.readFileSync(path.resolve(__dirname,'../Source/Frontier/Front
 
 test('All live objective indices have matching devices independent of UI language',()=>{
     const source=src('MissionProps.h');
-    const slots=name=>source.split(' K '+name+'[15]')[1].split('={')[1].split('};')[0].trim().split('\n')
+    const slots=name=>source.split(' K '+name+'[21]')[1].split('={')[1].split('};')[0].trim().split('\n')
         .map(row=>Array.from(row.matchAll(/K::(\w+)/g),match=>match[1]));
     const main=slots('Main'),side=slots('Optional');
-    assert.equal(main.length,15);
-    assert.equal(side.length,15);
-    const b=fs.readFileSync(path.resolve(__dirname,'../Content/FrontierData/ColonyRoutes.bin'));
+    assert.equal(main.length,21);
+    assert.equal(side.length,21);
+    assert.deepEqual(main[15],[]);assert.deepEqual(side[15],[]);
+    const read=file=>fs.readFileSync(path.resolve(__dirname,'../Content/FrontierData/',file));
+    let b=read('ColonyRoutes.bin');
     assert.equal(b.toString('ascii',0,4),'FCR5');
     let p=4;
     const take=n=>{p+=n;return p-n;};
     const int=()=>b.readUInt32LE(take(4));
     const label=()=>{const length=int(),start=take(length);return b.toString('utf8',start,start+length);};
-    for(let id=2;id<=15;id++){
+    for(let id=2;id<=21;id++){
+        if(id===16)continue;
+        if(id===17){
+            b=read('VoyageRoutes.bin');
+            assert.equal(b.toString('ascii',0,4),'FCR5');
+            p=4;
+        }
         assert.equal(int(),id);
         int();take(int()*4);
         const count=int();
@@ -41,6 +49,7 @@ test('All live objective indices have matching devices independent of UI languag
         if(id!==2)assert(side[id-1].every(item=>item!=='Empty'));
         take(extras*12);take(int()*12);
     }
+    assert.equal(p,b.length);
     assert.deepEqual(main[3],['Cell','Generator']);
     assert.equal(side[3][0],'Transmitter');
     assert.deepEqual(side[1],['Empty','Toolbox','Empty','Pin','Empty']);

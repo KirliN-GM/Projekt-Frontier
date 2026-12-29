@@ -18,7 +18,7 @@ function reader(b,p=0){
     });
     return {int,cm,f,points};
 }
-const routes=reader(data('ColonyRoutes.bin'),4);
+let routes=reader(data('ColonyRoutes.bin'),4);
 const world=fs.readFileSync(src('WorldSites.inl'),'utf8');
 const patrol=fs.readFileSync(src('RangeRules.h'),'utf8').split('FPost Posts[]=')[1].split('};')[0];
 function hull(id){
@@ -44,9 +44,14 @@ const names=['Deck','Khepri','Nereida','Stratos','Eden','Borealis','Vulcan','Hel
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const truck=x=>-5.3+9.5*ease((x-47)/17)-8.2*ease((x-79)/16);
 const chosen=[];
-for(let id=1;id<=15;++id){
+for(let id=1;id<=21;++id){
+    if(id===16){
+        assert.equal(routes.int(),16);
+        routes=reader(data('VoyageRoutes.bin'),4);
+        continue;
+    }
     const ship=id===1,all=hull(id),reserved=[],props=[];
-    let axis,count=5;
+    let axis,count=5,guardStart=0;
     if(ship){
         reserved.push([4.2,52.72],[11.18,94],[11,0],[8,225.5]);
         for(const p of patrol.matchAll(/{\d+,\d+,\d+,(-?\d+),(-?\d+)}/g))
@@ -56,7 +61,9 @@ for(let id=1;id<=15;++id){
         assert.equal(routes.int(),id);
         count=routes.int();
         axis=Array.from({length:routes.int()},()=>[routes.cm(),routes.cm()]);
-        reserved.push([6,0],...routes.points(true),...routes.points(),...routes.points());
+        reserved.push([6,0],...routes.points(true),...routes.points());
+        guardStart=reserved.length;
+        reserved.push(...routes.points());
         if(id>=6&&id<=10)for(const s of [id===7?3:id===9?5:4,id===6?7:id===7?6:id]){
             const x=(s-1)*50+6;reserved.push([x,axis[2*x][0]]);
         }
@@ -67,6 +74,31 @@ for(let id=1;id<=15;++id){
     }
     assert(props.length>4);
     const route=d=>ship?[8,0]:axis[round(2*d)];
+    if(id>=17){
+        // The FCO5 deck geometry reserves one shield in every pre-boss district.
+        // Match WorldSites' physical exclusion radii, then check the full lane
+        // and a one-metre detour around each stand against the static hull.
+        assert.equal(count,12);
+        const clear=all.filter(b=>b.z+b.dz>.08&&b.z-b.dz<2.1);
+        const base=all.filter(b=>b.flat&&abs(b.z+b.dz)<.054);
+        const dx=.36,dy=1.16;
+        for(let sector=0;sector<count-1;sector++){
+            const wide=(id===19||id===21)&&sector%3===0;
+            const x=sector*50+(wide?24.5:31.5),y=-5.65;
+            const tag='Map '+id+' sector '+sector;
+            const distance=(a,b)=>hypot(max(0,abs(x-a)-dx),max(0,abs(y-b)-dy));
+            assert([-2,-1,0,1,2].every(t=>abs(route(x+t)[0]-y)>=2.4+dy && abs(route(x+t)[1])<.016),tag+' lane');
+            assert(reserved.every(([a,b],n)=>distance(a,b)>=(n<guardStart?3.05:1)),tag+' route');
+            assert(props.every(p=>distance(p.x,p.y)>=(p.kind===-1?2.75:p.kind===3?1.95:1.04)),tag+' props');
+            assert(!clear.some(b=>abs(b.x-x)<dx+1.00+b.dx&&abs(b.y-y)<dy+1.00+b.dy),tag+' exit');
+            for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+                const a=x+i*(dx+1)/5,b=y+j*(dy+1)/5;
+                assert(base.some(o=>abs(o.x-a)<o.dx+.001&&abs(o.y-b)<o.dy+.001),tag+' floor');
+            }
+            chosen.push([id,sector,x,y,0,.72,2.32,1.25]);
+        }
+        continue;
+    }
     const lanes=ship?[[34,60],[76,106]]:id===2?[[11,36],[50,88],[100,149],[161,183]]:
         Array.from({length:count-1},(_,i)=>[i*50+11,i*50+41]);
     const n0=chosen.length;
@@ -108,13 +140,13 @@ for(let id=1;id<=15;++id){
     assert(chosen.length>n0,'No tactical position on '+id);
 }
 let generated='// Tools/HabitatLayout.cjs. Map, sector, floor XYZ, depth, width, height (cm).\n';
-for(let id=1;id<=15;id++){
-    generated+='    // '+names[id-1]+'\n';
+for(let id=1;id<=21;id++){
+    if(id<=15)generated+='    // '+names[id-1]+'\n';
     for(const [map,sector,...values] of chosen)if(id===map)
         generated+='    {'+[map,sector,...values.map(t=>round(t*100))].join(',')+'},\n';
 }
 if(process.argv.includes('--emit'))process.stdout.write(generated);
 else{
     assert.equal(fs.readFileSync(src('HabitatSites.inl'),'utf8').replace(/\r/g,'').trim(),generated.trim());
-    console.log('Verified '+chosen.length+' low barriers on 15 maps with both detours, central lane and reserved points clear.');
+    console.log('Verified '+chosen.length+' low barriers on 20 maps with both detours, central lane and reserved points clear.');
 }

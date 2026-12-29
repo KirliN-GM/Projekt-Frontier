@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$InputPath,
     [Parameter(Mandatory,ParameterSetName='Report')][string]$OutputFile,
     [Parameter(Mandatory,ParameterSetName='Validation')][switch]$ValidateOnly,
-    [Parameter(ParameterSetName='Validation')][ValidateRange(1,15)][int[]]$ValidationMaps=(1..15),
+    [Parameter(ParameterSetName='Validation')][ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$ValidationMaps=(1..15)+(17..21),
     [string[]]$OverridePath=@(),
     [switch]$AllowPartial
 )
@@ -20,6 +20,7 @@ $loadouts=Import-Csv -LiteralPath (Join-Path $PSScriptRoot 'B7Loadouts.csv')
 $campaign=Join-Path (Split-Path -Parent $PSScriptRoot) 'Content\FrontierData\Campaign.json'
 $data=Get-Content -Raw -Encoding utf8 -LiteralPath $campaign|ConvertFrom-Json
 $maps=$data.maps
+$playable=(1..15)+(17..21)
 $classes=($data.classes|Sort-Object id).namePL
 
 function Read-B7Number($value){
@@ -53,7 +54,7 @@ foreach($folder in (@($InputPath)+$OverridePath)){
         foreach($entry in (Import-Csv -LiteralPath $csv)){
             $m=Read-B7Number $entry.map
             $r=Read-B7Number $entry.role
-            if($m -notin 1..15 -or $r -notin 0..5){throw 'Id mapy lub klasy poza zakresem'}
+            if($m -notin $playable -or $r -notin 0..5){throw 'Id mapy lub klasy poza zakresem'}
             $key="M$m-R$r"
             if($index.ContainsKey($key)){throw "Powtórzona próba $key w serii $batch"}
             $index[$key]=$entry
@@ -63,7 +64,7 @@ foreach($folder in (@($InputPath)+$OverridePath)){
     if(!$dirs.Count){throw "Pusta seria $batch"}
     foreach($d in $dirs){
         $key=$d.Name
-        if($key -cnotmatch '^M([1-9]|1[0-5])-R([0-5])$'){throw "Nieznana próba $key"}
+        if($key -cnotmatch '^M([1-9]|1[0-57-9]|2[01])-R([0-5])$'){throw "Nieznana próba $key"}
         $failed=Test-Path -LiteralPath (Join-Path $d.FullName 'failed.txt')
         $path=Join-Path $d.FullName 'pass.json'
         $passed=Test-Path -LiteralPath $path
@@ -190,7 +191,7 @@ $valid=foreach($key in $latest.Keys){
     }catch{throw "$key — $($_.Exception.Message)"}
 }
 $rows=@($valid|Sort-Object map,role)
-$expected=if($ValidateOnly){6*@($ValidationMaps|Sort-Object -Unique).Count}else{90}
+$expected=if($ValidateOnly){6*@($ValidationMaps|Sort-Object -Unique).Count}else{6*$playable.Count}
 if(!$rows.Count -or (!$AllowPartial -and $rows.Count -ne $expected)){
     throw "Niepełny zestaw, odczytano $($rows.Count) z $expected prób."
 }
@@ -247,7 +248,7 @@ $summary=@(
     '# B7 • Wyniki pełnych misji solo'
     ''
     if($AllowPartial){'**Raport roboczy. Obejmuje tylko ukończone próby z dostępnymi pomiarami.**'}
-    else{'**Komplet 90 przejść. W każdej z 15 misji sprawdzono 6 klas od startu do ewakuacji.**'}
+    else{'**Komplet 120 przejść. W każdej z 20 misji sprawdzono 6 klas od startu do ewakuacji.**'}
     ''
     if($pressured){
         "Wariant z błędem celowania do 3,5° i przerwą w ostrzale na 0,6 s co 3 s podczas walki z bossem. Zarejestrowano $(Get-B7Sum $rows 'aimPauses') rozpoczętych przerw."
@@ -255,7 +256,7 @@ $summary=@(
         'Wariant bez dodatkowych przerw w ostrzale i bez symulowanego błędu celowania.'
     }
     ''
-    "Zweryfikowano $($rows.Count)/90 przejść. Łączna liczba zgonów wyniosła $(Get-B7Sum $rows 'deaths'), w tym $(Get-B7Sum $rows 'boss_deaths') podczas walki z bossem. Liczba szarż Tytana na arenach wyniosła $(Get-B7Sum $rows 'boss_rushes')."
+    "Zweryfikowano $($rows.Count)/$expected przejść. Łączna liczba zgonów wyniosła $(Get-B7Sum $rows 'deaths'), w tym $(Get-B7Sum $rows 'boss_deaths') podczas walki z bossem. Liczba szarż Tytana na arenach wyniosła $(Get-B7Sum $rows 'boss_rushes')."
     ''
     "Suma sektorów sprawdzonych w tych przejściach wyniosła $(Get-B7Sum $rows 'sectors'). Liczba wykonanych zadań wyniosła $(Get-B7Sum $rows 'jobs'). Logi każdej próby potwierdzają jedno lądowanie, jedną ewakuację i wybór MVP."
     ''
@@ -279,7 +280,7 @@ $summary=@(
     '## Mapa i przeciwnik końcowy'
     ''
     Get-B7Heading 'Mapa • boss'
-    foreach($id in 1..15){
+    foreach($id in $playable){
         $group=@($rows|Where-Object map -eq $id)
         if(!$group.Count){continue}
         $map=$maps|Where-Object id -eq $id
@@ -294,7 +295,7 @@ $summary=@(
         $level=if($tier){15}else{1}
         $tierRows=@($rows|Where-Object level -eq $level)
         if(!$tierRows.Count){continue}
-        if($tier){'### Mapy 8–15 • poziom 15, sześć części pancerza, dwa moduły i talenty'}
+        if($tier){'### Mapy 8–15 i 17–21 • poziom 15, sześć części pancerza, dwa moduły i talenty'}
         else{'### Mapy 1–7 • poziom 1, dwie części pancerza'}
         ''
         Get-B7Heading 'Klasa • broń'
@@ -353,4 +354,4 @@ $summary=@(
 )
 [void][IO.Directory]::CreateDirectory((Split-Path -Parent $target))
 $summary|Set-Content -LiteralPath $target -Encoding utf8
-"Zweryfikowano $($rows.Count)/90 przejść. Raport zapisano w $target"
+"Zweryfikowano $($rows.Count)/$expected przejść. Raport zapisano w $target"

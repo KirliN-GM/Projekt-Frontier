@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierMissions.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierRangeRules.h"
 
@@ -18,7 +19,7 @@ namespace FrontierCoopStages
     }
     constexpr int Boundary(int Map,int Stage)
     {
-        if (Map<2 || Map>15 || Stage<1 || Stage>Count) return 0;
+        if (Map<2 || !FrontierMissions::Playable(Map) || Stage<1 || Stage>Count) return 0;
         if (Map==2) return Stage==1?6800:Stage==2?14000:20700;
         const int Sectors=FrontierEncounters::Finals[Map-1].Sectors-1;
         return 5000*((Sectors*Stage+1)/Count);

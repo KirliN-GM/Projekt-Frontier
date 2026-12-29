@@ -11,10 +11,10 @@ namespace FrontierWeather
     {
         switch(Map)
         {
-        case 1: case 3: case 7: case 8: case 10: case 12: case 13: case 16: return EClimate::Filters;
+        case 1: case 3: case 7: case 8: case 10: case 12: case 13: case 16: case 18: case 19: case 20: return EClimate::Filters;
         case 6: case 15: return EClimate::Snow;
-        case 4: case 14: return EClimate::Rain;
-        case 9: return EClimate::Spores;
+        case 4: case 14: case 17: return EClimate::Rain;
+        case 9: case 21: return EClimate::Spores;
         default: return EClimate::Sand;
         }
     }

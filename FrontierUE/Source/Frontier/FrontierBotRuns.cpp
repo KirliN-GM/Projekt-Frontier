@@ -28,7 +28,7 @@ namespace
 
 bool FFrontierBotRun::Valid() const
 {
-    if(!Ticket.Owner.IsValid() || !Ticket.Run.IsValid() || Ticket.Map<1 || Ticket.Map>15 ||
+    if(!Ticket.Owner.IsValid() || !Ticket.Run.IsValid() || !FrontierMissions::Playable(Ticket.Map) ||
        Ticket.Role<0 || Ticket.Role>=6 || Ticket.TeamSize<2 || Ticket.TeamSize>3 ||
        Ticket.Team || Ticket.PvP || Bots.Num()>=Ticket.TeamSize || Time<0 || Time>MaxBotSteps ||
        Action<0 || Action>MaxBotSteps*3 || !(Transit>=0 && Transit<=300) ||

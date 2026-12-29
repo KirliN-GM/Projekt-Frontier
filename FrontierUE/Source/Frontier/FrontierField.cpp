@@ -1123,7 +1123,7 @@ void FFrontierField::Render(AFrontierPilot& P)
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
         const float Height=A.Boss?355.f:A.Id==12?82.f:A.Id==23?115.f:134.f+Rank*30.f;
         const float Warn=A.Action?1.f-A.Wind/FMath::Max(.36f,A.Move.Delay):0.f;
-        if(A.Figure.Draw(P,A.Boss?25+P.Shared->MapId:A.RecordId(),A.Feet,A.Heading,Timer,Height,
+        if(A.Figure.Draw(P,A.Boss?FrontierMissions::BossPage(P.Shared->MapId):A.RecordId(),A.Feet,A.Heading,Timer,Height,
                          Warn,A.Kick/.265f,A.Flash/.1f,FrontierTactics::UpdateInterval(
                              FVector::DistSquared2D(A.Feet,P.Feet()),A.Boss,A.Action || A.Kick>0,A.Flash>0)))continue;
         // A missing cooked asset must not leave the player fighting invisible enemies.

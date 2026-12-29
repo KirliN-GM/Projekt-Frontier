@@ -21,30 +21,38 @@ function reader(b){
     const end=()=>assert.equal(at,b.length);
     return {take,int,short,float,string,point,end};
 }
-function loadRoutes(bytes){
+function loadRoutes(bytes,voyage=false){
     const r=reader(bytes);
     assert.equal(bytes.toString('ascii',r.take(4),4),'FCR5');
     const maps=new Map();
-    for(let id=2;id<=16;id++){
+    for(let id=voyage?17:2;id<=(voyage?21:16);id++){
         assert.equal(r.int(),id);
         const count=r.int();
-        assert.equal(count,[5,10,6,6,8,9,10,11,12,12,12,12,12,12,12][id-2]);
+        assert.equal(count,voyage?12:[5,10,6,6,8,9,10,11,12,12,12,12,12,12,12][id-2]);
         const end=id===2?264:50*count+20;
         assert.equal(r.int(),end*2+1);
         const course=Array.from({length:2*end+1},()=>[r.short()*.01,r.short()*.01]);
         assert(course.every(([l,h])=>abs(l)<=12 && h>=0 && h<=8),'FSurvey limits on map '+id);
-        assert.equal(r.int(),max(1,id-2));
-        const jobs=Array.from({length:max(1,id-2)},()=>({p:r.point(),pl:r.string(),en:r.string(),hold:r.float()}));
+        const tasks=voyage?14:max(1,id-2);
+        assert.equal(r.int(),tasks);
+        const jobs=Array.from({length:tasks},()=>({p:r.point(),pl:r.string(),en:r.string(),hold:r.float()}));
         assert.equal(r.int(),id<4?2:id<8?3:4);
         const side=Array.from({length:id<4?2:id<8?3:4},r.point);
         const n=r.int();
         assert(n>=20&&n<100);
         const posts=Array.from({length:n},r.point);
+        if(voyage){
+            assert.equal(jobs.filter(j=>j.p[2]===4.5).length,4,'missing elevated objective on '+id);
+            assert.equal(new Set(jobs.map(j=>String(j.p))).size,tasks,'overlapping objectives on '+id);
+            assert.equal(new Set(posts.map(String)).size,n,'overlapping spawns on '+id);
+            assert.equal(new Set(side.map(String)).size,3);
+            assert.deepEqual(side[0],side[3],'missing return to the mission giver on '+id);
+        }
         maps.set(id,{id,count,end,course,jobs,side,posts});
     }
     r.end();return maps;
 }
-const routes=loadRoutes(read('ColonyRoutes.bin'));
+const routes=new Map([...loadRoutes(read('ColonyRoutes.bin')),...loadRoutes(read('VoyageRoutes.bin'),true)]);
 const file=id=>'Colony'+String(id).padStart(2,'0')+'.bin';
 function decode(id,bytes){
     assert.equal(bytes.toString('ascii',0,4),'FCO5');
@@ -114,7 +122,7 @@ function decode(id,bytes){
     assert(vertices<=1500000,'runtime vertex budget exceeded');
     assert(lit>100&&roofs>0&&faces>50000&&vertices>150000);
     const expected={12:[1,2,3,4,5,6,7,9,10,11],13:[3,6,9],14:[2,4,7,9,11],15:[2,5,7,10]};
-    assert.deepEqual([...crossings].sort((a,b)=>a-b),expected[id]||[]);
+    assert.deepEqual([...crossings].sort((a,b)=>a-b),id>=17?[2,5,8,11]:expected[id]||[]);
     return {solids,vertices,faces,lit,crossings};
 }
 
@@ -187,11 +195,21 @@ function walk(map,{solids,crossings}){
     for(const [u,v,h=0] of [...core,...jobs.map(o=>o.p),...side,...posts]){
         const upper=h>4&&crossings.has(1+floor(u/50));
         if(!upper)assert.equal(bins[cell(u,v)],2,'unreachable '+[u,v,h]);
+        else if(id>=17){
+            assert(u%50>=16.52 && u%50<=33.48 && abs(v)<=2.18,'upper post needs capsule room '+[id,u,v,h]);
+            for(const box of solids){
+                if(box.deck || box.h+box.thick/2<=h || box.h-box.thick/2>h+1.96)continue;
+                const dx=u-box.u,dy=v-box.v;
+                const along=max(0,abs(dx*cos(box.yaw)+dy*sin(box.yaw))-box.d/2);
+                const across=max(0,abs(dy*cos(box.yaw)-dx*sin(box.yaw))-box.w/2);
+                assert(hypot(along,across)>.52,'blocked upper post '+[id,u,v,h]);
+            }
+        }
         assert(floorTops(u,v).some(y=>abs(y-h)<.06),'wrong elevation '+[u,v,h]);
     }
     // Test the full standing height at the nine promoted co-op posts.
     // A valid floor alone would also accept a spawn inside a low ramp.
-    if(id<=15)for(let stage=1;stage<=3;stage++){
+    if(id!==16)for(let stage=1;stage<=3;stage++){
         const boundary=i=>id===2?[0,68,140,207][i]:round((map.count-1)*i/3)*50;
         const squad=posts.filter(([x])=>x>boundary(stage-1)&&x<boundary(stage)-1.45)
             .sort(([x],[y])=>y-x).slice(0,3);
@@ -212,7 +230,7 @@ function walk(map,{solids,crossings}){
     assert(jobs.every(t=>t.p[0]<gate));
     assert(tail>40000);
 }
-for(let id=2;id<=15;id++)test('Colony '+id+' | authored mesh, collision, elevation and reachable objectives',()=>{
+for(const id of routes.keys())if(id!==16)test('Colony '+id+' | authored mesh, collision, elevation and reachable objectives',()=>{
     walk(routes.get(id),decode(id,read(file(id))));
 });
 test('Colony 16 | new sentries and tasks against the existing Arsenal collision survey',()=>{
@@ -228,4 +246,8 @@ test('Reject damaged level packets and incomplete objectives',()=>{
     assert.throws(()=>decode(15,bytes.subarray(0,bytes.length-1)));
     assert.throws(()=>decode(13,bytes));
     assert.throws(()=>loadRoutes(read('ColonyRoutes.bin').subarray(0,6500)));
+    assert.throws(()=>loadRoutes(read('VoyageRoutes.bin').subarray(0,-1),true));
+    assert.throws(()=>loadRoutes(read('VoyageRoutes.bin'),false));
+    assert.throws(()=>decode(21,read(file(17))));
+    assert.throws(()=>decode(21,read(file(21)).subarray(0,-1)));
 });

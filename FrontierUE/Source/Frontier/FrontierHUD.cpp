@@ -670,7 +670,7 @@ void AFrontierHUD::DrawHUD()
     Label(Hint,20*Scale,H-34*Scale,HudPaperTint,1.1f);
     Label(InCrew?(EN?TEXT("V   View     P   Squad status"):TEXT("V   Widok     P   Status zespołu")):
         (EN?TEXT("V   View     P   Pause"):TEXT("V   Widok     P   Pauza")),W-371*Scale,H-34*Scale,HudPaperTint,1.1f);
-    if (!InCrew && (P->Shared->bShip || P->Shared->MapId==FrontierMissions::Last)) Label(P->Shared->bShip ? (EN?TEXT("M    Map 15"):TEXT("M    Mapa 15")) :
+    if (!InCrew && (P->Shared->bShip || P->Shared->MapId==FrontierMissions::Last)) Label(P->Shared->bShip ? (EN?TEXT("M    Map 21"):TEXT("M    Mapa 21")) :
         (EN?TEXT("M    Frontier ship"):TEXT("M    Statek Frontier")),W-186*Scale,H-34*Scale,HudSignalTint,1.1f);
 #endif
 }

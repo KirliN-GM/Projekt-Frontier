@@ -41,6 +41,10 @@ if ($PSBoundParameters.ContainsKey('ExpectedVersionName') -and
     throw "Android versionName does not match $ExpectedVersionName."
 }
 # Keep the offline checker usable on the previous signed installer as well.
+$signal=@()
+if ([int]([regex]::Match($manifest[0]," versionCode='([0-9]+)'").Groups[1].Value) -ge 10) {
+    $signal=@('Campaign.json','VoyageRoutes.bin')+@(17..21 | ForEach-Object {"Colony$_.bin","RadioEN$_.bin"})
+}
 $orbitArt=@()
 if ([int]([regex]::Match($manifest[0]," versionCode='([0-9]+)'").Groups[1].Value) -ge 9) {
     $orbitArt=@('Insignia.png','Kepler.png','Pelagos.png','Chest.wav')
@@ -72,7 +76,7 @@ function Test-FrontierAssetIndex([string]$ListFile) {
         if ($relative -in 'Creatures.bin','CreatureCards.bin') { throw "Obsolete file in Android PAK: $relative" }
         if (!$paths.Add($relative)) { throw "Repeated Android PAK path: $relative" }
     }
-    foreach ($relative in $tracks+$cards+$fauna+$cast+$orbitArt) {
+    foreach ($relative in $tracks+$cards+$fauna+$cast+$orbitArt+$signal) {
         if (!$paths.Contains($relative)) { throw "Missing or misnamed Android asset: $relative" }
     }
 }
@@ -102,13 +106,14 @@ function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
         Test-FrontierAssetIndex $listFile
         $kinds=@('Music','Modes','Fauna','Cast')
         if ($orbitArt) { $kinds+=@('Orbit','Cargo') }
+        if ($signal) { $kinds+=@("Colony*.bin","VoyageRoutes.bin","Campaign.json","RadioEN*.bin") }
         foreach ($kind in $kinds) {
-            $pattern=if ($kind -eq 'Cast') { 'Cast*.bin' } elseif ($kind -eq 'Cargo') { 'Chest.wav' } elseif ($kind -eq 'Orbit') { '*.png' } else { "$kind/*" }
-            & $program $pak -Extract $scratch "-Filter=*FrontierData/$pattern" "-abslog=$qa\Inspect-$kind.log" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
+            $pattern=if ($kind -eq 'Cast') { 'Cast*.bin' } elseif ($kind -eq 'Cargo') { 'Chest.wav' } elseif ($kind -eq 'Orbit') { '*.png' } elseif ($kind -like "*.*") { $kind } else { "$kind/*" }
+            & $program $pak -Extract $scratch "-Filter=*FrontierData/$pattern" "-abslog=$qa\Inspect-$($kind.Replace([string]'*','All')).log" -unattended -NoP4 -NoSound -nosplash -NoAnalytics -NoEpicPortal -NoSendAnalytics '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True' | Out-Null
             if ($LASTEXITCODE) { throw "UnrealPak could not extract $kind." }
         }
         $distinct=@{}
-        foreach ($relative in $tracks+$cards+$fauna+$cast+$orbitArt) {
+        foreach ($relative in $tracks+$cards+$fauna+$cast+$orbitArt+$signal) {
             $inputFile=Join-Path $root "Content\FrontierData\$relative"
             $outputFile=Join-Path $scratch "Frontier\Content\FrontierData\$relative"
             $hash=(Get-FileHash -LiteralPath $outputFile -Algorithm SHA256).Hash
@@ -119,6 +124,7 @@ function Test-FrontierOfflineMedia([IO.Compression.ZipArchive]$Archive) {
             if ($distinct.ContainsKey($hash)) { throw "Duplicate Android assets: $relative and $($distinct[$hash])" }
             $distinct[$hash]=$relative
         }
+        if ($signal) { Write-Output "PASS Signal campaign, survey, five radio banks and five FCO5 files byte-matched." }
         Write-Output "PASS Offline APK media: $($tracks.Count) songs, $($cards.Count) menu images, all distinct and byte-matched."
         Write-Output "PASS Offline APK fauna: $($fauna.Count) exact paths and byte matches, no legacy creature bundles."
         Write-Output "PASS Offline APK voices: $($cast.Count) exact bilingual Cast bank paths and byte matches."
@@ -150,6 +156,11 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
     # directory indices. These hints are not a substitute for loading each level.
     $pending=@('Campaign.json','MapOne.umap','RedArsenal.umap','Arsenal.json','MapOne.json','Pilots.json',
                'Media.json','ColonyRoutes.bin','Kestrel.bin','RigWeapons.bin')
+    if ($signal) {
+        $pending+=@($signal | Where-Object {$_ -ne "Campaign.json"})
+        $pending+=@('M_Voyage.uasset','M_VoyageIon.uasset','T_Patina.uasset','T_Quench.uasset')
+        $pending+=@(17..21 | ForEach-Object {"T_Voyage$_.uasset"})
+    }
     $pending+=@(2..15 | ForEach-Object { 'Colony{0:00}.bin' -f $_ })
     $pending+=@(1..16 | ForEach-Object { 'RadioEN{0:00}.bin' -f $_ })
     $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })

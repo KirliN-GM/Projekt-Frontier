@@ -66,6 +66,8 @@ namespace FrontierDeck
         int64 BuildRevision=-1;
         bool bBuildFromStash=false;
         int32 Entry=0, GuideMap=1;
+        // Card keys are UI-only. Never index the 48-entry journal or the texture atlas with them.
+        static constexpr int32 BossCard(int32 Map){return Map>=17?48+Map-17:25+Map;}
         int32 Inbound=0,Outbound=0, StorageStatus=0;
         int64 StorageRevision=-1;
         TArray<int32> Shipments,SpareSlots;

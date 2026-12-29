@@ -323,11 +323,11 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         Deck.Go(P::Guide);
         break;
     case A::Entry:
-        if (FrontierEncounters::IsUnit(Choice) || (Choice>=26 && Choice<=25+FrontierMissions::Last)) Deck.Entry=Choice;
+        if (FrontierEncounters::IsUnit(Choice) || (Choice>=26 && Choice<=40) || (Choice>=48 && Choice<=Deck.BossCard(FrontierMissions::Last))) Deck.Entry=Choice;
         Deck.Go(P::Guide);
         break;
     case A::GuideMap:
-        Deck.GuideMap=FMath::Clamp(Choice,1,FrontierMissions::Last);
+        if(FrontierMissions::Playable(Choice)) Deck.GuideMap=Choice;
         Deck.Go(P::Guide);
         break;
     case A::Home:

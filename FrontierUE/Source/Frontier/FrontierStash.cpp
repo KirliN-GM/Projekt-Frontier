@@ -792,7 +792,7 @@ namespace
 
 bool UFrontierCareer::ValidRewards() const
 {
-    if (FirstRewards.Num()>5*FrontierMissions::Last) return false;
+    if (FirstRewards.Num()>5*FrontierMissions::Count) return false;
     for (const auto& Entry:FirstRewards)
     {
         const bool Duel=Entry.Key>=DuelSlotBase;

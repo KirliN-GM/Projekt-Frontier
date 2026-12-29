@@ -27,7 +27,7 @@
         }
         else if(P->Shared->bCheckpoint)
         {
-            if(Duel.bActive && Duel.HP>0) Hostile={25+P->Shared->MapId,Duel.HP,Duel.MaxHP,Duel.Armor,Duel.MaxArmor};
+            if(Duel.bActive && Duel.HP>0) Hostile={FrontierMissions::BossPage(P->Shared->MapId),Duel.HP,Duel.MaxHP,Duel.Armor,Duel.MaxArmor};
         }
         else
         {
@@ -61,7 +61,8 @@
         const FLinearColor Red(1.f,.105f,.068f),Blue(.10f,.63f,1.f);
         Block(Left,16,Span,54,HudPanelTint);
         Block(Left,16,3,54,BossTarget?Gold:Red);
-        Text((BossTarget?FString(TEXT("BOSS   /   ")):FString())+(EN?Entry.English:Entry.PL),Left+13,30,Span*.55f,14,BossTarget?Gold:HudPaperTint);
+        const auto& Battle=P->Campaign.Maps[P->Shared->MapId-1];
+        Text(BossTarget?FString(TEXT("BOSS   /   "))+(EN?Battle.BossEN:Battle.Boss):FString(EN?Entry.English:Entry.PL),Left+13,30,Span*.55f,14,BossTarget?Gold:HudPaperTint);
         Text(FString::Printf(TEXT("HP  %d / %d"),FMath::CeilToInt(Hostile.Life),FMath::CeilToInt(Hostile.MaxLife)),
              Left+Span*.59f,30,Span*.41f-13,12,HudPaperTint,1);
         auto Meter=[&](float Y0,float Thick,float Ratio,FLinearColor Ink)

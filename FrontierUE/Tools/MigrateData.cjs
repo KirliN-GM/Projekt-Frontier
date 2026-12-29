@@ -1,4 +1,4 @@
-// Offline, Node >=18. From the repository root:
+// Offline, Node >=18 and Python >=3.10 (FRONTIER_PYTHON or python on PATH). From the repository root:
 // node FrontierUE/Tools/MigrateData.cjs [--check]
 // node --test FrontierUE/Tools/Data.test.cjs
 //
@@ -22,6 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
+const {execFileSync} = require('node:child_process');
 
 const assets = process.env.FRONTIER_UNITY_ASSETS || path.resolve(__dirname, '../../Project Frontier/Assets');
 const output = path.resolve(__dirname, '../Content/FrontierData/Campaign.json');
@@ -428,7 +429,7 @@ function appendBreacher(classes, gear) {
     });
 }
 
-function build(load = name => read(path.join(assets, name))) {
+function buildText(load = name => read(path.join(assets, name))) {
     const sourceHashes = {};
     function source(name) {
         const text = load(name);
@@ -470,9 +471,22 @@ function build(load = name => read(path.join(assets, name))) {
             thresholdGrowthPercent:field(scene,'thresholdGrowthPercent')},
         sourceHashes
     };
-    validate(data);
-    return data;
+    // Keep the 16 Unity rows, including the legacy verification fixture.
+    // Python owns only the five new rows and extra enemy levels. It reads no save data.
+    size(data.maps,16,'Unity maps');
+    const python=process.env.FRONTIER_PYTHON || (process.platform==='win32'?'python':'python3');
+    const combined=execFileSync(python,['-B',path.join(__dirname,'ExpeditionData.py'),'--stdin'],{
+        input:JSON.stringify(data),encoding:'utf8',windowsHide:true,maxBuffer:4*1024*1024
+    });
+    const parsed=JSON.parse(combined);
+    validate(parsed);
+    assert.deepEqual(parsed.maps.slice(0,16),data.maps);
+    for(const enemy of data.enemies)
+        assert.deepEqual(parsed.enemies[enemy.id].stats.slice(0,16),enemy.stats);
+    return combined;
 }
+
+function build(load){ return JSON.parse(buildText(load)); }
 
 // IDs are used in saves. A reordered source array must not silently rebind a
 // numeric slot. The English labels below are migration sentinels, not save keys.
@@ -485,8 +499,8 @@ function validateLinks(data) {
     ids(maps,1); ids(classes); ids(enemies); ids(categories); ids(loot.grades); ids(loot.materials);
     assert.deepEqual(classes.map(p=>p.role),['Scout','Assault','Medic','Technician','Heavy','Breacher']);
     assert.deepEqual(classes.map(p=>p.weapon),['Horizon','Vektor','Mica','Atlas','Cyclone','Breach']);
-    assert.deepEqual(maps.map(m=>m.bossId),[20,2,2,11,10,10,20,20,2,11,20,20,20,20,20,20]);
-    assert.deepEqual(maps.map(m=>m.nameEN),'Frontier|Khepri|Nereida|Stratos|Eden-0|Borealis|Vulcan|Helix|Lumen|Nexus|Rusthaven|Bastion Helios|Ferrum Foundry|Night Arcade|Polar Station|Red Arsenal'.split('|'));
+    assert.deepEqual(maps.map(m=>m.bossId),[20,2,2,11,10,10,20,20,2,11,20,20,20,20,20,20,20,20,20,11,20]);
+    assert.deepEqual(maps.map(m=>m.nameEN),'Frontier|Khepri|Nereida|Stratos|Eden-0|Borealis|Vulcan|Helix|Lumen|Nexus|Rusthaven|Bastion Helios|Ferrum Foundry|Night Arcade|Polar Station|Red Arsenal|Cobalt Dock|Mira’s Quarters|Capacitor|Silent Ward|Hive Heart'.split('|'));
     assert.deepEqual(enemies.map(m=>m.nameEN),'Reaper|Firefly|Crown Crab|Hermit|Black Widow|Sparkbug|Needletail|Maw|Leaper|Finwing|Hornback|Tyrant|Borer|Blister|Cinderclaw|Talonstrike|Assault Hound|Howler|Sandquill|Bastion|Mining Colossus|Rotor|Prism|Walking Mine|Enforcer|Sentry'.split('|'));
     assert.deepEqual(loot.grades.map(m=>m.nameEN),'Common Uncommon Rare Epic Legendary Mythic'.split(' '));
     assert.deepEqual(materials.map(m=>m.id),['Options','Overview']);
@@ -533,7 +547,7 @@ function validateLinks(data) {
         assert.equal(m.bossXP,Math.floor(m.killXP*15/100));
         ids(m.sectorNames,1); ids(m.sideMissions); ids(m.objectives);
         m.sectorNames.forEach(localized);
-        size(m.objectives,Math.max(1,m.id-2),'objectives '+m.id);
+        size(m.objectives,Math.min(14,Math.max(1,m.id-2)),'objectives '+m.id);
         for (const goal of m.objectives) {
             action(goal);
             assert.ok(goal.depth>0 && goal.depth<m.sectors*50 && Number.isFinite(goal.lateral));
@@ -555,14 +569,14 @@ function validateLinks(data) {
 function validate(data) {
     validateLinks(data);
     const {maps, classes, enemies, weapons, modules, utilities, loot} = data;
-    size(maps,16,'maps'); size(classes,6,'classes'); size(enemies,26,'enemies');
+    size(maps,21,'maps'); size(classes,6,'classes'); size(enemies,26,'enemies');
     size(weapons,53,'weapons'); size(modules,124,'modules'); size(utilities,63,'utilities');
     size(loot.grades,6,'grades');
     assert.equal(loot.materials.reduce((sum,m) => sum + m.weight, 0), 10000);
     for (const [k,v] of Object.entries(loot)) {
         if (k.endsWith('Percent') && typeof v === 'number') assert.ok(v >= 0 && v <= 100, k);
     }
-    const moves = [];
+    const moves = [], patterns=new Set();
     for (const [i,m] of maps.entries()) {
         assert.equal(m.id, i+1);
         assert.ok(m.namePL && m.nameEN && m.bossPL && m.bossEN && m.missionPL && m.missionEN, 'Incomplete map ' + m.id);
@@ -572,6 +586,14 @@ function validate(data) {
         size(m.sectorNames,m.sectors,'sectors');
         assert.ok(m.hp > (maps[i-1]?.hp ?? 0) && m.armor > (maps[i-1]?.armor ?? 0));
         size(m.sideMissions,3,'side missions');
+        assert.equal(m.specials[0].cells,m.specials[1].echoCells);
+        for(const {cells} of m.specials){
+            assert.match(cells,/^[1-4]*5[6-9]*$/);
+            assert.equal([...new Set(cells)].sort().join(''),cells,'Repeated or out-of-order blast cell');
+            assert(!patterns.has(cells),'Repeated boss mask on '+m.id);
+            assert(!['2','4','8'].every(key=>cells.includes(key)),'No escape corridor on '+m.id);
+            patterns.add(cells);
+        }
         moves.push(...size(m.attacks,4,'boss moves'), ...size(m.specials,2,'special moves'));
     }
     moves.push(...size(maps[2].press.attacks,2,'press moves'));
@@ -597,8 +619,8 @@ function validate(data) {
 
 function main(args) {
     assert.ok(!args.length || (args.length === 1 && args[0] === '--check'), 'Usage: node MigrateData.cjs [--check]');
-    const data = build();
-    const text = JSON.stringify(data,null,2) + '\n';
+    const text = buildText();
+    const data = JSON.parse(text);
     if (args.length) {
         if (read(output) !== text) throw new Error('Campaign.json differs from Unity inputs. Review and run MigrateData.cjs.');
     } else {
@@ -609,5 +631,5 @@ function main(args) {
         data.maps.length, 'maps,', data.classes.length, 'classes,', data.weapons.length, 'weapons,', data.enemies.length, 'species');
 }
 
-module.exports = {build,validate,read,assets,output,nativeBreach};
+module.exports = {build,buildText,validate,read,assets,output,nativeBreach};
 if (require.main === module) main(process.argv.slice(2));

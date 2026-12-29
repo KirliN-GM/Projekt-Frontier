@@ -516,8 +516,9 @@ bool FFrontierCoopPolicyTest::RunTest(const FString&)
     S.Tick(210);
     TestTrue(TEXT("Large time jump preserves both deadlines"),
         !S.Room(Orphan).Id && !S.Ban(3) && !S.Grace(3) && !S.RoomOf(3));
-    for (int32 Map=1;Map<=FrontierMissions::Last;++Map)
+    for (int32 Position=1;Position<=FrontierMissions::Count;++Position)
     {
+        const int32 Map=FrontierMissions::Id(Position);
         TestTrue(TEXT("Campaign room"),S.Create(1,Map,5,TEXT("000")));
         const int32 Id=S.RoomOf(1);
         TestTrue(TEXT("Gate order and idle extraction"),S.Join(2,Id,5,TEXT("000")) && S.Start(1) &&

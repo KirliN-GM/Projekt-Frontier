@@ -38,8 +38,9 @@ bool FFrontierRecurringTest::RunTest(const FString&)
         Save->SettlePvPMap(Owner,Bad,0,0,true,1,4)==EClaim::Failed &&
         Save->SettlePvPMap(Owner,Bad,0,0,false,1,3)==EClaim::Ineligible &&
         Save->FirstRewards.IsEmpty() && Save->Revision==0)) return false;
-    for (int32 Map=1;Map<=FrontierMissions::Last;++Map)
+    for (int32 Position=1;Position<=FrontierMissions::Count;++Position)
     {
+        const int32 Map=FrontierMissions::Id(Position);
         for (bool Solo:{true,false})
         {
             FExtraction R;
@@ -120,8 +121,36 @@ bool FFrontierRecurringTest::RunTest(const FString&)
         }
     }
     if (!TestTrue(TEXT("Exactly five templates per map and two receipts per template"),
-        Save->FirstRewards.Num()==5*FrontierMissions::Last &&
-        Save->PaidMatches.Num()==10*FrontierMissions::Last && Save->Valid())) return false;
+        Save->FirstRewards.Num()==5*FrontierMissions::Count &&
+        Save->PaidMatches.Num()==10*FrontierMissions::Count && Save->Valid())) return false;
+    // The historical last map and all new destinations must survive a restart together.
+    // The retired slot must stay empty, including the duel range.
+    TArray<uint8> Image;
+    if (!TestTrue(TEXT("Serialize the complete campaign"),UGameplayStatics::SaveGameToMemory(Save,Image))) return false;
+    auto* Restart=Cast<C>(UGameplayStatics::LoadGameFromMemory(Image));
+    if (!TestTrue(TEXT("Reopen the campaign without losing receipts"),Restart &&
+        Restart->PrepareStash() && Restart->Valid() && Restart->OwnerId()==Owner &&
+        Restart->PaidMatches.Num()==Save->PaidMatches.Num() &&
+        Restart->FirstRewards.Num()==Save->FirstRewards.Num())) return false;
+    for (auto Mode:{C::ERewardMode::Solo,C::ERewardMode::Coop,C::ERewardMode::PvP1,
+        C::ERewardMode::PvP3,C::ERewardMode::PvP5})
+    {
+        if (!TestFalse(TEXT("No retired chest"),Restart->FirstRewards.Contains(
+            C::RewardSlot(FrontierMissions::Retired,Mode)))) return false;
+        for (int32 Map:{15,17,18,19,20,21})
+        {
+            const int32 Key=C::RewardSlot(Map,Mode);
+            const auto* Original=Save->FirstRewards.Find(Key);
+            const auto* Restored=Restart->FirstRewards.Find(Key);
+            if (!TestTrue(TEXT("The model, map scale and bonus seed survive reload"),
+                Original && Restored && Restored->SourceMap==Map &&
+                Restored->BonusSeed==Original->BonusSeed && Restored->Grade==Original->Grade &&
+                Restored->Models==Original->Models)) return false;
+        }
+    }
+    for (int32 Page=41;Page<48;++Page)
+        if (!TestEqual(TEXT("Campaign bosses never overwrite the retired or variant pages"),
+            Restart->Sighting(Page),0)) return false;
     auto& Corrupt=Save->FirstRewards.FindChecked(C::RewardSlot(1,C::ERewardMode::Solo));
     Corrupt.SourceMap=2;
     if (!TestFalse(TEXT("Reject a chest scaled for a different map"),Save->Valid())) return false;
@@ -185,7 +214,8 @@ bool FFrontierRecurringTest::RunTest(const FString&)
         Local->SettlePvPMap(Identity,FGuid::NewGuid(),1,4,true,1,1)==EClaim::Granted &&
         FreshCopy(DuelItem,Local->Items.Last()) && Local->MapReward(1,false) &&
         Local->MapReward(1,false)->XP==37 && Local->PaidMatches.Num()==4)) return false;
-    AddInfo(TEXT("FRONTIER_RECURRING PASS maps=15 modes=5 first=75 repeats=75 reload=1"));
+    AddInfo(FString::Printf(TEXT("FRONTIER_RECURRING PASS maps=%d modes=5 first=%d repeats=%d reload=1"),
+        FrontierMissions::Count,5*FrontierMissions::Count,5*FrontierMissions::Count));
     return !HasAnyErrors();
 }
 #endif

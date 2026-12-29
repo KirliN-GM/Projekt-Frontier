@@ -416,7 +416,7 @@ bool UFrontierCareer::RecordBoss(int32 RoleIndex,int32 Mission)
     if (!FrontierMissions::Playable(Mission)) return false;
     const auto Old=Encounters;
     const bool Dirty=bLogDirty;
-    Observe(25+Mission,true);
+    Observe(FrontierMissions::BossPage(Mission),true);
     if (Record(RoleIndex,EEvent::Boss)) return true;
     Encounters=Old;
     bLogDirty=Dirty;
@@ -453,7 +453,7 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimCoop(const FrontierPersonalLo
     Track.Objectives+=Result.Objectives;
     Track.Deaths+=Result.Deaths;
     for (int32 Id:Defeated) Observe(Id,true);
-    Observe(25+Result.Map,true);
+    Observe(FrontierMissions::BossPage(Result.Map),true);
     PaidMatches.Add(Result.Match);
     if (Record(Result.Role,EEvent::Evacuation,Result.XP,Result.Credits,Result.Map,&Defeated,
         Result.Supplies,RewardSlot(Result.Map,ERewardMode::Coop))) return EClaim::Granted;

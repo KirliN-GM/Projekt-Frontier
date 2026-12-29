@@ -69,6 +69,11 @@ namespace FrontierEncounters
             for (int S:{-1,1}) { Zone(.8,.8*S); Zone(1.6,1.6*S); Zone(-1,.52*S); }
             break;
         case 16: for (int J=0;J<3;++J) for (int I=J-2;I<=2-J;++I) Zone(J,I); break;
+        case 17: for(int I=-1;I<=1;++I){Zone(I,-.8);Zone(I,.8);}break;
+        case 18: for(int I=-2;I<=2;++I)Zone(.52*I,I);break;
+        case 19: Zone(0,0); for(int S:{-1,1}){Zone(S,S);Zone(S,-S);}break;
+        case 20: for(int I=-1;I<=1;++I){Zone(I,0);Zone(I+.45,1.25);}break;
+        case 21: Zone(0,0); for(int S:{-1,1}){Zone(S*1.5,0);Zone(0,S*1.5);}break;
         default: Zone(0,0); break;
         }
     }

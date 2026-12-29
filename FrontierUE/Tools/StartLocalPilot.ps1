@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateRange(1,10)][int]$Seat,
-    [ValidateRange(1,15)][int]$Map=1,
+    [ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int]$Map=1,
     [ValidateSet(2,3,6,10)][int]$Party=3,
     [switch]$Duel,
     [ValidateRange(1,8)][int]$Channel=1,

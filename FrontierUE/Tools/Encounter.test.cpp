@@ -1,6 +1,7 @@
 // Standalone C++17 regression tests. No Unreal headers, game launch or player saves.
 // Tools/Encounters.cjs --check separately verifies the full generated file against Unity data.
 #include "../Source/Frontier/FrontierEncounterRules.h"
+#include "../Source/Frontier/FrontierMissions.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -17,9 +18,9 @@ namespace
         std::fprintf(stderr,"FAIL line %d map %d unit %d case %d: %s\n",__LINE__,Map,Unit,Case,#expr); \
         std::exit(1); } } while (false)
 
-    static_assert(std::size(Species)==26 && std::size(Levels)==26 && std::size(Levels[0])==16);
-    static_assert(std::size(Finals)==16 && std::size(Finals[0].Actions)==6);
-    static_assert(std::size(Mix)==14 && std::size(Mix[0])==8 && std::size(Canyon)==28);
+    static_assert(std::size(Species)==26 && std::size(Levels)==26 && std::size(Levels[0])==FrontierMissions::Last);
+    static_assert(std::size(Finals)==FrontierMissions::Last && std::size(Finals[0].Actions)==6);
+    static_assert(std::size(Mix)==FrontierMissions::Last-2 && std::size(Mix[0])==8 && std::size(Canyon)==28);
 
     bool Near(double A,double B) { return std::abs(A-B)<1e-5; }
 
@@ -41,13 +42,13 @@ namespace
     void Roster()
     {
         // Six distinct HP + armour progressions in Campaign.json. Speed grows by 2.4% of base per map.
-        constexpr double HP[][16]={
-            {64,69,75,80,86,91,97,102,108,113,118,124,129,135,140,146},
-            {436.8,481.8,523.8,568.8,613.2,655.2,700.2,742.2,787.2,829.2,876.6,918.6,960.6,1005.6,1047.6,1095},
-            {2130,2374,2623,2867,3116,3360,3600,3844,4093,4337,4586,4830,5070,5314,5563,5807},
-            {20240,25140,30210,35450,40870,46460,52220,58160,64270,70550,77000,83630,90430,97400,104540,111860},
-            {92,100,108,115,123,131,139,147,155,162,170,178,186,194,201,209},
-            {687.6,757.2,826.8,896.4,966,1032.6,1102.2,1171.8,1241.4,1311,1375.2,1444.8,1514.4,1584,1653.6,1723.2}
+        constexpr double HP[][FrontierMissions::Last]={
+            {64,69,75,80,86,91,97,102,108,113,118,124,129,135,140,146,151.66667,157.33333,163,168.66667,174.33333},
+            {436.8,481.8,523.8,568.8,613.2,655.2,700.2,742.2,787.2,829.2,876.6,918.6,960.6,1005.6,1047.6,1095,1139.8,1184.6,1229.4,1274.2,1319},
+            {2130,2374,2623,2867,3116,3360,3600,3844,4093,4337,4586,4830,5070,5314,5563,5807,6052.66667,6298.33333,6544,6789.66667,7035.33333},
+            {20240,25140,30210,35450,40870,46460,52220,58160,64270,70550,77000,83630,90430,97400,104540,111860,119352,127016,134852,142860,151040},
+            {92,100,108,115,123,131,139,147,155,162,170,178,186,194,201,209,216.66667,224.33333,232,239.66667,247.33333},
+            {687.6,757.2,826.8,896.4,966,1032.6,1102.2,1171.8,1241.4,1311,1375.2,1444.8,1514.4,1584,1653.6,1723.2,1792.8,1862.4,1932,2001.6,2071.2}
         };
         constexpr double Speed[]={3.76,3.25,2.56,3.44,3.25,2.56};
         constexpr int Weight[]={5,9,17,0},Threat[]={0,3,5,8},Salvage[]={50,75,100,100};
@@ -69,7 +70,7 @@ namespace
             }
             const int Profile=Unit==3?4:Unit==14?5:Rank;
             const double Base=Unit==13?2.5192:Speed[Profile];
-            for (Map=1;Map<=16;++Map)
+            for (Map=1;Map<=FrontierMissions::Last;++Map)
             {
                 const auto& L=Levels[Unit][Map-1];
                 REQUIRE(L.Integrity==static_cast<float>(HP[Profile][Map-1]));
@@ -102,9 +103,14 @@ namespace
             {{0,0},{-1,0},{-2,0},{.7,-.7},{.7,.7},{1.4,-1.4},{1.4,1.4}},
             {{0,0},{1.6,0},{-1.6,0},{1,1.23},{-1,1.23},{1,-1.23},{-1,-1.23}},
             {{0,0},{.8,.8},{.8,-.8},{1.6,1.6},{1.6,-1.6},{-1,.52},{-1,-.52}},
-            {{0,-2},{0,-1},{0,0},{0,1},{0,2},{1,-1},{1,0},{1,1},{2,0}}
+            {{0,-2},{0,-1},{0,0},{0,1},{0,2},{1,-1},{1,0},{1,1},{2,0}},
+            {{-1,-.8},{-1,.8},{0,-.8},{0,.8},{1,-.8},{1,.8}},
+            {{-1.04,2},{-.52,1},{0,0},{.52,-1},{1.04,-2}},
+            {{0,0},{1,1},{1,-1},{-1,-1},{-1,1}},
+            {{-1,0},{-.55,-1.25},{0,0},{.45,-1.25},{1,0},{1.45,-1.25}},
+            {{0,0},{1.5,0},{-1.5,0},{0,1.5},{0,-1.5}}
         };
-        for (Map=0;Map<=16;++Map)
+        for (Map=0;Map<=FrontierMissions::Last;++Map)
         {
             auto Remaining=Expected[Map];
             Zones(Map,0,[&](double F,double R){
@@ -151,28 +157,31 @@ namespace
 
     void Bosses()
     {
-        constexpr int IDs[]={20,2,2,11,10,10,20,20,2,11,20,20,20,20,20,20};
-        constexpr int Sectors[]={5,5,10,6,6,8,9,10,11,12,12,12,12,12,12,12};
+        constexpr int IDs[]={20,2,2,11,10,10,20,20,2,11,20,20,20,20,20,20,20,20,20,11,20};
+        constexpr int Sectors[]={5,5,10,6,6,8,9,10,11,12,12,12,12,12,12,12,12,12,12,12,12};
         constexpr const char* Kinds[]={"CSBD","NSBD","DBNS","SDBC","DBNS","DSBC","DBNC","DSBC",
-                                       "NSBD","CBSD","DNSB","SBNC","BSNC","SBDN","SBNC","SBDC"};
+                                       "NSBD","CBSD","DNSB","SBNC","BSNC","SBDN","SBNC","SBDC","SBNC","DNSB","BSNC","SBDN","DNSB"};
         constexpr const char* Counts[]={"2511","1731","1123","3113","1129","1621","1131","1812",
-                                        "2511","2191","1271","5132","1721","8113","7122","9111"};
+                                        "2511","2191","1271","5132","1721","8113","7122","9111","5132","1271","1721","8113","1271"};
         constexpr const char* Grids[][2]={
             {"12456","45789"},{"12589","13456"},{"456789","12358"},{"2589","123456"},
             {"13578","124569"},{"12356","1456789"},{"1258","345678"},{"345689","123457"},
             {"123579","14589"},{"14568","125789"},{"23456","1345789"},{"1345689","123589"},
-            {"2578","1345679"},{"3456789","1235789"},{"12345679","13456789"},{"123578","1234567"}
+            {"2578","1345679"},{"3456789","1235789"},{"12345679","13456789"},{"123578","1234567"},
+            {"134578","135679"},{"234567","125689"},{"13579","134569"},{"134568","235678"},{"1235678","145679"}
         };
         constexpr std::string_view Rotations[]={"0123","40123","501423"};
         REQUIRE(PhaseFor(1)==1 && PhaseFor(.66668)==1 && PhaseFor(.66667)==2 && PhaseFor(2./3)==2);
         REQUIRE(PhaseFor(.33335)==2 && PhaseFor(.33334)==3 && PhaseFor(1./3)==3 && PhaseFor(0)==3);
         bool Seen[512]={};
-        for (Map=1;Map<=16;++Map)
+        for (Map=1;Map<=FrontierMissions::Last;++Map)
         {
             const int I=Map-1;
             const auto& B=Finals[I];
             REQUIRE(B.Boss==IDs[I] && Species[B.Boss].Rank==3 && B.Sectors==Sectors[I]);
-            REQUIRE(B.Indoor=="1010001101011001"[I]-'0' && B.Optional==(Map==3 || Map>=8?2:1));
+            REQUIRE(B.Indoor=="101000110101100101111"[I]-'0' && B.Optional==(Map==3 || Map>=8?2:1));
+            const int Page=FrontierMissions::BossPage(Map);
+            REQUIRE(IsBossPage(Page) && B.Boss==Finals[Page-26].Boss);
             for (int RGB:B.Tint) REQUIRE(RGB>=0 && RGB<=255);
             for (int C:Circuits[I]) REQUIRE(C>=-3 && C<=4);
             for (int C:SideCodes[I]) REQUIRE(C>=-3 && C<=4);
@@ -221,8 +230,8 @@ namespace
         const int Chosen=Pop.Select(Pick,Upper);
         REQUIRE(Chosen>=0 && Chosen<26 && Species[Chosen].Rank==Species[Pick].Rank);
         REQUIRE(Pop.Occupied==N && Pop.Robots==Prior+int(Chosen>=19));
-        // Map 10 reserves a living boss indoors. One robot cannot fill two slots at the first post.
-        if (Map==10 && N==2) REQUIRE(Quota(N)==2 && Pop.Robots==1);
+        // A living indoor boss already holds the first slot. A single robot cannot fill two slots.
+        if ((Map==10 || Map==20) && N==2) REQUIRE(Quota(N)==2 && Pop.Robots==1);
         else REQUIRE(Pop.Robots==Quota(N));
         if (Upper)
         {
@@ -294,7 +303,7 @@ namespace
     void Experience(int Weight)
     {
         // Kill budgets after subtracting the separately awarded boss XP.
-        constexpr int Budgets[]={255,349,459,587,731,893,1071,1267,1479,1709,1955,2219,2499,2797,3111,3443};
+        constexpr int Budgets[]={255,349,459,587,731,893,1071,1267,1479,1709,1955,2219,2499,2797,3111,3443,3791,4157,4539,4939,5355};
         const int Budget=Budgets[Map-1];
         REQUIRE(XP(Budget,0,1)==0 && XP(Budget,-1,1)==0 && XP(Budget,Weight,-1)==0);
         REQUIRE(XP(Budget,Weight,Weight+1)==Budget && XP(0,Weight,Weight)==0);
@@ -311,7 +320,7 @@ namespace
 
     void Populations()
     {
-        for (Map=1;Map<=16;++Map)
+        for (Map=1;Map<=FrontierMissions::Last;++Map)
         {
             for (Case=0;Case<=1000;++Case) REQUIRE(RobotCount(Map,Case)==Quota(Case));
             if (Map>=3) Squads();
@@ -337,6 +346,6 @@ int main()
     Shapes();
     Bosses();
     Populations();
-    std::puts("PASS: 26 species x 16 levels, 44 unit attacks, 96 boss attacks, 3 rotations, 16 zone layouts,");
-    std::puts("      511 masks per layout, 32 special patterns + 16 echoes, populations, 28 Canyon posts and XP.");
+    std::puts("PASS: 26 species x 21 levels (including fixture 16), 44 unit attacks, 126 boss attacks, 3 rotations, 21 zone layouts,");
+    std::puts("      511 masks per layout, 42 special patterns + 21 echoes, populations, 28 Canyon posts and XP.");
 }

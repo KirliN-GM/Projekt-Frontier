@@ -23,7 +23,7 @@ struct FFrontierMap
     float HP = 0.f;
     float Armor = 0.f;
     TArray<FString> Sectors, SectorsEN;
-    TArray<FString> ObjectivesPL, ObjectivesEN;
+    TArray<FString> ObjectivesPL, ObjectivesEN, MoveNames, MoveNamesEN;
 };
 
 struct FFrontierClass

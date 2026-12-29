@@ -5,7 +5,7 @@
 param(
     [string]$Package,
     [string]$Output,
-    [ValidateNotNullOrEmpty()][ValidateRange(1,15)][int[]]$Maps=(1..15),
+    [ValidateNotNullOrEmpty()][ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$Maps=(1..15)+(17..21),
     [ValidateNotNullOrEmpty()][ValidateScript({$_ -in 2,3,6,10})][int[]]$Party=@(3),
     [switch]$Listen,
     [ValidateRange(1024,65499)][int]$Port=27930,

@@ -45,8 +45,16 @@ void CheckRoof(int map,int count,bool fine)
     {
         Audit cell;
         design.Cell(cell,sector,fine);
-        const double maxCamera=8.+3.+2.8;
-        assert(cell.bottom>(map==1?11.:maxCamera));
+        if(FrontierMissions::Voyage(map))
+        {
+            // The follow camera is highest with a -25 degree aim at the
+            // apex of a 3 m jump from a 4.5 m deck. Include a near-plane margin.
+            const double angle=25.*3.141592653589793/180.;
+            const double maxEye=4.5+3.+.98+.71+3.05*std::sin(angle)+.53*std::cos(angle);
+            assert(cell.bottom>maxEye+.25);
+            assert(cell.left>=-design.halfWidth-.001 && cell.right<=design.halfWidth+.001);
+        }
+        else assert(cell.bottom>(map==1?11.:8.+3.+2.8));
         assert(cell.top<=design.level+.01 && cell.lights>0);
         assert(cell.triangles<6400);
         total+=cell.triangles;
@@ -88,6 +96,8 @@ int main()
     const int sectors[]={5,5,10,6,6,8,9,10,11,12,12,12,12,12,12};
     for(int map:{1,3,7,8,10,12,13})
         for(bool fine:{false,true})CheckRoof(map,sectors[map-1],fine);
-    for(int map:{2,4,5,6,9,11,14,15})CheckOrbits(map);
-    std::puts("PASS 7 sealed venues (desktop + mobile), 8 open skies, 1 h of precise orbital samples per map");
+    for(int map:{18,19,20,21})
+        for(bool fine:{false,true})CheckRoof(map,12,fine);
+    for(int map:{2,4,5,6,9,11,14,15,17})CheckOrbits(map);
+    std::puts("PASS 11 sealed venues (detail + mobile), 9 open skies, 1 h of precise orbital samples per map");
 }

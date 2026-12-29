@@ -9,6 +9,7 @@ class AFrontierHUD;
 class APlayerController;
 class FSocket;
 class FInternetAddr;
+struct FFrontierLineQuality;
 
 // UE local integration runs use localhost only. Network input never contains a target seat or position.
 // The server and clients are the same build. No platform ABI is used for online play.
@@ -85,6 +86,10 @@ private:
     };
     bool Expedition=false,ReadyVote=false,DodgeTap=false,KitTap=false,JumpTap=false;
     FGuid Proof;
+    TSharedPtr<FFrontierLineQuality> Quality;
+    // Keep each tap alive until one of its input packets is acknowledged.
+    uint32 ActionFirst[3]={};
+    double ActionUntil[3]={};
     double PhaseTime=0,NextSave=0;
     FVector SectorCentre=FVector::ZeroVector;
     int32 Respawns=0,HostExits=0;
@@ -144,7 +149,7 @@ private:
     void Close();
     void Send(const FPacket& Data,const FInternetAddr& To);
     void Receive(AFrontierPilot& P);
-    void Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSharedPtr<FInternetAddr> From,FGuid PreviousKey={});
+    void Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSharedPtr<FInternetAddr> From,FGuid PreviousKey={},uint32 ResumeCast=0);
     FrontierDeferred::FTicket Ticket(int32 Index) const;
     void Accept(AFrontierPilot& P,const FPacket& Data);
     void Command(AFrontierPilot& P,const FPacket& Data,int32 Index);

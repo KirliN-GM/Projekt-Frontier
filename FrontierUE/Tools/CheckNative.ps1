@@ -47,8 +47,8 @@ try {
     Invoke-FrontierCase Arena ($map+'?Mission=16') 'Input.+key B,Input.+key W,Input.+key SpaceBar,Input.+key C' @(
         'FRONTIER_COMMANDER parts=9 triangles=2260','FRONTIER_POWER class=4','ammo=0 reload=[1-4]',
         'FRONTIER_FRAME n=210 .*ammo=[1-9]\d reload=0.00','boss=27[0-6]\d\d\.\d+ active=1 life=1[0-6]\d')
-    Invoke-FrontierCase Switch ($map+'?Pilot=3') 'Input.+key M' @(
-        'FRONTIER_PILOT map=15 class=3', 'FRONTIER_FRAME n=120 map=1 role=3 x=1100.0')
+    Invoke-FrontierCase Switch ($map+'?Pilot=3?Mission=21') 'Input.+key M' @(
+        'FRONTIER_PILOT map=21 class=3', 'FRONTIER_FRAME n=120 map=1 role=3 x=1100.0')
     $keys = @('One','Two','Three','Four')
     foreach ($i in 0..3) {
         $key = $keys[$i]

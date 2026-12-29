@@ -63,7 +63,12 @@ namespace FrontierStory
         PF_MSG(8,"Mira","Kapsuła osiem zaczyna się grzać. Gdzie są leki?",
             "Pod eight is warming up. Where's the medicine?",Airborne),
         PF_MSG(8,"Borys","Pierwszy kierowca widzi światło nad kabiną. To nasz zwiad?",
-            "The lead driver sees a light over his cab. Is that our scout?",Airborne)
+            "The lead driver sees a light over his cab. Is that our scout?",Airborne),
+        PF_MSG(5,"Ivo","Ciśnienie spada. Kto sprawdzi linię z powietrza?","Pressure dropping. Can anyone scan the line from above?",Airborne),
+        PF_MSG(7,"Mira","Nosze w drodze. Ubezpieczycie nas?","Stretchers on the way. Can you cover us?",Wounded),
+        PF_MSG(9,"Rhea","Sprawdźcie, czy rdzeń nadal nadaje.","Check whether the core is still transmitting.",Static),
+        PF_MSG(10,"Orin","Czy mogę wypuścić pacjentów z izolatki?","Can I get the patients out of isolation?",Escort),
+        PF_MSG(11,"Jan","Z prawej idzie drugi lęg. Odetnijcie go.","Second brood on the right. Cut it off.",Flank)
     };
     // During the second phase the active class calls for a different teammate.
     inline constexpr FExchangeLine Countercalls[]={

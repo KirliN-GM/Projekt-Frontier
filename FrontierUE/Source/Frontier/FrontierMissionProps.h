@@ -14,7 +14,7 @@ namespace FrontierMissionProps
         Pin, Count
     };
     using K=Kind;
-    inline constexpr K Main[15][13]={
+    inline constexpr K Main[21][14]={
         {K::Console}, // ship has its own three stations
         {K::Jammer},
         {K::Press},
@@ -29,9 +29,15 @@ namespace FrontierMissionProps
         {K::Console,K::Recorder,K::Scanner,K::Sample,K::Filter,K::Valve,K::Generator,K::Transmitter,K::Landing,K::Landing},
         {K::Console,K::Recorder,K::Transmitter,K::Generator,K::Drone,K::Valve,K::Cell,K::Cell,K::Core,K::Ingot,K::Console},
         {K::Recorder,K::Scanner,K::Console,K::Transmitter,K::Filter,K::Generator,K::Cell,K::Cooler,K::Transmitter,K::Sample,K::Transmitter,K::Transmitter},
-        {K::Transmitter,K::Recorder,K::Valve,K::Cell,K::Cooler,K::Console,K::Scanner,K::Drone,K::Valve,K::Medkit,K::Medkit,K::Landing,K::Transmitter}
+        {K::Transmitter,K::Recorder,K::Valve,K::Cell,K::Cooler,K::Console,K::Scanner,K::Drone,K::Valve,K::Medkit,K::Medkit,K::Landing,K::Transmitter},
+        {},
+        {K::Scanner,K::Recorder,K::Valve,K::Console,K::Sample,K::Tank,K::Generator,K::Transmitter,K::Cell,K::Generator,K::Recorder,K::Valve,K::Key,K::Transmitter},
+        {K::Scanner,K::Recorder,K::Transmitter,K::Valve,K::Mask,K::Scanner,K::Console,K::Medkit,K::Cell,K::Cooler,K::Scanner,K::Transmitter,K::Key,K::Evac},
+        {K::Scanner,K::Recorder,K::Console,K::Cooler,K::Keys,K::Core,K::Console,K::Drone,K::Cell,K::Generator,K::Scanner,K::Transmitter,K::Key,K::Transmitter},
+        {K::Scanner,K::Recorder,K::Console,K::Valve,K::Medkit,K::Scanner,K::Cell,K::Transmitter,K::Generator,K::Filter,K::Sample,K::Scanner,K::Key,K::Evac},
+        {K::Scanner,K::Recorder,K::Console,K::Valve,K::Sample,K::Core,K::Jammer,K::Filter,K::Cell,K::Jammer,K::Scanner,K::Culture,K::Key,K::Core}
     };
-    inline constexpr K Optional[15][5]={
+    inline constexpr K Optional[21][5]={
         {K::Recorder},
         {K::Empty,K::Toolbox,K::Empty,K::Pin,K::Empty}, // moving escort and ambush
         {K::Mineral,K::Mineral},
@@ -46,11 +52,17 @@ namespace FrontierMissionProps
         {K::Transmitter,K::Recorder,K::Console,K::Medkit},
         {K::Transmitter,K::Ingot,K::Scanner,K::Ingot},
         {K::Transmitter,K::Key,K::Tram,K::Tram},
-        {K::Transmitter,K::Recorder,K::Scanner,K::Medkit}
+        {K::Transmitter,K::Recorder,K::Scanner,K::Medkit},
+        {},
+        {K::Transmitter,K::Valve,K::Filter,K::Transmitter},
+        {K::Transmitter,K::Recorder,K::Medkit,K::Transmitter},
+        {K::Transmitter,K::Cell,K::Scanner,K::Transmitter},
+        {K::Transmitter,K::Sample,K::Filter,K::Transmitter},
+        {K::Transmitter,K::Culture,K::Core,K::Transmitter}
     };
     constexpr K Resolve(int level,int index,bool side)
     {
-        if(level<1||level>15||index<0||index>=(side?5:13))return K::Empty;
+        if(level<1||level>21||level==16||index<0||index>=(side?5:14))return K::Empty;
         return side?Optional[level-1][index]:Main[level-1][index];
     }
 

@@ -27,9 +27,24 @@ inline constexpr FPalette Profiles[]=
     {0x645F57,0xF5AE2B,0xFFA20C,0xFA3A14,0x99512B,0x241F2C}, // Ferrum
     {0x4C426D,0xDA478F,0xFF2C9B,0x26E8FF,0x55185F,0x0A0720}, // Night Arcade
     {0x98B2BE,0x266F8A,0x51F6FF,0xFA461C,0xD7F3FF,0x5287A1}, // Polar
-    {0x614148,0xBD1B22,0x18CFFF,0xFF3629,0x33415B,0x090D1A}  // Red Arsenal
+    {0x614148,0xBD1B22,0x18CFFF,0xFF3629,0x33415B,0x090D1A}, // Red Arsenal
+    {0x536781,0xAB3044,0xFF962D,0x56CAFF,0xDC946E,0x0F1732},
+    {0x687D7D,0xA96439,0x6FFFDE,0xFFBC67,0x46656E,0x07121F},
+    {0x788693,0xBA9D67,0x42DFFF,0xF9DC9A,0x4C6592,0x081329},
+    {0x475361,0x4D865C,0x98FFA7,0xFF5C35,0x456053,0x060E14},
+    {0x5E747D,0xB77E54,0x55ECFF,0xF7CE76,0x355D76,0x050E20}
 };
 constexpr double Turn=6.283185307179586;
+// Soft double marker for quarantine and the brood lab, an induction swell
+// for the capacitor, and a single long pulse for the port beacons. Derive
+// the intensity from the existing shot clock so pausing freezes the sweep.
+inline float BeaconPower(int Site,float Age)
+{
+    const double A=Age*Turn*(Site==19?.57:Site==18?.42:.72);
+    const double Wave=.5-.5*std::cos(A);
+    const double Profile=Site==19?Wave:Site>=20?Wave*(.61+.39*std::cos(2*A)) : Wave*Wave;
+    return float(.31+.45*Profile);
+}
 struct FSitePoint
 {
     double X,Y,Z;
@@ -745,6 +760,270 @@ template<class Writer> struct TLanding
         }
         for (int J=-2;J<=2;++J) PressureTank({3370,900.*J,-328},2250.,368.,0x53463F);
     }
+    // The following facilities surround a clear vertical approach. Positions
+    // are in cm in Kestrel's local frame. Both emitters share the site palette.
+    void Quay()
+    {
+        Box({0,0,-184},{13920,13920,78},0x20384C);
+        // Long, broken sheets of reflected light on the water.
+        for(int I=0;I<115;++I)
+        {
+            const double X=1150.+4300.*Noise(),Y=(Noise()-.5)*9600.;
+            Box({X,Y,-144.},{22.+56.*Noise(),180.+290.*Noise(),2.},I%3?0x284C60:0x376073);
+        }
+        for(double Side:{-1.,1.})
+        {
+            const V Pier(2550,Side*1420,-104);
+            Box(Pier,{1650,2440,167},Iron);
+            Box(Pier-Up*33,{1680,2460,68},Gunmetal);
+            for(double Y:{-957.,0.,957.})
+            {
+                const V Base=Pier+V(0,Y,90);
+                Bar(Base-Up*480,Base,371,Gunmetal);
+                PressureTank(Base,Side<0?704.:952.,369.,0x763142);
+                Box(Base-East*565+Up*52,{405,172,140},Tone.Panel);
+                Bar(Base-East*782+Up*56,Base-East*399+Up*56,44,Steel);
+                for(double D:{416.,705.,788.})
+                    Bar(Base-East*D+Up*56,Base-East*(D-21)+Up*56,59,D>736?PilotLight:Tone.Trim);
+            }
+            const V Line=Pier+V(-647,0,295);
+            Tube(Line-North*1175,Line+North*1175,49,49,Iron,12);
+            for(int I=-5;I<=5;++I)
+            {
+                const V At=Line+North*(214.*I);
+                Bar(At-North*9,At+North*9,58,I%2?Tone.Trim:Steel);
+                if(I%2==0)Bar(At-Up*45,At-Up*227,12,Steel);
+            }
+            // Twin dock cranes with catenary wires and warning beacons.
+            const V A(475,Side*2160,-76),B=A+V(0,0,1785);
+            Box(A,{1636,870,152},Gunmetal);
+            for(double E:{-1.,1.})
+            {
+                Bar(A+East*(E*442),B+East*(E*67),46,Tone.Trim);
+                Bar(B+Up*472,B+East*(E*988)+Up*120,9,Steel);
+            }
+            Box(B,{2590,179,174},Tone.Trim);
+            Box(B-Up*142,{394,301,218},Iron);
+            Box(B-Up*132,{402,310,95},0x163446);
+            Bar(B,B+Up*481,41,Gunmetal);
+            Bar(B+Up*481,B+Up*522,37,PilotLight);
+            Wire(B+East*1100,Pier+V(650,0,1130),197,false);
+            for(int J=0;J<4;++J)Cargo({-980.+J*428,Side*1737,79},J%2?Tone.Panel:Iron);
+        }
+        Mast({4130,-1240,-212},1966.,true);
+    }
+    void Quarters()
+    {
+        Box({0,0,-163},{13100,13100,72},0x204145);
+        // Split residential towers and an enclosed skywalk across the flood.
+        for(double Side:{-1.,1.})
+        {
+            const V Root(3245,Side*1730,-352);
+            const int Levels=Side>0?4:6;
+            for(int L=0;L<Levels;++L)
+            {
+                const V At=Root+Up*(640.*L+310.);
+                Box(At,{1420,2418,632},L%3==2?Tone.Panel:0x48585B);
+                Box(At-Up*284,{1502,2450,73},Gunmetal);
+                Box(At+V(-754,0,207),{93,2494,88},Steel);
+                for(int J=-2;J<=2;++J)
+                {
+                    const V Sill=At+V(-721,J*463.,24);
+                    Box(Sill,{75,411,307},Gunmetal);
+                    for(double D:{-1.,1.})
+                    {
+                        const V Pane=Sill+V(-44,92*D,0);
+                        Box(Pane,{25,161,256},Noise()>.68?0xAE764A:0x152D36);
+                        Box(Pane+Up*108-East*14,{12,148,13},Noise()>.44?Signal:PilotLight);
+                    }
+                    Box(Sill-Up*180-East*38,{142,426,37},Tone.Trim);
+                }
+                Box(At+V(-755,1155,0),{155,98,621},Iron);
+                Box(At+V(-841,1155,0),{20,37,235},Signal);
+            }
+            const V Pump(480,Side*2128,-339);
+            Box(Pump+Up*163,{2290,760,337},Iron);
+            for(double E:{-1.,1.})
+            {
+                PressureTank(Pump+East*(E*476)+Up*337,428.,258.,0x486063);
+                Wire(Pump+East*(E*476)+Up*892,Root+V(-795,E*717,1435),285,false);
+            }
+            Wire({-1860,Side*1990,1100},Pump+Up*953,200,true);
+        }
+        const V Bridge(3135,0,1081);
+        Box(Bridge,{704,1190,453},Tone.Panel);
+        Box(Bridge-East*356,{54,1183,269},Black);
+        for(int I=-3;I<=3;++I)
+        {
+            const V At=Bridge+North*(152.*I)-East*384;
+            Box(At,{25,134,211},0x1F3E4A);
+            Box(At+Up*99-East*15,{8,122,15},Signal);
+        }
+        Bar(Bridge-Up*296-North*834,Bridge-Up*296+North*834,65,Iron);
+        Mast({3260,-1670,3472},664.,false);
+    }
+    void Capacitor()
+    {
+        Box({0,0,-327},{13640,13640,180},0x1A2334);
+        const V Hub(3074,0,1270);
+        // Concentric induction coils and four quadrant bus bars sit behind
+        // the berth. Arc gaps align with the four grounded towers in the hall.
+        Tube(Hub+East*264,Hub+East*405,1460,1280,Gunmetal,32);
+        for(double Radius:{1320.,1248.,937.,853.,574.,392.})
+        {
+            const V O=Hub+East*(Radius*.114);
+            Hoop(O,North,Up,Radius,Radius==1320.?86.:49.,Radius==1320.?Iron:Steel);
+            Hoop(O-East*58,North,Up,Radius,13.,Signal);
+        }
+        for(int I=0;I<16;++I)
+        {
+            const double A=Turn*(I+.5)/16.;
+            const V D=North*std::cos(A)+Up*std::sin(A);
+            Bar(Hub+D*563,Hub+D*1310,39,Iron);
+            Bar(Hub+D*651-East*31,Hub+D*788-East*31,16,Tone.Trim);
+            if(I%4==0)
+            {
+                Bar(Hub+D*928,Hub+D*1634,82,Tone.Trim);
+                Bar(Hub+D*1634,Hub+D*1634-East*386,48,Gunmetal);
+                Bar(Hub+D*1634-East*386,Hub+D*1634-East*413,49,PilotLight);
+            }
+        }
+        for(int J=0;J<4;++J)
+            Tube(Hub-East*(J*77.),Hub-East*(J*77.+77),351.-J*60,316.-J*60,J%2?Signal:Steel,24);
+        for(double Side:{-1.,1.})
+        {
+            const V Gantry(2685,Side*1566,252);
+            Box(Gantry,{916,451,1148},Tone.Panel);
+            Box(Gantry-East*472,{75,218,952},Iron);
+            for(int J=0;J<5;++J)Box(Gantry+V(-516,0,153.*J-266.),{19,145,44},J?Signal:PilotLight);
+            for(double X:{-1070.,741.})
+            {
+                const V Stack(X,Side*2140,-265);
+                Tube(Stack,Stack+Up*1500,318,170,Gunmetal,12);
+                for(int I=0;I<7;++I)
+                {
+                    const V At=Stack+Up*(517.+I*117.);
+                    Bar(At,At+Up*64,362,Steel);
+                    Bar(At+Up*64,At+Up*98,271,Signal);
+                }
+                Tube(Stack+Up*1352,Stack+Up*1670,249,51,Tone.Trim,12);
+                Wire(Stack+Up*1620,Gantry+Up*566,155,false);
+            }
+        }
+    }
+    void Ward()
+    {
+        Box({0,0,-203},{13800,13800,152},0x222933);
+        // Paired decontamination curtains, a segmented inner shutter and
+        // an inclined intake shaft with a central medical cross.
+        const V Lock(2772,0,410);
+        Box(Lock,{891,5360,1278},0x26323F);
+        for(int I=-3;I<=3;++I)
+        {
+            const V Leaf=Lock+V(-503,I*225.,-43.);
+            Box(Leaf,{158,217,808},I%2?Steel:Iron);
+            Box(Leaf-East*82+Up*178,{17,172,92},Black);
+            Box(Leaf-East*93+Up*187,{8,142,24},Signal);
+        }
+        for(double Side:{-1.,1.})
+        {
+            const V Wing=Lock+V(-570,Side*1511,0);
+            Box(Wing,{554,1350,1470},Tone.Panel);
+            Box(Wing+V(-252,-620*Side,12),{195,121,1265},Tone.Trim);
+            Box(Wing+V(-354,-620*Side,12),{20,37,964},Signal);
+            for(double Z:{-71.,559.})
+            {
+                const V Bay=Wing+V(-287,0,Z);
+                Box(Bay,{88,974,381},Gunmetal);
+                for(int I=-2;I<=2;++I)
+                {
+                    Box(Bay+V(-47,187.*I,18),{18,141,291},0x183936);
+                    Box(Bay+V(-59,187.*I,147),{10,123,15},Signal);
+                }
+            }
+            for(int J=0;J<3;++J)
+            {
+                const V Shoe(2027.-J*244,Side*811,-184);
+                Box(Shoe+Up*583,{95,137,1166},Gunmetal);
+                Box(Shoe+Up*1180-North*(Side*401),{95,950,127},Iron);
+                Box(Shoe+Up*1112-North*(Side*451),{39,704,18},J?Signal:PilotLight);
+                for(int I=0;I<5;++I)
+                    Bar(Shoe+V(0,-Side*78,321.+I*151.),Shoe+V(0,-Side*119,321.+I*151.),16,Brass);
+            }
+            for(int I=0;I<5;++I)
+            {
+                const V Room(1459.-I*595,Side*2241,237);
+                Box(Room,{580,831,871},I%2?Iron:Tone.Panel);
+                Box(Room+V(0,-Side*419,56),{491,48,298},Black);
+                Box(Room+V(0,-Side*449,146),{421,15,34},I%2?PilotLight:Signal);
+                Box(Room+Up*444,{553,687,77},Gunmetal);
+                Box(Room+Up*490,{471,625,23},Iron);
+            }
+            Mast({2778,Side*2097,999},856.,false);
+        }
+        Box(Lock+V(-467,0,966),{746,1645,664},Tone.Panel);
+        Box(Lock+V(-855,0,957),{46,1170,501},Gunmetal);
+        for(double D:{-1.,1.})
+            for(int I=0;I<6;++I) Box(Lock+V(-882,391*D,817.+53*I),{19,255,21},Steel);
+        Box(Lock+V(-886,0,957),{43,127,418},Signal);
+        Box(Lock+V(-889,0,957),{42,416,128},Signal);
+    }
+    void Incubators()
+    {
+        Box({0,0,-246},{13520,13520,137},0x112732);
+        // A breached biological containment plant. Glass columns, dimly
+        // lit membrane ribs and exposed coolant feeds repeat into the mist.
+        for(int J=-4;J<=4;++J)
+        {
+            const double A=J*Turn/16;
+            const V Radial=East*std::cos(A)+North*std::sin(A);
+            const V Across=Up.Cross(Radial);
+            const V Pod=Radial*(J%2?3020.:2410.)-Up*258.;
+            const double H=J?1190.+Noise()*575.:2361.;
+            Tube(Pod,Pod+Up*358,402,335,Gunmetal,16);
+            Tube(Pod+Up*358,Pod+Up*H,247,247,0x15636D,16);
+            for(double Z:{373.,H})
+            {
+                const V Collar=Pod+Up*Z;
+                Tube(Collar-Up*87,Collar+Up*77,333,314,Iron,16);
+                Tube(Collar-Up*39,Collar+Up*31,339,337,Signal,16);
+                for(int I=0;I<8;++I)
+                {
+                    const double T=Turn*I/8;
+                    Box(Collar+V(std::cos(T),std::sin(T),0)*337.,{79,104,197},Tone.Panel,T);
+                }
+            }
+            for(double Side:{-1.,1.})
+            {
+                const V Rib=Pod+Across*(Side*213.)-Radial*165.;
+                Bar(Rib+Up*407,Rib+Up*H,39,Steel);
+                Bar(Rib+Up*432-Radial*37,Rib+Up*(H-45)-Radial*37,9,Signal);
+                const V Lead=Pod+Up*(H+79.)+Across*(Side*171.);
+                Bar(Lead,Lead+Up*118,45,Iron);
+                Bar(Lead+Up*118,Lead+Up*118+Radial*905,41,Tone.Trim);
+                Bar(Lead+Up*118+Radial*905,Pod+Radial*905+Across*(171.*Side),42,Iron);
+            }
+            Tube(Pod+Up*(H+61),Pod+Up*(H+229.),279,114,Gunmetal,14);
+            Tube(Pod+Up*(H+223),Pod+Up*(H+251),92,92,PilotLight,14);
+            if(J%2==0)
+            {
+                // Dark root bundles climbing the front pane.
+                for(double D:{-1.,1.})
+                {
+                    V Last=Pod-Radial*348+Up*132;
+                    for(int I=1;I<=13;++I)
+                    {
+                        const double T=double(I)/13.;
+                        const V Next=Pod-Radial*(287.+58.*std::sin(12.*T))+
+                            Across*(D*148.*std::sin(4.7*T))+Up*(132.+T*(H-39));
+                        Tube(Last,Next,51.-I*2.7,48.3-I*2.7,0x372733,7);
+                        Last=Next;
+                    }
+                }
+            }
+        }
+        Mast({4060,670,-322},2135.,true);
+    }
     void Build()
     {
         switch (Mission)
@@ -765,6 +1044,11 @@ template<class Writer> struct TLanding
         case 14: City(true); break;
         case 15: IceField(true); break;
         case 16: Facade(false); break;
+        case 17: Quay(); break;
+        case 18: Quarters(); break;
+        case 19: Capacitor(); break;
+        case 20: Ward(); break;
+        case 21: Incubators(); break;
         }
     }
 };

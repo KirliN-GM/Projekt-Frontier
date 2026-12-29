@@ -1,16 +1,18 @@
     if (D.Page==P::Guide)
     {
         const auto& Records=FrontierCodex::Records;
-        const int32 Id=D.Entry;
+        const bool SignalCard=D.Entry>=48;
+        const int32 Id=SignalCard?FrontierMissions::BossPage(17+D.Entry-48):D.Entry;
         const bool Final=FrontierEncounters::IsBossPage(Id);
-        const int32 Slot=Id>=42?Id-16:Id;
-        auto Record=[Final](int32 N){return Final?N:FrontierEncounters::PageKey(N);};
-        const int32 First=Final?26:0, Last=Final?26+FrontierMissions::Last:32, PageStart=First+(Slot-First)/6*6;
-        const int32 Area=Final?Id-26:D.GuideMap-1;
+        const int32 Slot=SignalCard?41+D.Entry-48:Id>=42?Id-16:Id;
+        auto Record=[Final](int32 N){return Final?(N>=41?N+7:N):FrontierEncounters::PageKey(N);};
+        const int32 First=Final?26:0, Last=Final?26+FrontierMissions::Count:32, PageStart=First+(Slot-First)/6*6;
+        const int32 Area=SignalCard?16+D.Entry-48:Final?Id-26:D.GuideMap-1;
+        auto Journal=[](int32 Key){return Key>=48?FrontierMissions::BossPage(17+Key-48):Key;};
         const auto& Card=Records[Id];
         const int32 Seen=Career.Sighting(Id);
         int32 Found=0;
-        for (int32 N=First;N<Last;++N) if (Career.Sighting(Record(N))) ++Found;
+        for (int32 N=First;N<Last;++N) if (Career.Sighting(Journal(Record(N)))) ++Found;
         Box(35,108,446,584,Panel); EdgeBox(35,108,446,584,Edge);
         Box(493,108,912,584,Panel); EdgeBox(493,108,912,584,Edge);
         Text(L(TEXT("BESTIARIUSZ"),TEXT("BESTIARY")),55,144,260,20,White);
@@ -20,17 +22,18 @@
         for (int32 N=PageStart;N<FMath::Min(PageStart+6,Last);++N)
         {
             const float Y0=238+62.f*(N-PageStart);
-            const auto& R=Records[Record(N)];
-            const bool Known=Career.Sighting(Record(N))>0;
-            const bool Hot=Button(A::Entry,TEXT(""),51,Y0,414,55,false,Record(N)==Id,Record(N));
-            Text(FString::Printf(TEXT("%02d"),N-First+1),64,Y0+27,36,13,Known?Aqua:Faded);
-            Text(L(R.PL,R.English),108,Y0+27,300,15,Hot||Record(N)==Id?Aqua:White);
+            const auto& R=Records[Journal(Record(N))];
+            const bool Known=Career.Sighting(Journal(Record(N)))>0;
+            const bool Hot=Button(A::Entry,TEXT(""),51,Y0,414,55,false,Record(N)==D.Entry,Record(N));
+            Text(FString::Printf(TEXT("%02d"),Final?FrontierMissions::Id(N-First+1):N-First+1),64,Y0+27,36,13,Known?Aqua:Faded);
+            const auto& Entry=Data.Maps[Final?FrontierMissions::Id(N-First+1)-1:Area];
+            Text(Final?(EN?Entry.BossEN:Entry.Boss):L(R.PL,R.English),108,Y0+27,300,15,Hot||Record(N)==D.Entry?Aqua:White);
             Icon(Known?I::Beast:I::Arrow,435,Y0+27,20,Known?Gold:Ice);
         }
         if (PageStart>First) Button(A::Entry,TEXT("‹"),51,624,113,51,false,false,Record(PageStart-1));
         if (PageStart+6<Last) Button(A::Entry,TEXT("›"),352,624,113,51,false,false,Record(PageStart+6));
         Text(FString::Printf(TEXT("%d / %d"),1+(Slot-First)/6,(Last-First+5)/6),171,649,174,16,Ice,.5f);
-        Text(L(Card.PL,Card.English).ToUpper(),516,153,599,24,White);
+        Text((Final?(EN?Data.Maps[Area].BossEN:Data.Maps[Area].Boss):L(Card.PL,Card.English)).ToUpper(),516,153,599,24,White);
         Text(L(Card.ToolPL,Card.ToolEN),516,193,599,16,Ice);
         Text(Seen?(EN?FString::Printf(TEXT("Kills   %d"),Seen-1):FString::Printf(TEXT("Pokonano   %d"),Seen-1)):L(TEXT("Nie napotkano"),TEXT("Unseen")),1090,152,282,15,Seen?Gold:Ice,1);
         Box(514,224,867,1,Edge);
@@ -46,12 +49,13 @@
             (Id/6-GuideRow+.005f)/RowsOnTexture,.99f/6,.99f/RowsOnTexture);
         else Icon(I::Beast,663,388,96,Aqua);
         EdgeBox(516,245,295,295,Edge);
-        if (!Final && Area>0) Button(A::GuideMap,TEXT("‹"),516,553,58,49,false,false,Area);
-        if (!Final && Area+1<FrontierMissions::Last) Button(A::GuideMap,TEXT("›"),753,553,58,49,false,false,Area+2);
+        if (!Final && Area>0) Button(A::GuideMap,TEXT("‹"),516,553,58,49,false,false,FrontierMissions::Prev(Area+1));
+        if (!Final && Area+1<FrontierMissions::Last) Button(A::GuideMap,TEXT("›"),753,553,58,49,false,false,FrontierMissions::Next(Area+1));
         Text((EN?FString::Printf(TEXT("Map  %02d"),Area+1):FString::Printf(TEXT("Mapa  %02d"),Area+1)),578,578,171,17,Aqua,.5f);
         const bool BossCard=Final || FrontierEncounters::Unit(Id).Rank==3;
-        const int32 CardLife=BossCard?FMath::RoundToInt(Data.Maps[Area].HP):Card.HP[Area];
-        const int32 CardArmor=BossCard?FMath::RoundToInt(Data.Maps[Area].Armor):Card.Armor[Area];
+        const auto& StatsRow=FrontierEncounters::Levels[Final?FrontierEncounters::Finals[Area].Boss:FrontierEncounters::BaseId(Id)][Area];
+        const int32 CardLife=BossCard?FMath::RoundToInt(Data.Maps[Area].HP):FMath::RoundToInt(StatsRow.Integrity-StatsRow.Armor);
+        const int32 CardArmor=BossCard?FMath::RoundToInt(Data.Maps[Area].Armor):FMath::RoundToInt(StatsRow.Armor);
         Text((EN?FString::Printf(TEXT("%d HP   /   %d armor"),CardLife,CardArmor):FString::Printf(TEXT("%d HP   /   %d pancerza"),CardLife,CardArmor)),512,640,304,15,White,.5f);
         Text(L(TEXT("ATAK"),TEXT("ATTACK")),838,262,243,13,Aqua);
         Text(L(TEXT("ZASIĘG    /    ZAMACH    /    SIŁA"),TEXT("REACH    /    WINDUP    /    POWER")),1066,262,302,12,Ice,1);
@@ -60,9 +64,9 @@
         {
             Text(L(TEXT("Ataki zależą od misji. Otwórz kartę bossa."),TEXT("Attacks vary by mission. Choose a boss.")),839,299,534,15,Ice);
             int32 SlotNo=0;
-            for (int32 N=0;N<FrontierMissions::Last;++N) if (FrontierEncounters::Finals[N].Boss==Id)
+            for (int32 N=0;N<FrontierMissions::Last;++N) if (FrontierMissions::Playable(N+1) && FrontierEncounters::Finals[N].Boss==Id)
             {
-                Button(A::Entry,FString::FromInt(N+1),837+(SlotNo%6)*90,323+(SlotNo/6)*55,80,48,false,false,26+N);
+                Button(A::Entry,FString::FromInt(N+1),837+(SlotNo%6)*90,323+(SlotNo/6)*55,80,48,false,false,D.BossCard(N+1));
                 ++SlotNo;
             }
         }
@@ -87,7 +91,7 @@
             }
             const float Y0=282+N*63.f;
             Box(832,Y0,550,56,N>=4?Active:Glass);
-            Text(L(M.PL,M.English),845,Y0+28,241,15,N>=4?Gold:White);
+            Text(SignalCard?(EN?Data.Maps[Area].MoveNamesEN[N]:Data.Maps[Area].MoveNames[N]):L(M.PL,M.English),845,Y0+28,241,15,N>=4?Gold:White);
             Text(FString::Printf(TEXT("%.1f m   /   %.2f s   /   %d × %.1f"),Move.Reach,Move.Delay,Move.Count,Move.Power),1096,Y0+28,271,14,Ice,1);
         }
         if (!Final)

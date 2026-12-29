@@ -67,7 +67,7 @@ if(NearBoss)
     SetActorRotation(FRotator::ZeroRotator);
     const FVector At=Origin+FVector(540.+65.*FMath::Sin(T*2.f),40.*FMath::Cos(T*2.f),0.);
     const float Warn=FMath::Fmod(T,1.5f);
-    if(!PerfCrowd[Count].Draw(*this,25+Shared->MapId,At,180,T,355.f,
+    if(!PerfCrowd[Count].Draw(*this,FrontierMissions::BossPage(Shared->MapId),At,180,T,355.f,
         Warn<.48f?Warn/.48f:0.f,Warn>=.48f&&Warn<.65f?1.f:0.f,0.f,0.f))
         UE_LOG(LogTemp,Error,TEXT("FRONTIER_B8 missing leader"));
     if(T<15.f && PerfTime>=15.f)

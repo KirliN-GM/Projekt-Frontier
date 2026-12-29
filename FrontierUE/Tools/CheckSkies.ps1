@@ -1,7 +1,7 @@
 # Windows Development build with the mobile rendering budget. Uses a private
 # UE UserDir, never an editor, phone, network or the regular player profile.
 [CmdletBinding()]
-param([string]$Package,[string]$Output,[ValidateRange(1,15)][int[]]$Maps=(1..15),
+param([string]$Package,[string]$Output,[ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$Maps=(1..15)+(17..21),
       [switch]$Desktop,[switch]$Flights)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot

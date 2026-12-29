@@ -1,5 +1,6 @@
 // MSVC /std:c++17 /EHsc /W4 /WX MissionProps.test.cpp
 #include "../Source/Frontier/FrontierMissionProps.h"
+#include "../Source/Frontier/FrontierMissions.h"
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
@@ -61,11 +62,12 @@ static Geometry build(int level,K kind,bool side,bool fine)
 int main()
 {
     int high=0,low=0,largest=0,mobile=0,primary=0,secondary=0;
-    constexpr int counts[]={1,1,1,2,3,4,5,6,7,8,9,10,11,12,13};
-    constexpr int sideCounts[]={1,5,2,3,3,3,3,4,4,4,4,4,4,4,4};
+    constexpr int counts[]={1,1,1,2,3,4,5,6,7,8,9,10,11,12,13,0,14,14,14,14,14};
+    constexpr int sideCounts[]={1,5,2,3,3,3,3,4,4,4,4,4,4,4,4,0,4,4,4,4,4};
     std::set<K> distinct;
-    for(int id=1;id<=15;++id)
+    for(int position=1;position<=FrontierMissions::Count;++position)
     {
+        const int id=FrontierMissions::Id(position);
         const auto inspect=[&](K item,bool side)
         {
             distinct.insert(item);
@@ -95,7 +97,7 @@ int main()
         inspect(K::Evac,false);
     }
     assert(Resolve(4,0,true)==K::Transmitter&&Resolve(4,0,false)==K::Cell);
-    assert(Resolve(0,0,false)==K::Empty&&Resolve(16,0,true)==K::Empty&&Resolve(3,-1,false)==K::Empty);
+    assert(Resolve(0,0,false)==K::Empty&&Resolve(16,0,true)==K::Empty&&Resolve(16,0,false)==K::Empty&&Resolve(22,0,true)==K::Empty&&Resolve(3,-1,false)==K::Empty);
     assert(distinct.size()==std::size_t(K::Count)-1);
     std::cout<<"Primary "<<primary<<" side "<<secondary<<" distinct "<<distinct.size()
              <<" peak triangles "<<largest<<" mobile "<<mobile

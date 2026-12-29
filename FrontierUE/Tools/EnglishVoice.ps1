@@ -2,14 +2,14 @@
 # Rebuild from the game's own lines. No network, microphone or speaker output.
 # -VerifyOnly checks the saved banks without needing SAPI.
 [CmdletBinding()]
-param([switch]$VerifyOnly)
+param([switch]$VerifyOnly, [switch]$VoyageOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $assets=Join-Path $root 'Content\FrontierData'
 $story=[IO.File]::ReadAllText((Join-Path $root 'Source\Frontier\FrontierStory.h'))
 $lines=[regex]::Matches($story,'LINE\("([^"\\]*)","(?:\\.|[^"\\])*","((?:\\.|[^"\\])*)"\)')
 $maps=([IO.File]::ReadAllText((Join-Path $assets 'Campaign.json')) | ConvertFrom-Json).maps
-if ($lines.Count -ne 64 -or $maps.Count -ne 16) { throw 'Expected 4 scripted lines for each of 16 chapters.' }
+if ($lines.Count -ne (4*$maps.Count) -or $maps.Count -ne 21) { throw 'Expected 4 scripted lines for each of 21 chapters.' }
 if (-not ('FrontierEnglishPcm' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
@@ -116,13 +116,13 @@ try {
     }
     foreach ($map in $maps) {
         $id=[int]$map.id
-        if ($id -lt 1 -or $id -gt 16 -or $maps[$id-1].id -ne $id) { throw "Campaign order mismatch on $id" }
+        if ($id -lt 1 -or $id -gt $maps.Count -or $maps[$id-1].id -ne $id) { throw "Campaign order mismatch on $id" }
         $offer=$map.sideMissions[$map.initialSideMission]
         if ($offer.id -ne $map.initialSideMission -or -not $map.bossEN) { throw "Incomplete campaign map $id" }
         $i=4*($id-1)
         $request=[string]$offer.requestEN
         if ([string]::IsNullOrWhiteSpace($request) -ne ($id -lt 4)) {
-            throw "Expected a radio request only on campaign maps 4 to 16. Check map $id."
+            throw "Expected a radio request only on campaign maps 4 to 21. Check map $id."
         }
         $chapter=@($lines[$i],$lines[$i+1],$lines[$i+2],$lines[$i+3])
         $spoken=@(
@@ -142,7 +142,7 @@ try {
         }
         $name='RadioEN{0:D2}.bin' -f $id
         $file=Join-Path $assets $name
-        if (-not $VerifyOnly) {
+        if (-not $VerifyOnly -and (!$VoyageOnly -or $id -ge 17)) {
             $buffer=New-Object IO.MemoryStream
             $writer=New-Object IO.BinaryWriter($buffer)
             try {
@@ -188,7 +188,7 @@ try {
         } finally { $reader.Dispose() }
         Write-Output "$name  $($times -join '  ')"
     }
-    Write-Output ('PASS 16 FEN1 banks, {0} voiced cues, {1:N1} s total, longest {2:N2} s, minimum RMS {3:N0}' -f $total,$duration,$peakSeconds,$floorRms)
+    Write-Output ('PASS 21 FEN1 banks, {0} voiced cues, {1:N1} s total, longest {2:N2} s, minimum RMS {3:N0}' -f $total,$duration,$peakSeconds,$floorRms)
 } finally {
     if ($voice) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($voice) }
     if ($token) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($token) }

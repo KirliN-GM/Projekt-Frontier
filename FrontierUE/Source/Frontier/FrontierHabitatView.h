@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierMissions.h"
 
 #include "CoreMinimal.h"
 #include "FrontierColony.h"
@@ -22,6 +23,19 @@ namespace FrontierHabitat
     inline void FinishVertex(FProcMeshVertex& V,const FVector& U,const FVector& W,
                              Tone Code,int32 Level,bool bAlloy)
     {
+        if (bAlloy && FrontierMissions::Voyage(Level))
+        {
+            // Stable projection per panel, in centimetres. Use a frame matching the normal map.
+            const FVector N=V.Normal;
+            const FVector Right=FMath::Abs(N.Z)>.91?FVector(0,1,0):FVector(0,0,1);
+            const FVector S=(Right^N).GetSafeNormal();
+            const FVector T=N^S;
+            V.UV0=FVector2D((V.Position|S),(V.Position|T))/246.;
+            V.Tangent=FProcMeshTangent(S,false);
+            V.Color=Tint(Code).ToFColor(false);
+            V.Color.A=FMath::Abs(N.Z)>.91?96:169;
+            return;
+        }
         const Surface Coat=Finish(Level,V.Normal.Z,Code);
         V.Tangent=FProcMeshTangent(U,false);
         V.Color=Tint(bAlloy?Shade(Code,Coat.gain):Code).ToFColor(false);
@@ -32,8 +46,10 @@ namespace FrontierHabitat
         }
     }
 
-    inline UMaterialInterface* Coating(UMaterialInterface* Basic)
+    inline UMaterialInterface* Coating(UMaterialInterface* Basic,int32 Level=0)
     {
+        if(FrontierMissions::Voyage(Level))
+            return LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Voyage.M_Voyage"));
         if(FrontierMobile::Enabled())return Basic;
         auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy"));
         return Metal?Metal:Basic;
@@ -106,7 +122,7 @@ namespace FrontierHabitat
     // Two render batches per district. All decoration is non-colliding.
     inline void Build(AActor& Site,int32 Level,int32 Count,const TArray<FTransform>& Solids)
     {
-        if(Level<1||Level>15)return;
+        if(!FrontierMissions::Playable(Level))return;
         if(!FApp::CanEverRender())
         {
             InstallShields(Site,Level);
@@ -115,7 +131,7 @@ namespace FrontierHabitat
         auto* Basic=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail"));
         auto* Light=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
         if(!Basic||!Light)return;
-        auto* FinishMaterial=Coating(Basic);
+        auto* FinishMaterial=Coating(Basic,Level);
         auto* Signal=UMaterialInstanceDynamic::Create(Light,&Site);
         if(!Signal)return;
         const bool bDetail=!FrontierMobile::Enabled();
@@ -130,8 +146,13 @@ namespace FrontierHabitat
         {
             FLayer Sink(Level,FinishMaterial!=Basic);
             Studio<FLayer> Art(Sink,Level,bDetail);
-            Art.District(I,Count,Sample);
-            for(const FTransform& Frame:Solids)
+            if(FrontierMissions::Voyage(Level))
+            {
+                for(const auto& Shield:Shields)
+                    if(Shield.level==Level && Shield.district==I) Art.Shelter(Shield);
+            }
+            else Art.District(I,Count,Sample);
+            if(!FrontierMissions::Voyage(Level)) for(const FTransform& Frame:Solids)
             {
                 const FVector At=Frame.GetLocation();
                 if(FFrontierColony::Sector(Level,At.X)!=I)continue;
@@ -158,7 +179,9 @@ namespace FrontierHabitat
             ++Parts;
         }
         // Never install an invisible barrier when visual assets failed to load.
-        if(Parts==Count)InstallShields(Site,Level);
+        const int32 Expected=FrontierMissions::Voyage(Level)?Count-1:Count;
+        if(Parts==Expected)InstallShields(Site,Level);
+        else UE_LOG(LogTemp,Error,TEXT("FRONTIER_HABITAT incomplete map=%d parts=%d expected=%d"),Level,Parts,Expected);
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_HABITAT map=%d sectors=%d triangles=%d detail=%d alloy=%d"),
             Level,Parts,Triangles,int32(bDetail),int32(FinishMaterial!=Basic));
     }

@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 param([string]$Package,[Parameter(Mandatory)][string]$Output,
     [ValidateSet(30,60)][int[]]$Hz=@(30,60),
-    [ValidateRange(1,8)][int]$Passes=3,[ValidateRange(2,15)][int]$Map=15)
+    [ValidateRange(1,8)][int]$Passes=3,[ValidateRange(2,21)][ValidateScript({$_ -ne 16})][int]$Map=15)
 $ErrorActionPreference='Stop'
 if(!$Package){$Package=Join-Path (Split-Path -Parent $PSScriptRoot) 'Builds\Windows'}
 $exe=(Resolve-Path -LiteralPath (Join-Path $Package 'Frontier\Binaries\Win64\Frontier.exe')).Path

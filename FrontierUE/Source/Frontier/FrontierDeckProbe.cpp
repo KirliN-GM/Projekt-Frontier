@@ -356,7 +356,7 @@ void AFrontierPilot::InspectDeck()
         if(MenuFrame==108) Click(A::BaseService,3);
         if(MenuFrame==110)
         {
-            if(!Check(Deck.Page==P::Guide && Deck.Entry==25+Deck.BaseScanMap && !Deck.Ares,TEXT("target dossier"))) return;
+            if(!Check(Deck.Page==P::Guide && Deck.Entry==Deck.BossCard(Deck.BaseScanMap) && !Deck.Ares,TEXT("target dossier"))) return;
             DeckAction(A::Base,0);
         }
         if(MenuFrame==114) Click(A::BaseSite,4);

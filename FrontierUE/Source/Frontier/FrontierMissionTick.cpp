@@ -5,6 +5,17 @@
 #include "Misc/ScopeExit.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierRoute.h"
+#include "FrontierColony.h"
+#include "FrontierWorld.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/HUD.h"
+#include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/FileHelper.h"
+#include "Kismet/GameplayStatics.h"
+#include "UnrealClient.h"
 #endif
 
 void AFrontierPilot::Tick(float Seconds)
@@ -17,6 +28,42 @@ void AFrontierPilot::Tick(float Seconds)
     // Never let one long suspended frame dispatch a backlog of combat.
     Seconds=FMath::Min(Seconds,.1f); // Same simulation budget as field and patrol.
 #if WITH_DEV_AUTOMATION_TESTS
+    // Camera checks load the retail geometry through normal mission startup. No profile writes.
+    if(bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierSurveyView")) && FrontierMissions::Voyage(Shared->MapId) && View)
+    {
+        if(auto* Player=Cast<APlayerController>(GetController()))
+            if(auto* HUD=Player->GetHUD()) HUD->bShowHUD=false;
+        if(MenuFrame==0) Shared->WorldFx.PrepareObjects(*this);
+        const int32 Map=Shared->MapId;
+        const int32 Shot=MenuFrame/32;
+        const int32 Phase=MenuFrame%32;
+        const FVector Subjects[]={{32.,8.,2.2},{24.,-10.6,1.3},{26.,0.,.9},{26.,0.,1.4},{27.,0.,1.}};
+        const FVector Angles[]={{-12.,-12.,9.2},{-5.,6.1,4.7},{-11.,-4.1,10.4},{-8.,6.2,6.},{-13.,-4.8,11.}};
+        const FVector Subject=Shot==1?FVector(25,0,.4):Subjects[Map-17];
+        FVector Eye=Shot==1?Subject+FVector(-14.,.02,36.):Subject+Angles[Map-17]*(Shot==2?.59:1.);
+        if(Shot==3)
+        {
+            Eye=Map==18?FVector(21.3,-10.65,2.1):Map==20?FVector(22.,5.,2.34):FVector(14.,.06,2.1);
+        }
+        View->SetWorldLocationAndRotation(Eye*100.,(Subject-Eye).Rotation());
+        View->SetFieldOfView(Shot==1?66.f:76.f);
+        UpdateCeiling(Shot==3);
+        FrontierWeather::SetMotor(*GetWorld(),MenuFrame/30.);
+        FFrontierColony::Cutaway(*GetWorld(),Subject*100.,Shot!=3);
+        if(Phase==25 || (Shot==0 && Phase==10))
+        {
+            const FString Photo=FPaths::Combine(FPaths::ProjectSavedDir(),FString::Printf(TEXT("V%d-%d.png"),Map,Phase==10?4:Shot));
+            FScreenshotRequest::RequestScreenshot(Photo,false,false);
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SURVEY map=%d shot=%d %s"),Map,Phase==10?4:Shot,*Photo);
+        }
+        if(++MenuFrame==128)
+        {
+            if(Map<21 && FParse::Param(FCommandLine::Get(),TEXT("FrontierSurveyAll")))
+                UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Mission=%d"),Map+1));
+            else FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
     if (bNoLocalPlayer && !VerifyNoController()) return;
     if (bCheckRun && !VerifyMissionWorld()) return;
 #endif

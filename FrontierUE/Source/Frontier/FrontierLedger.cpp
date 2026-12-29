@@ -105,10 +105,11 @@ bool FFrontierLedgerTest::RunTest(const FString&)
     using C=UFrontierCareer;
     const TArray<int32> Kills={0,0};
     int32 Trials=0;
-    for (int32 Map=1;Map<=15;++Map)
+    for (int32 Position=1;Position<=FrontierMissions::Count;++Position)
     for (int32 Role=0;Role<6;++Role)
     for (int32 Size=1;Size<=3;++Size)
     {
+        const int32 Map=FrontierMissions::Id(Position);
         const FGuid Run=FGuid::NewGuid();
         const auto Other=FGuid::NewGuid();
         auto* Save=C::NewSimulatedProfile();
@@ -155,7 +156,8 @@ bool FFrontierLedgerTest::RunTest(const FString&)
             Save->Settle(Owner,R,Kills,Solo)==EClaim::Granted && Save->Revision==4 &&
             Save->ForRole(Role).Chests==1 && Save->ForRole(Role).Experience==37 &&
             Save->ForRole(Role).Deaths==R.Deaths && Save->ForRole(Role).Objectives==(Solo?0:2) &&
-            Save->GetCredits()>=170 && Save->HasSavedOwner())) return false;
+            Save->GetCredits()>=170 && Save->HasSavedOwner() &&
+            Save->Sighting(FrontierMissions::BossPage(Map))==(Solo?0:2))) return false;
         const int32 Credits=Save->Credits,Premium=Save->Premium,Items=Save->Items.Num();
         const auto Mats=Save->Materials;
         const int32 Left=Save->Kits(0);
@@ -171,7 +173,8 @@ bool FFrontierLedgerTest::RunTest(const FString&)
             Save->Kits(0)==Left && HP==5 && !Save->ForRole(R.Role).Chests)) return false;
         ++Trials;
     }
-    AddInfo(FString::Printf(TEXT("FRONTIER_LEDGER PASS cases=%d maps=15 roles=6 sizes=3"),Trials));
+    if (!TestEqual(TEXT("All map, class and party combinations"),Trials,FrontierMissions::Count*6*3)) return false;
+    AddInfo(FString::Printf(TEXT("FRONTIER_LEDGER PASS cases=%d maps=%d roles=6 sizes=3"),Trials,FrontierMissions::Count));
     return true;
 }
 #endif

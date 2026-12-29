@@ -3,7 +3,7 @@
 # .\Tools\CheckCoop.ps1 -UI -Travel
 # .\Tools\CheckCoop.ps1 -Life
 # .\Tools\CheckCoop.ps1 -Commands
-# .\Tools\CheckCoop.ps1 -Identity -Headless -Maps (1..15) -Size 3
+# .\Tools\CheckCoop.ps1 -Identity -Headless -Maps ((1..15)+(17..21)) -Size 3
 # .\Tools\CheckCoop.ps1 -Identity -Solo -MobilePreview -Maps 1,2,6
 # .\Tools\CheckCoop.ps1 -Props -Headless -Maps 1,4,6
 # .\Tools\CheckCoop.ps1 -Route -Headless -Replay -Maps 1,4,6,15
@@ -24,7 +24,7 @@ param(
     [switch]$Identity,
     [switch]$Solo,
     [switch]$Limited,
-    [ValidateNotNullOrEmpty()][ValidateRange(1,15)][int[]]$Maps=(1..15),
+    [ValidateNotNullOrEmpty()][ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$Maps=(1..15)+(17..21),
     [ValidateNotNullOrEmpty()][ValidateRange(1,3)][int[]]$Size=@(3),
     [ValidateRange(0,5)][int]$ForcePilot=1,
     [switch]$MobilePreview

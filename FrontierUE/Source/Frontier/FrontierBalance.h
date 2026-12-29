@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierMissions.h"
 
 #include <cmath>
 
@@ -75,7 +76,7 @@ namespace FrontierBalance
     {
         const float Pool=Life+Armor;
         const float Budget=12700.f+1000.f*(Map-1);
-        if (Map<1 || Map>16 || Pool<=Budget) return;
+        if (Map<1 || Map>FrontierMissions::Last || Pool<=Budget) return;
         Life=static_cast<float>(static_cast<int>(Budget*(Life/Pool)+.5f));
         Armor=Budget-Life;
     }
@@ -85,12 +86,12 @@ namespace FrontierBalance
     // range. Do not change combo echoes, ranged timings or early encounters.
     constexpr float BossWindup(int Map,float Delay,float Reach)
     {
-        const float Telegraph=Map>=13 && Map<=15 ? Delay+.10f : Delay;
-        return Map>=6 && Map<=15 && Reach>0.f && Reach<=10.f ? Telegraph+.18f : Telegraph;
+        const float Telegraph=Map>=13 && FrontierMissions::Playable(Map) ? Delay+.10f : Delay;
+        return Map>=6 && FrontierMissions::Playable(Map) && Reach>0.f && Reach<=10.f ? Telegraph+.18f : Telegraph;
     }
     // The Commandant resolves separate projectiles. Scale once, after a hit.
     constexpr float BossDamage(int Map,float Power)
     {
-        return Map==16 ? Power*.50f : Map>=13 && Map<=15 ? Power*.95f : Power;
+        return Map==16 ? Power*.50f : Map>=13 && FrontierMissions::Playable(Map) ? Power*.95f : Power;
     }
 }

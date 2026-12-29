@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cmath>
 #include "../Source/Frontier/FrontierAffixes.h"
+#include "../Source/Frontier/FrontierMissions.h"
 
 static void TestAffixes()
 {
@@ -18,7 +19,12 @@ static void TestAffixes()
     constexpr int Counts[]={0,0,1,2,3,4};
     assert(Count(-1)==0 && Count(6)==0 && !Roll(5,false,0).Num);
     assert(Scale(0)==1.f && Scale(1)==1.f && MapPct(3)==4 && MapPct(10)==18);
-    for (int Map=1;Map<15;++Map) assert(Scale(Map+1)>Scale(Map));
+    for (int Position=2;Position<=FrontierMissions::Count;++Position)
+    {
+        const int Map=FrontierMissions::Id(Position);
+        assert(Scale(Map)>Scale(FrontierMissions::Id(Position-1)));
+        assert(MapPct(Map)==(Map-1)*2);
+    }
     int Reach[StatCount]={};
     for (int G=0;G<6;++G)
     for (int Armor=0;Armor<2;++Armor)
@@ -155,19 +161,21 @@ int main()
     }
     TestAffixes();
     int Counts[6]={};
-    for (int Map=1;Map<=15;++Map)
+    for (int Position=1;Position<=FrontierMissions::Count;++Position)
     for (int Lv=1;Lv<=100;++Lv)
     for (int Roll=0;Roll<10000;++Roll)
     {
+        const int Map=FrontierMissions::Id(Position);
+        assert(FrontierMissions::Playable(Map));
         const int Gear=Tier(Roll,Map,Lv,8);
         assert(Gear>=0 && Gear<6 && Gear==Tier(Roll,1,1,8));
-        if (Map==15 && Lv==100) ++Counts[Gear];
+        if (Map==FrontierMissions::Last && Lv==100) ++Counts[Gear];
     }
     assert(Counts[0]==1900 && Counts[1]==5252 && Counts[2]==1700 && Counts[3]==780 && Counts[4]==302 && Counts[5]==66);
     for (int Hazard=8;Hazard<=8192;Hazard*=2)
     for (int Roll=0;Roll<10000;++Roll)
     {
-        assert(Tier(Roll,1,1,Hazard)==Tier(Roll,15,100,Hazard));
+        assert(Tier(Roll,1,1,Hazard)==Tier(Roll,FrontierMissions::Last,100,Hazard));
         assert(Tier(Roll,3,15,Hazard)<=Tier(Roll,3,15,Hazard*2));
     }
     int Transitions=0;
@@ -189,6 +197,6 @@ int main()
             ++Transitions;
         }
     }
-    std::printf("Loadout %d models, %d playable, %d combinations, 15000000 loot rolls, %d legal upgrades\n",
-        Total,Active,Decisions,Transitions);
+    std::printf("Loadout %d models, %d playable, %d combinations, %d loot rolls, %d legal upgrades\n",
+        Total,Active,Decisions,FrontierMissions::Count*1000000,Transitions);
 }

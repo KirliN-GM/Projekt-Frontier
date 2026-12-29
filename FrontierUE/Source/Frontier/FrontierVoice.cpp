@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
+#include "FrontierMissions.h"
 #include "FrontierPilotVoice.h"
 #include "FrontierReactions.h"
 #include "Engine/World.h"
@@ -43,7 +44,7 @@ struct FFrontierVoice
 
     bool Load(int32 Mission)
     {
-        if(Mission<1 || Mission>16)return false;
+        if(Mission<1 || Mission>FrontierMissions::Last)return false;
         if(Map==Mission)return true;
         Map=0;
         const FString Name=FString::Printf(TEXT("FrontierData/RadioEN%02d.bin"),Mission);
@@ -403,7 +404,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierVoiceQA,"Frontier.Audio.English",
 bool FFrontierVoiceQA::RunTest(const FString&)
 {
     FFrontierVoice Voice;
-    for(int32 Mission=1;Mission<=16;++Mission)
+    for(int32 Mission=1;Mission<=FrontierMissions::Last;++Mission)
     {
         if(!TestTrue(*FString::Printf(TEXT("English radio %02d"),Mission),Voice.Load(Mission)))return false;
         for(int32 Id=1;Id<=6;Id++)
@@ -415,7 +416,7 @@ bool FFrontierVoiceQA::RunTest(const FString&)
             TestEqual(TEXT("UE mixer queue"),Wave->GetAvailableAudioByteCount(),Voice.Length[Id-1]);
         }
     }
-    TestFalse(TEXT("Unsupported chapter"),Voice.Load(17));
+    TestFalse(TEXT("Unsupported chapter"),Voice.Load(FrontierMissions::Last+1));
     return true;
 }
 

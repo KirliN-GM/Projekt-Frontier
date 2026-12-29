@@ -72,7 +72,7 @@ struct FFrontierCanopy
         {
             const Roof Design(Map,Site.Sectors.Num());
             const FTransform Frame=Map==1?FTransform(FRotator(0,90,0),FVector(850,0,0)):FTransform::Identity;
-            auto* Metal=FrontierHabitat::Coating(Armor);
+            auto* Metal=FrontierHabitat::Coating(Armor,Map);
             FrontierHabitat::FLayer Shell(Design.style,Metal!=Armor);
             Design.Shell(Shell);
             Finish(Pilot,Shell.Sections[0],Metal,Frame);

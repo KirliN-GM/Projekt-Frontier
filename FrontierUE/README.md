@@ -1,6 +1,6 @@
 # Project Frontier w Unreal Engine 5.9
 
-**Android · 0.1.8 · 29 grudnia 2026** · [Sterowanie, radio i widok orbitalny](Docs/Orbit-018.md). Instalator testowy `Builds/Android/ProjectFrontier-0.1.8.apk`. Po każdej zmianie gry wykonujemy próby w UE i przygotowujemy wersjonowaną paczkę na Androida. Gracz wykonuje próby na urządzeniu. Windows pozostaje środowiskiem edycji i testów w UE 5.9.
+**Android · 0.1.9 · 29 grudnia 2026** · [Pięć misji i próby UE](Docs/QA-019.md) · [Jakość połączenia C12](Docs/C12-siec.md). Instalator testowy `Builds/Android/ProjectFrontier-0.1.9.apk`. Po każdej zmianie gry wykonujemy próby w UE i przygotowujemy wersjonowaną paczkę na Androida. Gracz wykonuje próby na urządzeniu. Windows pozostaje środowiskiem edycji i testów w UE 5.9.
 
 [Wydanie 0.1.8 i wyniki prób](Docs/QA-018.md) · [Otwarcie skrzyni](Docs/C11-Skrzynia.md) · [Rzadkości i 22 efekty](Docs/Loot-018.md) · [Misja kooperacyjna w UE](Docs/C11-Misja.md) · [Plan prac](Docs/Plan-kooperacji.md)
 

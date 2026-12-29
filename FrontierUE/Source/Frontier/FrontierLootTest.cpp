@@ -32,8 +32,9 @@ bool FFrontierLootTest::RunTest(const FString&)
         return Reopened;
     };
     // Full histogram per active map, with the original threat bonus.
-    for (int32 Map=1;Map<=FrontierMissions::Last;++Map)
+    for (int32 Position=1;Position<=FrontierMissions::Count;++Position)
     {
+        const int32 Map=FrontierMissions::Id(Position);
         int32 Counts[6]={};
         for (int32 Ticket=0;Ticket<10000;++Ticket)
             ++Counts[FrontierStash::Tier(Ticket,Map,1,8)];
@@ -57,8 +58,9 @@ bool FFrontierLootTest::RunTest(const FString&)
         {
             Reward.Grade=G;
             float PriorHit=0.f,PriorArmor=0.f;
-            for (int32 Map=1;Map<=FrontierMissions::Last;++Map)
+            for (int32 Position=1;Position<=FrontierMissions::Count;++Position)
             {
+                const int32 Map=FrontierMissions::Id(Position);
                 Reward.SourceMap=Map;
                 const int32 At=Profile->Items.Num();
                 if (!TestTrue(TEXT("Three valid catalog models"),Profile->GrantModels(Reward))) return false;
@@ -88,7 +90,7 @@ bool FFrontierLootTest::RunTest(const FString&)
                 ++Trials;
             }
         }
-        if (!TestEqual(TEXT("Every map and grade per class"),Trials,90)) return false;
+        if (!TestEqual(TEXT("Every map and grade per class"),Trials,6*FrontierMissions::Count)) return false;
         Reward.SourceMap=10;
         Reward.Grade=3;
         const int32 Pick=Profile->Items.Num();
@@ -157,7 +159,8 @@ bool FFrontierLootTest::RunTest(const FString&)
         Migrated->MapReward(1,true) && SecondRead->MapReward(1,true) &&
         Migrated->MapReward(1,true)->SourceMap==1 && Migrated->MapReward(1,true)->BonusSeed!=0 &&
         Migrated->MapReward(1,true)->BonusSeed==SecondRead->MapReward(1,true)->BonusSeed)) return false;
-    AddInfo(TEXT("FRONTIER_SCALED_LOOT PASS tiers=150000 map_grade_class=540 affixes=22 migration=5 replay=1"));
+    AddInfo(FString::Printf(TEXT("FRONTIER_SCALED_LOOT PASS tiers=%d map_grade_class=%d affixes=22 migration=5 replay=1"),
+        FrontierMissions::Count*10000,FrontierMissions::Count*6*Data.Classes.Num()));
     return true;
 }
 #endif

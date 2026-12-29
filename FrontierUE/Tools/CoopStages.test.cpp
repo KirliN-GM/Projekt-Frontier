@@ -117,8 +117,16 @@ static void Field()
 {
     assert(Survey.is_open());
     assert(Read<std::uint32_t>()==0x35524346u); // FCR5
-    for (int Map=2;Map<=15;++Map)
+    for (int Position=2;Position<=FrontierMissions::Count;++Position)
     {
+        const int Map=FrontierMissions::Id(Position);
+        if (Map==17)
+        {
+            assert(Number()==FrontierMissions::Retired);
+            Survey.close();
+            Survey.open("Content/FrontierData/VoyageRoutes.bin",std::ios::binary);
+            assert(Survey.good() && Read<std::uint32_t>()==0x35524346u);
+        }
         assert(Number()==Map);
         const int Sectors=Number();
         assert(Sectors==Finals[Map-1].Sectors);
@@ -160,6 +168,8 @@ static void Field()
         }
         assert(Used.size()==9);
     }
+    assert(Survey.peek()==std::char_traits<char>::eof());
+    assert(Boundary(17,1)==20000 && Boundary(21,3)==55000 && Boundary(22,1)==0);
     assert(Boundary(16,1)==0 && Boundary(2,4)==0 && Boundary(1,1)==0);
 }
 
@@ -178,5 +188,5 @@ int main()
     assert(Test.Complete() && Test.Post[0]==1 && Test.Post[1]==0 && Test.Post[2]==3);
     Ship();
     Field();
-    std::puts("PASS 15 maps, 45 gate squads (45 strengthened epics + 90 elites), health and armor 100/140/170%, ship progression, solo scale.");
+    std::puts("PASS 20 maps, 60 gate squads (60 strengthened epics + 120 elites), health and armor 100/140/170%, ship progression, solo scale.");
 }

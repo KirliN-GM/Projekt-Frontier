@@ -1,4 +1,5 @@
 #include "FrontierData.h"
+#include "FrontierMissions.h"
 #include "FrontierBalance.h"
 #include "FrontierArmory.h"
 #include "FrontierArsenal.h"
@@ -194,7 +195,7 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
     const TSharedPtr<FJsonObject>* Loot = nullptr;
     int32 Version = 0;
     if (!Integer(Root, TEXT("schemaVersion"), Version) || Version != 1
-        || !Root.TryGetArrayField(TEXT("maps"), Maps) || Maps->Num() != 16
+        || !Root.TryGetArrayField(TEXT("maps"), Maps) || Maps->Num() != FrontierMissions::Last
         || !Root.TryGetArrayField(TEXT("classes"), Classes) || Classes->Num() != UE_ARRAY_COUNT(FrontierStash::Starters)
         || !Root.TryGetArrayField(TEXT("weapons"), Weapons) || Weapons->Num() != 53
         || !Root.TryGetArrayField(TEXT("enemies"), Enemies) || Enemies->Num() != 26
@@ -247,7 +248,7 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
         int32 Rank = -1;
         if (!Boss || !Integer(*Boss,TEXT("rank"),Rank) || Rank != 3 ||
             !Boss->TryGetArrayField(TEXT("stats"),Stats) || Stats->Num() != Maps->Num() ||
-            !Row->TryGetArrayField(TEXT("objectives"),Objectives) || Objectives->Num() != FMath::Max(1,Map.Id-2))
+            !Row->TryGetArrayField(TEXT("objectives"),Objectives) || Objectives->Num() != FMath::Clamp(Map.Id-2,1,14))
         {
             OutError = FString::Printf(TEXT("Niezgodny boss albo liczba celów mapy %d."),Map.Id);
             return false;
@@ -264,6 +265,20 @@ bool Campaign(const FJsonObject& Root, FFrontierData& Data, FString& OutError)
         }
         // Validate Unity's unmodified exports above, then apply our solo curve.
         FrontierBalance::SoloBoss(Map.Id,Map.HP,Map.Armor);
+        if(FrontierMissions::Voyage(Map.Id))
+        {
+            for(const TCHAR* Field:{TEXT("attacks"),TEXT("specials")})
+            {
+                const FValues* Skills=nullptr;
+                if(!Row->TryGetArrayField(Field,Skills) || Skills->Num()!=(Map.MoveNames.IsEmpty()?4:2))return false;
+                for(int32 J=0;J<Skills->Num();++J)
+                {
+                    const auto* Skill=ObjectAt(*Skills,J);
+                    if(!Skill || !String(*Skill,TEXT("namePL"),Map.MoveNames.AddDefaulted_GetRef()) ||
+                        !String(*Skill,TEXT("nameEN"),Map.MoveNamesEN.AddDefaulted_GetRef()))return false;
+                }
+            }
+        }
         for (int32 J=0; J<Objectives->Num(); ++J)
         {
             const auto* Objective = ObjectAt(*Objectives,J);
@@ -493,7 +508,7 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
         AddError(Message);
         return false;
     }
-    TestEqual(TEXT("Campaign maps"), Data.Maps.Num(), 16);
+    TestEqual(TEXT("Campaign maps"), Data.Maps.Num(), FrontierMissions::Last);
     TestEqual(TEXT("Arsenal commander species"), Data.Maps[15].BossId, 20);
     TestEqual(TEXT("Arsenal boss XP"), Data.Maps[15].BossXP, 607);
     TestEqual(TEXT("Regent XP"), Data.Maps[0].BossXP, 45);

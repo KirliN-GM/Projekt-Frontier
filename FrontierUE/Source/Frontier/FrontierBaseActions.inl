@@ -20,7 +20,7 @@
     case A::BaseScan:
         if (Deck.Page==P::Base && Deck.BaseTab==0 && Deck.BaseSite==3 && Career->GetColony().Levels[3] &&
             (Choice==1 || Choice==-1))
-            Deck.BaseScanMap=1+(Deck.BaseScanMap-1+FrontierMissions::Last+Choice)%FrontierMissions::Last;
+            Deck.BaseScanMap=Choice>0?FrontierMissions::Next(Deck.BaseScanMap):FrontierMissions::Prev(Deck.BaseScanMap);
         break;
     case A::BaseService:
         if (Deck.Page!=P::Base || Deck.BaseTab!=0 || Choice<0 || Choice>=6 || Deck.BaseSite!=Choice ||
@@ -41,7 +41,7 @@
         if (Choice==3 && Career->GetColony().Levels[3]>=3)
         {
             Deck.GuideMap=Deck.BaseScanMap;
-            DeckAction(A::Entry,25+Deck.GuideMap);
+            DeckAction(A::Entry,Deck.BossCard(Deck.GuideMap));
         }
         if (Choice==4 || Choice==5) DeckAction(A::BaseTab,Choice-3);
         break;

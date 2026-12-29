@@ -1,4 +1,5 @@
 #include "FrontierFlight.h"
+#include "FrontierMissions.h"
 #include "FrontierPlayerController.h"
 #include "FrontierKestrel.inl"
 #include "FrontierJet.inl"
@@ -190,7 +191,7 @@ namespace FrontierFlight
             const auto Shade=SurfaceColor(Site.Horizon);
             const auto Zenith=SurfaceColor(Site.Zenith);
             const bool Space=Map==1 || Map==8;
-            const bool Daylight=Map==2 || Map==4 || Map==5 || Map==6 || Map==11 || Map==15;
+            const bool Daylight=Map==2 || Map==4 || Map==5 || Map==6 || Map==11 || Map==15 || Map==17;
             const FVector Sun=FVector(.85,-.54,.48).GetSafeNormal();
             constexpr int32 M=144,Rows=80;
             for (int32 R=0;R<=Rows;++R)
@@ -284,7 +285,9 @@ struct FFrontierShuttle
     FrontierFlight::FDownwash Dust;
     TArray<TWeakObjectPtr<UProceduralMeshComponent>> Parts;
     TWeakObjectPtr<UProceduralMeshComponent> BayLights;
-    TWeakObjectPtr<UMaterialInstanceDynamic> Interlock;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Interlock,SiteMarker;
+    FLinearColor MarkerTint=FLinearColor::Black;
+    int32 MarkerSite=0;
     TWeakObjectPtr<UPointLightComponent> Fill,Wash,Port,Starboard;
     TWeakObjectPtr<UAudioComponent> Voice;
     FVector Ground;
@@ -374,6 +377,12 @@ struct FFrontierShuttle
             if (Geometry.I.IsEmpty()) return;
             auto* Surface=Part(Pilot,false);
             auto* Emission=UMaterialInstanceDynamic::Create(Glow,Surface);
+            if (FrontierMissions::Voyage(Map) && &Geometry==&Yard.Marker)
+            {
+                SiteMarker=Emission;
+                MarkerTint=SurfaceColor(Tint);
+                MarkerSite=Map;
+            }
             Emission->SetVectorParameterValue(TEXT("Color"),SurfaceColor(Tint)*.47f);
             Geometry.Bake(Surface,Emission);
         };
@@ -413,6 +422,7 @@ struct FFrontierShuttle
         if (Starboard.IsValid()) Starboard->DestroyComponent();
         for (const auto& Item:Parts) if (Item.IsValid()) Item->DestroyComponent();
         Parts.Reset();
+        SiteMarker.Reset();
     }
 
     void Pose(const FrontierFlight::FCourse& P,const FTransform& Craft,const FVector& Eye)
@@ -426,6 +436,8 @@ struct FFrontierShuttle
         const FQuat Jack=FQuat(FVector::RightVector,FMath::Atan2(Axis.X,Axis.Z));
         Parts[Hull]->SetWorldTransform(Craft);
         BayLights->SetWorldTransform(Craft);
+        if (SiteMarker.IsValid())
+            SiteMarker->SetVectorParameterValue(TEXT("Color"),MarkerTint*FrontierLanding::BeaconPower(MarkerSite,Elapsed));
         if (P.BoardingClear()!=Clear)
         {
             Clear=P.BoardingClear();

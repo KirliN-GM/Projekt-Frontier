@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierWatch.h"
+#include "FrontierMissions.h"
 #include "FrontierBotRuns.h"
 #include "Engine/GameInstance.h"
 #include "Misc/Paths.h"
@@ -521,7 +522,7 @@ void AFrontierPilot::VerifyCrew()
         CoopAction(A::CrewMap,-1);
         CoopAction(A::CrewChannel,9);
         CoopAction(A::CrewSize,4);
-        if(!Check(LinkFormat==10 && Channel==8 && Lobby.Map==15 && !Deck.bTravel,
+        if(!Check(LinkFormat==10 && Channel==8 && Lobby.Map==FrontierMissions::Last && !Deck.bTravel,
             TEXT("C9 channel, team size or map bounds"))) return;
         CoopAction(A::CrewMap,1);
         Shot(TEXT("local-link"));

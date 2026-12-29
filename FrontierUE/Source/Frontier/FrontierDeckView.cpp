@@ -149,7 +149,9 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     };
     auto DestinationArt=[&](float x,float y,float w,float h)
     {
-        if (D.Destination<=10) Image(TEXT("planetAtlas"),x,y,w,h,2,5,D.Destination-1);
+        if (FrontierMissions::Voyage(D.Destination))
+            Image(*FString::Printf(TEXT("T_Voyage%d"),D.Destination),x,y,w,h);
+        else if (D.Destination<=10) Image(TEXT("planetAtlas"),x,y,w,h,2,5,D.Destination-1);
         else if (D.Destination>=14) Image(D.Destination==15?TEXT("PolarStation"):TEXT("NeonArcade"),x,y,w,h);
         else
         {
@@ -911,17 +913,17 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     if (D.Page==P::Maps)
     {
         Box(35,111,443,579,Panel);
-        const int32 Group=(D.Destination-1)/6;
+        const int32 Group=(FrontierMissions::Ordinal(D.Destination)-1)/6;
         Text(L(TEXT("KAMPANIA"),TEXT("CAMPAIGN")),58,151,390,21,White);
-        for (int32 N=0;N<3;N++)
+        for (int32 N=0;N<(FrontierMissions::Count+5)/6;N++)
         {
-            const int32 First=1+6*N;
-            Button(A::Browse,FString::Printf(TEXT("%02d – %02d"),First,FMath::Min(First+5,FrontierMissions::Last)),
-                55+N*137,188,128,48,false,Group==N,First);
+            const int32 First=FrontierMissions::Id(1+6*N);
+            Button(A::Browse,FString::Printf(TEXT("%02d – %02d"),First,FrontierMissions::Id(FMath::Min(6*N+6,FrontierMissions::Count))),
+                55+N*103,188,95,48,false,Group==N,First);
         }
         for (int32 N=0;N<6;N++)
         {
-            const int32 Id=6*Group+N+1;
+            const int32 Id=FrontierMissions::Id(6*Group+N+1);
             if (!D.Playable(Id) || !Data.Maps.IsValidIndex(Id-1)) break;
             const auto& Entry=Data.Maps[Id-1];
             const float Pos=253+N*71;

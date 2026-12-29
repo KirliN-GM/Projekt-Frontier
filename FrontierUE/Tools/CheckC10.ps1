@@ -1,15 +1,15 @@
 # Windows Development only. One dedicated server, one Windows process per client.
-# .\Tools\CheckC10.ps1 -Maps 1 -Through 15 -Party 2,3
+# .\Tools\CheckC10.ps1 -Maps 1 -Through 21 -Party 2,3
 # .\Tools\CheckC10.ps1 -Maps 1,15 -Party 3 -ThirdPilot 5 -Render
 # .\Tools\CheckC10.ps1 -Maps 4 -Party 6,10
-# .\Tools\CheckC10.ps1 -Duel -Maps 1 -Through 15 -Render
+# .\Tools\CheckC10.ps1 -Duel -Maps 1 -Through 21 -Render
 # .\Tools\CheckC10.ps1 -Maps 1 -Party 3 -FullEncounter
 [CmdletBinding()]
 param(
     [string]$Package,
     [string]$Output,
-    [ValidateNotNullOrEmpty()][ValidateRange(1,15)][int[]]$Maps=@(1),
-    [ValidateRange(1,15)][int]$Through,
+    [ValidateNotNullOrEmpty()][ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$Maps=@(1),
+    [ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int]$Through,
     [switch]$Travel,
     [switch]$Duel,
     [ValidateNotNullOrEmpty()][ValidateScript({$_ -in 2,3,6,10})][int[]]$Party=@(3),
@@ -28,10 +28,10 @@ if ($Duel) {
 }
 if ($PSBoundParameters.ContainsKey('Through')) {
     if ($Maps.Count -ne 1 -or $Through -lt $Maps[0]) { throw 'Use -Maps <first> -Through <last> in ascending order.' }
-    $Maps=@($Maps[0]..$Through)
+    $Maps=@(($Maps[0]..$Through) | Where-Object { $_ -ne 16 })
     $Travel=$Maps.Count -gt 1
 }
-if ($Travel -and ($Maps.Count -lt 2 -or $Maps[0] -ge $Maps[-1] -or ($Maps -join ',') -ne (($Maps[0]..$Maps[-1]) -join ','))) {
+if ($Travel -and ($Maps.Count -lt 2 -or $Maps[0] -ge $Maps[-1] -or ($Maps -join ',') -ne ((($Maps[0]..$Maps[-1]) | Where-Object { $_ -ne 16 }) -join ','))) {
     throw 'Travel requires consecutive ascending maps.'
 }
 if (@($Party | Sort-Object -Unique).Count -ne $Party.Count -or @($Maps | Sort-Object -Unique).Count -ne $Maps.Count) {

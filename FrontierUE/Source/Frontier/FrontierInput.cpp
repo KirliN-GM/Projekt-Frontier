@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierMissions.h"
 #include "FrontierPlayerController.h"
 #include "FrontierCareer.h"
 #include "FrontierRewards.h"
@@ -275,7 +276,7 @@ void AFrontierPilot::ObserverView(float Seconds)
     const FVector Eye=(Current.Z<Focus.Z+600. || FVector::DistSquared(Current,Desired)>FMath::Square(2000.))?
         Desired:FMath::VInterpTo(Current,Desired,Seconds,10.f);
     UpdateCeiling(false);
-    if (Shared->MapId>=2 && Shared->MapId<=15) FFrontierColony::Cutaway(*GetWorld(),Focus,true);
+    if (Shared->MapId>=2 && FrontierMissions::Playable(Shared->MapId)) FFrontierColony::Cutaway(*GetWorld(),Focus,true);
     View->SetWorldLocationAndRotation(Eye,(Focus+FVector(0,0,85)-Eye).Rotation());
     View->SetFieldOfView(FFrontierMotion::HorizontalFov(Width>0 && Height>0?float(Width)/Height:16.f/9.f));
     bEyes=bCloseCamera=false;
@@ -287,7 +288,7 @@ void AFrontierPilot::FollowFloor(float Seconds, int32 Width, int32 Height)
     const float Z=PilotGear->PilotMotion.CameraZ(Feet().Z,Grounded,Seconds);
     const float Aspect=Width>0 && Height>0 ? float(Width)/Height : 16.f/9.f;
     const int32 Mode=Preferences->ViewMode;
-    if (Shared->MapId>=2 && Shared->MapId<=15) FFrontierColony::Cutaway(*GetWorld(),Feet(),Mode==0);
+    if (Shared->MapId>=2 && FrontierMissions::Playable(Shared->MapId)) FFrontierColony::Cutaway(*GetWorld(),Feet(),Mode==0);
     if (Mode==0)
     {
         const float HeightCm=Preferences->TopCameraCm;

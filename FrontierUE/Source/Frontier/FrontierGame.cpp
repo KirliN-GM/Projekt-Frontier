@@ -151,7 +151,7 @@ void AFrontierPilot::BeginPlay()
     FreshSettings |= bMenuProbe || bStickProbe || FParse::Param(FCommandLine::Get(),TEXT("FrontierLobbyTest"));
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
-    if (Shared->MapId>1 && Shared->MapId<=FrontierMissions::Last && !FFrontierColony::Build(*GetWorld(),Shared->MapId,Campaign,LoadError,Preferences->bEnglish,HasMissionView()))
+    if (Shared->MapId>1 && FrontierMissions::Playable(Shared->MapId) && !FFrontierColony::Build(*GetWorld(),Shared->MapId,Campaign,LoadError,Preferences->bEnglish,HasMissionView()))
     {
         if (LoadError.IsEmpty()) LoadError=TEXT("Nie udało się odtworzyć sektora");
         UE_LOG(LogTemp,Error,TEXT("Frontier: %s"),*LoadError);
@@ -697,7 +697,7 @@ void AFrontierPilot::UpdateDuel(float Seconds)
         }
         return;
     }
-    if (Shared->Duel.bActive) Spot(25+Shared->MapId);
+    if (Shared->Duel.bActive) Spot(FrontierMissions::BossPage(Shared->MapId));
     if (!Shared->Duel.bActive || Shared->MapId!=16) return;
     const FVector Here = Feet();
     Shared->Duel.bCloaked = RoleIndex==0 && PilotGear->PowerLeft>0;

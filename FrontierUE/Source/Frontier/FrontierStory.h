@@ -73,10 +73,30 @@ namespace FrontierStory
        {LINE("Borys","Pierwsze wozy miną bramę za kilka minut. Wyrzutnie już celują.","Our trucks reach the gate in minutes. Launchers are tracking them."),
         LINE("Kestrel 07","Przejmę łącze. Niech konwój czeka za osłoną.","I'll take the link. Keep the convoy in cover."),
         LINE("Borys","To plomby z transportu leków. Zamienili skrzynie przy bramie.","Medical seals. The crates were switched at the gate."),
-        LINE("ARES","Ostatni wóz jest w bazie. Pierwszy raz od miesięcy liczymy żywych.","Last truck home. For the first time in months, we count the living.")}
+        LINE("ARES","Ostatni wóz jest w bazie. Pierwszy raz od miesięcy liczymy żywych.","Last truck home. For the first time in months, we count the living.")},
+       {LINE("Ivo","Zamknąłem dopływ. Poziom w zbiorniku wciąż rośnie.","I shut the intake. The level in the tank keeps rising."),
+        LINE("Kestrel 07","Zaczynam od filtrów. Nie dotykaj przewodów.","I'll start with the filters. Leave the pipes alone."),
+        LINE("Ivo","Widzę ludzi w śluzie. Wychodzą jeden po drugim.","I see people in the lock, coming out one at a time."),
+        LINE("Mira","Próbka reaguje na głos. Słyszę ją przez ściany kwater.","The sample reacts to voices. I hear it through the cabin walls.")},
+       {LINE("Mira","Na kołdrze jest jeszcze ciepły kubek. Gdzie się podziali?","The mug by the bed is still warm. Where did everyone go?"),
+        LINE("Kestrel 07","Przejdę galerią. Ty przygotuj tlen.","I'll take the gallery. Have oxygen ready."),
+        LINE("Mira","Znalazłam troje z nocnej zmiany. Dam im leki.","I found three from the night shift. I'll get their medicine."),
+        LINE("Rhea","Wszyscy słyszeli ten sam rytm. To cewka pod pokładem.","They all heard the same rhythm. It's the coil below deck.")},
+       {LINE("Rhea","Co osiem sekund rdzeń wysyła impuls w stronę kliniki.","Every eight seconds the core fires a pulse at the clinic."),
+        LINE("Kestrel 07","Przejmę sterowanie. Odłączcie sprzęt od sieci.","I have the controls. Take the equipment offline."),
+        LINE("Rhea","Respiratory na rezerwie. Teraz możesz wyłączyć zasilanie.","Ventilators are on backup. You can cut the power now."),
+        LINE("Orin","Cewka milczy. A moi pacjenci wystukują ten rytm palcami.","The coil is silent. My patients are tapping the rhythm with their fingers.")},
+       {LINE("Orin","W oddziale zgasło światło. Zostały tylko lampy izolatorium.","The ward is dark. Only the isolation lamps are on."),
+        LINE("Kestrel 07","Zamknij śluzy. Pobiorę próbkę przed odkażaniem.","Seal the locks. I'll get a sample before decontamination."),
+        LINE("Orin","W starej próbce nie ma zarodników. Znam godzinę zakażenia.","No spores in the old sample. I know when it started."),
+        LINE("Jan","Pod oddziałem są inkubatory. Ktoś hodował tam rój.","There are incubators below the ward. Someone was raising a hive.")},
+       {LINE("Jan","Dziewięć kapsuł. Gdy wyłączysz jedną, inne przejmą jej pracę.","Nine pods. Take one offline and the rest will take over."),
+        LINE("Kestrel 07","Odwrócę pole. Niech wygasną jednocześnie.","I'll reverse the field. They'll go dark together."),
+        LINE("Jan","Ustało echo w bazie. Pierwszy raz słyszę własne myśli.","The echo at base is gone. I can hear my own thoughts."),
+        LINE("ARES","Odebraliśmy sygnał z kolonii. Tym razem ktoś woła nas po imieniu.","We have a signal from the colony. This time someone is calling us by name.")}
 #undef LINE
     };
-    static_assert(UE_ARRAY_COUNT(Chapters)==16);
+    static_assert(UE_ARRAY_COUNT(Chapters)==21);
 
     inline const TCHAR* Say(const FVoice& Line,bool English) {return English?Line.EN:Line.PL;}
     inline void Split(const FString& Text,FString& First,FString& Second,int32 Width=63)

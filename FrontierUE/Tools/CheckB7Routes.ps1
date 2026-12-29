@@ -3,7 +3,7 @@
 # the real motor, equipped profile, finite medkit stock, combat and evacuation.
 [CmdletBinding()]
 param([string]$Package,[Parameter(Mandatory)][string]$Output,
-    [ValidateRange(1,15)][int[]]$Maps=(1..15),
+    [ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$Maps=(1..15)+(17..21),
     [ValidateRange(0,5)][int[]]$Pilots=@(4,5,2,0,1,3),
     [ValidateRange(1,6)][int]$Workers=4,[switch]$PressureQA)
 $ErrorActionPreference='Stop'
@@ -59,5 +59,5 @@ $cases|ForEach-Object -ThrottleLimit $Workers -Parallel {
 $rows=@(Get-ChildItem "$Output\*\pass.json"|ForEach-Object {Get-Content -Raw -LiteralPath $_.FullName|ConvertFrom-Json}|Sort-Object map,role)
 $rows|Export-Csv "$Output\Routes.csv"
 if($rows.Count -ne $cases.Count){throw "$($rows.Count)/$($cases.Count) passed. Inspect failed.txt and individual logs."}
-if(4 -in $Pilots -and $Maps.Count -eq 15 -and ($rows|Measure-Object -Property rushes -Sum).Sum -eq 0){throw 'Titan rush was not exercised.'}
+if(4 -in $Pilots -and $Maps.Count -ge 15 -and ($rows|Measure-Object -Property rushes -Sum).Sum -eq 0){throw 'Titan rush was not exercised.'}
 "B7 PASS routes=$($rows.Count) maps=$($Maps.Count) roles=$($Pilots.Count)"

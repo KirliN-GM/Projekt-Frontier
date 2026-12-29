@@ -1,6 +1,6 @@
 # Run on a cooked Win64 Development game. Always isolate saves.
 [CmdletBinding()]
-param([string]$Package,[string]$Output,[ValidateRange(1,15)][int]$Map=4,
+param([string]$Package,[string]$Output,[ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int]$Map=4,
       [ValidateRange(0,5)][int[]]$Roles=(0..5),[switch]$Transport,[switch]$Audit)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot

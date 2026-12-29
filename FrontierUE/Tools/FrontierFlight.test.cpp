@@ -1,4 +1,5 @@
 #include "../Source/Frontier/FrontierFlight.h"
+#include "../Source/Frontier/FrontierMissions.h"
 #include "../Source/Frontier/FrontierScore.h"
 #include "../Source/Frontier/FrontierLanding.inl"
 #include "../Source/Frontier/FrontierKestrel.inl"
@@ -25,16 +26,58 @@ struct FBounds
 };
 struct FInspect
 {
-    int Map,Segments=0,Triangles=0,Signals=0;
+    int Map,Segments=0,Triangles=0,Signals=0,Beacons=0;
     std::uint64_t Hash=0;
+    std::vector<V> BeaconCentres,LightCentres;
+    explicit FInspect(int Site):Map(Site){}
+    // Frustum coverage only. Geometry overlap and exposure still require UE captures.
+    void CheckView(bool Pickup) const
+    {
+        const auto dot=[](V A,V B){return A.X*B.X+A.Y*B.Y+A.Z*B.Z;};
+        for(double Aspect:{4./3.,16./9.,20./9.})
+        {
+            int StripFrames=0,BeaconFrames=0;
+            for(int I=0;I<90;++I)
+            {
+                const float T=.4f+I/30.f;
+                const auto State=FrontierFlight::Sample(Map,Pickup,T);
+                const auto Shot=FrontierKestrel::Frame(Map,Pickup,T,State);
+                const V Forward=(Shot.Target-Shot.Eye).Unit();
+                const V Right=FrontierLanding::Up.Cross(Forward).Unit(),Up=Forward.Cross(Right);
+                const double Tan=std::tan(Shot.Vertical*FrontierLanding::Turn/720.);
+                const double Width=std::clamp(Tan*std::max(1.38,Aspect),
+                    std::tan(42.*FrontierLanding::Turn/720.),std::tan(123.*FrontierLanding::Turn/720.));
+                const auto InShot=[&](V Point)
+                {
+                    const V Ray=Point-Shot.Eye;
+                    const double D=dot(Ray,Forward);
+                    return D>100 && std::abs(dot(Ray,Right))<D*Width*.97 &&
+                           std::abs(dot(Ray,Up))<D*Width*.97/Aspect;
+                };
+                StripFrames+=int(std::any_of(LightCentres.begin(),LightCentres.end(),InShot));
+                BeaconFrames+=int(std::any_of(BeaconCentres.begin(),BeaconCentres.end(),InShot));
+            }
+            if(StripFrames<30 || BeaconFrames<15)
+                std::fprintf(stderr,"map %d, pickup %d, aspect %.3f, strip %d, beacons %d\n",
+                    Map,int(Pickup),Aspect,StripFrames,BeaconFrames);
+            assert(StripFrames>=30 && BeaconFrames>=15);
+        }
+    }
     void operator()(V A,V B,V C,V D,unsigned Paint)
     {
         ++Segments;
+        Beacons+=int(Paint==FrontierLanding::PilotLight);
         const bool Quad=(C-D).Length()>.00001;
         assert((B-A).Cross(C-A).Length()>.00001);
         assert(!Quad || (C-A).Cross(D-A).Length()>.00001);
         Triangles+=Quad?2:1;
         Signals+=int(Paint==FrontierLanding::Signal || Paint==FrontierLanding::PilotLight);
+        if(FrontierMissions::Voyage(Map))
+        {
+            const V Centre=Quad?(A+B+C+D)*.25:(A+B+C)*(1./3.);
+            if(Paint==FrontierLanding::PilotLight) BeaconCentres.push_back(Centre);
+            else if(Paint==FrontierLanding::Signal) LightCentres.push_back(Centre);
+        }
         for (auto P:{A,B,C,D})
         {
             assert(std::isfinite(P.Length()) && P.Length()<11150.);
@@ -213,21 +256,35 @@ int main()
     CheckJetFlow();
     CheckAirframe();
     std::set<std::uint64_t> Geometry;
-    for (int Mission=1;Mission<=16;++Mission)
+    for (int Mission=1;Mission<=FrontierMissions::Last;++Mission)
     {
         FInspect Stage{Mission};
         FrontierLanding::TLanding<FInspect>(Stage,Mission).Build();
         assert(Stage.Signals>0 && Stage.Triangles>500 && Stage.Triangles<45000);
         assert(Geometry.insert(Stage.Hash).second);
+        if(FrontierMissions::Voyage(Mission))
+        {
+            assert(Stage.Signals>Stage.Beacons && Stage.Beacons>0 && Stage.Triangles<16000);
+            Stage.CheckView(false);Stage.CheckView(true);
+            float Low=1.f,High=0.f;
+            for(int I=0;I<=1800;++I)
+            {
+                const float T=I/120.f;
+                const float Value=FrontierLanding::BeaconPower(Mission,T);
+                assert(Value>=.309f && Value<=.761f);
+                Low=std::min(Low,Value);High=std::max(High,Value);
+            }
+            assert(High-Low>.4f);
+        }
         std::printf("Site %02d   %5d triangles   %4d light panels\n",Mission,Stage.Triangles,Stage.Signals);
     }
-    std::puts("PASS: 16 distinct 3D sites and clear touchdown, departure and camera volumes");
+    std::puts("PASS: 21 distinct 3D sites (20 playable + legacy fixture) and clear touchdown, departure and camera volumes");
     const auto Near=[](float A,float B){return std::abs(A-B)<.00001f;};
     assert(Near(Floor(Cabin),.92f) && Near(Floor(Pad),.03f));
     assert(Near(Floor(Foot()),.03f) && Near(Floor(Hinge),.92f));
     assert(Near(Floor((Foot()+Hinge)*.5f),.475f));
     assert(Near(Sample(9,false,0).Height,7.3f*.67f));
-    for (int Map=1;Map<=16;++Map)
+    for (int Map=1;Map<=FrontierMissions::Last;++Map)
     for (bool Pickup : {false,true})
     for (int FPS : {15,30,60,120})
     {
@@ -267,7 +324,7 @@ int main()
         assert(Previous.Fade==1 && Near(Previous.Walker,C.Walker));
         if (Pickup) assert(Previous.Gear==0 && Previous.Height>13 && Previous.Forward>5);
     }
-    std::puts("PASS: Kestrel 07 landing, ramp, hydraulics, cabin attachment and departure across 16 maps at 15/30/60/120 fps");
+    std::puts("PASS: Kestrel 07 landing, ramp, hydraulics, cabin attachment and departure across 20 maps and the legacy fixture at 15/30/60/120 fps");
     assert(Pitch(40,1,1,false,false,.1f)==0.f);
     assert(Pitch(-37,-1,1,true,true,.1f)==0.f);
     assert(Pitch(10,.09f,0,false,true,.05f)==10.f);

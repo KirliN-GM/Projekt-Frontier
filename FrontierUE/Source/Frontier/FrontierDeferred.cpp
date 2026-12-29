@@ -344,7 +344,7 @@ bool FFrontierDeferredTest::RunTest(const FString&)
     const FTicket Lost{Owner,FGuid::NewGuid(),2,1,3,0,false};
     const FTicket P1{Owner,FGuid::NewGuid(),2,3,1,1,true};
     const FTicket P3{Owner,FGuid::NewGuid(),2,4,3,1,true};
-    const FTicket P5{Owner,FGuid::NewGuid(),15,5,5,0,true};
+    const FTicket P5{Owner,FGuid::NewGuid(),FrontierMissions::Last,5,5,0,true};
     const FTicket Damaged{Owner,FGuid::NewGuid(),3,0,3,0,false};
     const FTicket Mismatch{Owner,FGuid::NewGuid(),4,0,3,0,false};
     const FTicket EarlyPvP{Owner,FGuid::NewGuid(),5,0,5,0,true};
@@ -384,6 +384,8 @@ bool FFrontierDeferredTest::RunTest(const FString&)
     Wrong=A;
     Wrong.Map=16;
     TestFalse(TEXT("No retired maps"),Queue(*Pilot,Wrong,0));
+    Wrong.Map=FrontierMissions::Last+1;
+    TestFalse(TEXT("Unknown maps are also rejected"),Queue(*Pilot,Wrong,0));
     Wrong=P3;
     Wrong.TeamSize=4;
     TestFalse(TEXT("Only supported teams"),Publish(Wrong,true));

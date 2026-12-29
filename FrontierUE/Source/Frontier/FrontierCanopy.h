@@ -16,7 +16,7 @@ struct Roof
     explicit Roof(int id,int sectors) :
         style(FrontierMissions::Playable(id)?id:1),
         start(id==1?-36.:-30.),end(id==1?250.:sectors*50.+32.),
-        halfWidth(id==1?60.:43.),level(id==1?14.3:id==16?10.7:17.) {}
+        halfWidth(id==1?60.:id>=17?17.:43.),level(id==1?14.3:FrontierMissions::Voyage(id)?13.8:id==16?10.7:17.) {}
 
     // Always retain a sealed envelope behind the distance-culled trusses.
     template<class Writer>
@@ -55,13 +55,13 @@ struct Roof
             const Point edge=Y*sign;
             s.Box(rail+edge*2.+X*(span*.5),{span,.25,1.05},c.rim);
             s.Box(rail+edge*10.4+X*(span*.5),{span,1.42,.84},clean?c.rim:c.coat);
-            s.Box(rail+edge*22.+X*(span*.5),{span,1.56,1.01},c.dark);
+            if(hw>23.)s.Box(rail+edge*22.+X*(span*.5),{span,1.56,1.01},c.dark);
             for (int line=0;line<(fine || forge?3:2);++line)
             {
                 const Point p=rail+edge*(4.6+(radius*2.+.16)*line)-Z*.08;
                 s.Pipe(p,p+X*span,radius,radius,line==1?c.mark:c.rim,8,false);
             }
-            s.Panel(rail+edge*21.85+X*(span*.5)-Z*.52,Y*.055,X*(span*.5),c.mark);
+            if(hw>23.)s.Panel(rail+edge*21.85+X*(span*.5)-Z*.52,Y*.055,X*(span*.5),c.mark);
         }
         for(int i=0;i<5 && 10.*(i+1)<=span;++i)
         {
@@ -83,8 +83,9 @@ struct Roof
                     if(fine)s.Panel(lamp-Z*.044+X*(dir*2.1),Y*.41,X*.066,c.coat);
                 }
                 // Vented plates frame the negative space between pipes.
-                s.Panel(bay+side*15.3-Z*.18,Y*3.1,X*4.68,c.dark);
-                s.Panel(bay+side*15.3-Z*.21,Y*2.95,X*4.5,clean?c.rim:c.coat);
+                const double vent=hw<19.?1.48:3.1;
+                s.Panel(bay+side*15.3-Z*.18,Y*vent,X*4.68,c.dark);
+                s.Panel(bay+side*15.3-Z*.21,Y*(vent-.15),X*4.5,clean?c.rim:c.coat);
                 s.Panel(bay+side*7.9-Z*.12,Y*.87,X*4.43,c.dark);
                 for(int l=-3;l<=3;++l)
                     s.Panel(bay+side*7.9-Z*.19+X*(l*1.15),Y*.82,X*.26,c.coat);

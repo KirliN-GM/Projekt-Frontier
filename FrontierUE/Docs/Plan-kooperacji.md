@@ -7,28 +7,32 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 1 | Zasady kooperacji PvE | 90% | W UE sprawdzono 2 i 3 osoby, gotowość, punkty odrodzenia, osobiste wyniki i karę za wyjście. Pozostają próby z ludźmi oraz sprawdzenie balansu trzech żyć. |
-| 2 | Przebudowa architektury rozgrywki | 96% | Misje 1–15 bez lokalnego kontrolera i prezentacji, kontrola powtórzeń i porównanie przebiegów. Pozostaje rozdzielenie wywołań efektów od obiektów reguł. Wyniki niżej. |
-| 3 | Jeden wspólny świat misji | 96% | Jeden GameState, wspólny wynik, tożsamość każdego pilota i jeden MVP. Pełne przejścia 1–15. Pozostaje zależność wykonania kroku od prowadzącego. |
-| 4 | Identyfikacja wszystkich obiektów | 97% | Klucze, zapis i odczyt, typy przeszkód oraz testy kolizji na 15 mapach. Do rozszerzenia o zgodność po zmianie wersji danych i kontrolę regresji po kolejnych eksportach. |
-| 5 | Walka pod kontrolą serwera | 96% | Tryb gry sprawdza właściciela, broń i polecenia. Wspólna symulacja rozstrzyga trafienia, ruch, zdolności, leczenie i wybuchy. Testy lokalne 1–15. Do sprawdzenia niezależne wejścia klientów i opóźnienia. |
+| 2 | Przebudowa architektury rozgrywki | 96% | Dane i logika kampanii obejmują 20 tras. Zachowano próby bez prezentacji i lokalnego kontrolera. Pozostaje rozdzielenie efektów od obiektów reguł. |
+| 3 | Jeden wspólny świat misji | 96% | Wspólny GameState, jeden MVP i zgodne rozliczenia w C12. Sprawdzić ciągłość świata przy utracie prowadzącego podczas samej walki. |
+| 4 | Identyfikacja wszystkich obiektów | 97% | Klucze, geometria i kontrola skoków objęły także pięć nowych misji. Następny test to zgodność po zmianie wersji danych. |
+| 5 | Walka pod kontrolą serwera | 96% | Weryfikacja pilota, umiejętności, ruchu i apteczek. C12 sprawdza przerwy i powtórzenia poleceń. Pozostają dłuższe pojedynki przy pełnych parametrach. |
 | 6 | Zapisy kariery i ekwipunku | 96% | Format v6 zachowuje pochodzenie sprzętu i bonusy. Przeszły migracja, ponowienie transakcji po restarcie i test jednej wypłaty na profil. Pozostaje przypisanie do trwałego konta w usłudze online. |
 
 ## B · Balans i urządzenia
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 7 | Kompleksowy balans sześciu klas | 95% | Dotychczasowe 90/90 pełnych tras, 18/18 prób gorszego celowania i testy ról poprzedzają nowy system bonusów. Powtórzyć je z różnymi zestawami wyposażenia, zwłaszcza dla klas wsparcia i Tarana. |
+| 7 | Kompleksowy balans sześciu klas | 95% | Wcześniejsze 90 tras i 18 prób gorszego celowania. Teraz 30 pełnych prób solo na 17–21 z ekwipunkiem i leczeniem. Powtórzyć walkę Medyka z bossem 19 z innymi zestawami. |
 | 8 | Optymalizacja mobilna | 60% | Zmniejszono koszt animacji. W 12 przebiegach Windows zmierzono czasy klatek, CPU, GPU, pamięć i zapis. Nadal brakuje 20-minutowych sesji na słabszym i mocniejszym Androidzie, temperatury, zużycia energii i profilowania zacięć na urządzeniach. |
 
 ## C · Multiplayer
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 9 | Prototyp sieci na mapach 1–15 | 95% | Procesy UE na jednym komputerze. Na mapach 1–15 sprawdzono synchronizację oraz obserwację. C11 dodaje odtworzenie serwera po przerwie. Pozostaje długa próba sterowania przez ludzi. |
+| 9 | Prototyp sieci na wszystkich aktywnych mapach | 95% | Procesy UE na jednym komputerze. Sprawdzono 20 map, duety i trójki. Pozostaje długa próba sterowania przez ludzi i obserwacja na nowych trasach. |
 | 10 | Wspólna walka i umiejętności drużynowe | 92% | [47 zgodnych wyników](C10-Pojedynek.md) oraz pełna walka z bossem na mapie 1 w duecie i trójce w C11. Pozostają ruchome pociski AI, pełna wytrzymałość na dalszych mapach i wyposażenie kariery w sieci. |
-| 11 | Pełna misja kooperacyjna | 95% | [Próby w UE](C11-Misja.md) z dwiema i trzema osobami. Mapy 1–15, gotowość, terminale, windy, odrodzenia, powrót klienta, utrata gospodarza, ponowne uruchomienie serwera i odbiór skrzyni. Do sprawdzenia pełna obsługa przez ludzi od wyboru klasy do powrotu do menu. |
-| 12 | Testy jakości połączenia | 0% | Sprawdzić opóźnienie, utratę pakietów, przejście Wi-Fi/LTE i powrót z tła. |
+| 11 | Pełna misja kooperacyjna | 95% | [Próby w UE](C11-Misja.md) oraz przejścia 17–21, terminale, windy, odrodzenia i osobiste skrzynie. Do przejścia przez ludzi z pełną walką od lobby do menu. |
+| 12 | Testy jakości połączenia | 97% | [Pomiary C12](C12-siec.md) w UE. 50 lokalnych misji, 100 powrotów i 30 201 zgodnych porównań stanu. Do rozszerzenia o pełną kombinację profili na żywo i sprawdzenie przełączeń rzeczywistej sieci. |
 | 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+
+## 29.12.2026 · C12 i pięć nowych tras w 0.1.9
+
+[Raport wydania](QA-019.md) · [Pomiary jakości połączenia](C12-siec.md). Ocena C12 dotyczy lokalnej kontroli w procesach UE. W podstawowej serii każdej mapie i liczbie osób odpowiada jeden z 12 rotowanych profili. Każdy zapis dodatkowo odtwarzano w 12 warunkach dostarczenia stanu. Nie testowano realnego przełączenia modemu, sprzętu mobilnego ani usług internetowych. Stacja Polarna pozostaje na miejscu 15, pozycja 16 służy wyłącznie do testów archiwalnych. Przebudowę tych dwóch numerów odłożono.
 
 ## 29.12.2026 · C11 i skrzynie w 0.1.8
 

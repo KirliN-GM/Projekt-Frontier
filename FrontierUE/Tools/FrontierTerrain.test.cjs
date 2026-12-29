@@ -5,8 +5,11 @@ const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const assert=require('node:assert/strict');
 const test=require('node:test');
 const read=name=>fs.readFileSync(path.resolve(__dirname,'..',name));
-const source=read('Source/Frontier/FrontierTerrain.inl').toString('utf8');
-const signatures=[...source.matchAll(/0x([A-F0-9]{8})u/g)].map(m=>parseInt(m[1],16));
+const legacy=read('Source/Frontier/FrontierTerrain.inl').toString('utf8');
+const voyage=read('Source/Frontier/FrontierVoyageTerrain.inl').toString('utf8');
+const source=legacy+'\n'+voyage;
+const parseHashes=text=>[...text.matchAll(/0x([A-F0-9]{8})u/ig)].map(m=>parseInt(m[1],16));
+const signatures=[...parseHashes(legacy),null,...parseHashes(voyage)];
 const entries=[...source.matchAll(/{(\d+),(-?\d+),(-?\d+),(-?\d+),ESurface::(\w+)}/g)]
     .map(m=>({map:+m[1],x:+m[2],y:+m[3],z:+m[4],kind:m[5]}));
 const cm=n=>Math.trunc(n+(n<0?-.5:.5));
@@ -20,11 +23,12 @@ function checksum(bytes){
 }
 
 test('Typed terrain export is unique and ordered for C++ binary search',()=>{
-    assert.equal(signatures.length,16);
-    assert.equal(entries.length,373);
+    assert.equal(parseHashes(legacy).length,16);
+    assert.equal(parseHashes(voyage).length,5);
+    assert.equal(entries.filter(e=>e.map<=15).length,373);
     assert.equal(category.size,entries.length);
     assert.deepEqual(entries,[...entries].sort(sort));
-    for(const e of entries) assert(e.map>=1 && e.map<=15);
+    for(const e of entries) assert(e.map>=1 && e.map<=21 && e.map!==16);
 });
 
 function survey(map){
@@ -51,7 +55,7 @@ function survey(map){
     });
 }
 
-for(let map=1;map<=15;map++)test('Terrain '+map+' has unambiguous types and no tall vaultable hulls',t=>{
+for(let map=1;map<=21;map++)if(map!==16)test('Terrain '+map+' has unambiguous types and no tall vaultable hulls',t=>{
     const hulls=survey(map);
     const remaining=new Set(entries.filter(e=>e.map===map).map(key));
     const count={Ground:0,LowObstacle:0,DeckSupport:0,RaisedDeck:0,Fixed:0};
@@ -67,8 +71,9 @@ for(let map=1;map<=15;map++)test('Terrain '+map+' has unambiguous types and no t
         if(b.pitch)assert(kind==='Ground'||kind==='RaisedDeck',id);
     }
     assert.equal(remaining.size,0,'typed hull missing from '+map);
-    assert.equal(count.LowObstacle,({11:76,12:104,14:12,15:12})[map]||0);
-    const bridges=({12:10,13:3,14:5,15:4})[map]||0;
+    if(map>=17)assert(count.LowObstacle>0,'Missing low cover in '+map);
+    else assert.equal(count.LowObstacle,({11:76,12:104,14:12,15:12})[map]||0);
+    const bridges=map>=17?4:({12:10,13:3,14:5,15:4})[map]||0;
     assert.equal(count.DeckSupport,bridges*4);
     assert.equal(count.RaisedDeck,bridges*3);
     if(map===1)assert.equal(count.Ground,15);

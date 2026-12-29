@@ -76,8 +76,9 @@ bool FFrontierBotRunTest::RunTest(const FString&)
 {
     using FRun=FFrontierBotRun;
     using EState=FRun::EState;
-    for(int32 Map=1;Map<=FrontierMissions::Last;++Map)
+    for (int32 Position=1;Position<=FrontierMissions::Count;++Position)
     {
+        const int32 Map=FrontierMissions::Id(Position);
         FRun Win;
         Win.Ticket={FGuid::NewGuid(),FGuid::NewGuid(),Map,Map%6,2,0,false};
         Win.Reward.Credits=120;

@@ -6,7 +6,7 @@ const {execFileSync,spawnSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..');
 const read=n=>fs.readFileSync(path.join(root,'Content','FrontierData',n));
 const campaign=JSON.parse(read('Campaign.json')),arsenal=JSON.parse(read('Arsenal.json'));
-const bytes=read('ColonyRoutes.bin');
+let bytes=read('ColonyRoutes.bin');
 assert.equal(bytes.toString('ascii',0,4),'FCR5');
 let at=4;
 const int=()=>bytes.readInt32LE((at+=4)-4),real=()=>bytes.readFloatLE((at+=4)-4);
@@ -15,7 +15,7 @@ function point(){const p=[real()/100,real()/100,real()/100];assert(p.every(Numbe
 const data=[],mapRows=[];
 function send(...values){assert(values.every(Number.isFinite));data.push(values.join(' '))}
 const shotgun=require('./MigrateData.cjs').nativeBreach();
-assert.equal(campaign.classes.length,6);assert.equal(campaign.maps.length,16);
+assert.equal(campaign.classes.length,6);assert.equal(campaign.maps.length,21);
 for(const [i,c] of campaign.classes.entries()){
     const gun=i===5?shotgun:campaign.weapons.find(g=>g.id===(i===3?'Spectra':c.weapon));
     assert.equal(c.id,i);assert.equal(gun.category,[2,1,0,7,5,3][i]);assert(gun.playable);
@@ -25,6 +25,12 @@ for(const [i,c] of campaign.classes.entries()){
 for(const [i,m] of campaign.maps.entries()){
     const id=i+1;assert.equal(m.id,id);assert.equal(m.sectorNames.length,m.sectors);
     let posts=[],gate=0,exit=0,boss=0,jobs=[];
+    if(id===17){
+        assert.equal(at,bytes.length);
+        bytes=read('VoyageRoutes.bin');
+        assert.equal(bytes.toString('ascii',0,4),'FCR5');
+        at=4;
+    }
     if(id===1){
         assert(JSON.parse(read('MapOne.json')).boxes.length>0);
         jobs.push([m.objectives[0].circuit,0,m.objectives[0].depth]);
@@ -88,4 +94,6 @@ reject(5,4,0,'k.reload>0');                         // breacher: missing reload
 reject(mapRows[1]+1,0,0,'Circuits');              // missing ship console
 reject(mapRows[10]+1,2,900,'job==int');           // job beyond the closed gate
 reject(mapRows[16],8,560,'m.spawn<m.exit');      // exit before the Commandant
-console.log('PASS 5 negative controls, no fixtures or player saves mutated.');
+reject(mapRows[17],2,-1,'m.boss==Finals');
+reject(mapRows[21],8,560,'m.spawn<m.exit');
+console.log('PASS 7 negative controls, no fixtures or player saves mutated.');

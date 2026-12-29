@@ -263,8 +263,26 @@ void FFrontierLink::CampaignStep(AFrontierPilot& P,float Dt)
                 for(int32 J=0;J<24;++J)
                 {
                     FVector Spot=SectorCentre+FRotator(0,15.*J,0).Vector()*265.;
-                    if(StepOnGround(P,SectorCentre,Spot) && ClearPath(P,SectorCentre,Spot))
-                    { Goal=Spot; break; }
+                    if(!StepOnGround(P,SectorCentre,Spot) || !ClearPath(P,SectorCentre,Spot)) continue;
+                    // A clear path from the squad centre alone can still leave
+                    // a side seat behind a terminal rail or a storage rack.
+                    // Validate every active pilot's capsule against the same
+                    // geometry as Walk. The centre remains the safe fallback.
+                    bool Reachable=true;
+                    for(int32 SeatIndex=0;SeatIndex<World.Count && Reachable;++SeatIndex)
+                    {
+                        if(!(Active&(1u<<SeatIndex))) continue;
+                        const auto& Pilot=World.Rows[SeatIndex];
+                        const FVector Origin=Pilot.HP>0?Pilot.At():Seats[SeatIndex].Origin;
+                        FVector Destination=Spot;
+                        Reachable=StepOnGround(P,Origin,Destination) && ClearPath(P,Origin,Spot);
+                    }
+                    if(Reachable) { Goal=Spot; break; }
+                }
+                if(Quality)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_C12 TERMINAL map=%d stage=%d dx_cm=%.0f dy_cm=%.0f"),
+                        World.Map,World.Stage,Goal.X-SectorCentre.X,Goal.Y-SectorCentre.Y);
                 }
                 Route.Mark(Goal); SetPhase(Uplink);
             }
@@ -341,8 +359,25 @@ void FFrontierLink::CampaignInput(AFrontierPilot& P,FPacket& D)
         const auto Delta=Route.Goal()-R.At();
         if(Delta.Size2D()>82.)
         {
-            const auto Axis=Delta.GetSafeNormal2D();
-            CurrentYaw=float(Delta.Rotation().Yaw); D.Forward=float(Axis.X); D.Right=float(Axis.Y);
+            // Automated pilots use the ordinary movement input. If the
+            // direct sweep clips a corner, seek a short walkable detour.
+            FVector Target=Route.Goal();
+            if(!StepOnGround(P,R.At(),Target))
+            {
+                double Best=DBL_MAX;
+                const double Heading=Delta.Rotation().Yaw;
+                for(double DistanceCm:{90.,150.,225.})
+                    for(double Degrees:{45.,-45.,90.,-90.,135.,-135.})
+                    {
+                        FVector Via=R.At()+FRotator(0,Heading+Degrees,0).Vector()*DistanceCm;
+                        FVector Destination=Route.Goal();
+                        if(!StepOnGround(P,R.At(),Via) || !StepOnGround(P,Via,Destination)) continue;
+                        const double Cost=DistanceCm+FVector::Dist2D(Via,Destination);
+                        if(Cost<Best) { Target=Via; Best=Cost; }
+                    }
+            }
+            const auto Axis=(Target-R.At()).GetSafeNormal2D();
+            CurrentYaw=float(Axis.Rotation().Yaw); D.Forward=float(Axis.X); D.Right=float(Axis.Y);
         }
     }
 }

@@ -4,7 +4,7 @@
 # collision and real weapons. The bot auto-aims, uses the single-step terminal
 # hint repeatedly and retries from the game's normal spawn only after dying.
 [CmdletBinding()]
-param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9", [int[]] $Maps = (1..15), [switch] $Traversal, [switch] $Combat,
+param([string] $UnrealRoot = "$env:USERPROFILE\Epic Games\UE_5.9", [int[]] $Maps = (1..15)+(17..21), [switch] $Traversal, [switch] $Combat,
     [switch] $Route, [ValidateRange(0,5)][int] $Class)
 # -Combat only assists reaching the arena. From the checkpoint onward aim and
 # steering are automated, firing and damage use the real weapon and attack code.
@@ -29,7 +29,7 @@ $cache=[Environment]::GetEnvironmentVariable('UE-LocalDataCachePath','Process')
 try {
 $failed=@()
 foreach ($id in $Maps) {
-    if($id -lt 1 -or $id -gt 16){throw 'Map outside campaign'}
+    if($id -lt 1 -or $id -gt 21){throw 'Map outside campaign'}
     $hostLevel=if($id -eq 1){'MapOne'}else{'RedArsenal'}
     $pilot=if ($PSBoundParameters.ContainsKey('Class')) {$Class} else {($id-1)%6}
     $url="/Game/Maps/${hostLevel}?Pilot=${pilot}?Mission=${id}?Launch"

@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierMissions.h"
 
 #include "FrontierMissionProps.h"
 #include "FrontierMobile.h"
@@ -41,7 +42,7 @@ namespace FrontierMissionProps
 
     inline void Install(UStaticMeshComponent& Component,int32 Level,Kind ModelKind,bool bSecondary)
     {
-        if(!FApp::CanEverRender()||Level<1||Level>15||ModelKind==K::Empty)return;
+        if(!FApp::CanEverRender()||!FrontierMissions::Playable(Level)||ModelKind==K::Empty)return;
         auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
         auto* Lamp=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
         if(!Metal||!Lamp)return;
