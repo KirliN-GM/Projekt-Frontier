@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierMobile.h"
 #include "FrontierLink.h"
 #include "FrontierBotRuns.h"
 #include "Engine/GameInstance.h"
@@ -16,6 +17,7 @@
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
 #include "Misc/CommandLine.h"
+#include "Misc/CoreDelegates.h"
 #include "Misc/Parse.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -143,6 +145,8 @@ void AFrontierPilot::BeginPlay()
     bCheckRun = FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify"));
 #endif
     Shared->MapId=FrontierMissions::Resolve(Shared->bShip,FCString::Atoi(*RequestedMap),bCheckRun);
+    if(HasMissionView() && FrontierMissions::Playable(Shared->MapId) && FrontierMobile::Enabled())
+        FFrontierCreature::Prepare(FrontierMissions::BossPage(Shared->MapId));
     Shared->Survival.Active=GetNetMode()==NM_Standalone && Shared->MapId==19 && !Shared->bShip &&
         !GetWorld()->URL.HasOption(TEXT("Crew")) &&
         FString(GetWorld()->URL.GetOption(TEXT("Survival="),TEXT("")))==TEXT("1");
@@ -203,7 +207,18 @@ void AFrontierPilot::BeginPlay()
         Member->BoundProfile=Member->Recipient->OwnerId();
     }
     PrepareGunAudio();
-    if (HasMissionView() && !IsCrewProxy() && !bCheckRun) BindSpeechLifecycle(true);
+    if (HasMissionView() && !IsCrewProxy() && !bCheckRun)
+    {
+        BindSpeechLifecycle(true);
+        // Store fences any pending mirror even if this callback runs before
+        // SuspendMirror. The log flush itself never queues another mirror.
+        FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddWeakLambda(this,[this]()
+        {
+            if (IsInGameThread() && !IsEngineExitRequested() && !IsGarbageCollecting() &&
+                ::IsValid(Shared.Get()) && ::IsValid(Career.Get()) && !Career->IsTransientCareer() && CanRecordCareer())
+                bCareerWriteError|=!Career->FlushLog();
+        });
+    }
     if (HasMissionView()) for (const TCHAR* Name : {TEXT("Arrival"), TEXT("Liftoff"), TEXT("Metal0"), TEXT("Metal1"), TEXT("Gate"), TEXT("Pulse"), TEXT("Hurt"),
                               TEXT("Roll"), TEXT("OrbCast"), TEXT("SpinUp"), TEXT("Hit"), TEXT("Uplink"), TEXT("Cleared"), TEXT("open_box"),
                               TEXT("Warning"), TEXT("Wave"), TEXT("OrbBurst"), TEXT("Medic"), TEXT("Surge"), TEXT("Vent")})

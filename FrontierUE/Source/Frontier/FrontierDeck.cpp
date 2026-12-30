@@ -769,6 +769,13 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
         }
         return false;
     }
+    // Real time also elapses outside the base and while the app is closed.
+    // Settle in the local hangar, never from the renderer or an active mission.
+    if (!Deck.bPaused && Career && (Deck.Page==P::Home || Deck.Page==P::Base) && Career->AdvanceConstruction())
+    {
+        if (Deck.Page==P::Base) Deck.BaseStatus=0;
+        RefreshLoadouts();
+    }
     if (Deck.Page==P::Base && Deck.BaseTab==2 && !Deck.bPaused) Deck.Raid.Advance(GetWorld()->GetDeltaSeconds());
     // A controller spawned after the avatar may have reset the input mode.
     if (!PC.bShowMouseCursor)

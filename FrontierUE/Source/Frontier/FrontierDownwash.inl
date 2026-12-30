@@ -116,7 +116,7 @@ namespace FrontierFlight
             MapId=Map;
             Stream.Initialize(7831+Map*131);
             Opacity=(Mobile?1.f:.74f)*(Indoor?.75f:1.f);
-            Step=Mobile?1.f/12.f:1.f/20.f;
+            Step=Mobile?1.f/10.f:1.f/20.f;
             NextTime=1.01f;
             // 4 nozzles, 1.54 seconds maximum residence time and two
             // thin rolling sheets per footprint, with headroom for 15 Hz.
@@ -243,15 +243,23 @@ namespace FrontierFlight
                 const float Rise=Radius*(.38f+.42f*Grow);
                 const FVector At=Puff.Source+Drift+FVector(0,0,10.+Puff.Lift*Grow);
                 const float Depth=float((At-Eye).Dot(Forward));
-                const float NearFade=Ease(160.f,420.f,Depth);
+                // Near the disembarking camera broad, almost transparent dust
+                // quads would shade the whole screen repeatedly. Limit their
+                // projected coverage while keeping the distant fan intact.
+                const bool Handheld=FrontierMobile::Enabled();
+                const float NearFade=Handheld?Ease(245.f,520.f,Depth):Ease(160.f,420.f,Depth);
+                if(NearFade<=0.f) continue;
                 const float Spread=Ease(0.f,.11f,Age)*(1.f-Ease(.25f,.99f,Age));
                 const float Offset=FMath::Abs(float((At-Eye).Dot(Right))-Depth*HeroSlope);
                 const float Aisle=1.f-.90f*Doorway*Ease(0.f,140.f,HeroDepth-Depth)*
                     (1.f-Ease(Radius*.35f,Radius+54.f,Offset));
+                // Preserve the distant cloud. Bound the total screen coverage
+                // of large plumes crossing the ramp and discard faint edges.
                 const float Alpha=Puff.Strength*Spread*NearFade*Aisle;
-                if (Alpha<.03f) continue;
+                if (Alpha<(Handheld?.077f:.03f)) continue;
+                const double Attenuation=Handheld?FMath::Min(1.,Depth*.21/Radius):1.;
                 const double C=FMath::Cos(Roll),S=FMath::Sin(Roll);
-                Cards.Add({At,(Right*C+Up*S)*Radius,(Up*C-Right*S)*Rise,Depth,Alpha,Puff.Mask});
+                Cards.Add({At,(Right*C+Up*S)*(Radius*Attenuation),(Up*C-Right*S)*(Rise*Attenuation),Depth,Alpha,Puff.Mask});
             }
             Cards.Sort([](const FCard& A,const FCard& B){return A.Depth>B.Depth;});
             for (const auto& Card:Cards)

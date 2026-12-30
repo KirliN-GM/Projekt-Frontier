@@ -86,6 +86,9 @@ private:
     };
     bool Expedition=false,ReadyVote=false,DodgeTap=false,KitTap=false,JumpTap=false;
     FGuid Proof;
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+    TSharedPtr<struct FFrontierC13Roster> LocalRoster;
+#endif
     TSharedPtr<FFrontierLineQuality> Quality;
     // Keep each tap alive until one of its input packets is acknowledged.
     uint32 ActionFirst[3]={};

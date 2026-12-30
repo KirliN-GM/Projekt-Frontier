@@ -70,11 +70,14 @@ if(NearBoss)
     if(!PerfCrowd[Count].Draw(*this,FrontierMissions::BossPage(Shared->MapId),At,180,T,355.f,
         Warn<.48f?Warn/.48f:0.f,Warn>=.48f&&Warn<.65f?1.f:0.f,0.f,0.f))
         UE_LOG(LogTemp,Error,TEXT("FRONTIER_B8 missing leader"));
+    const int32 FullTris=PerfCrowd[Count].CloseTriangles();
+    if(FullTris>=120000) BossVisibleTime+=Dt;
     if(T<15.f && PerfTime>=15.f)
     {
         const auto* Readback=UFrontierCareer::Read();
-        if(PerfKits!=4 || !Readback || Readback->Kits(0)!=0 || Readback->CurrentRevision()!=Career->CurrentRevision())
-        { UE_LOG(LogTemp,Error,TEXT("FRONTIER_B8 kit verification failed")); }
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_BOSS tris=%d visible=%.3f"),FullTris,BossVisibleTime);
+        if(BossVisibleTime<1.f || PerfKits!=4 || !Readback || Readback->Kits(0)!=0 || Readback->CurrentRevision()!=Career->CurrentRevision())
+        { UE_LOG(LogTemp,Error,TEXT("FRONTIER_B8 detail or kit verification failed")); }
         else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_B8 PASS kits=%d"),PerfKits); }
     }
 }

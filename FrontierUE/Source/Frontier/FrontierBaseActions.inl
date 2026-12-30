@@ -1,6 +1,9 @@
     case A::Base:
         Deck.BaseTab=0;
-        Deck.BaseSite=Career->GetColony().Levels[1]?0:1;
+        {
+            const auto State=Career->GetColony();
+            Deck.BaseSite=State.Site>=0?State.Site:(State.Levels[0] && !State.Levels[1]?1:0);
+        }
         Deck.BaseScanMap=Deck.Destination;
         Deck.BaseYaw=24.f;
         Deck.BaseZoom=1.f;
@@ -62,7 +65,7 @@
         if (Deck.Page!=P::Base || Deck.bPaused || Career->IsReadOnly()) break;
         if (Action==A::Develop && Deck.BaseTab==0)
         {
-            if (Deck.Ares && Deck.Ares->IsBuilding()) break;
+            if (Career->GetColony().Site>=0) break;
             if ((Deck.BaseSite==0 || Deck.BaseSite==5) &&
                 (!Deck.Raid.Done() || (Deck.Raid.Won() && !Deck.Raid.Paid))) break;
             Deck.BaseStatus=Career->DevelopBase(Deck.BaseSite,Choice)?1:-1;

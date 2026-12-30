@@ -1,6 +1,6 @@
 # Project Frontier · plan kooperacji
 
-Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
+Aktualizacja z 30.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
 
 ## A · Reguły i architektura
 
@@ -9,16 +9,16 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 1 | Zasady kooperacji PvE | 90% | W UE sprawdzono 2 i 3 osoby, gotowość, punkty odrodzenia, osobiste wyniki i karę za wyjście. Pozostają próby z ludźmi oraz sprawdzenie balansu trzech żyć. |
 | 2 | Przebudowa architektury rozgrywki | 96% | Dane i logika kampanii obejmują 20 tras. Zachowano próby bez prezentacji i lokalnego kontrolera. Pozostaje rozdzielenie efektów od obiektów reguł. |
 | 3 | Jeden wspólny świat misji | 96% | Wspólny GameState, jeden MVP i zgodne rozliczenia w C12. Sprawdzić ciągłość świata przy utracie prowadzącego podczas samej walki. |
-| 4 | Identyfikacja wszystkich obiektów | 97% | Klucze, geometria i kontrola skoków objęły także pięć nowych misji. Następny test to zgodność po zmianie wersji danych. |
+| 4 | Identyfikacja wszystkich obiektów | 97% | Na 20 mapach dodano 494 deterministyczne grupy zniszczeń i zweryfikowano 738 brył kolizji. Następna próba obejmie te same pozycje w działającej misji sieciowej. |
 | 5 | Walka pod kontrolą serwera | 96% | Weryfikacja pilota, umiejętności, ruchu i apteczek. C12 sprawdza przerwy i powtórzenia poleceń. Pozostają dłuższe pojedynki przy pełnych parametrach. |
-| 6 | Zapisy kariery i ekwipunku | 96% | Format v7 rozdziela wyniki kampanii, kooperacji i etapy survivalu. Przeszły testy migracji, powtórek i 5 awarii zapisu. Pozostaje przypisanie do trwałego konta w usłudze online. |
+| 6 | Zapisy kariery i ekwipunku | 97% | Format v8 przechowuje termin budowy, migrację i rozliczenia. Sprawdzono awarie i kolejne użycia apteczki. Pozostaje przypisanie kariery do trwałego konta usługi. |
 
 ## B · Balans i urządzenia
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 7 | Kompleksowy balans sześciu klas | 95% | Wcześniejsze 90 tras i 18 prób gorszego celowania. Teraz 30 pełnych prób solo na 17–21 z ekwipunkiem i leczeniem. Powtórzyć walkę Medyka z bossem 19 z innymi zestawami. |
-| 8 | Optymalizacja mobilna | 60% | Zmniejszono koszt animacji. W 12 przebiegach Windows zmierzono czasy klatek, CPU, GPU, pamięć i zapis. Nadal brakuje 20-minutowych sesji na słabszym i mocniejszym Androidzie, temperatury, zużycia energii i profilowania zacięć na urządzeniach. |
+| 8 | Optymalizacja mobilna | 97% w UE | [Ostatnia pełna seria B8](QA-0112.md) obejmuje 58/60 zaliczonych widoków na 20 mapach, 3/3 stany Ares i 15/15 scen obciążeniowych. Sprawdzić przycięcie 324,47 ms na mapie 21 i przekroczenia na mapach 10 oraz 15. Temperatura, bateria i długotrwała płynność na dwóch telefonach pozostają poza wynikiem UE. |
 
 ## C · Multiplayer
 
@@ -28,7 +28,11 @@ Aktualizacja z 29.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | 10 | Wspólna walka i umiejętności drużynowe | 92% | [47 zgodnych wyników](C10-Pojedynek.md) oraz pełna walka z bossem na mapie 1 w duecie i trójce w C11. Pozostają ruchome pociski AI, pełna wytrzymałość na dalszych mapach i wyposażenie kariery w sieci. |
 | 11 | Pełna misja kooperacyjna | 95% | [Próby w UE](C11-Misja.md) oraz przejścia 17–21, terminale, windy, odrodzenia i osobiste skrzynie. Do przejścia przez ludzi z pełną walką od lobby do menu. |
 | 12 | Testy jakości połączenia | 97% | [Pomiary C12](C12-siec.md) w UE. 50 lokalnych misji, 100 powrotów i 30 201 zgodnych porównań stanu. Do rozszerzenia o pełną kombinację profili na żywo i sprawdzenie przełączeń rzeczywistej sieci. |
-| 13 | Infrastruktura online | 0% | Wybrać usługę sesji i kont, dodać katalog znajomych, gildie, limity prób PIN, monitoring, zgodność wersji i plan kosztów. |
+| 13 | Infrastruktura online | 58% | [Lokalne próby C13](C13-lokalnie.md) obejmują 33 testy usługi, 200 powtórzeń HTTP i 11/14 zaliczonych przejść od lobby do wyniku w procesach UE. Sprawdzić utratę potwierdzenia, restart serwera w trakcie misji i synchronizację kariery. Pozostają konta produkcyjne, wdrożenie i próby z zewnątrz. |
+
+## 30.12.2026 · Ares, geometria uszkodzeń, B8 i lokalne C13 w 0.1.12
+
+[Pomiary i sceny](QA-0112.md) · [Odbudowa](Ares-Odbudowa.md) · [Katalog przed misją](C13-lokalnie.md). Zgodnie z decyzją właściciela próg B8 dotyczy prób w UE. Poprzednie 60% uwzględniało również pomiary na urządzeniach, więc te dwie skale mają różne zakresy. C13 rozpoczęto po pierwszym kompletnym wyniku 97/100. Przewidziano wyłącznie próby na jednej maszynie, bez uruchamiania usług w internecie.
 
 ## 29.12.2026 · Celowanie i oprawa walki w 0.1.11
 

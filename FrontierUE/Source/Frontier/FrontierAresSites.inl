@@ -14,14 +14,45 @@ void CommandCore(FKit& K,int Level,double Lift)
     K.Drum(Up*7.63,6.24,5.39,Deck-7.63,Ceramic,32);
     K.Drum(Up*(Deck-.66),5.66,6.39,.51,Soot,48);
     K.Drum(Up*(Deck-.20),6.39,6.42,.21,Copper,48);
-    Observatory(K,6.24,Deck,1.37,36,Level);
-    K.Drum(Up*(Deck+1.74),6.08,4.87,.48,Putty,48);
-    // Narrow brass chase and standing seam along the annular eaves.
-    K.Drum(Up*(Deck+1.916),5.72,5.63,.036,Alloy,48);
-    K.Drum(Up*(Deck+2.01),5.49,5.4,.046,Copper,48);
-    K.Drum(Up*(Deck+2.22),4.97,4.97,.24,Dark,48);
-    K.Band(Up*(Deck+2.47),4.32,4.76,Copper,48);
-    Canopy(K,Up*(Deck+2.45),4.37,3.72,36,6,Ceramic);
+    if(Level)
+    {
+        Observatory(K,6.24,Deck,1.37,36,Level);
+        K.Drum(Up*(Deck+1.74),6.08,4.87,.48,Putty,48);
+        // Narrow brass chase and standing seam along the annular eaves.
+        K.Drum(Up*(Deck+1.916),5.72,5.63,.036,Alloy,48);
+        K.Drum(Up*(Deck+2.01),5.49,5.4,.046,Copper,48);
+        K.Drum(Up*(Deck+2.22),4.97,4.97,.24,Dark,48);
+        K.Band(Up*(Deck+2.47),4.32,4.76,Copper,48);
+        Canopy(K,Up*(Deck+2.45),4.37,3.72,36,6,Ceramic);
+    }
+    else
+    {
+        // Breached observation deck. The remaining roof sits on the rear truss.
+        K.Drum(Up*Deck,5.91,5.89,.09,Soot,36);
+        K.Drum(Up*(Deck+.08),3.7,3.5,.4,Iron,24);
+        K.Drum(Up*(Deck+.46),3.45,3.42,.09,Black,24);
+        for(int I=0;I<24;++I)
+        {
+            const double A=15.*I;
+            const V P=Polar(6.11,A,Deck);
+            const bool Hit=I>=10 && I<=18;
+            const V M=P+Polar(Hit?.65:.11,A,Hit?.26+.32*(I%4):1.88);
+            K.Beam(P,M,.19,.23,Iron);
+            if(Hit)
+            {
+                if(I%2) K.Beam(M,M+V(.34,.77,-.32),.11,.16,Copper);
+                continue;
+            }
+            const V B=Polar(6.22,A+15.,Deck+1.88);
+            K.Beam(M,B,.23,.26,Putty);
+            if(I%3) K.Beam(M-Up*.64,B-Up*.64,.09,1.,Glass);
+            const V Brace=Polar(4.32,A,Deck+2.46),Tip=Polar(1.37,A,Deck+4.23);
+            K.Beam(M,Brace,.21,.23,Oxide);
+            K.Beam(Brace,Tip,.19,.16,Alloy);
+            if(I%5 && I!=9)
+                K.Quad(Brace,Polar(4.32,A+15.,Deck+2.46),Polar(1.37,A+15.,Deck+4.23),Tip,Putty);
+        }
+    }
 
     for(int I=0;I<16;++I)
     {
@@ -85,9 +116,12 @@ void CommandCore(FKit& K,int Level,double Lift)
             }
             K.Box(V(6.49,0,7.86),V(.19,1.61,.12),Oxide);
         }
-        K.Beam(V(6.07,0,Deck+1.82),V(4.81,0,Deck+2.34),.22,.15,Iron);
-        K.Box(V(5.94,0,Deck+1.89),V(.39,.46,.18),I%2?Ceramic:Alloy);
-        if(I%2==0)
+        if(Level)
+        {
+            K.Beam(V(6.07,0,Deck+1.82),V(4.81,0,Deck+2.34),.22,.15,Iron);
+            K.Box(V(5.94,0,Deck+1.89),V(.39,.46,.18),I%2?Ceramic:Alloy);
+        }
+        if(Level && I%2==0)
         {
             K.Frame(V::ZeroVector,A+11.25);
             ReturnLine(K,V(4.66,-.71,Deck+2.32),V(4.66,.71,Deck+2.32),Up*.44,.114,Copper);
@@ -98,16 +132,16 @@ void CommandCore(FKit& K,int Level,double Lift)
             Plinth(K,V(6.06,0,7.27),1.6,2.1,.53,.27,Iron);
             Condenser(K,V(6.12,0,7.77),.65);
         }
-        if(I%4==0 || (I%4==2 && Level>=5))
+        if((I%4==0 && (Level || I==0 || I==4)) || (I%4==2 && Level>=5))
         {
             // Folded comms spires brace the pressure shell, not the glazing.
             V Foot(6.28,0,7.11);
-            const double Spire=I==0?11.92:I==12?10.4:7.26;
+            const double Spire=!Level?7.46:I==0?11.92:I==12?10.4:7.26;
             K.Drum(Foot,.62,.27,2.82,Alloy,8);
             K.Drum(Foot+Up*2.82,.25,.215,2.89,Iron,8);
             K.Beam(Foot+V(.34,0,.22),Foot+V(0,0,5.61),.155,.24,Ceramic);
             Post(K,Foot+Up*5.68,Spire-5.68);
-            if(I==0 || I==12)
+            if(Level && (I==0 || I==12))
             {
                 for(int Side:{-1,1})
                     K.Beam(Foot+V(.39,.56*Side,3.8),Foot+V(.09,0,Spire-1.42),.14,.13,Alloy);
@@ -275,6 +309,7 @@ void Foundry(FKit& K,int Level,double Lift)
         }
         for(int Rib=0;Rib<7;++Rib)
         {
+            if(!Level && Rib>1 && Rib<6 && I>3+Rib%3 && I<13-Rib%2) continue;
             const double X=-4.35+Rib*1.4;
             K.Beam(Vault(X,I,.079),Vault(X,I+1,.079),.174,.24,Rib==0 || Rib==6?Iron:Ceramic);
         }
@@ -450,7 +485,7 @@ void Biolab(FKit& K,int Level,double Lift,double A)
         for(int J=0;J<16;++J)
         {
             auto Pt=[&](int B){return Polar(4.07*FMath::Cos(B*.26),J*22.5,Crown+.32+3.25*FMath::Sin(B*.26));};
-            for(int I=0;I<5;++I) K.Beam(Pt(I),Pt(I+1),.124,.142,J%4?Alloy:Copper);
+            for(int I=0;I<(J>=7 && J<13 ? J%3+1 : 5);++I) K.Beam(Pt(I),Pt(I+1),.124,.142,J%4?Alloy:Copper);
         }
         K.Drum(Up*(Crown+3.41),1.22,1.21,.19,Iron,16);
         K.Drum(Up*(Crown+.33),3.58,3.58,.27,Black,24);
@@ -556,6 +591,21 @@ void Perimeter(FKit& K,int Level)
             }
             continue;
         }
+        if(!Level && (I%10==2 || I==21 || I==23 || I==37))
+        {
+            // Fractured wall bays expose the underground raceway.
+            K.Box(V(0,0,.127),V(1.46,5.18,.25),Soot);
+            for(int Side:{-1,1})
+            {
+                const V Foot(.39*Side,Side*2.39,.18),Tip(.6*Side,Side*1.72,.92+.23*Side);
+                K.Beam(Foot,Tip,.49,.42,Alloy);
+                K.Beam(Tip,Tip+V(.32,-.53*Side,.31),.063,.065,Copper);
+                K.Beam(Foot,V(.13*Side,.42*Side,.33),.47,.21,Putty);
+                K.Beam(V(-.2,2.7*Side,.97),V(-.64,.58*Side,.38),.15,.16,Oxide);
+            }
+            K.Box(V(.18,-.34,.328),V(.63,1.06,.28),Iron,27.);
+            continue;
+        }
         // Mitre ends meet tangentially. Pier feet hide the small expansion gap.
         K.Box(V(0,0,H*.5-.056),V(1.46,5.25,H+.136),Iron);
         K.Box(V(0,0,H+.072),V(1.64,5.26,.19),Alloy);
@@ -615,7 +665,7 @@ void Perimeter(FKit& K,int Level)
 }
 } // namespace ColonyFabric
 
-void SiteMesh(FKit& K,int Site,int Level)
+void SiteShell(FKit& K,int Site,int Level)
 {
     K.Surface=1;
     if(Site==5) { ColonyFabric::Perimeter(K,Level); return; }

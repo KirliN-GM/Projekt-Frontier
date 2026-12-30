@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "FrontierColony.h"
 #include "FrontierHabitat.h"
+#include "FrontierRuins.h"
 #include "FrontierMobile.h"
 #include "Components/BoxComponent.h"
 #include "GameFramework/Actor.h"
@@ -121,6 +122,27 @@ namespace FrontierHabitat
             ++Count;
         }
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_TACTICAL map=%d barriers=%d"),Level,Count);
+        int32 Ruins=0,Fires=0,Hulls=0;
+        for(const auto& Entry:FrontierRuins::Sites)
+        {
+            if(Entry.level!=Level)continue;
+            ++Ruins;
+            if(Entry.kind==FrontierRuins::Type::Rover)++Fires;
+            FrontierRuins::Hulls(Entry,[&](Point P,Point S,double Yaw)
+            {
+                auto* Remnant=NewObject<UBoxComponent>(&Site,NAME_None,RF_Transient);
+                Remnant->SetupAttachment(Site.GetRootComponent());
+                Remnant->SetRelativeLocationAndRotation(FVector(P.x*100.,P.y*100.,P.z*100.),FRotator(0,Yaw,0));
+                Remnant->InitBoxExtent(FVector(S.x*50.,S.y*50.,S.z*50.));
+                Remnant->SetCanEverAffectNavigation(false);
+                Remnant->SetGenerateOverlapEvents(false);
+                Remnant->SetCollisionProfileName(TEXT("BlockAll"));
+                Remnant->SetHiddenInGame(true);
+                Remnant->RegisterComponent();
+                ++Hulls;
+            });
+        }
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_RUINS map=%d sites=%d fires=%d solids=%d"),Level,Ruins,Fires,Hulls);
     }
 
     // Two render batches per district. All decoration is non-colliding.
@@ -156,6 +178,7 @@ namespace FrontierHabitat
                     if(Shield.level==Level && Shield.district==I) Art.Shelter(Shield);
             }
             else Art.District(I,Count,Sample);
+            FrontierRuins::Build(Sink,Level,I,bDetail);
             if(!FrontierMissions::Voyage(Level)) for(const FTransform& Frame:Solids)
             {
                 const FVector At=Frame.GetLocation();

@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierRoute.h"
+#include "Kismet/GameplayStatics.h"
 #include "FrontierTactics.h"
 #include "FrontierCreatureMetrics.h"
 #include "ProfilingDebugging/CsvProfiler.h"
@@ -51,6 +52,55 @@ void AFrontierPilot::InspectFlight(bool Pickup,float Elapsed,float Duration)
 void AFrontierPilot::InspectFrame()
 {
     ++FrameIndex;
+    if(bCheckRun && HasMissionView() && FrontierMobile::Enabled() &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierRuinStudy")))
+    {
+        const int32 Pick=(FrameIndex-1)/30;
+        const FVector Site[]={FVector(2550,2192,160),FVector(1499,832,0),
+            FVector(1350,-1600,0),FVector(5950,906,515),FVector(8650,-744,0)};
+        const FVector Offset[]={FVector(-460,-445,0),FVector(304,-350,0),
+            FVector(-315,341,0),FVector(430,-392,0),FVector(144,399,0)};
+        if(Pick>=UE_ARRAY_COUNT(Site) || Shared->MapId!=2){FPlatformMisc::RequestExit(false);return;}
+        Preferences->ViewMode=2;
+        SetActorLocation(Site[Pick]+Offset[Pick]+FVector(0,0,98),false,nullptr,ETeleportType::TeleportPhysics);
+        SetActorRotation((-Offset[Pick]).Rotation());
+        AimPitch=-6;
+        FollowFloor(1.f/30.f,1280,720);
+        if(FrameIndex%30==20 || FrameIndex%30==28)
+            CaptureScene(Shared->MapId,*FString::Printf(TEXT("Ruin%d"),FrameIndex));
+        return;
+    }
+    if(bCheckRun && HasMissionView() && FrontierMobile::Enabled() &&
+       FParse::Param(FCommandLine::Get(),TEXT("FrontierSweep12")))
+    {
+        // A stationary level-one player would die before the FPS sample on
+        // late missions. Keep incoming attacks and reactions, replenish only
+        // this disposable profiler pawn. No changes to damage or actual saves.
+        PilotGear->Life=Campaign.Classes[RoleIndex].HP;
+        constexpr int32 Frames=132;
+        const int32 CameraIndex=(FrameIndex-1)/Frames, Local=(FrameIndex-1)%Frames;
+        if(CameraIndex>2)return;
+        Preferences->ViewMode=CameraIndex;
+        const double Now=FPlatformTime::Seconds();
+        if(Local>=32) SweepTimes.Add(float((Now-SweepTick)*1000.));
+        SweepTick=Now;
+        if(Local==Frames-1)
+        {
+            SweepTimes.Sort();
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SWEEP map=%d view=%d n=%d p95=%.3f p99=%.3f max=%.3f fixture=restored"),
+                   Shared->MapId,CameraIndex,SweepTimes.Num(),SweepTimes[94],SweepTimes[98],SweepTimes[99]);
+            SweepTimes.Reset();
+        }
+        if(Local==22 && FParse::Param(FCommandLine::Get(),TEXT("FrontierSweepShots")))
+            CaptureScene(Shared->MapId,*FString::Printf(TEXT("Damage%d"),CameraIndex));
+        if(FrameIndex==3*Frames)
+        {
+            if(Shared->MapId==FrontierMissions::Last) FPlatformMisc::RequestExit(false);
+            else UGameplayStatics::OpenLevel(this,FName(TEXT("/Game/Maps/RedArsenal")),true,
+                FString::Printf(TEXT("Pilot=1?Mission=%d?Launch"),FrontierMissions::Next(Shared->MapId)));
+        }
+        return;
+    }
     if(bCheckRun && HasMissionView() && Shared->bShip && FParse::Param(FCommandLine::Get(),TEXT("FrontierFoundryQA")))
     {
         // Laboratory fuel drum, seen across the aisle. Exercise the real prediction,

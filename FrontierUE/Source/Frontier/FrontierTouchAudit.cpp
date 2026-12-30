@@ -173,7 +173,8 @@ struct FFrontierTouchAudit
         if(Extended) Panel(Fixture);
         Push(A::Base); Push(A::BaseCamera,1); Push(A::BaseCamera,2); Push(A::BaseCamera,-2);
         Push(A::BaseCamera,-1); Push(A::BaseCamera,0);
-        Push(A::BaseOrbit,0); Push(A::BaseService,0);
+        Push(A::BaseOrbit,0);
+        if(Extended) Push(A::BaseService,0); else Push(A::BaseClose);
         Push(A::BaseSite,3);
         if(Extended) { Push(A::BaseScan,1); Push(A::BaseScan,-1); }
         Push(A::BaseClose); Push(A::BaseSite,2);

@@ -246,6 +246,14 @@ void FFrontierLink::CampaignStep(AFrontierPilot& P,float Dt)
             // not the landing pad. Enemies still require validated shots.
             Hit(P,World.Count-1,1.e7f); ++Route.Retries;
         }
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        // Force two more deaths through real respawns only in the isolated
+        // observer fixture. Subsequent camera changes and exit use the client.
+        if(LocalRoster && ShortFixture() && World.Stage>=2 && Route.Retries &&
+           FParse::Param(FCommandLine::Get(),TEXT("FrontierC13Observer")) &&
+           World.Rows[World.Count-1].HP>0 && World.Rows[World.Count-1].Lives>0)
+            Hit(P,World.Count-1,1.e7f);
+#endif
         Engage(P,Dt);
         uint8 Active=0;
         for(int32 I=0;I<World.Count;++I)

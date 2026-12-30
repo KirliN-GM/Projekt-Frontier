@@ -5,7 +5,7 @@ param(
     [ValidateRange(1,21)][int]$Map=1,
     [ValidateRange(1,21)][int]$Through,
     [ValidateSet(2,3)][int]$Party=2,
-    [ValidateSet('Run','Chest','Host','Client','Restart')][string]$Scenario='Run',
+    [ValidateSet('Run','Chest','Host','Client','Restart','Observer')][string]$Scenario='Run',
     [ValidateRange(1024,65490)][int]$Port=28891,
     [string]$Engine="$env:USERPROFILE\Epic Games\UE_5.9\Engine",
     [switch]$Full,
@@ -17,7 +17,8 @@ param(
     [ValidateRange(900,27000)][int]$OutageMs=900,
     [ValidateRange(1550,27000)][int]$SuspendMs=1550,
     [switch]$Steady,
-    [switch]$Render
+    [switch]$Render,
+    [hashtable]$Directory
 )
 $ErrorActionPreference='Stop'
 $Root=Split-Path -Parent $PSScriptRoot
@@ -36,6 +37,20 @@ $Mailbox=Join-Path $Run 'FrontierDeferred'
 [void][IO.Directory]::CreateDirectory($Mailbox)
 $All=[Collections.Generic.List[object]]::new()
 $Roles=@(0,2,3,4)
+if ($Scenario -eq 'Observer' -and (!$Directory.OnObserver -or $Full)) { throw 'Observer requires C13 short mission' }
+if ($null -ne $Directory) {
+    if ($PSVersionTable.PSVersion -lt [version]'7.4' -or $Through -ne $Map -or $Scenario -eq 'Restart' -or
+        $Directory.ApiPort -lt 1024 -or $Directory.ApiPort -gt 65535 -or $Directory.Lobby -le 0 -or
+        $Directory.Mission -cnotmatch '^[0-9a-f]{32}$' -or $Directory.Key -notmatch '^[0-9a-f]{64}$' -or
+        $Directory.Tickets.Count -ne $Party -or $Directory.Roles.Count -ne $Party -or
+        @($Directory.Tickets | Sort-Object -Unique).Count -ne $Party) { throw 'Invalid C13 fixture' }
+    for ($i=0;$i -lt $Party;$i++) {
+        if ($Directory.Tickets[$i] -cnotmatch '^[0-9a-f]{32}$' -or $Directory.Roles[$i] -notin (0..5)) {
+            throw 'Invalid C13 participant'
+        }
+        $Roles[$i+1]=[int]$Directory.Roles[$i]
+    }
+}
 $Common=@('-game','-FrontierNetProbe','-FrontierMatchProbe','-FrontierC11','-unattended','-nosplash','-NoSound','-NoVSync',
     '-NoP4','-NoLoadingScreen','-NoCrashDialog','-NoCrashReportClient','-NoOnlineSubsystem','-NoEOS','-NoAnalytics',
     '-NoEpicPortal','-NoSendAnalytics','-NoScreenMessages','-NoLogTimes','-forcelogflush','-Multiprocess','-NoAutoSDK','-NoTurnkey',
@@ -74,6 +89,7 @@ function Start-FrontierMission([int]$N,[bool]$Resume=$false) {
     if (!$Resume) {
         switch ($Scenario) {
             'Host' { $Options+='-C11LeaveHost' }
+            'Observer' { $Options+='-FrontierC13Observer' }
             'Client' { $Options+='-C11LoseClient' }
             'Restart' { $Options+='-C11LoseServer' }
             'Chest' { if ($N -eq $Party) { $Options+='-C11BreakChest' } }
@@ -88,7 +104,23 @@ function Start-FrontierMission([int]$N,[bool]$Resume=$false) {
         $CacheDir=Join-Path $Root 'Saved\Cache'
         [void][IO.Directory]::CreateDirectory($CacheDir)
         [Environment]::SetEnvironmentVariable($CacheVar,$CacheDir,'Process')
-        $Child=Start-Process -FilePath $Editor -WorkingDirectory (Split-Path -Parent $Editor) -ArgumentList $Options -WindowStyle Hidden -PassThru
+        $Launch=@{}
+        if ($null -ne $Directory) {
+            $Options+='-FrontierDirectoryMission'
+            # Give each child only the credentials for its own side of the session.
+            $Env13=@{FRONTIER_C13_SERVER_KEY=$null;FRONTIER_C13_MISSION=$null;FRONTIER_C13_LOBBY=$null
+                     FRONTIER_C13_PORT=$null;FRONTIER_C13_TICKET=$null}
+            if ($N) {
+                $Env13.FRONTIER_C13_TICKET=$Directory.Tickets[$N-1]
+            } else {
+                $Env13.FRONTIER_C13_SERVER_KEY=$Directory.Key
+                $Env13.FRONTIER_C13_PORT=[string]$Directory.ApiPort
+                $Env13.FRONTIER_C13_LOBBY=[string]$Directory.Lobby
+                $Env13.FRONTIER_C13_MISSION=$Directory.Mission
+            }
+            $Launch.Environment=$Env13
+        }
+        $Child=Start-Process -FilePath $Editor -WorkingDirectory (Split-Path -Parent $Editor) -ArgumentList $Options -WindowStyle Hidden -PassThru @Launch
     }
     finally { $env:TEMP=$OldTemp; $env:TMP=$OldTmp; [Environment]::SetEnvironmentVariable($CacheVar,$PrevCache,'Process') }
     $Info=[pscustomobject]@{ Number=$N; File=$Log; Job=$Child; Done=$false; Resumed=$Resume }
@@ -102,7 +134,22 @@ function Read-FrontierMission([object]$Info) {
     $Stream=[IO.File]::Open($Info.File,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
     try { $Reader=[IO.StreamReader]::new($Stream); try { $Body=$Reader.ReadToEnd() } finally { $Reader.Dispose() } }
     finally { $Stream.Dispose() }
-    if ($Body -match $ErrorPattern) { throw "Engine error $($Matches[0]) in $($Info.File)" }
+    if ($Body -match $ErrorPattern) {
+        $failure=$Matches[0]
+        if ($failure.TrimEnd() -eq 'FRONTIER_LINK FAILED Motion, correction, camera or authority check failed' -and
+            $Body.Contains('FRONTIER_C11 CLAIM granted=0 already=0 failed=0') -and $Info.Number -gt 0) {
+            # The UE combat probe also requires a victory. Preserve the failure
+            # and distinguish a reported defeat from an input/camera regression.
+            $serverLog=$All[0].File
+            if ([IO.File]::Exists($serverLog)) {
+                $serverText=Get-Content -LiteralPath $serverLog -Raw
+                if ($serverText -and $serverText.Contains("FRONTIER_LINK RESULT winner=2 published=$Party")) {
+                    throw "Victory required. Server reported party defeat and client received no reward. Check $serverLog and $($Info.File)."
+                }
+            }
+        }
+        throw "Engine error $failure in $($Info.File)"
+    }
     return $Body
 }
 
@@ -115,13 +162,35 @@ try {
     for($I=1;$I -le $Party;$I++) { [void](Start-FrontierMission $I) }
     $Checks=@()
     $Broken=0
+    $Requeued=$false
     while (@($All | Where-Object { !$_.Done }).Count) {
         foreach ($Info in $All.ToArray()) {
             if ($Info.Done) { continue }
             $Body=Read-FrontierMission $Info
+            if ($Scenario -eq 'Observer' -and !$Info.Number -and !$Requeued -and
+                $Body.Contains("FRONTIER_C13 DEPART seat=$($Party-1) lives=0 penalty=0")) {
+                & $Directory.OnObserver
+                $Requeued=$true
+            }
             if (!$Info.Job.HasExited) { continue }
             $Info.Done=$true
             if ($Info.Job.ExitCode -ne 0) { throw "Exit $($Info.Job.ExitCode) in $($Info.File)" }
+            if ($null -ne $Directory) {
+                foreach ($PrivateValue in @($Directory.Key)+$Directory.Tickets) {
+                    if ($Body.Contains($PrivateValue)) { throw 'C13 credential in test log' }
+                }
+                if (!$Info.Number) {
+                    $Paid=$Party-[int]($Scenario -eq 'Host')
+                    if (!$Body.Contains("FRONTIER_C13 HANDOFF map=$Map seats=$Party replayBlocked=1") -or
+                        !$Body.Contains("FRONTIER_C13 SETTLED seats=$Party rewards=$Paid duplicate=1") -or
+                        [regex]::Matches($Body,'FRONTIER_C13 ADMIT ').Count -ne $Party) { throw 'Incomplete C13 audit' }
+                    for ($j=0; $j -lt $Party; $j++) {
+                        if (!$Body.Contains("FRONTIER_C13 ADMIT seat=$j role=$($Directory.Roles[$j])")) {
+                            throw 'C13 class or account ordering differs'
+                        }
+                    }
+                }
+            }
             if ($Body -match 'FRONTIER_C11 BREAK (\w+)=1') {
                 $Broken++
                 Write-Host "C11 $($Time.Elapsed) BREAK $($Matches[1])"
@@ -130,6 +199,15 @@ try {
                 continue
             }
             if ($Scenario -eq 'Host' -and $Body -match 'FRONTIER_C11 HOST LEFT penalty=180') { $Broken++; continue }
+            if ($Scenario -eq 'Observer' -and $Info.Number -eq $Party) {
+                if (!$Requeued -or !$Body.Contains('FRONTIER_LINK GRANTED once') -or
+                    $Body -notmatch 'FRONTIER_C13 OBSERVER seat=(\d+) switches=(\d+) granted=1 penalty=0' -or
+                    [int]$Matches[1] -ne $Party-1 -or ($Party -eq 3 -and [int]$Matches[2] -lt 1)) {
+                    throw 'Observer failed to leave, switch camera or receive the deferred chest'
+                }
+                $Broken++
+                continue
+            }
             $Proofs=[regex]::Matches($Body,'FRONTIER_C11 PASS map=(\d+) party=(\d+) seat=(-?\d+) ready=(\d+) terminals=7 boss=1 split=(\d+) deaths=(\d+) resumed=(\d+) restored=(\d+) exits=(\d+) digest=([A-F0-9]+)')
             if ($Proofs.Count -ne $MapIds.Count) { throw "Unexpected mission count $($Proofs.Count) in $($Info.File)" }
             if (!$Info.Number) {
@@ -149,7 +227,7 @@ try {
     if (($Scenario -eq 'Run') -ne ($Broken -eq 0)) { throw "Unexpected interruption count $Broken" }
     foreach($M in $MapIds) {
         $Slice=@($Checks | Where-Object { $_.Map -eq $M })
-        $Count=1+$Party-[int]($Scenario -eq 'Host')
+        $Count=1+$Party-[int]($Scenario -in 'Host','Observer')
         if ($Slice.Count -ne $Count -or @($Slice.Seat | Sort-Object -Unique).Count -ne $Count -or @($Slice.Digest | Sort-Object -Unique).Count -ne 1) { throw "Different authority and client states on $M" }
     }
     $Checks | Export-Csv -LiteralPath (Join-Path $Run 'proofs.csv')

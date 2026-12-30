@@ -1,6 +1,7 @@
 #include "FrontierAres.h"
 #include "Async/ParallelFor.h"
 #include "FrontierJetSurface.inl"
+#include "FrontierRuinsFX.h"
 #include "FrontierStudioCapture.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Components/PointLightComponent.h"
@@ -44,15 +45,35 @@ struct FKit
     FStream S[4];
     V Origin=V::ZeroVector,X=V::ForwardVector,Y=V::RightVector;
     int32 Surface=0;
+    bool Blackout=false,Overview=false,Street=false;
+    void Reset()
+    {
+        Frame(V::ZeroVector);
+        for(auto& L:S)
+        {
+            L.UV.Reset(); L.T.Reset(); L.P.Reset(); L.N.Reset();
+            L.Indices.Reset(); L.Ink.Reset();
+        }
+    }
     void Frame(V P,double Yaw=0) { Origin=P; X=Polar(1,Yaw); Y=V(-X.Y,X.X,0); }
     V Axis(V P) const {return X*P.X+Y*P.Y+Up*P.Z;}
     void Face(V A,V B,V C,V D,uint32 Color,bool Four)
     {
+        if(Blackout && (Color==Cyan || Color==Amber)) Color=Black;
         const int32 Slot=Color==Cyan?2:Color==Amber?3:Surface;
         auto& Out=S[Slot];
         const V Normal=Axis(V::CrossProduct(B-A,C-A).GetSafeNormal());
         const int Base=Out.P.Num();
-        FColor Paint=FLinearColor::FromSRGBColor(FColor(uint8(Color>>16),uint8(Color>>8),uint8(Color))).ToFColor(false);
+        // All six faces of a brace use the same paint. Quantize each sRGB
+        // value once and avoid repeating the conversion in every traffic pose.
+        static const auto Linear=[]()
+        {
+            TStaticArray<uint8,256> Table;
+            for(int32 I=0;I<256;++I)
+                Table[I]=FLinearColor::FromSRGBColor(FColor(uint8(I),0,0)).ToFColor(false).R;
+            return Table;
+        }();
+        const FColor Paint(Linear[uint8(Color>>16)],Linear[uint8(Color>>8)],Linear[uint8(Color)]);
         auto Put=[&](V P){Out.P.Add((Origin+Axis(P))*100.); Out.N.Add(Normal); Out.Ink.Add(Paint);};
         Put(A);Put(B);Put(C);
         Out.Indices.Append({Base,Base+2,Base+1});
@@ -63,13 +84,17 @@ struct FKit
     void Block(V P,V U,V W,V H,uint32 Color)
     {
         const V A=P-U-W-H,B=P+U-W-H,C=P+U+W-H,D=P-U+W-H,L=H*2;
-        Quad(D,C,B,A,Color); Quad(A+L,B+L,C+L,D+L,Color);
+        // The overview lens is above all street traffic. Cull only horizontal
+        // undersides, never the oblique beams, shuttle, or inspection view.
+        if(!Street || H.X!=0. || H.Y!=0. || H.Z<=0.) Quad(D,C,B,A,Color);
+        Quad(A+L,B+L,C+L,D+L,Color);
         Quad(A,B,B+L,A+L,Color);Quad(B,C,C+L,B+L,Color);
         Quad(C,D,D+L,C+L,Color);Quad(D,A,A+L,D+L,Color);
     }
     void Box(V P,V Full,uint32 Color,double Yaw=0)
     {
-        Block(P,Polar(Full.X*.5,Yaw),Polar(Full.Y*.5,Yaw+90),Up*(Full.Z*.5),Color);
+        const V Forward=Yaw==0.?V::ForwardVector:Polar(1.,Yaw);
+        Block(P,Forward*(Full.X*.5),V(-Forward.Y,Forward.X,0.)*(Full.Y*.5),Up*(Full.Z*.5),Color);
     }
     void Beam(V A,V B,double Width,double Height,uint32 Color)
     {
@@ -86,7 +111,7 @@ struct FKit
             const V A=Polar(1,360.*I/Count),B=Polar(1,360.*(I+1)/Count);
             Quad(P+A*R,P+B*R,End+B*Top,End+A*Top,Color);
             Tri(End,End+A*Top,End+B*Top,Color);
-            Tri(P,P+B*R,P+A*R,Color);
+            if(!Street) Tri(P,P+B*R,P+A*R,Color);
         }
     }
     void Band(V P,double Inner,double Outer,uint32 Color,int Count=64,double Start=0.,double Span=360.)
@@ -99,9 +124,10 @@ struct FKit
     }
     void Shadow(V P,double RX,double RY)
     {
-        for(int I=0;I<12;++I)
+        const int Count=Overview?7:12;
+        for(int I=0;I<Count;++I)
         {
-            auto Pt=[&](int J){return P+Polar(1,J*30)*V(RX,RY,1.);};
+            auto Pt=[&](int J){return P+Polar(1,J*360./Count)*V(RX,RY,1.);};
             Tri(P,Pt(I),Pt(I+1),0x293038);
         }
     }
@@ -126,12 +152,14 @@ struct FKit
 #include "FrontierAresBasin.inl"
 #include "FrontierAresSites.inl"
 #include "FrontierAresTraffic.inl"
+#include "FrontierAresRecovery.inl"
+#include "FrontierAresActivity.inl"
 
 
 void Sweep(FKit& K,int R,double Time)
 {
     if(!R) return;
-    K.Frame(Plot(3)+Up*(12.60+R*.125),Time*23.);
+    K.Frame(Plot(3)+Up*Recovery::Fracture(Up*(12.60+R*.125),3,R).Z,Time*23.);
     K.Drum(V::ZeroVector,.8,.67,.91,Steel);
     const V Pivot(0,0,.91),Aim(.707,0,.707),Across(0,1,0),Vertical(-.707,0,.707);
     for(int I=0;I<16;++I)
@@ -196,13 +224,15 @@ bool FAres::Init(AActor& Owner)
     Post.BloomIntensity=.14f;
     const bool Mobile=FrontierMobile::Enabled();
     if(Mobile) FrontierStudioCapture::ConfigureMobile(*Lens);
-    const int Scale=Mobile?6+FrontierStudioCapture::Quality():11;
+    // Only the offscreen target uses the sampling cap. Picking and projection
+    // stay in logical units across all screen sizes and quality settings.
+    const double Scale=Samples/100.;
     Lens->FOVAngle=float(FMath::RadiansToDegrees(2.*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(21.6))*ViewWidth/Width)));
     auto* Target=NewObject<UTextureRenderTarget2D>(Lens,NAME_None,RF_Transient);
     Target->RenderTargetFormat=RTF_RGBA8_SRGB;
     Target->TargetGamma=2.2f;
     Target->ClearColor=FLinearColor(.033f,.016f,.007f,1);
-    Target->InitAutoFormat(FMath::CeilToInt(ViewWidth*Scale/6),Height*Scale/6);
+    Target->InitAutoFormat(FMath::CeilToInt(ViewWidth*Scale),FMath::CeilToInt(Height*Scale));
     Target->UpdateResourceImmediate(true);
     Lens->TextureTarget=Target;
     Lens->RegisterComponent();
@@ -268,6 +298,9 @@ bool FAres::Init(AActor& Owner)
     }
     Works=Make();
     Life=Make();
+    Atmosphere=Make();
+    Activity=MakeShared<FrontierAres::FActivity>();
+    Activity->Stage(*Atmosphere.Get());
     Jets=MakeShared<FrontierJetSurface::FColumns>();
     if(!Jets->Stage(Make(),FrontierJet::Distant))
         UE_LOG(LogTemp,Warning,TEXT("FRONTIER_ARES exhaust material unavailable"));
@@ -313,12 +346,19 @@ int32 FAres::Pick(FVector2D Pos) const
     return Hit;
 }
 
-UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Site,float Yaw,float Zoom,float ExtraWidth)
+UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Site,float Yaw,float Zoom,float ExtraWidth,float PixelScale)
 {
     using namespace FrontierAres;
     const double Span=Width+2.*ExtraWidth;
-    if(!FMath::IsNearlyEqual(ViewWidth,Span,.5))
+    // Avoid rendering unused pixels on a small HUD. Preserve the previous
+    // quality cap on larger displays. A one-percent step avoids resize jitter.
+    const int32 Q=FMath::Clamp(FrontierStudioCapture::Quality(),0,3);
+    const int32 Cap=FMath::CeilToInt(100.*FMath::Max(6,5+Q)/6.);
+    const int32 PixelBudget=FMath::CeilToInt(100.*PixelScale*(Q>=3?1.18:1.04));
+    const int32 Needed=FrontierMobile::Enabled()?FMath::Clamp(PixelBudget,80,Cap):184;
+    if(!FMath::IsNearlyEqual(ViewWidth,Span,.5) || Needed!=Samples)
     {
+        Samples=Needed;
         ViewWidth=Span;
         if(Studio.IsValid()) Studio->Destroy();
         Camera.Reset();
@@ -329,6 +369,8 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
     Clock+=FMath::Clamp(double(FApp::GetDeltaTime()),0.,.12);
     bool Force=Yaw!=LastYaw || Zoom!=LastZoom || Site!=LastFocus;
     bool Changed=false;
+    bool Dirty[7]={};
+    Dirty[6]=LastLevels[0]<0;
     int Built=0;
     for(int I=0;I<6;++I)
     {
@@ -337,74 +379,83 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
         if(LastLevels[I]==Level) continue;
         Force=true;
         Changed=true;
-        if(LastLevels[I]>=0 && Level>LastLevels[I])
-        {
-            if(IsBuilding()) Districts[WorkSite]->SetRelativeScale3D(V::OneVector);
-            WorkSite=I;
-            Started=Clock;
-        }
+        Dirty[I]=true;
         LastLevels[I]=Level;
+    }
+    const int Active=State.Site>=0 && State.Site<6 ? State.Site : INDEX_NONE;
+    const double Progress=Active>=0 && State.Duration>0?
+        FMath::Clamp(1.-double(State.Remaining)/State.Duration,0.,1.):0.;
+    const FPopulation People(State);
+    if(WorkSite!=Active || Changed)
+    {
+        WorkSite=Active;
+        Force=true;
+        if(IsBuilding())
+        {
+            FKit Framework;
+            Recovery::Scaffold(Framework,WorkSite,LastLevels[WorkSite]);
+            Framework.Bake(*Works.Get());
+        }
+        else Works->ClearAllMeshSections();
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES_LIFE hq=%d population=%d vehicles=%d drones=%d work=%d ruins=%d atlas=%d"),
+            LastLevels[0],People.Walkers,People.Trucks+People.Tugs,People.Couriers,WorkSite,6-Built,int(Activity->HasAtlas));
     }
     if(Changed)
     {
         const double BakeStart=FPlatformTime::Seconds();
         FKit Geometry[7];
-        ParallelFor(7,[&](int32 I)
+        auto Construct=[&](int32 I)
         {
+            if(!Dirty[I]) return;
             if(I==6) Basin(Geometry[I]);
             else SiteMesh(Geometry[I],I,LastLevels[I]);
-        });
-        LightColony(Geometry,*Receiver.Get());
-        const int Ground=Geometry[6].Bake(*Terrain.Get());
+        };
+        if(Dirty[6]) ParallelFor(7,Construct);
+        else for(int32 I=0;I<6;++I) Construct(I);
+        const double MeshReady=FPlatformTime::Seconds();
+        LightColony(Geometry,Dirty,Activity->Shadows,*Receiver.Get());
+        const double LightReady=FPlatformTime::Seconds();
+        if(Dirty[6]) Activity->Faces[6]=Geometry[6].Bake(*Terrain.Get());
+        const int Ground=Activity->Faces[6];
         int Structure=0;
-        for(int I=0;I<6;++I) Structure+=Geometry[I].Bake(*Districts[I].Get());
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES ground=%d structures=%d districts=%d render=%dx%d prepare=%.1fms"),
-            Ground,Structure,Built,Lens->TextureTarget->SizeX,Lens->TextureTarget->SizeY,1000.*(FPlatformTime::Seconds()-BakeStart));
+        for(int I=0;I<6;++I)
+        {
+            if(Dirty[I]) Activity->Faces[I]=Geometry[I].Bake(*Districts[I].Get());
+            Structure+=Activity->Faces[I];
+        }
+        const double Uploaded=FPlatformTime::Seconds();
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES ground=%d structures=%d districts=%d render=%dx%d prepare=%.1fms mesh=%.1fms light=%.1fms upload=%.1fms"),
+            Ground,Structure,Built,Lens->TextureTarget->SizeX,Lens->TextureTarget->SizeY,1000.*(Uploaded-BakeStart),
+            1000.*(MeshReady-BakeStart),1000.*(LightReady-MeshReady),1000.*(Uploaded-LightReady));
     }
-    if(!Force && !FrontierStudioCapture::Ready(Clock-LastCapture,FrontierMobile::Enabled()?1./15.:1./30.))
+    if(!Force && Frames>=4 && !FrontierStudioCapture::Ready(Clock-LastCapture,FrontierMobile::Enabled()?1./15.:1./30.))
         return Lens->TextureTarget;
-    if(IsBuilding())
-    {
-        const double T=FMath::Min(1.,(Clock-Started)/1.52);
-        const double E=T*T*(3.-2.*T);
-        const double Base=State.Levels[WorkSite]==1?.05:.87;
-        Districts[WorkSite]->SetRelativeScale3D(V(1,1,Base+(1.-Base)*E));
-        if(T>=1.)
-        {
-            Works->ClearAllMeshSections();
-            WorkSite=INDEX_NONE;
-        }
-        else
-        {
-            FKit Scaffold;
-            const double R=WorkSite==5?34.:WorkSite?6.6:9.83;
-            Scaffold.Frame(WorkSite==5?V::ZeroVector:Plot(WorkSite),T*96.);
-            for(int J=0;J<10;++J)
-            {
-                V P=Polar(R,J*36.);
-                Scaffold.Beam(P,P+Up*(1.+E*7.),.14,.14,Amber);
-                Scaffold.Band(Up*(1.+E*7.),R-.18,R+.18,Cyan,7,J*36.,31.);
-            }
-            Scaffold.Bake(*Works.Get(),true);
-        }
-    }
     const double Focus=FMath::SmoothStep(1.,2.05,double(Zoom));
     const FRotator Rot(-26.+Focus*3.,Yaw,0);
     // Keep the entire front gate in view. For close inspection target the
     // middle of the selected structure, including the dish at maximum height.
-    const double TargetZ=LastLevels[Site]?(Site==3?9.5:Site==0?9.1:Site==5?2.45:5.8):3.1;
+    const double TargetZ=LastLevels[Site]?(Site==3?9.5:Site==0?9.1:Site==5?2.45:5.8):
+        Site==0?6.73:Site==5?1.79:4.29;
     const double Range=FMath::Lerp(121.5,Site==0?163.:Site==3?151.:125.,Focus);
     const V Eye=Plot(Site)*Focus+Up*FMath::Lerp(-.2,TargetZ,Focus)-Rot.Vector()*(Range/Zoom);
-    FKit Motion;
+    FKit& Motion=Activity->Motion;
+    const bool Overview=Zoom<1.55f && FrontierMobile::Enabled();
+    const bool SameTraffic=Motion.Overview==Overview && !Changed;
+    Motion.Reset();
+    Motion.Overview=Overview;
     Motion.Surface=1;
-    Traffic(Motion,Clock,State.Levels[0],Built,*Jets,Eye);
+    Traffic(Motion,Clock,People,State.Levels[0],Built,*Jets,Eye);
     Sweep(Motion,State.Levels[3],Clock);
-    Motion.Bake(*Life.Get(),true);
+    if(IsBuilding()) Recovery::Assemble(Motion,WorkSite,LastLevels[WorkSite],Clock,Progress);
+    Motion.Frame(V::ZeroVector);
+    Activity->Plumes(*Atmosphere.Get(),Clock,Eye,State,Progress);
+    Motion.Bake(*Life.Get(),SameTraffic);
     Lens->SetRelativeLocationAndRotation(Eye*100.,Rot);
     for(int I=0;I<6;++I)
     {
         const double Tops[]={19.4,11.3,12.5,17.4,12.9,6.6};
-        const V Cam=Rot.UnrotateVector(Plot(I)+Up*(LastLevels[I]?Tops[I]+LastLevels[I]*.125:10.2)-Eye);
+        const double RuinTops[]={12.74,8.85,9.12,7.94,7.66,3.54};
+        const V Cam=Rot.UnrotateVector(Plot(I)+Up*(LastLevels[I]?Tops[I]+LastLevels[I]*.125:RuinTops[I])-Eye);
         double Scale=(.5*ViewWidth)/(FMath::Tan(Lens->FOVAngle*Tau/720.)*FMath::Max(.01,Cam.X));
         Markers[I]={ViewWidth*.5+Cam.Y*Scale,Height*.5-Cam.Z*Scale};
     }

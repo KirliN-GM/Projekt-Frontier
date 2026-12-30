@@ -3,6 +3,7 @@
 #include "FrontierEncounterRules.h"
 #include "GameFramework/PlayerController.h"
 #include "Async/Async.h"
+#include "Async/ParallelFor.h"
 #include "FrontierMobile.h"
 #include "FrontierReaction.h"
 #include "FrontierDeathMotion.h"
@@ -11,7 +12,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "ProceduralMeshComponent.h"
+#include "FrontierPoseMesh.h"
 
 namespace FrontierCreature
 {
@@ -320,6 +321,39 @@ namespace FrontierCreature
         const float Shift=float((Id*2654435761u)>>16)/65536.f;
         return FMath::FloorToInt(Time*Rate+Shift)>FMath::FloorToInt(Last*Rate+Shift);
     }
+    // Previous frame's per-world population avoids bias by submission order.
+    // Only the cadence of intermediate motion keys changes, never the pose at a
+    // cue boundary, creature transform, hit detection or simulation clock.
+    bool Dense(UWorld* World)
+    {
+        struct FLoad
+        {
+            TWeakObjectPtr<UWorld> Key;
+            uint64 Frame=0;
+            int32 Current=0;
+            bool Crowded=false;
+        };
+        static TArray<FLoad> Loads;
+        for(int32 I=Loads.Num()-1;I>=0;--I)
+        {
+            auto& L=Loads[I];
+            if(L.Key==World)
+            {
+                if(GFrameCounter!=L.Frame)
+                {
+                    L.Crowded=L.Frame+1==GFrameCounter && L.Current>=(L.Crowded?13:18);
+                    L.Frame=GFrameCounter;
+                    L.Current=0;
+                }
+                ++L.Current;
+                return L.Crowded;
+            }
+            if(!L.Key.IsValid())Loads.RemoveAtSwap(I);
+        }
+        auto& Fresh=Loads.AddDefaulted_GetRef();
+        Fresh.Key=World;Fresh.Frame=GFrameCounter;Fresh.Current=1;
+        return false;
+    }
     int32 RateFor(float Interval,bool Priority,bool Idle,bool Responding)
     {
         if(Responding) return 24;
@@ -328,11 +362,11 @@ namespace FrontierCreature
         return Interval>=.12f?8:Interval>=.09f?10:Interval>=.06f?15:18;
     }
 
-    // Only on the game thread. The procedural component copies its dynamic
-    // buffers on update. Reuse scratch space across a whole pack of enemies.
+    // Scratch arrays remain single precision, like the bind pose and vertex buffers.
+    // Reuse across actors on the game thread. World transforms stay in double precision.
     struct FBuffers
     {
-        TArray<FVector> P,N;
+        TArray<FVector3f> P,N;
         TArray<FColor> Colors,Tints;
         TArray<FVector3f> Points,Normals;
         // Bake one continuous wear projection at bind time. Shared corners
@@ -349,7 +383,7 @@ namespace FrontierCreature
                 DetailUV.Emplace((Rest.X+.53*Rest.Y)*Scale,(Rest.Z-.65*Rest.Y)*Scale);
             }
         }
-        void Skin(UProceduralMeshComponent& Mesh,const FSkin& Rig,float Idle,float Phase,float Move,
+        void Skin(UFrontierPoseMesh& Mesh,const FSkin& Rig,float Idle,float Phase,float Move,
                   float Warn,float Snap,float Hit,float Fall,bool Create,FVector3f Bend,bool Cold)
         {
             const double Started=FrontierCreatureMetrics::Recording()?FPlatformTime::Seconds():0.;
@@ -391,12 +425,8 @@ namespace FrontierCreature
                 }
             }
             const auto& Paint=Expand(Rig,Joints,Warn,Hit,Fall,Cold);
-            if(Create)
-            {
-                MapDetail(Rig);
-                Mesh.CreateMeshSection(0,P,Rig.Indices,N,DetailUV,Paint,{},false);
-            }
-            else Mesh.UpdateMeshSection(0,P,N,{},Paint,{});
+            if(Create) MapDetail(Rig);
+            const int64 Payload=Mesh.Pose(P,N,Paint,DetailUV,Rig.Indices,Create);
             if(FrontierCreatureMetrics::Recording())
             {
                 auto& Frame=FrontierCreatureMetrics::Current();
@@ -405,8 +435,7 @@ namespace FrontierCreature
                 Frame.Created+=int32(Create);
                 Frame.Vertices+=Rig.Bind.Num();
                 Frame.Triangles+=Rig.Indices.Num()/3;
-                Frame.UploadBytes+=int64(Rig.Bind.Num())*int64(sizeof(FProcMeshVertex));
-                if(Create) Frame.UploadBytes+=int64(Rig.Indices.Num())*int64(sizeof(int32));
+                Frame.UploadBytes+=Payload;
             }
         }
 
@@ -425,33 +454,42 @@ namespace FrontierCreature
             Points.SetNumUninitialized(Rig.Points.Num(),EAllowShrinking::No);
             Normals.SetNumUninitialized(Rig.Normals.Num(),EAllowShrinking::No);
             float Low=10000;
-            for(int32 I=0;I<Rig.Points.Num();++I)
+            // The high-detail rig is large enough to keep two workers busy.
+            // Each writes a disjoint stream. Only the position pass computes Low.
+            auto TransformStream=[&](int32 Stream)
             {
-                const auto& V=Rig.Points[I];
-                Points[I]=Joints[V.Bone].TransformPosition(V.Value);
-                if(Fall!=0.f) Low=FMath::Min(Low,Points[I].Z);
-            }
-            for(int32 I=0;I<Rig.Normals.Num();++I)
-            {
-                const auto& V=Rig.Normals[I];
-                const auto& Joint=Joints[V.Bone];
-                // Bind normals are normalized and every scale is positive. Only
-                // nonuniformly scaled joints need inverse scaling and normalization.
-                Normals[I]=Uniform[V.Bone] ? Joint.TransformVectorNoScale(V.Value) :
-                    Joint.TransformVectorNoScale(V.Value*Inv[V.Bone]).GetSafeNormal();
-            }
+                if(Stream==0)
+                {
+                    for(int32 I=0;I<Rig.Points.Num();++I)
+                    {
+                        const auto& V=Rig.Points[I];
+                        Points[I]=Joints[V.Bone].TransformPosition(V.Value);
+                        if(Fall!=0.f) Low=FMath::Min(Low,Points[I].Z);
+                    }
+                    return;
+                }
+                for(int32 I=0;I<Rig.Normals.Num();++I)
+                {
+                    const auto& V=Rig.Normals[I];
+                    const auto& Joint=Joints[V.Bone];
+                    Normals[I]=Uniform[V.Bone] ? Joint.TransformVectorNoScale(V.Value) :
+                        Joint.TransformVectorNoScale(V.Value*Inv[V.Bone]).GetSafeNormal();
+                }
+            };
+            if(Rig.Points.Num()+Rig.Normals.Num()>=48000) ParallelFor(2,TransformStream);
+            else { TransformStream(0); TransformStream(1); }
             // Preserve the initial height of hovering species but prevent a
             // tilted arm or leg from passing through the floor on the way down.
-            const double Floor=Fall==0.f?Rig.Base:FMath::Min(Low,FMath::Lerp(Rig.Base,Low,Fall));
+            const float Floor=Fall==0.f?Rig.Base:FMath::Min(Low,FMath::Lerp(Rig.Base,Low,Fall));
             const int32 Num=Rig.Bind.Num();
             P.SetNumUninitialized(Num,EAllowShrinking::No);
             N.SetNumUninitialized(Num,EAllowShrinking::No);
             for(int32 I=0;I<Num;++I)
             {
                 const auto& V=Rig.Bind[I];
-                P[I]=FVector(Points[V.Point]);
+                P[I]=Points[V.Point];
                 P[I].Z-=Floor;
-                N[I]=FVector(Normals[V.Normal]);
+                N[I]=Normals[V.Normal];
             }
             if(Warn==0.f && Hit==0.f && Fall==0.f) return Rig.BaseColors;
             Tints.SetNumUninitialized(Rig.Palette.Num(),EAllowShrinking::No);
@@ -501,6 +539,13 @@ bool FFrontierCreature::Available()
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"))!=nullptr;
 }
 
+void FFrontierCreature::Prepare(int32 Index)
+{
+    if(FrontierEncounters::IsBossPage(Index) && FrontierCreature::Get(Index))
+        FrontierCreature::Details().Near(Index);
+}
+int32 FFrontierCreature::CloseTriangles() const { return Detail ? Detail->Indices.Num()/3 : 0; }
+
 void FFrontierCreature::Recoil(const FVector& Shot,float Damage,bool Plated,bool Broken,float Time)
 {
     Blow=Shot.GetSafeNormal2D();
@@ -519,6 +564,7 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     const bool WasDetailed=Detail.IsValid();
     const bool Budget=FrontierCreature::MobileBudget();
     const bool Heavy=FrontierEncounters::IsBoss(Index);
+    const bool Crowd=Budget && FrontierCreature::Dense(Owner.GetWorld());
     if(NewActor) Detail.Reset();
     if(auto* Controller=Owner.GetWorld()->GetFirstPlayerController())
     {
@@ -546,7 +592,7 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
         Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
         if(!Paint)Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
         if(!Paint)return false;
-        Part=NewObject<UProceduralMeshComponent>(&Owner,NAME_None,RF_Transient);
+        Part=NewObject<UFrontierPoseMesh>(&Owner,NAME_None,RF_Transient);
         Part->SetMobility(EComponentMobility::Movable);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetGenerateOverlapEvents(false);
@@ -566,8 +612,10 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     {
         // Every motion, change of facing, hit onset, windup and strike edge
         // is presented immediately; throttle only subsequent bone uploads.
-        const auto Rate=FrontierCreature::RateFor(Interval,Heavy||Detail.IsValid(),Idle,
-                                                   Cues!=0 || Time-HitAt<.30f);
+        const bool Priority=Heavy || Detail.IsValid();
+        const bool Reacting=Cues!=0 || Time-HitAt<.30f;
+        int32 Rate=FrontierCreature::RateFor(Interval,Priority,Idle,Reacting);
+        if(Crowd && !Priority && !Cues) Rate=FMath::Min(Rate,Reacting?18:12);
         Skip=Cues==LastCues && HitAt<=Last &&
             !FrontierCreature::Due(Time,Last,Part->GetUniqueID(),Rate);
     }
@@ -758,7 +806,7 @@ bool FFrontierEnemyBudget::RunTest(const FString&)
             !Indexed.DetailUV.ContainsByPredicate([](const FVector2D& UV){return UV.ContainsNaN();})))return false;
         Indexed.Expand(*High,High->Poses.GetData()+48*High->Bones,.7f,0.f,0.f,false);
         if(!TestTrue(TEXT("Posed high model"),Indexed.P.Num()==High->Bind.Num() &&
-            !Indexed.P.ContainsByPredicate([](const FVector& V){return V.ContainsNaN();})))return false;
+            !Indexed.P.ContainsByPredicate([](const FVector3f& V){return V.ContainsNaN();})))return false;
         const int32 Num=Source.Next<int32>(),Indices=Source.Next<int32>(),Bones=Source.Next<int32>();
         if(!TestTrue(TEXT("Same asset"),Num==Rig->Bind.Num() && Indices==Rig->Indices.Num() &&
             Bones==Rig->Bones && Source.Fits(Num*20+Indices*2+Frames*Bones*40)))return false;
@@ -816,10 +864,10 @@ bool FFrontierEnemyBudget::RunTest(const FString&)
                 const auto& V=Flat[I];
                 const auto& Joint=Joints[V.Bone];
                 const auto Pos=Joint.TransformPosition(V.Pos);
-                Reference.P[I]=FVector(Pos);
+                Reference.P[I]=Pos;
                 if(Fall==0.f) Reference.P[I].Z-=Rig->Base;
                 else Low=FMath::Min(Low,Pos.Z);
-                Reference.N[I]=FVector(Uniform[V.Bone]?Joint.TransformVectorNoScale(V.Normal):
+                Reference.N[I]=FVector3f(Uniform[V.Bone]?Joint.TransformVectorNoScale(V.Normal):
                     Joint.TransformVectorNoScale(V.Normal*Inv[V.Bone]).GetSafeNormal());
                 if(Warn==0.f && Hit==0.f && Fall==0.f){Reference.Colors[I]=V.Paint;continue;}
                 const float Heat=V.Glow?Warn:.12f*Warn,Spark=Flash[V.Bone];
@@ -836,7 +884,7 @@ bool FFrontierEnemyBudget::RunTest(const FString&)
             FlatMs+=(T1-T0)*1000.;
             IndexedMs+=(T2-T1)*1000.;
             for(int32 I=0;I<Num;++I)
-                if(!Reference.P[I].Equals(Indexed.P[I],.001) || !Reference.N[I].Equals(Indexed.N[I],.0001)
+                if(!Reference.P[I].Equals(Indexed.P[I],.001f) || !Reference.N[I].Equals(Indexed.N[I],.0001f)
                     || Reference.Colors[I]!=Colors[I])
                 {
                     AddError(FString::Printf(TEXT("Enemy %d pose %d corner %d differs"),Model,Frame,I));

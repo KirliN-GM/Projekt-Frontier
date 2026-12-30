@@ -1,0 +1,15 @@
+Case,Map,Party,Scenario,Full,SameClass,Rewards,FinalPeersIncludingServer,StateDigest,ReadyMask,TerminalMask,Boss,DuplicateReceiptIgnored,ObserverRequeued,ForfeitPenaltySeconds,CheckResult,ClassIDs
+A,15,3,Run,False,False,3,4,10C00BC9,7,7,1,1,0,,Pass,2/3/4
+B,2,2,Host,False,True,1,2,FB95D64C,3,7,1,1,0,,Pass,2/2
+C,1,2,Client,False,False,2,3,3FED9361,3,7,1,1,0,,Pass,2/3
+D,21,3,Chest,False,False,3,4,3D2B7F53,7,7,1,1,0,,Pass,2/3/4
+E,1,3,Run,True,False,3,4,187ED206,7,7,1,1,0,,Pass,2/3/4
+F,17,3,Observer,False,True,3,3,F066F97A,7,7,1,1,1,,Pass,2/2/2
+G,2,2,Host,False,True,1,2,1B3AB010,3,7,1,1,0,180,Pass,2/2
+H,15,3,Client,False,False,3,4,800F7207,7,7,1,1,0,,Pass,2/3/4
+I,21,2,Chest,False,False,2,3,D17596AC,3,7,1,1,0,,Pass,2/3
+J,1,2,Run,True,False,0,,,,7,0,1,0,,FailedVictory,2/3
+K,12,2,Observer,False,False,2,2,4C907607,3,7,1,1,1,,Pass,2/3
+L,1,2,Run,True,True,0,,,,7,0,1,0,,FailedVictory,2/2
+M,1,2,Run,True,False,0,,,,7,0,1,0,,FailedVictory,2/4
+N,1,2,Run,True,False,2,3,9D713940,3,7,1,1,0,,Pass,1/4

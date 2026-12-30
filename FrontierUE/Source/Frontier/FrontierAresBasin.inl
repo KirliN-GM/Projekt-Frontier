@@ -431,6 +431,42 @@ void Apron(FKit& K,FRandomStream& Sand)
     K.Frame(V::ZeroVector);
 }
 
+// Eight last-mile loading spurs. They fork beyond the footpath and end
+// between a dock and its neighbouring solar or coolant plant.
+void ServiceStreets(FKit& K)
+{
+    for(int Q=0;Q<4;++Q)
+    {
+        K.Frame(V::ZeroVector,90.*Q);
+        for(int Side:{-1,1})
+        {
+            const double Y=Side*7.42;
+            Plate(K,V(21.54,Y,.029),7.4,2.77,Seal);
+            for(int J=0;J<6;++J)
+            {
+                const double X=18.55+J*1.196;
+                Plate(K,V(X,Y,.043),1.171,2.52,J%2?0x56514C:0x514D48);
+                for(int Edge:{-1,1})
+                {
+                    Plate(K,V(X,Y+.72*Edge,.052),1.183,.246,0x423D39);
+                    Plate(K,V(X,Y+1.163*Edge,.059),1.176,.068,Ochre);
+                }
+                if(J<4) Plate(K,V(X,Y,.057),.62,.079,Zinc);
+            }
+            Plate(K,V(24.93,Y,.059),.17,2.51,Porcelain);
+            for(int J=-2;J<=2;++J)
+                Plate(K,V(24.38,Y+.425*J,.058),.56,.159,Ochre,25.*Side);
+            for(int J=0;J<4;++J)
+                Plate(K,V(17.37+.166*J,Y+Side*(.19-.383*J),.134),1.51,.151,Zinc,23.*Side);
+            const V P(25.47,Y,.027);
+            K.Box(P+Up*.182,V(.35,2.053,.36),Soot);
+            for(int J=-2;J<=2;++J)
+                K.Box(P+V(-.014,.39*J,.28),V(.37,.218,.153),J%2?Ochre:Porcelain);
+        }
+    }
+    K.Frame(V::ZeroVector);
+}
+
 // Airlocked transfer tubes on the four radial axes. All fixed structure is
 // above 3 m over the roads, below 4.9 m on the courier flight path.
 void Transfer(FKit& K,double A,int Dock)
@@ -825,6 +861,7 @@ void Basin(FKit& K)
     FRandomStream Sand(73109);
     AresYard::Geology(K,Sand);
     AresYard::Apron(K,Sand);
+    AresYard::ServiceStreets(K);
     AresYard::Utilities(K);
     AresYard::Periphery(K,Sand);
     for(int I=0;I<4;++I) AresYard::Transfer(K,I*90.,I);

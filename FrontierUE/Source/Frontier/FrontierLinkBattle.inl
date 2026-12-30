@@ -252,7 +252,13 @@ void FFrontierLink::Engage(AFrontierPilot& P,float Dt)
     {
         auto& S=Seats[I]; auto& R=World.Rows[I];
         if(S.Departed) continue;
-        if(Now-S.Last>30.) { R.Online=0; S.Departed=true; continue; }
+        if(Now-S.Last>30.)
+        {
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+            if(LocalRoster && !LocalRoster->Depart(I,R.Lives)) { Fail(TEXT("C13 timeout not recorded")); return; }
+#endif
+            R.Online=0; S.Departed=true; continue;
+        }
         // A silent pilot stops receiving input but remains vulnerable during the grace period.
         const auto& K=P.BaseClasses[R.Role];
         if(R.HP<=0 && R.Lives && R.Online && Now>=S.Respawn)

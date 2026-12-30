@@ -395,6 +395,8 @@ bool UFrontierCareer::PrepareStash()
             Encounters.AddZeroed(16);
         }
     }
+    const bool bWarehouseOrder=WorkSite==1;
+    if (!PrepareBase()) return false;
     // SaveGameToMemory can omit fields identical to the class defaults. In a
     // pre-v4 file without a Version tag, UE supplies today's version instead.
     // Only the old empty shape can represent a v1 career without inventory.
@@ -445,6 +447,13 @@ bool UFrontierCareer::PrepareStash()
     if (bAddStarter) GrantBreacherStarter();
     PrepareCampaign();
     Version=CurrentVersion;
+    // Completing a warehouse offline frees slots just like a live Store.
+    // Check the source before moving any waiting deliveries onto the shelves.
+    if (bWarehouseOrder && WorkSite==INDEX_NONE)
+    {
+        if (!ValidStash()) return false;
+        FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),[](int32){});
+    }
     return true;
 }
 
@@ -647,7 +656,7 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
         Draft->Encounters=Parsed.Encounters;
         Draft->Encounters.AddZeroed(16);
     }
-    if (!Draft->RestoreBase(Body)) return false;
+    if (!Draft->RestoreBase(Body) || !Draft->PrepareBase()) return false;
     for (int32 I=0; I<Parsed.Classes.Num(); ++I)
     {
         auto& T = Draft->Tracks[I];
@@ -706,6 +715,9 @@ bool UFrontierCareer::ImportUnity(const FString& Body, FrontierUnity::FSnapshot*
     Builds = MoveTemp(Draft->Builds);
     Encounters=MoveTemp(Draft->Encounters);
     SiteLevels=MoveTemp(Draft->SiteLevels);
+    SiteEpoch=Draft->SiteEpoch;
+    WorkSite=Draft->WorkSite;
+    WorkDueUtc=Draft->WorkDueUtc;
     Studies=MoveTemp(Draft->Studies);
     RaidWins=Draft->RaidWins;
     UnitySnapshot = MoveTemp(Draft->UnitySnapshot);

@@ -355,6 +355,9 @@ private:
     TArray<FFrontierCreature> PerfCrowd;
     float PerfTime=0;
     int32 PerfKits=0;
+    float BossVisibleTime=0;
+    TArray<float> SweepTimes;
+    double SweepTick=0;
     bool bTestRetried=false;
     TSharedPtr<struct FFrontierRoute> TestRoute;
     void DriveRoute(FFrontierIntent& Input);

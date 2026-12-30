@@ -66,6 +66,20 @@ test('The three Unity raid lanes, waves, abilities and reward progression', opti
     }
 });
 
+test('New and imported careers record the reconstruction epoch and the UTC order', () => {
+    const header=read('Career.h'), stash=read('Stash.cpp'), base=read('Base.cpp');
+    for (const field of ['SiteEpoch','WorkSite','WorkDueUtc']) {
+        assert.match(header,new RegExp('UPROPERTY\\(SaveGame\\)[^;]+\\b'+field+'\\b'));
+        assert.match(stash,new RegExp(field+'\\s*=\\s*Draft->'+field));
+    }
+    assert.match(stash,/!Draft->RestoreBase\(Body\) \|\| !Draft->PrepareBase\(\)/);
+    assert.match(base,/if \(!SiteEpoch\)[^}]*SiteLevels\.Init\(0,6\)[^}]*SiteEpoch=1/s);
+    assert.match(base,/FrontierBase::Build\(State,Site,Expected,FDateTime::UtcNow\(\)\.ToUnixTimestamp\(\)\)/);
+    assert.match(read('Deck.cpp'),/Career->AdvanceConstruction\(\)/);
+    assert.match(read('AresView.inl'),/Colony\.Duration-Colony\.Remaining/);
+    assert.match(read('DeckProbe.cpp'),/FRONTIER_ARES PASS upgrades=120 .*clock=1/);
+});
+
 test('Settlement persistence, raid clock, combat effects and deck actions are connected', () => {
     const header = read('Career.h');
     for (const field of ['SiteLevels','Studies','RaidWins']) {

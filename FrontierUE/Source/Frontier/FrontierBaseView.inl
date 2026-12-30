@@ -45,7 +45,8 @@
         {
             const bool bRunning=!Assault.Done();
             const bool bClaim=Assault.Won() && !Assault.Paid;
-            const bool bAccess=Colony.Levels[0]>=5 && Colony.Levels[5]>0;
+            const bool bWorks=Colony.Site==0 || Colony.Site==5;
+            const bool bAccess=Colony.Levels[0]>=5 && Colony.Levels[5]>0 && !bWorks;
             const bool bStarted=Assault.Number!=0;
             const auto WallStats=bStarted?Assault.Stats:FrontierBase::Fort(Colony.Levels[0],Colony.Levels[5]);
             const int32 Remaining=bStarted?Assault.Health:WallStats.Health;
@@ -109,7 +110,8 @@
                 70+7*LockHQ+5*LockedWall,3+LockedWall/4,*L(TEXT("złomu"),TEXT("scrap")),1+LockedWall/6,
                 *L(TEXT("stopów"),TEXT("alloys")),int32(LockedWall>=10),*L(TEXT("obwodów"),TEXT("circuits")));
             Text(bAccess?Reward:TEXT("—"),958,520,422,16,White);
-            const FString Hint=!bBaseEditable?ReadOnly:D.BaseStatus<0?CommitError:!bAccess?
+            const FString Hint=!bBaseEditable?ReadOnly:D.BaseStatus<0?CommitError:
+                bWorks?L(TEXT("Trwa odbudowa centrali lub murów"),TEXT("Command or wall construction in progress")):!bAccess?
                 L(TEXT("Wymaga centrali 5 i fortyfikacji 1"),TEXT("Requires command 5 and fortifications 1")):
                 bClaim?L(TEXT("Odbierz przed wyjściem z menu"),TEXT("Claim before leaving the menu")):
                 Assault.Paid?L(TEXT("Nagroda odebrana"),TEXT("Reward collected")):
@@ -134,6 +136,7 @@
         const int32 Site=D.BaseSite, ResearchRole=D.BaseRole, NodeId=D.BaseSlot;
         const int32 BuildMask=Career.ForRole(ResearchRole).Talents;
         const int32 Studied=Colony.Research[ResearchRole];
+        const int32 ActiveStudies=Colony.Sanitize(Studied);
         const int32 Before=bStudy?FrontierBase::Rank(Studied,NodeId):Colony.Levels[Site];
         const auto Bill=bStudy?FrontierBase::Laboratory(Colony,ResearchRole,NodeId,BuildMask):FrontierBase::Construction(Colony,Site);
         const bool bCapped=Bill.Gate==EGate::Maximum;
@@ -210,7 +213,7 @@
             const auto Node=FrontierBase::Plans[ResearchRole][NodeId];
             const int32 StatCode=static_cast<int32>(Node.Stat);
             const int32 Trained=FrontierBase::Rank(BuildMask,NodeId);
-            const int32 Effective=FMath::Min(Trained,Before);
+            const int32 Effective=FMath::Min(Trained,FrontierBase::Rank(ActiveStudies,NodeId));
             const int32 Amount=FrontierBase::Step(Node.Stat);
             const auto BoostText=[&](int32 Count)->FString
             {
@@ -226,7 +229,7 @@
             {
                 const int32 StudiedHere=FrontierBase::Rank(Studied,N);
                 const int32 LearnedHere=FrontierBase::Rank(BuildMask,N);
-                const int32 Applied=FMath::Min(StudiedHere,LearnedHere);
+                const int32 Applied=FMath::Min(FrontierBase::Rank(ActiveStudies,N),LearnedHere);
                 const float Left=399+(N%3)*169, Top=256+(N/3)*129;
                 const auto Tint=N<3?Aqua:Gold;
                 if (N%3) Box(Left-13,Top+53,13,3,Tint);
@@ -241,9 +244,12 @@
             BaseValue(L(TEXT("Dyscyplina"),TEXT("Field")),Effects[StatCode],547);
             BaseValue(L(TEXT("Premia z badań"),TEXT("Research bonus")),BoostText(Effective*Amount),584);
             BaseValue(L(TEXT("Za każdą rangę"),TEXT("Per rank")),BoostText(Amount),621);
-            Text(Trained<Before?L(TEXT("Podnieś talent, aby przywrócić pełną premię."),TEXT("Train this talent to restore its full bonus.")):
+            Text(FrontierBase::Rank(ActiveStudies,NodeId)<Before?
+                FString::Printf(TEXT("%s %d%s"),EN?TEXT("Restore lab to lv"):TEXT("Odbuduj laboratorium do poz."),
+                    FrontierBase::MinimumLab(NodeId,Before),EN?TEXT(" to reactivate this research."):TEXT(", aby odzyskać premię.")):
+                Trained<Before?L(TEXT("Podnieś talent, aby przywrócić pełną premię."),TEXT("Train this talent to restore its full bonus.")):
                 L(TEXT("Każdy rząd rozwijaj od lewej do prawej."),TEXT("Progress from left to right in either row.")),
-                402,663,490,14,Trained<Before?Signal:Ice,0,false);
+                402,663,490,14,Effective<Before?Signal:Ice,0,false);
         }
         Text(InvoiceTitle,956,216,284,21,White);
         Text(bCapped?TEXT("MAX"):FString::Printf(TEXT("%s %d → %d"),*L(TEXT("POZ."),TEXT("LV")),Before,Before+1),1247,216,131,15,Gold,1);

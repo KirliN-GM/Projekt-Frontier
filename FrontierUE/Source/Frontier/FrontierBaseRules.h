@@ -15,13 +15,26 @@ constexpr int Capacity(int Warehouse)
 constexpr int Rank(int Mask,int Slot) { return (Mask>>(2*Slot))&3; }
 constexpr int MinimumLab(int Slot,int Target) { return (Slot%3==0?1:Slot%3==1?4:8)+6*(Target-1); }
 constexpr int StudyPrice(int Slot,int Target) { return 3+3*(Slot%3)+4*Target*Target; }
+// Duration to go from Current to Current+1. Sites still at zero are ruins.
+constexpr int WorkSeconds(int Index,int Current) { return 15+5*Index+10*Current+5*Current*Current; }
+constexpr long long LastUtc=253402300799LL; // FDateTime, 9999-12-31T23:59:59Z
 
 struct FState
 {
-    int Levels[6]={1,0,0,0,0,0};
+    int Levels[6]={};
     int Research[6]={};
     int Stock[6]={};
     int Credits=0, Wins=0;
+    // One prepaid site. Persist Site and DueUtc, derive the visual clock on read.
+    int Site=-1, Remaining=0, Duration=0;
+    long long DueUtc=0;
+    constexpr void ReadClock(long long Now)
+    {
+        Remaining=Duration=0;
+        if (Site<0 || Site>=6 || Levels[Site]<0 || Levels[Site]>=20 || Now<=0 || DueUtc<=0 || DueUtc>LastUtc) return;
+        Duration=WorkSeconds(Site,Levels[Site]);
+        Remaining=DueUtc<=Now?0:DueUtc-Now>=Duration?Duration:int(DueUtc-Now);
+    }
 
     constexpr long long Total() const
     {
@@ -29,14 +42,16 @@ struct FState
         for (int Quantity:Stock) Sum+=Quantity;
         return Sum;
     }
-    constexpr int Sanitize(int Mask) const
+    // Discovered ranks survive the loss of the lab. While it is damaged,
+    // only the ranks supported by its current level provide combat bonuses.
+    constexpr int Sanitize(int Mask,int LabLevel=-1) const
     {
         if (Mask<0 || Mask>4095) return 0;
         int Result=0;
         for (int Slot=0;Slot<6;++Slot)
         {
             int Count=Rank(Mask,Slot);
-            while (Count>0 && MinimumLab(Slot,Count)>Levels[4]) --Count;
+            while (Count>0 && MinimumLab(Slot,Count)>(LabLevel<0?Levels[4]:LabLevel)) --Count;
             if (Slot%3 && Rank(Result,Slot-1)<2) Count=Lower(Count,Rank(Result,Slot-1));
             Result|=Count<<(Slot*2);
         }
@@ -44,18 +59,24 @@ struct FState
     }
     constexpr bool Valid() const
     {
-        if (Credits<0 || Wins<0 || Levels[0]<1 || Levels[0]>20) return false;
+        if (Credits<0 || Wins<0 || Levels[0]<0 || Levels[0]>20) return false;
         for (int I=0;I<6;++I)
             if (Stock[I]<0 || Levels[I]<0 || Levels[I]>Levels[0]) return false;
-        for (int Mask:Research) if (Mask!=Sanitize(Mask)) return false;
+        for (int Mask:Research) if (Mask!=Sanitize(Mask,20)) return false;
+        if (Site==-1) return !DueUtc && !Remaining && !Duration;
+        if (Site<0 || Site>=6 || Levels[Site]>=20 || DueUtc<=0 || DueUtc>LastUtc ||
+            Duration!=WorkSeconds(Site,Levels[Site]) || Remaining<0 || Remaining>Duration) return false;
+        if (Site && Levels[0]<Higher(Site,Levels[Site]+1)) return false;
+        const int Last=Site?Site-1:Lower(5,Levels[0]);
+        for (int I=1;I<=Last;++I) if (!Levels[I]) return false;
         return true;
     }
 };
 
-enum class EGate { Ready, Invalid, Maximum, Missing, Funds, Lab, Training, Previous, Materials };
+enum class EGate { Ready, Invalid, Maximum, Missing, Funds, Lab, Training, Previous, Materials, Busy };
 struct FBill
 {
-    int Needed=-1, Minimum=0;
+    int Needed=-1, Minimum=0, Seconds=0;
     int Units[6]={}, Total=0, Credits=0;
     EGate Gate=EGate::Invalid;
 };
@@ -69,6 +90,9 @@ constexpr FBill Construction(const FState& State,int Site)
     const int Square=Current*Current;
     Bill.Total=Cost[Site]+4*Current+(Site==0?Square:(Square+1)/2);
     Bill.Credits=8*Cost[Site]+Current*(50+9*Current);
+    // No starting money or warehouse is required to begin the recovery.
+    if (!Site && !Current) Bill.Credits=Bill.Total=0;
+    Bill.Seconds=WorkSeconds(Site,Current);
     if (Next>=4)  Bill.Units[1]=Bill.Total*24/100;
     if (Next>=7)  Bill.Units[2]=Bill.Total*9/100;
     if (Next>=11) Bill.Units[3]=Bill.Total*35/1000;
@@ -76,6 +100,7 @@ constexpr FBill Construction(const FState& State,int Site)
     if (Next>=18) Bill.Units[5]=1;
     Bill.Units[0]=Bill.Total;
     for (int I=1;I<6;++I) Bill.Units[0]-=Bill.Units[I];
+    if (State.Site>=0) { Bill.Gate=EGate::Busy; return Bill; }
     Bill.Gate=EGate::Missing;
     const int Last=Site==0?Lower(5,HQ):Site-1;
     for (int I=1;I<=Last;++I)
@@ -93,13 +118,25 @@ constexpr FBill Construction(const FState& State,int Site)
     return Bill;
 }
 
-constexpr bool Build(FState& State,int Site,int Expected)
+constexpr bool Build(FState& State,int Site,int Expected,long long Now)
 {
     const FBill Bill=Construction(State,Site);
-    if (Bill.Gate!=EGate::Ready || State.Levels[Site]!=Expected) return false;
+    if (Bill.Gate!=EGate::Ready || State.Levels[Site]!=Expected || Now<=0 || Now>LastUtc-Bill.Seconds) return false;
     State.Credits-=Bill.Credits;
     for (int I=0;I<6;++I) State.Stock[I]-=Bill.Units[I];
-    ++State.Levels[Site];
+    State.Site=Site;
+    State.DueUtc=Now+Bill.Seconds;
+    State.ReadClock(Now);
+    return true;
+}
+
+constexpr bool Complete(FState& State,long long Now)
+{
+    if (State.Site<0 || Now<State.DueUtc || Now>LastUtc || !State.Valid()) return false;
+    ++State.Levels[State.Site];
+    State.Site=-1;
+    State.DueUtc=0;
+    State.ReadClock(Now);
     return true;
 }
 
@@ -152,7 +189,9 @@ constexpr int Bonus(int Role,int Slot,int Mask,const FState& State)
 {
     const auto Node=Plans[Role][Slot];
     const int Trained=Rank(Mask,Slot);
-    return Trained*Node.Step+Lower(Trained,Rank(State.Research[Role],Slot))*Step(Node.Stat);
+    int Active=Lower(Trained,Rank(State.Research[Role],Slot));
+    while (Active && MinimumLab(Slot,Active)>State.Levels[4]) --Active;
+    return Trained*Node.Step+Active*Step(Node.Stat);
 }
 constexpr float Rush(int Mask,const FState& State) { return 1.f+.01f*Bonus(4,2,Mask,State); }
 // Apply after choosing the primary, reserve, or previewed gun. Its stats
@@ -241,7 +280,7 @@ struct FRaid
     int Circuits() const { return int(Walls>=10); }
     bool Start(const FState& State)
     {
-        if (!State.Valid() || State.Levels[0]<5 || State.Levels[5]<1 || State.Wins==INT_MAX ||
+        if (!State.Valid() || State.Site==0 || State.Site==5 || State.Levels[0]<5 || State.Levels[5]<1 || State.Wins==INT_MAX ||
             !Done() || (Won() && !Paid)) return false;
         *this=FRaid{};
         HQ=State.Levels[0];

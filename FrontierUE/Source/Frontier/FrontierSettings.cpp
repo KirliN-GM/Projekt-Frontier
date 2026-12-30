@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierCareer.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCallsign.h"
 #include "FrontierPlaylist.h"
@@ -289,7 +290,12 @@ void AFrontierPilot::MixMusic(int32 Step)
 
 void AFrontierPilot::EndPlay(const EEndPlayReason::Type Reason)
 {
+    // Removes this pilot's weak background callbacks. A successful prior
+    // flush already cleared the dirty flag and won't save a second time.
     BindSpeechLifecycle(false);
+    if (Reason!=EEndPlayReason::Quit && IsInGameThread() && !IsEngineExitRequested() && !IsGarbageCollecting() &&
+        ::IsValid(Shared.Get()) && ::IsValid(Career.Get()) && !Career->IsTransientCareer() && CanRecordCareer())
+        bCareerWriteError|=!Career->FlushLog();
     Link.Reset();
     SetMenuBackdropHidden(false);
     CloseAccountEditor();

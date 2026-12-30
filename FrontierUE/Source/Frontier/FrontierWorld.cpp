@@ -4,6 +4,8 @@
 #include "FrontierCareer.h"
 #include "FrontierWorldRules.h"
 #include "FrontierHabitatView.h"
+#include "FrontierRuinsFX.h"
+#include "Camera/CameraComponent.h"
 #include "FrontierTraversal.h"
 #include "FrontierGame.h"
 #include "FrontierGlyphs.h"
@@ -266,6 +268,7 @@ namespace FrontierWeather
 struct FFrontierEnvironment
 {
     FrontierImpact::FPool Impacts;
+    FFrontierRuinFire Fires;
     FrontierCombatFX::FIndicators Incoming;
     FrontierCombatFX::FContact Marker;
     FrontierWeather::FClock Clock;
@@ -497,6 +500,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         }
     }
     if(!W.Metal)return;
+    S.Fires.Create(*Site,S.Map);
     for(TActorIterator<AActor> It(World);It;++It)
     {
         if(auto* Sun=It->FindComponentByClass<UDirectionalLightComponent>())
@@ -701,6 +705,7 @@ void FFrontierWorld::LinkFX(AFrontierPilot& P,float Seconds)
     // The local view consumes server events without advancing any solo hazards.
     if(!State || !P.HasMissionView() || !P.View) return;
     State->FadeBurst(Seconds);
+    State->Fires.Update(P.View->GetComponentLocation(),Seconds,State->LinkQuality);
     auto& Pool=State->Impacts;
     if(!Pool.Ready()) return;
     if(P.Preferences) State->LinkQuality=P.Preferences->Quality;
@@ -1215,6 +1220,7 @@ void FFrontierWorld::AdvanceEffects(AFrontierPilot& P,float Seconds,int32 Before
         else Say(En?TEXT("Bounty expired"):TEXT("Upłynął czas zlecenia"));
     }
     S.Atmosphere(Here,P.Preferences->Quality);
+    if(P.View)S.Fires.Update(P.View->GetComponentLocation(),Seconds,P.Preferences->Quality);
     S.Impacts.Select(P.RoleIndex,P.Shared->Debrief.Shots);
     S.Impacts.Advance(Seconds,P.Preferences->Quality);
     S.Incoming.Advance(Seconds);

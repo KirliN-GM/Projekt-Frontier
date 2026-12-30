@@ -354,7 +354,15 @@ struct Career
             draw(false,30+bonus);
             if(m.id>=2) draw(true,8+(bonus*7+7)/15);
         }
-        if(!colony.Levels[1]) FrontierBase::Build(colony,1,0);
+        // Simulate waiting in the hangar between missions. No game clock or
+        // reward mutation beyond the actual HQ and warehouse transactions.
+        long long clockUtc=1800000000;
+        for(int site=0;site<=1;++site)
+        {
+            if(colony.Levels[site] || !FrontierBase::Build(colony,site,0,clockUtc)) continue;
+            clockUtc=colony.DueUtc;
+            CHECK(FrontierBase::Complete(colony,clockUtc));
+        }
         FrontierCargo::Settle(bag,int(bag.size()),shelf,colony.Stock,armorNext,FrontierBase::Capacity(colony.Levels[1]),[](int){});
     }
 };

@@ -1,15 +1,30 @@
 // Bake sunlight in colony space, so rotating the diorama never rotates its
-// shadows. These temporary depth buffers are discarded before the first frame.
+// shadows. Retain the static terrain and sparse district stamps only for the
+// lifetime of this studio. A level change replaces a single stamp in each view.
 // All units are metres, except the engine's procedural vertex buffers (cm).
+struct FShadowStamp
+{
+    struct FSample { int Index; float Z; };
+    TArray<FSample> Cells;
+    FIntRect Bounds{0,0,0,0};
+};
+struct FShadowCache
+{
+    TArray<float> Terrain[2];
+    FShadowStamp Sites[2][6];
+    TArray64<uint8> Floor;
+    int Size=0;
+};
 struct FColonyDepth
 {
-    static constexpr int Side=1024;
-    static constexpr double Step=Side/112.;
+    const int Side;
+    const double Step;
     TArray<float> Height;
     V Shift;
-    explicit FColonyDepth(V Offset):Shift(Offset)
+    FIntRect Bounds;
+    FColonyDepth(V Offset,int Size):Side(Size),Step(Size/112.),Shift(Offset)
     {
-        Height.Init(-128.f,Side*Side);
+        Bounds=FIntRect(Side,Side,0,0);
     }
     V Project(V P) const
     {
@@ -24,6 +39,11 @@ struct FColonyDepth
         const int X1=FMath::Min(Side-1,FMath::FloorToInt(FMath::Max3(A.X,B.X,C.X)));
         const int Y0=FMath::Max(0,FMath::CeilToInt(FMath::Min3(A.Y,B.Y,C.Y)));
         const int Y1=FMath::Min(Side-1,FMath::FloorToInt(FMath::Max3(A.Y,B.Y,C.Y)));
+        if(X0>X1 || Y0>Y1) return;
+        Bounds.Min.X=FMath::Min(Bounds.Min.X,X0);
+        Bounds.Min.Y=FMath::Min(Bounds.Min.Y,Y0);
+        Bounds.Max.X=FMath::Max(Bounds.Max.X,X1+1);
+        Bounds.Max.Y=FMath::Max(Bounds.Max.Y,Y1+1);
         const V DU(F.Y/Det,-E.Y/Det,0),DV(-F.X/Det,E.X/Det,0);
         for(int Y=Y0;Y<=Y1;++Y)
         {
@@ -35,6 +55,21 @@ struct FColonyDepth
                 Old=FMath::Max(Old,float(A.Z+Weights.X*E.Z+Weights.Y*F.Z));
             }
         }
+    }
+    // Reuse a single scratch raster. Clearing the extracted footprint avoids
+    // six full-sized layer allocations and preserves smaller overlapping casts.
+    void Extract(FShadowStamp& Out)
+    {
+        Out.Bounds=Bounds;
+        Out.Cells.Reset();
+        for(int Y=Bounds.Min.Y;Y<Bounds.Max.Y;++Y)
+        for(int I=Y*Side+Bounds.Min.X;I<Y*Side+Bounds.Max.X;++I)
+        {
+            if(Height[I]<=-128.f) continue;
+            Out.Cells.Add({I,Height[I]});
+            Height[I]=-128.f;
+        }
+        Bounds=FIntRect(Side,Side,0,0);
     }
     double Cover(V P,double Bias,int Radius) const
     {
@@ -52,16 +87,26 @@ struct FColonyDepth
 // receiver at that datum keeps narrow pipe and gantry shadows legible without
 // a screen-space filter or a highly subdivided apron. The depth test cuts it
 // off at tanks, walls and passing traffic.
-static bool FloorShadows(UProceduralMeshComponent& Sheet,const FColonyDepth& Light,const FColonyDepth& Sky)
+static bool FloorShadows(UProceduralMeshComponent& Sheet,const FColonyDepth& Light,const FColonyDepth& Sky,
+    TArray64<uint8>& Bytes,const FIntRect& Cast)
 {
-    const int Resolution=(FrontierMobile::Enabled() && FrontierStudioCapture::Quality()==0)?512:FColonyDepth::Side;
+    const int Resolution=Light.Side;
     constexpr double Radius=46.;
-    TArray64<uint8> Bytes;
-    Bytes.SetNumZeroed(Resolution*Resolution*4);
-    ParallelFor(Resolution/16,[&](int32 Stripe)
+    // The projected depth field spans 112 m while the floor spans 92 m.
+    // Include a guard for the largest AO tap and the floor height offset.
+    auto Texel=[&](int I)
     {
-        for(int Y=Stripe*16;Y<Stripe*16+16;++Y)
-        for(int X=0;X<Resolution;++X)
+        return FMath::Clamp(FMath::RoundToInt((I-Resolution*.5)*(56./Radius)+Resolution*.5),0,Resolution);
+    };
+    const int X0=Texel(Cast.Min.X-14),Y0=Texel(Cast.Min.Y-14);
+    const int X1=Texel(Cast.Max.X+14),Y1=Texel(Cast.Max.Y+14);
+    const bool First=Bytes.IsEmpty();
+    if(First) Bytes.SetNumZeroed(Resolution*Resolution*4);
+    auto Band=[&](int32 Stripe)
+    {
+        const int Last=FMath::Min(Y1,Y0+Stripe*16+16);
+        for(int Y=Y0+Stripe*16;Y<Last;++Y)
+        for(int X=X0;X<X1;++X)
         {
             const V P(((X+.5)/Resolution-.5)*2.*Radius,((Y+.5)/Resolution-.5)*2.*Radius,.14);
             const double R=P.SizeSquared2D();
@@ -73,7 +118,10 @@ static bool FloorShadows(UProceduralMeshComponent& Sheet,const FColonyDepth& Lig
             uint8* Pixel=Bytes.GetData()+4*(Y*Resolution+X);
             Pixel[0]=4;Pixel[1]=2;Pixel[2]=1;Pixel[3]=uint8(Opacity*255.);
         }
-    });
+    };
+    const int Stripes=(Y1-Y0+15)/16;
+    if(First) ParallelFor(Stripes,Band);
+    else for(int32 I=0;I<Stripes;++I) Band(I);
     auto* Texture=UTexture2D::CreateTransient(Resolution,Resolution,PF_B8G8R8A8,NAME_None,Bytes);
     if(!Texture) return false;
     Texture->SRGB=false;
@@ -81,7 +129,7 @@ static bool FloorShadows(UProceduralMeshComponent& Sheet,const FColonyDepth& Lig
     Texture->AddressX=TA_Clamp;
     Texture->AddressY=TA_Clamp;
     Texture->UpdateResource();
-    auto* Material=Cast<UMaterialInstanceDynamic>(Sheet.GetMaterial(0));
+    auto* Material=::Cast<UMaterialInstanceDynamic>(Sheet.GetMaterial(0));
     if(!Material)
     {
         Material=FrontierJetSurface::PlumeMaterial(&Sheet,Texture);
@@ -96,29 +144,72 @@ static bool FloorShadows(UProceduralMeshComponent& Sheet,const FColonyDepth& Lig
     return true;
 }
 
-static void LightColony(FKit (&Parts)[7],UProceduralMeshComponent& Sheet)
+static void LightColony(FKit (&Parts)[7],const bool (&Dirty)[7],FShadowCache& Cache,UProceduralMeshComponent& Sheet)
 {
     const V Sun(-.69,1.065,1.);
-    FColonyDepth Light(-Sun),Sky(V::ZeroVector);
-    for(int I=0;I<7;++I)
+    // Resolution changes with a new studio, never midway through a bake.
+    if(Dirty[6])
     {
-        const V Offset=I<5?Plot(I):V::ZeroVector;
-        for(int S=0;S<2;++S)
+        Cache.Size=FrontierMobile::Enabled()?512+128*FrontierStudioCapture::Quality():1024;
+        Cache.Floor.Reset();
+    }
+    const int Size=Cache.Size;
+    FColonyDepth Light(-Sun,Size),Sky(V::ZeroVector,Size);
+    FIntRect Regions[2];
+    auto Project=[&](int32 Pass)
+    {
+        auto& Field=Pass?Light:Sky;
+        auto& Terrain=Cache.Terrain[Pass];
+        auto& Region=Regions[Pass];
+        Region=Dirty[6]?FIntRect(0,0,Size,Size):FIntRect(Size,Size,0,0);
+        auto Include=[&](const FIntRect& Box)
         {
-            auto& L=Parts[I].S[S];
-            for(int J=0;J<L.Indices.Num();J+=3)
+            Region.Min.X=FMath::Min(Region.Min.X,Box.Min.X);
+            Region.Min.Y=FMath::Min(Region.Min.Y,Box.Min.Y);
+            Region.Max.X=FMath::Max(Region.Max.X,Box.Max.X);
+            Region.Max.Y=FMath::Max(Region.Max.Y,Box.Max.Y);
+        };
+        Field.Height.Init(-128.f,Size*Size);
+        for(int I=6;I>=0;--I)
+        {
+            if(!Dirty[I]) continue;
+            const V Offset=I<5?Plot(I):V::ZeroVector;
+            const auto Place=[&](V P){return Field.Project(Offset+P*.01);};
+            for(int S=0;S<2;++S)
             {
-                const V A=Offset+L.P[L.Indices[J]]*.01,B=Offset+L.P[L.Indices[J+1]]*.01,C=Offset+L.P[L.Indices[J+2]]*.01;
-                Light.Face(Light.Project(A),Light.Project(B),Light.Project(C));
-                Sky.Face(Sky.Project(A),Sky.Project(B),Sky.Project(C));
+                const auto& L=Parts[I].S[S];
+                for(int J=0;J<L.Indices.Num();J+=3)
+                    Field.Face(Place(L.P[L.Indices[J]]),Place(L.P[L.Indices[J+1]]),Place(L.P[L.Indices[J+2]]));
+            }
+            if(I==6)
+            {
+                Terrain=MoveTemp(Field.Height);
+                Field.Height.Init(-128.f,Size*Size);
+                Field.Bounds=FIntRect(Size,Size,0,0);
+            }
+            else
+            {
+                FShadowStamp& Stamp=Cache.Sites[Pass][I];
+                Include(Stamp.Bounds);
+                Field.Extract(Stamp);
+                Include(Stamp.Bounds);
             }
         }
-    }
-    const bool Receiver=FloorShadows(Sheet,Light,Sky);
+        Field.Height=Terrain;
+        for(const auto& Stamp:Cache.Sites[Pass])
+            for(const auto& Cell:Stamp.Cells)
+                Field.Height[Cell.Index]=FMath::Max(Field.Height[Cell.Index],Cell.Z);
+    };
+    if(Dirty[6]) ParallelFor(2,Project);
+    else { Project(0); Project(1); }
+    const FIntRect Cast(FMath::Min(Regions[0].Min.X,Regions[1].Min.X),FMath::Min(Regions[0].Min.Y,Regions[1].Min.Y),
+        FMath::Max(Regions[0].Max.X,Regions[1].Max.X),FMath::Max(Regions[0].Max.Y,Regions[1].Max.Y));
+    const bool Receiver=FloorShadows(Sheet,Light,Sky,Cache.Floor,Cast);
     const V Key=Sun.GetSafeNormal();
     // Disjoint streams. Finish before touching the first engine object.
-    ParallelFor(7,[&](int32 I)
+    auto Illuminate=[&](int32 I)
     {
+        if(!Dirty[I]) return;
         const V Offset=I<5?Plot(I):V::ZeroVector;
         for(int S=0;S<2;++S)
         {
@@ -157,5 +248,7 @@ static void LightColony(FKit (&Parts)[7],UProceduralMeshComponent& Sheet)
                 }
             }
         }
-    });
+    };
+    if(Dirty[6]) ParallelFor(7,Illuminate);
+    else for(int32 I=0;I<6;++I) Illuminate(I);
 }

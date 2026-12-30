@@ -3,7 +3,7 @@
             auto& District=*D.Ares;
             const float Margin=FMath::Clamp(X/S,0.f,340.f);
             D.BaseLeft=-Margin;
-            auto* Texture=District.Render(Pilot,Colony,Site,D.BaseYaw,D.BaseZoom,Margin);
+            auto* Texture=District.Render(Pilot,Colony,Site,D.BaseYaw,D.BaseZoom,Margin,S);
             constexpr float High=FAresView::Height,Roof=FAresView::Top;
             const float Span=FAresView::Width+Margin*2, RailX=Span-Margin;
             const FLinearColor Slate(.008f,.018f,.033f),Brass(1.f,.63f,.25f),Fog(.48f,.61f,.68f);
@@ -57,6 +57,13 @@
             }
             const FString ShortNames[]={SiteNames[0],SiteNames[1],SiteNames[2],L(TEXT("Radar"),TEXT("Radar")),
                 L(TEXT("Laboratorium"),TEXT("Laboratory")),L(TEXT("Mury"),TEXT("Walls"))};
+            const bool HasJob=Colony.Site>=0;
+            const bool Here=Colony.Site==Site;
+            const auto Timer=[](int32 Seconds)
+            {
+                return FString::Printf(TEXT("%02d:%02d"),Seconds/60,Seconds%60);
+            };
+            const FString Countdown=Timer(Colony.Remaining);
             for(int32 N=0;N<6;++N)
             {
                 const float Left=135+N*148;
@@ -67,9 +74,14 @@
                 Box(Left,668,142,44,Hot?Active:Selected?FLinearColor(.085f,.052f,.025f):Slate);
                 EdgeBox(Left,668,142,44,Selected?Brass:Edge);
                 Icon(SiteGlyphs[N],Left+16,690,19,Ink);
-                Text(ShortNames[N],Left+30,690,80,14,Ink);
+                Text(ShortNames[N],Left+30,690,Colony.Site==N?60:80,14,Ink);
                 const bool Can=FrontierBase::Construction(Colony,N).Gate==EGate::Ready;
-                if(!Level && !Can) Icon(I::Lock,Left+126,690,15,Fog);
+                if(Colony.Site==N)
+                {
+                    Text(Countdown,Left+93,690,46,13,Brass,1);
+                    BaseBar(Left,708,142,4,Colony.Duration-Colony.Remaining,Colony.Duration,Brass);
+                }
+                else if(!Level && !Can) Icon(I::Lock,Left+126,690,15,Fog);
                 else Text(Level?FString::Printf(TEXT("%02d"),Level):TEXT("+"),Left+115,690,21,14,Can?Gold:Ice,1);
             }
             const int32 After=FMath::Min(20,Before+1);
@@ -142,16 +154,29 @@
             if(bDeployLock) Reason=L(TEXT("Zakończ obronę i odbierz nagrodę"),TEXT("Finish the raid and claim the reward"));
             if(!bBaseEditable) Reason=ReadOnly;
             if(D.BaseStatus<0) Reason=CommitError;
-            if(District.IsBuilding()) Reason=L(TEXT("Montaż w toku"),TEXT("Assembly in progress"));
+            if(HasJob && bBaseEditable)
+                Reason=Colony.Remaining?ShortNames[Colony.Site]+TEXT("   ·   ")+Countdown:
+                    L(TEXT("Oczekiwanie na zapis"),TEXT("Waiting for save"));
             else if(D.BaseStatus>0 && Reason.IsEmpty()) Reason=L(TEXT("Zapisano"),TEXT("Saved"));
-            const bool Ready=bBaseEditable && !bDeployLock && !District.IsBuilding() && Bill.Gate==EGate::Ready;
-            const FString Label=District.IsBuilding()?L(TEXT("MONTAŻ"),TEXT("ASSEMBLING")):bCapped?TEXT("MAX"):
-                Before?L(TEXT("ROZBUDUJ"),TEXT("UPGRADE")):L(TEXT("WYBUDUJ"),TEXT("BUILD"));
-            const FString CostHeader=L(TEXT("KOSZT   /   ZAPAS"),TEXT("COST   /   STOCK"));
+            const bool Ready=bBaseEditable && !bDeployLock && !HasJob && Bill.Gate==EGate::Ready;
+            const FString Label=Here?L(TEXT("W BUDOWIE"),TEXT("IN PROGRESS")):bCapped?TEXT("MAX"):
+                HasJob?L(TEXT("EKIPA ZAJĘTA"),TEXT("CREW BUSY")):
+                (Before>=2?L(TEXT("ROZBUDUJ"),TEXT("UPGRADE")):L(TEXT("ODBUDUJ"),TEXT("RESTORE")))+TEXT("   ·   ")+Timer(Bill.Seconds);
+            const FString CostHeader=Here?L(TEXT("OPŁACONO"),TEXT("PAID")):L(TEXT("KOSZT   /   ZAPAS"),TEXT("COST   /   STOCK"));
             const FString LimitText=L(TEXT("Maksymalny poziom"),TEXT("Maximum level reached"));
             auto Costs=[&](float Left,float Y0,float Wide,float Row)
             {
                 if(bCapped) Text(LimitText,Left,Y0+Row*2,Wide,16,Aqua,.5f);
+                if(Here)
+                {
+                    Text(L(TEXT("Pozostały czas"),TEXT("Remaining time")),Left,Y0+Row,Wide,15,Ice,.5f);
+                    Text(Countdown,Left,Y0+Row*2.35f,Wide,24,Brass,.5f);
+                    BaseBar(Left,Y0+Row*3.4f,Wide,5,Colony.Duration-Colony.Remaining,Colony.Duration,Brass);
+                    Text(L(TEXT("Prace trwają również poza grą."),TEXT("Work continues while offline.")),Left,Y0+Row*4.6f,Wide,14,Ice,.5f);
+                    return;
+                }
+                if(!bCapped && !Bill.Credits && !Bill.Total)
+                    Text(L(TEXT("Pomoc kolonii   ·   Bez opłat"),TEXT("Colony relief   ·   Free")),Left,Y0+Row*2,Wide,15,Aqua,.5f);
                 for(int32 N=6,LineNo=0;N>=0;--N)
                 {
                     const int32 Price=N==6?Bill.Credits:Bill.Units[N], Have=N==6?Colony.Credits:Colony.Stock[N];
@@ -191,7 +216,7 @@
             Service(Rail,320,Wide);
             if(!bCapped)
             {
-                Text(L(TEXT("BUDOWA"),TEXT("UPGRADE")),Rail,392,103,13,Ice);
+                Text(Here?L(TEXT("BUDOWA"),TEXT("BUILDING")):Timer(Bill.Seconds),Rail,392,103,13,Ice);
                 Text(CostHeader,Rail+110,392,Wide-110,13,Ice,1);
             }
             else Text(L(TEXT("STAN KOLONII"),TEXT("COLONY STATUS")),Rail,392,Wide,13,Ice);
@@ -237,6 +262,7 @@
                     Text(Values[N],405,349+N*64,292,19,White);
                 }
                 Text(bCapped?L(TEXT("ROZBUDOWA"),TEXT("CONSTRUCTION")):CostHeader,743,323,292,15,Ice,1);
+                if(!bCapped && !Here) Text(Timer(Bill.Seconds),743,323,96,15,Brass);
                 Costs(743,354,292,23);
                 Box(405,517,630,1,Edge);
                 Status(405,543,630);

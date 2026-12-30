@@ -1,4 +1,5 @@
 #include "FrontierLink.h"
+#include "FrontierC13Roster.h"
 #include "FrontierFlight.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Crc.h"
@@ -245,10 +246,28 @@ bool FFrontierLink::Boot(AFrontierPilot& P)
             PC->SetInputMode(Mode);
         }
     }
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDirectoryMission")))
+    {
+        if(!L.Probe || !L.Expedition || !L.CombatProbe || L.LastMap!=L.World.Map ||
+            (L.Authority && !L.Headless) || URL.HasOption(TEXT("Restore=")))
+        { L.Fail(TEXT("Invalid C13 mission configuration")); return true; }
+        if(L.Headless)
+        {
+            L.LocalRoster=MakeShared<FFrontierC13Roster>();
+            if(!L.LocalRoster->Load(L.World.Map,Count,L.World.Run))
+            { L.Fail(TEXT("Directory roster mismatch")); return true; }
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_C13 HANDOFF map=%d seats=%d replayBlocked=1"),L.World.Map,Count);
+        }
+        else if(!FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_SERVER_KEY")).IsEmpty() ||
+                !FFrontierC13Roster::ReadTicket(FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_TICKET")),L.Proof))
+        { L.Fail(TEXT("Invalid individual C13 credentials")); return true; }
+    }
+#endif
     if(L.Authority)
     {
         if(L.IsDuel() && !L.DuelSpawns(P)) { L.Fail(TEXT("No valid duel positions")); return true; }
-        L.World.Run=FGuid::NewGuid();
+        if(!L.World.Run.IsValid()) L.World.Run=FGuid::NewGuid();
         if(L.Expedition && FString(URL.GetOption(TEXT("Restore="),TEXT("0")))==TEXT("1") && !L.Persist(P,true))
         { L.Fail(TEXT("Invalid campaign checkpoint")); return true; }
         if(!L.Headless) L.Register(P,P.Career->OwnerId(),P.RoleIndex,nullptr);
@@ -336,6 +355,22 @@ void FFrontierLink::Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSh
         if(From) { FPacket Denied; Denied.Op=Busy; Send(Denied,*From); }
         return;
     }
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+    if(LocalRoster)
+    {
+        const int32 Slot=LocalRoster->Resolve(PreviousKey,Role);
+        if(Slot==INDEX_NONE || Slot<World.Joined)
+        {
+            if(From) { FPacket Denied; Denied.Op=Busy; Send(Denied,*From); }
+            return;
+        }
+        // The host and the advertised order are authoritative. Later hellos
+        // retry automatically if their seat's predecessor has not arrived yet.
+        if(Slot!=World.Joined) return;
+        LocalRoster->Members[Slot].Ticket.Invalidate();
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_C13 ADMIT seat=%d role=%d"),Slot,Role);
+    }
+#endif
     const int32 I=World.Joined++;
     auto& S=Seats[I];
     S.Owner=Owner; S.Key=FGuid::NewGuid(); S.Address=From; S.Last=Now;
@@ -406,6 +441,9 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
             Fail(TEXT("Room closed before start")); return;
         }
         if(S.Departed) return;
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        if(LocalRoster && !LocalRoster->Depart(I,R.Lives)) { Fail(TEXT("C13 departure not recorded")); return; }
+#endif
         R.Online=0; S.Departed=true;
         if(Expedition)
         {
@@ -660,6 +698,19 @@ void FFrontierLink::End(AFrontierPilot& P,int32 WinningTeam)
         Complete&=S.Published;
     }
     if(!Complete) { Fail(TEXT("Could not save result")); return; }
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+    if(LocalRoster)
+    {
+        uint32 Eligible=0;
+        for(int32 I=0;I<World.Joined;++I)
+        {
+            const auto& R=World.Rows[I];
+            if(R.Team==WinningTeam && (!Seats[I].Departed || R.Lives==0)) Eligible|=1u<<I;
+        }
+        if(World.Joined!=World.Count || !LocalRoster->Complete(Eligible,WinningTeam==0))
+        { Fail(TEXT("Directory settlement mismatch")); return; }
+    }
+#endif
     World.Winner=WinningTeam;
     Finish=Now;
     if(Expedition) { SetPhase(Summary); if(!Persist(P,false)) Fail(TEXT("Could not save final state")); }
@@ -878,6 +929,11 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK WATCH own=%d target=%d team=%d"),Self,Watched,R.Team);
         }
         Watching=true;
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        if(Probe && Expedition && !Authority && Self==World.Count-1 && Watched!=INDEX_NONE &&
+           (World.Count==2 || Switches>=1) && FParse::Param(FCommandLine::Get(),TEXT("FrontierC13Observer")))
+        { Return(P,false); return; }
+#endif
         if(Probe && !CombatProbe && !Authority && Self==0 && Now-Start>=4.65 && (World.Count==2 || Switches>=(World.Count==10?4:2)))
         { Return(P,false); return; }
     }
@@ -1004,6 +1060,18 @@ void FFrontierLink::ContinueTest(AFrontierPilot& P)
         { Fail(TEXT("Deferred claim not granted once")); return; }
         WaitingForTeam=false;
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK GRANTED once"));
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        if(Expedition && FParse::Param(FCommandLine::Get(),TEXT("FrontierC13Observer")))
+        {
+            if(!Watching || P.Preferences->CoopBlockedUntil>FDateTime::UtcNow().ToUnixTimestamp() ||
+               !P.Career->MapReward(View.Map,false) || FrontierDeferred::Pending(Claim))
+            { Fail(TEXT("C13 pending observer reward invalid")); return; }
+            Printed=true;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_C13 OBSERVER seat=%d switches=%d granted=1 penalty=0"),Self,Switches);
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+#endif
         Report(P);
     }
     if(!TravelAt || Now<TravelAt) return;

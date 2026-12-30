@@ -9,6 +9,7 @@
 #include "FrontierArsenal.h"
 #include "FrontierInspection.h"
 #include "FrontierAres.h"
+#include "Misc/DateTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "FrontierMenuSave.h"
@@ -27,7 +28,25 @@ void AFrontierPilot::InspectDeck()
     using A = FrontierDeck::EAction;
     using P = FrontierDeck::EPage;
     if (MenuFrame < 0 || MenuFrame >= 307) return;
-    if(MenuHold>0){--MenuHold;return;}
+    if(MenuHold>0)
+    {
+        if((MenuFrame==11 || MenuFrame==24 || MenuFrame==86) &&
+            FParse::Param(FCommandLine::Get(),TEXT("FrontierBasePerf12")))
+        {
+            const double Now=FPlatformTime::Seconds();
+            if(MenuHold<=100)SweepTimes.Add(float((Now-SweepTick)*1000.));
+            SweepTick=Now;
+            if(MenuHold==1 && SweepTimes.Num()==100)
+            {
+                SweepTimes.Sort();
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_BASEPERF phase=%d n=100 p95=%.3f p99=%.3f max=%.3f"),
+                    MenuFrame,SweepTimes[94],SweepTimes[98],SweepTimes[99]);
+                SweepTimes.Reset();
+            }
+        }
+        --MenuHold;
+        return;
+    }
     ++MenuFrame;
     if(MenuFrame==24 || MenuFrame==56 || MenuFrame==58 || MenuFrame==60 || MenuFrame==62 || MenuFrame==68)MenuHold=6;
     auto Check = [&](bool bOk, const TCHAR* Reason)
@@ -254,7 +273,17 @@ void AFrontierPilot::InspectDeck()
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierAresQA")))
     {
+        if((MenuFrame==11 || MenuFrame==24 || MenuFrame==86) &&
+           FParse::Param(FCommandLine::Get(),TEXT("FrontierBasePerf12"))) MenuHold=132;
         if(!Check(Career && Career->IsTransientCareer(),TEXT("isolated Ares profile"))) return;
+        // Move only the disposable order's deadline. No device clock changes,
+        // special billing path or wall-clock sleeps in the visual probe.
+        auto FinishOrder=[&]()
+        {
+            if(Career->WorkSite<0) return false;
+            Career->WorkDueUtc=FDateTime::UtcNow().ToUnixTimestamp()-1;
+            return Career->AdvanceConstruction() && !Career->AdvanceConstruction();
+        };
         if(MenuFrame==4)
         {
             Preferences->bEnglish=FParse::Param(FCommandLine::Get(),TEXT("FrontierAresEN"));
@@ -264,14 +293,15 @@ void AFrontierPilot::InspectDeck()
         }
         if(MenuFrame==11)
         {
-            if(!Check(Deck.Ares && Deck.Ares->Frames>=2 && !Deck.bSiteOpen && Deck.BaseSite==1 &&
-                !Career->DevelopBase(2,0),TEXT("first plot"))) return;
+            if(!Check(Deck.Ares && Deck.Ares->Frames>=2 && !Deck.bSiteOpen && Deck.BaseSite==0 &&
+                Career->GetColony().Levels[0]==0 && !Career->DevelopBase(1,0) &&
+                !Career->DevelopBase(2,0),TEXT("ruins before reconstruction"))) return;
             Shot(P::Base,TEXT("foundation"));
         }
-        if(MenuFrame==12) Click(A::BaseSite,1);
+        if(MenuFrame==12) Click(A::BaseSite,0);
         if(MenuFrame==14)
         {
-            if(!Check(Deck.bSiteOpen && Deck.BaseSite==1,TEXT("warehouse construction dialog"))) return;
+            if(!Check(Deck.bSiteOpen && Deck.BaseSite==0,TEXT("command reconstruction dialog"))) return;
             // Neither a tap on the backdrop nor a stale command may orbit
             // behind the dialog, even before the next layout is generated.
             const float YawBefore=Deck.BaseYaw, ZoomBefore=Deck.BaseZoom;
@@ -279,16 +309,51 @@ void AFrontierPilot::InspectDeck()
             DeckAction(A::BaseCamera,2);
             if(!Check(Deck.bSiteOpen && Deck.BaseYaw==YawBefore && Deck.BaseZoom==ZoomBefore,
                 TEXT("modal camera isolation"))) return;
-            Shot(P::Base,TEXT("warehouse-dialog"));
+            Shot(P::Base,TEXT("command-dialog"));
         }
         if(MenuFrame==16) Click(A::Develop,0);
         if(MenuFrame==18)
         {
             const auto Cost=Career->GetColony();
-            if(!Check(Deck.Ares && !Deck.bSiteOpen && Deck.Ares->IsBuilding() && Cost.Levels[1]==1 && Cost.Credits==499920 &&
-                Cost.Stock[0]==49990 && !Career->DevelopBase(1,0),TEXT("single debit"))) return;
+            if(!Check(Deck.Ares && !Deck.bSiteOpen && Deck.Ares->IsBuilding() && Cost.Site==0 &&
+                Cost.Levels[0]==0 && Cost.Duration==15 && Cost.Credits==500000 && Cost.Stock[0]==50000 &&
+                !Career->DevelopBase(0,0) && !Career->DevelopBase(1,0),TEXT("free command repair"))) return;
+            Career->WorkDueUtc=FDateTime::UtcNow().ToUnixTimestamp()+8;
         }
-        if(MenuFrame==28) Shot(P::Base,TEXT("assembly"));
+        if(MenuFrame==24) Shot(P::Base,TEXT("command-works"));
+        if(MenuFrame==27 && !Check(FinishOrder(),TEXT("command deadline"))) return;
+        if(MenuFrame==31)
+        {
+            if(!Check(Deck.Ares && Career->GetColony().Levels[0]==1 && !Deck.Ares->IsBuilding(),TEXT("command reopened"))) return;
+            Shot(P::Base,TEXT("command-repaired"));
+        }
+        if(MenuFrame==33) Click(A::BaseSite,1);
+        if(MenuFrame==35)
+        {
+            if(!Check(Deck.bSiteOpen && Deck.BaseSite==1,TEXT("warehouse construction dialog"))) return;
+            Shot(P::Base,TEXT("warehouse-dialog"));
+        }
+        if(MenuFrame==37) Click(A::Develop,0);
+        if(MenuFrame==39)
+        {
+            const auto Cost=Career->GetColony();
+            if(!Check(Deck.Ares && !Deck.bSiteOpen && Deck.Ares->IsBuilding() && Cost.Site==1 &&
+                Cost.Levels[1]==0 && Cost.Credits==499920 &&
+                Cost.Stock[0]==49990 && !Career->DevelopBase(1,0),TEXT("single debit"))) return;
+            Career->WorkDueUtc=FDateTime::UtcNow().ToUnixTimestamp()+10;
+        }
+        if(MenuFrame==45) Shot(P::Base,TEXT("assembly"));
+        if(MenuFrame==54 && !Check(FinishOrder(),TEXT("warehouse completion"))) return;
+        if(MenuFrame==55) Click(A::BaseSite,0);
+        if(MenuFrame==56) Click(A::Develop,1);
+        if(MenuFrame==57 && !Check(FinishOrder(),TEXT("command restoration"))) return;
+        if(MenuFrame==61)
+        {
+            if(!Check(Deck.Ares && Career->GetColony().Levels[0]==2 && !Deck.Ares->IsBuilding(),TEXT("command restored"))) return;
+            Shot(P::Base,TEXT("command-restored"));
+        }
+        if(MenuFrame==62) Click(A::BaseSite,1);
+        if(MenuFrame==63) Click(A::BaseClose);
         if(MenuFrame>=64 && MenuFrame<=68) Click(A::BaseCamera,1);
         if(MenuFrame==74)
         {
@@ -306,7 +371,7 @@ void AFrontierPilot::InspectDeck()
                 {
                     if(I>Target) continue;
                     while(Career->GetColony().Levels[I]<Target)
-                        if(!Check(Career->DevelopBase(I,Career->GetColony().Levels[I]),TEXT("progression"))) return;
+                        if(!Check(Career->DevelopBase(I,Career->GetColony().Levels[I]) && FinishOrder(),TEXT("progression"))) return;
                 }
             }
             for(int32 I=0;I<6;++I)
@@ -390,7 +455,7 @@ void AFrontierPilot::InspectDeck()
         if(MenuFrame==140)
         {
             if(!Check(Deck.BaseSite==1 && !Deck.bSiteOpen && Deck.Ares,TEXT("command center"))) return;
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES PASS upgrades=119 sites=6 services=6 pick=6 modal=1 cameraBlocked=1"));
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES PASS upgrades=120 sites=6 services=6 pick=6 modal=1 cameraBlocked=1 clock=1"));
             MenuFrame=-1;
             FPlatformMisc::RequestExit(false);
         }

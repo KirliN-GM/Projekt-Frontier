@@ -212,6 +212,7 @@ public:
 
     FrontierBase::FState GetColony() const;
     bool DevelopBase(int32 Site,int32 Expected);
+    bool AdvanceConstruction();
     bool ResearchBase(int32 Role,int32 Slot,int32 Expected);
     bool FinishRaid(const FrontierBase::FRaid& Raid);
     bool ValidBase() const;
@@ -286,6 +287,14 @@ private:
     friend class FFrontierForgeTest;
     friend class FFrontierBuildTest;
     bool CommitBase(const FrontierBase::FState& State);
+    bool PrepareBase();
+    friend class FFrontierReconstructionTest;
+    // Non-default once initialized, even for empty colonies. UE omits default
+    // values in some legacy saves, so Version alone cannot identify the reset.
+    UPROPERTY(SaveGame) int32 SiteEpoch=0;
+    UPROPERTY(SaveGame) int32 WorkSite=INDEX_NONE;
+    UPROPERTY(SaveGame) int64 WorkDueUtc=0;
+    double RetryConstructionAt=0.;
     UPROPERTY(SaveGame) TArray<int32> SiteLevels;
     UPROPERTY(SaveGame) TArray<int32> Studies;
     UPROPERTY(SaveGame) int32 RaidWins = 0;
@@ -299,7 +308,7 @@ private:
     UPROPERTY(SaveGame) int32 LargeKits = 0;
     friend class FFrontierStashTest;
     friend class FFrontierImportCheck;
-    static constexpr int32 CurrentVersion = 7;
+    static constexpr int32 CurrentVersion = 8;
     static constexpr int32 ClassCount = FrontierStash::RoleCount;
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
     UPROPERTY(SaveGame) int64 Revision = 0;

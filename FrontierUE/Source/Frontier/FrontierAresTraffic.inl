@@ -17,7 +17,7 @@ void Technician(FKit& K,double Time,int I,double Speed,int Shift)
     const double Lane=(Outer?18.7:11.25)+(I%2?.37:-.37);
     const double Direction=Outer?-1.:1.;
     const double Rate=Speed/(Outer?18.7:11.25);
-    const double A=(Outer?14.+120.*Pair:42.+90.*Pair)+Direction*Time*Rate*360./Tau+(I%2?1.6:0.);
+    const double A=(Outer?14.+45.*Pair:42.+90.*Pair)+Direction*Time*Rate*360./Tau+(I%2?1.6:0.);
     const double Step=1.39+.045*(Pair%3);
     const double Phase=Time*Rate*Lane*Tau/Step+I*1.72;
     const double Bounce=.025*FMath::Cos(Phase*2.);
@@ -27,8 +27,8 @@ void Technician(FKit& K,double Time,int I,double Speed,int Shift)
     K.Shadow(V(0,0,.012),.39,.245);
     K.Box(V(.02,0,1.14+Bounce),V(.29,.40,.56),Cloth);
     K.Box(V(-.175,0,1.20+Bounce),V(.16,.33,.41),Iron);
-    K.Drum(V(.046,0,1.415+Bounce),.19,.166,.325,Bone,6);
-    K.Box(V(.189,0,1.585+Bounce),V(.105,.32,.147),Glass);
+    K.Drum(V(.046,0,1.415+Bounce),.19,.166,.325,Bone,K.Overview?4:6);
+    if(!K.Overview) K.Box(V(.189,0,1.585+Bounce),V(.105,.32,.147),Glass);
     for(int Side : {-1,1})
     {
         // Half a cycle in contact, sliding back in the local frame at
@@ -39,12 +39,17 @@ void Technician(FKit& K,double Time,int I,double Speed,int Shift)
         const V Hip(0,Side*.113,.91+Bounce);
         const V Foot(Swing*Step*.25,Side*.124,.107+Lift*.11);
         const V Knee=(Hip+Foot)*.5+V(.083+.135*Lift,0,.03);
-        K.Beam(Hip,Knee,.166,.175,Dark);
-        K.Beam(Knee,Foot,.144,.158,Iron);
+        if(K.Overview) K.Beam(Hip,Foot,.154,.167,Dark);
+        else
+        {
+            K.Beam(Hip,Knee,.166,.175,Dark);
+            K.Beam(Knee,Foot,.144,.158,Iron);
+        }
         K.Box(Foot+V(.056,0,-.04),V(.30,.154,.134),Black);
         const V Elbow(-.058-.131*Swing,Side*.267,1.075+Bounce);
-        K.Beam(V(.007,Side*.213,1.364+Bounce),Elbow,.153,.151,Cloth);
-        K.Beam(Elbow,V(.061-.224*Swing,Side*.263,.835+Bounce),.126,.14,Dark);
+        const V Shoulder(.007,Side*.213,1.364+Bounce),Hand(.061-.224*Swing,Side*.263,.835+Bounce);
+        if(K.Overview) K.Beam(Shoulder,Hand,.142,.147,Cloth);
+        else { K.Beam(Shoulder,Elbow,.153,.151,Cloth); K.Beam(Elbow,Hand,.126,.14,Dark); }
     }
 }
 
@@ -54,34 +59,38 @@ void Wheel(FKit& K,double X,double Y,double R,double Roll)
     const double Sign=Y>0.?1.:-1.;
     const V Rim(X,Y+Sign*.16,R);
     const V Inboard(0,-Sign*.315,0);
+    const int Edges=K.Overview?6:8;
     auto Offset=[&](int I)
     {
-        const double T=Roll+Sign*I*Tau/8.;
+        const double T=Roll+Sign*I*Tau/Edges;
         return V(FMath::Cos(T),0,-FMath::Sin(T));
     };
     V A=Offset(0);
-    for(int I=1;I<=8;++I)
+    for(int I=1;I<=Edges;++I)
     {
         const V B=Offset(I);
         K.Quad(Rim+A*R+Inboard,Rim+B*R+Inboard,Rim+B*R,Rim+A*R,I%2?Dark:Black);
         K.Tri(Rim,Rim+A*R,Rim+B*R,Black);
-        K.Tri(Rim+Inboard,Rim+B*R+Inboard,Rim+A*R+Inboard,Black);
-        K.Tri(Rim+V(0,.01*Sign,0),Rim+A*(R*.57)+V(0,.01*Sign,0),Rim+B*(R*.57)+V(0,.01*Sign,0),I==1?Orange:Steel);
+        if(!K.Overview)
+        {
+            K.Tri(Rim+Inboard,Rim+B*R+Inboard,Rim+A*R+Inboard,Black);
+            K.Tri(Rim+V(0,.01*Sign,0),Rim+A*(R*.57)+V(0,.01*Sign,0),Rim+B*(R*.57)+V(0,.01*Sign,0),I==1?Orange:Steel);
+        }
         A=B;
     }
 }
 
 void Ground(FKit& K,double Time,int I,int Built)
 {
-    const bool Freight=I<2;
+    const bool Freight=I%4<2;
     const double R=Freight?13.7:16.3;
     const double Speed=Freight?3.02:4.15;
     const double Heading=Freight?90.:-90.;
-    const double A=(Freight?144.:25.)+180.*(I%2)+Time*Speed/R*4.*Heading/Tau;
+    const double A=(Freight?144.:25.)+180.*(I%2)+(I/4)*90.+Time*Speed/R*4.*Heading/Tau;
     const double Half=Freight?2.16:1.75;
     const double Tyre=Freight?.418:.354;
     const double Axle=Freight?.91:.814;
-    const uint32 Paint=I==0?Orange:I==1?Brass:I==2?Bone:Built>=4?Blue:Red;
+    const uint32 Paint=I==0?Orange:I==1?Brass:I==2?Bone:I==4?Red:I==5?Steel:I==6?Clay:Built>=4?Blue:Red;
     K.Frame(Polar(R,A,.10),A+Heading);
     K.Shadow(V(0,0,.012),Half*1.098,Axle+.264);
     K.Box(V(0,0,.594),V(Half*2.,Axle*1.82,.375),Dark);
@@ -91,29 +100,32 @@ void Ground(FKit& K,double Time,int I,int Built)
     K.Box(V(Nose,0,1.203),V(1.38,1.51,.495),Paint);
     K.Box(V(Half-.076,0,1.116),V(.143,1.63,.406),Iron);
     K.Box(V(Half-.021,0,.958),V(.19,1.883,.127),Dark);
-    K.Box(V(Half+.017,0,1.184),V(.047,.637,.185),Black);
-    for(int J=0;J<3;++J) K.Box(V(Half+.046,0,1.119+J*.064),V(.017,.609,.017),Steel);
+    if(!K.Overview) K.Box(V(Half+.017,0,1.184),V(.047,.637,.185),Black);
+    if(!K.Overview) for(int J=0;J<3;++J) K.Box(V(Half+.046,0,1.119+J*.064),V(.017,.609,.017),Steel);
     K.Beam(V(Nose+.437,0,1.725),V(Nose+.647,0,1.375),1.443,.105,0x243947);
     K.Box(V(Nose-.114,0,1.581),V(1.16,1.46,.378),Glass);
     K.Box(V(Nose-.156,0,1.811),V(1.26,1.525,.139),Bone);
-    K.Box(V(Nose-.15,0,1.888),V(.8,1.006,.036),Iron);
+    if(!K.Overview) K.Box(V(Nose-.15,0,1.888),V(.8,1.006,.036),Iron);
     K.Box(V(-Half,0,.725),V(.08,1.523,.096),Red);
     K.Box(V(Nose-.18,0,1.925),V(.23,.66,.097),Amber);
     for(int Side : {-1,1})
     {
         K.Box(V(Half+.009,Side*.591,1.214),V(.053,.277,.121),Amber);
-        K.Box(V(Nose-.155,Side*.777,1.144),V(.859,.05,.403),0x6E6860);
-        K.Box(V(Nose-.432,Side*.813,1.282),V(.182,.08,.063),Black);
-        K.Box(V(-.305,Side*(Axle+.166),.875),V(Half*1.04,.141,.174),Steel);
-        K.Beam(V(Nose+.411,Side*.737,1.79),V(Nose+.679,Side*.744,1.353),.086,.1,Iron);
-        K.Box(V(Nose+.313,Side*.902,1.57),V(.131,.264,.17),Dark);
-        for(double X : {Half-.58,-Half+.58})
-            K.Box(V(X,Side*Axle,.923),V(Tyre*2.35,.483,.126),Dark);
+        if(!K.Overview)
+        {
+            K.Box(V(Nose-.155,Side*.777,1.144),V(.859,.05,.403),0x6E6860);
+            K.Box(V(Nose-.432,Side*.813,1.282),V(.182,.08,.063),Black);
+            K.Box(V(-.305,Side*(Axle+.166),.875),V(Half*1.04,.141,.174),Steel);
+            K.Beam(V(Nose+.411,Side*.737,1.79),V(Nose+.679,Side*.744,1.353),.086,.1,Iron);
+            K.Box(V(Nose+.313,Side*.902,1.57),V(.131,.264,.17),Dark);
+            for(double X : {Half-.58,-Half+.58})
+                K.Box(V(X,Side*Axle,.923),V(Tyre*2.35,.483,.126),Dark);
+            K.Box(V(Nose+.36,Side*.73,1.586),V(.079,.067,.41),Dark);
+            K.Box(V(Nose-.52,Side*.73,1.586),V(.122,.067,.41),Paint);
+        }
         Wheel(K,Half-.58,Side*Axle,Tyre,Time*Speed/Tyre);
         Wheel(K,-Half+.58,Side*Axle,Tyre,Time*Speed/Tyre);
         if(Freight) Wheel(K,-.54,Side*Axle,Tyre,Time*Speed/Tyre);
-        K.Box(V(Nose+.36,Side*.73,1.586),V(.079,.067,.41),Dark);
-        K.Box(V(Nose-.52,Side*.73,1.586),V(.122,.067,.41),Paint);
     }
     if(Freight)
     {
@@ -121,7 +133,7 @@ void Ground(FKit& K,double Time,int I,int Built)
         for(int J=0;J<4;++J)
             K.Box(V(-1.85+J*.74,0,1.62),V(.106,1.792,1.198),Paint);
         K.Box(V(-.728,0,2.184),V(1.26,.775,.098),Dark);
-        for(int J=0;J<6;++J) K.Box(V(-1.217+J*.193,0,2.242),V(.088,.638,.03),Steel);
+        if(!K.Overview) for(int J=0;J<6;++J) K.Box(V(-1.217+J*.193,0,2.242),V(.088,.638,.03),Steel);
         for(int Side:{-1,1})
         {
             K.Box(V(-.744,Side*.894,1.283),V(2.612,.083,.167),Dark);
@@ -267,13 +279,62 @@ void Courier(FKit& K,double Time,int I)
         K.Box(V(-.14,Side*.96,.344),V(.827,.087,.039),Bone,Side*Time*397.);
     }
 }
+// Short electric yard tugs. The rear running lights take over when backing
+// out to the tunnel. Keep the southeast gate clear of the shuttle's pad.
+void Tug(FKit& K,double Time,int Gate)
+{
+    const double A=45.+90.*Gate;
+    const double Phase=FMath::Fmod(Time/(24.+Gate*3.)+.32*Gate+.37,1.);
+    const double Trip=Smooth(Phase/.425)-Smooth((Phase-.56)/.425);
+    const double X=59.13-37.3*Trip;
+    const double Surface=.065-.082*Smooth((X-34.)/3.);
+    const V Origin=Polar(X,A,Surface);
+    K.Frame(Origin,A+180.);
+    K.Shadow(Up*.012,2.088,1.05);
+    const uint32 Paint=Gate==0?Bone:Gate==1?Orange:0x688C92;
+    K.Box(Up*.58,V(3.84,1.83,.48),Dark);
+    K.Box(Up*.862,V(3.79,1.85,.21),Paint);
+    K.Box(V(1.09,0,1.11),V(1.36,1.68,.37),Paint);
+    K.Box(V(1.01,0,1.534),V(1.27,1.49,.47),Glass);
+    K.Box(V(1.05,0,1.83),V(1.39,1.58,.12),Steel);
+    K.Box(V(.83,0,1.97),V(.29,.64,.19),Amber);
+    K.Box(V(-.792,0,1.337),V(1.95,1.76,.88),Gate==2?Steel:Clay);
+    for(int Side:{-1,1})
+    {
+        K.Box(V(-.792+.732*Side,0,1.366),V(.13,1.82,.925),Brass);
+        K.Beam(V(1.729,.784*Side,1.25),V(1.492,.784*Side,1.8),.117,.097,Iron);
+        K.Box(V(1.789,.69*Side,1.09),V(.089,.29,.118),Amber);
+        K.Box(V(-1.961,.69*Side,.803),V(.088,.21,.128),Phase>.56?Cyan:Amber);
+        Wheel(K,1.28,Side*.839,.37,-X/.37);
+        Wheel(K,-1.28,Side*.839,.37,-X/.37);
+    }
+}
 } // namespace Convoy
 
-void Traffic(FKit& K,double Time,int HQ,int Built,FrontierJetSurface::FColumns& Jets,const V& Eye)
+struct FPopulation
 {
-    for(int I=0;I<14;++I) Convoy::Technician(K,Time,I,1.313,HQ+Built);
-    for(int I=0;I<4;++I) Convoy::Ground(K,Time,I,Built);
-    for(int I=0;I<2;++I) Convoy::Courier(K,Time,I);
+    int Walkers,Trucks,Tugs,Couriers;
+    double Tempo;
+    explicit FPopulation(const FrontierBase::FState& State)
+    {
+        int Sum=0,Open=0;
+        for(int I:State.Levels) { Sum+=I; Open+=I>0; }
+        Walkers=2+Open+FMath::Min(12,Sum/8);
+        Trucks=1+FMath::Min(7,Open/2+Sum/25);
+        Tugs=FMath::Min(3,Open/3+Sum/64);
+        Couriers=(State.Levels[3]>0)+(State.Levels[4]>1);
+        Tempo=1.+Sum*.0015;
+    }
+};
+
+void Traffic(FKit& K,double Time,const FPopulation& People,int HQ,int Built,FrontierJetSurface::FColumns& Jets,const V& Eye)
+{
+    K.Street=K.Overview;
+    for(int I=0;I<People.Walkers;++I) Convoy::Technician(K,Time,I,1.23*People.Tempo,HQ+Built);
+    for(int I=0;I<People.Trucks;++I) Convoy::Ground(K,Time*People.Tempo,I,Built);
+    for(int I=0;I<People.Tugs;++I) Convoy::Tug(K,Time*People.Tempo,I);
+    K.Street=false;
+    for(int I=0;I<People.Couriers;++I) Convoy::Courier(K,Time,I);
     Convoy::Shuttle(K,Time,Jets,Eye);
     K.Frame(V::ZeroVector);
 }
