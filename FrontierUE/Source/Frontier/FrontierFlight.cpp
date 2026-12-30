@@ -349,7 +349,22 @@ struct FFrontierShuttle
             Added+=(Shape.I.Num()-Previous)/3;
             if (J>=Dock) Shape.LocalFinish(Map,J==Dock);
             const bool Plating=Alloy && J<Dock;
-            Shape.Bake(Part(Pilot,J<Dock),Plating?Alloy:J==Dock?Metal:Armor,Plating);
+            auto* Component=Part(Pilot,J<Dock);
+            if(J==Guide)
+            {
+                // Lit runway strips share the already visible bay-light shader.
+                // No need to introduce a new lit surface as the hangar opens.
+                auto* Strip=UMaterialInstanceDynamic::Create(Glow,Component);
+                Strip->SetVectorParameterValue(TEXT("Color"),FLinearColor(.16f,.80f,1.f));
+                Shape.Bake(Component,Strip);
+            }
+            else if(J==Left || J==Right)
+            {
+                // Both sliding leaves are part of the dock. Reuse its surface
+                // and project local wear once, before the doors start moving.
+                Shape.Bake(Component,Metal,true);
+            }
+            else Shape.Bake(Component,Plating?Alloy:J==Dock?Metal:Armor,Plating);
         }
         if (In.Cursor!=In.Data.Num()) return false;
         // Surface facilities have an exterior approach. Orbital docks
@@ -551,6 +566,11 @@ void AFrontierPilot::Fly(APlayerController* PC,float Seconds)
     const float Dt=FMath::Clamp(Seconds,0.f,.0667f);
     S.Elapsed=FMath::Min(S.Duration,Previous+Dt);
     const float T=S.Elapsed;
+    if (Local && !Pickup && !Link)
+    {
+        if (Skip || T>=S.Duration) Shared->WorldFx.PrepareObjects(*this);
+        else Shared->WorldFx.StageLanding(*this);
+    }
     if (!Skip && T<S.Duration)
     {
         if (Local && S.Staged) PresentFlight(Previous,Dt,W,H);

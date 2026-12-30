@@ -40,6 +40,7 @@
 #include <type_traits>
 #include "HAL/PlatformMemory.h"
 #include "FrontierLinkQuality.inl"
+#include "FrontierLinkGear.inl"
 
 namespace
 {
@@ -191,6 +192,16 @@ bool FFrontierLink::Boot(AFrontierPilot& P)
     L.World.Map=P.Shared->MapId;
     L.Expedition=!L.PvP() && FString(URL.GetOption(TEXT("Campaign="),TEXT("0")))==TEXT("1");
     L.World.Route.Campaign=L.Expedition;
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierGear")))
+    {
+        int32 Tier=1;
+        FParse::Value(FCommandLine::Get(),TEXT("FrontierGearTier="),Tier);
+        if(!L.Probe || !L.Expedition || !L.CombatProbe || (L.Authority && !L.Headless) || Tier<0 || Tier>2)
+        { L.Fail(TEXT("Invalid C10 equipment test")); return true; }
+        L.World.Route.Gear=uint8(1+Tier);
+    }
+#endif
     L.SectorCentre=P.Campaign.Spawn;
     L.SideName=Side;
     L.Port=FCString::Atoi(URL.GetOption(TEXT("Port="),TEXT("0")));
@@ -250,16 +261,17 @@ bool FFrontierLink::Boot(AFrontierPilot& P)
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierDirectoryMission")))
     {
         if(!L.Probe || !L.Expedition || !L.CombatProbe || L.LastMap!=L.World.Map ||
-            (L.Authority && !L.Headless) || URL.HasOption(TEXT("Restore=")))
+            (!L.Headless && (L.Authority || URL.HasOption(TEXT("Restore=")))))
         { L.Fail(TEXT("Invalid C13 mission configuration")); return true; }
         if(L.Headless)
         {
             L.LocalRoster=MakeShared<FFrontierC13Roster>();
-            if(!L.LocalRoster->Load(L.World.Map,Count,L.World.Run))
+            if(!L.LocalRoster->Load(L.World.Map,Count,L.World.Run,FString(URL.GetOption(TEXT("Restore="),TEXT("0")))==TEXT("1")))
             { L.Fail(TEXT("Directory roster mismatch")); return true; }
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_C13 HANDOFF map=%d seats=%d replayBlocked=1"),L.World.Map,Count);
         }
         else if(!FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_SERVER_KEY")).IsEmpty() ||
+                !FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_CLAIM")).IsEmpty() ||
                 !FFrontierC13Roster::ReadTicket(FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_TICKET")),L.Proof))
         { L.Fail(TEXT("Invalid individual C13 credentials")); return true; }
     }
@@ -377,8 +389,14 @@ void FFrontierLink::Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSh
     auto& Row=World.Rows[I];
     Row.Role=Role; Row.Team=PvP()?I%2:0;
     Row.Yaw=Row.Team?180.f:0.f;
-    Row.HP=P.BaseClasses[Role].HP;
-    Row.Ammo=uint16(P.BaseClasses[Role].Capacity);
+    if(World.Route.Gear)
+    {
+        if(!EquipSeat(P.BaseClasses,I,Role,World,true)) { Fail(TEXT("Invalid server equipment")); return; }
+        World.Route.LoadoutCRC=GearDigest(World.Joined);
+    }
+    const auto& Gear=Loadout(P,I,Role);
+    Row.HP=Gear.HP;
+    Row.Ammo=uint16(Gear.Capacity);
     if(IsDuel()) Row.Yaw=float((Seats[1-I].Origin-S.Origin).Rotation().Yaw);
     else
     {
@@ -418,7 +436,25 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
     }
     if(D.Op==Confirm && Finish)
     {
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        const bool NewReceipt=LocalRoster && !S.Confirmed;
+#endif
         S.Confirmed=true;
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        if(NewReceipt)
+        {
+            // A client may exit as soon as it receives Settled. Never require
+            // that client to confirm again after replacing this authority.
+            if(!Persist(P,false)) { Fail(TEXT("Could not save final receipt")); return; }
+            if(Probe && !SavedRestored && FParse::Param(FCommandLine::Get(),TEXT("FrontierCrashReceipt")))
+            {
+                Printed=true;
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_C13 CUT receipt seat=%d"),I);
+                GLog->Flush();
+                return;
+            }
+        }
+#endif
         if(S.Address)
         {
             FPacket Reply;
@@ -467,7 +503,8 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
         if(World.Route.Phase==Landing || World.Route.Phase>=Extraction ||
            (World.Route.Phase==Transit && (World.Route.TransitMask&(1u<<I)))) return;
         if((D.Route.Actions&1) && Now>=S.DodgeUntil) S.DodgeUntil=Now+1.7;
-        if((D.Route.Actions&2) && World.Route.Kits[I] && Now>=S.HealUntil && R.HP<P.BaseClasses[R.Role].HP)
+        if(World.Route.Gear && (D.Route.Actions&2)) UseEquippedKit(I,D.Route.Pocket,D.Route.Expected);
+        else if((D.Route.Actions&2) && World.Route.Kits[I] && Now>=S.HealUntil && R.HP<P.BaseClasses[R.Role].HP)
         {
             --World.Route.Kits[I];
             const float Life=P.BaseClasses[R.Role].HP;
@@ -509,6 +546,8 @@ void FFrontierLink::Accept(AFrontierPilot& P,const FPacket& D)
            (R.Online!=0 && R.Online!=1) || (I<Max && (R.Team!=(PvP()?I%2:0) ||
              !P.BaseClasses.IsValidIndex(R.Role)))) return;
     }
+    if(D.Route.Gear!=World.Route.Gear || (D.Route.Gear && !MatchLoadouts(P.BaseClasses,D)))
+    { Fail(TEXT("Equipment snapshot mismatch")); return; }
     const auto Previous=View;
     Self=D.Seat; View=D;
     for(int32 I=0;I<Max+Targets;++I)
@@ -589,11 +628,33 @@ void FFrontierLink::Receive(AFrontierPilot& P)
                 Register(P,D.Key,D.Rows[0].Role,From->Clone(),D.Run,D.Cast);
             else { FPacket Refusal; Refusal.Op=Busy; Send(Refusal,*From); }
         }
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        else if(LocalRoster && SavedRestored && Finish && D.Op==Confirm)
+        {
+            // After collecting a reward the client only resends Confirm.
+            // Rebind this receipt only. Never accept movement or a new identity.
+            if(D.Run!=World.Run || !D.Key.IsValid()) continue;
+            for(int32 I=0;I<World.Joined;++I)
+            {
+                auto& S=Seats[I];
+                if(S.Departed || !S.Published || S.Key!=D.Key || D.Sequence<=S.Ack) continue;
+                if(!S.Address)
+                {
+                    S.Address=From->Clone();
+                    World.Route.Resumed|=uint8(1u<<I);
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 REJOIN seat=%d receipt=1"),I);
+                }
+                if(*From==*S.Address) Command(P,D,I);
+                break;
+            }
+        }
+#endif
         else
         {
             for(int32 I=0;I<World.Joined;++I)
                 if(Seats[I].Address && *From==*Seats[I].Address) { Command(P,D,I); break; }
         }
+        if(Printed || Failed) return;
     }
 }
 
@@ -663,6 +724,11 @@ void FFrontierLink::Hit(AFrontierPilot& P,int32 Target,float Damage)
 void FFrontierLink::End(AFrontierPilot& P,int32 WinningTeam)
 {
     if(Finish) return;
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+    // Journal the outcome before either the personal mailboxes or the directory
+    // can observe it. A replacement authority will replay the same decision.
+    if(LocalRoster && !Persist(P,false,WinningTeam)) { Fail(TEXT("Could not save result decision")); return; }
+#endif
     const auto& Map=P.Campaign.Maps[World.Map-1];
     TArray<int32> Kills;
     if(Expedition && WinningTeam==0)
@@ -709,6 +775,15 @@ void FFrontierLink::End(AFrontierPilot& P,int32 WinningTeam)
         }
         if(World.Joined!=World.Count || !LocalRoster->Complete(Eligible,WinningTeam==0))
         { Fail(TEXT("Directory settlement mismatch")); return; }
+        if(Probe && !SavedRestored && FParse::Param(FCommandLine::Get(),TEXT("FrontierCrashCommit")))
+        {
+            // Stop the supervisor's dedicated test process after the service
+            // has committed but before clients can see the final snapshot.
+            Printed=true;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_C13 CUT commit"));
+            GLog->Flush();
+            return;
+        }
     }
 #endif
     World.Winner=WinningTeam;
@@ -971,7 +1046,7 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
         D.Angle=CurrentYaw;
         if(!Probe || Quality)
         {
-            Predicted=Walk(P,View,R,Predicted,FVector(D.Forward,D.Right,0).GetClampedToMaxSize(1.),Dt);
+            Predicted=Walk(P,View,Self,Predicted,FVector(D.Forward,D.Right,0).GetClampedToMaxSize(1.),Dt);
         }
     }
     if(!Probe) D.Menu=Status?1u:0u;
@@ -997,6 +1072,11 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
             { ActionFirst[I]=Serial; ActionUntil[I]=Now+.22; }
             if(ActionFirst[I]) D.Route.Actions|=Bit;
         }
+    }
+    if(View.Route.Gear && (D.Route.Actions&2))
+    {
+        D.Route.Pocket=ChosenPocket;
+        D.Route.Expected=ExpectedStock;
     }
     if(Quality)
     {
@@ -1108,6 +1188,7 @@ void FFrontierLink::Step(AFrontierPilot& P,APlayerController* PC,float Dt)
     if(!Failed && Authority)
     {
         Simulate(P,Dt);
+        if(Printed || Failed) return;
         if(Now-LastReport>=.05)
         {
             Snapshot(P);

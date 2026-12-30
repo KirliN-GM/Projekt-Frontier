@@ -30,8 +30,8 @@ class Rules(unittest.TestCase):
         return response
 
     def test_strict_version(self):
-        self.call({}, "register", 409, name="Old", version="0.1.11")
-        self.call({}, "login", 409, key=self.a["key"], version="0.1.13")
+        self.call({}, "register", 409, name="Old", version="0.1.12")
+        self.call({}, "login", 409, key=self.a["key"], version="0.1.14")
         self.call({}, "login", 401, key=self.a["token"], version=VERSION)
         self.call({"token": self.a["key"]}, "list", 401)
         self.call({}, "list", 401)

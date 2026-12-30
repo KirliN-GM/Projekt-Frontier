@@ -21,6 +21,7 @@ namespace FrontierDeck
         FVector2D Markers[6]{};
         double ViewWidth=Width;
         int32 Samples=0;
+        int32 BuildPhase=0;
         int32 Frames=0, LastLevels[6]={-1,-1,-1,-1,-1,-1};
         double Clock=0;
         bool IsBuilding() const { return WorkSite>=0; }

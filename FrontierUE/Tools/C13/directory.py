@@ -8,7 +8,7 @@ import threading
 import time
 from collections import Counter
 
-VERSION = "0.1.12"
+VERSION = "0.1.13"
 APPLICATION_ID = 0x50464331  # "PFC1", independent from game saves
 SESSION_TTL, INVITE_TTL, PIN_WINDOW = 1800, 120, 60
 HANDOFF_TTL, MISSION_TTL, PENALTY_TTL = 30, 7200, 180
@@ -36,31 +36,36 @@ CREATE TABLE results(mission TEXT REFERENCES outcomes ON DELETE CASCADE,
     user INTEGER REFERENCES accounts ON DELETE CASCADE, reward INTEGER NOT NULL, PRIMARY KEY(mission,user));
 CREATE INDEX results_by_user ON results(user);
 """
-TEMP = """
-CREATE TEMP TABLE sessions(user INTEGER PRIMARY KEY, digest BLOB UNIQUE, expires INTEGER);
-CREATE TEMP TABLE offers(target INTEGER, guild INTEGER, expires INTEGER, PRIMARY KEY(target,guild));
-CREATE TEMP TABLE rooms(id INTEGER PRIMARY KEY AUTOINCREMENT, host INTEGER UNIQUE, map INTEGER, lock BLOB);
-CREATE TEMP TABLE seats(seq INTEGER PRIMARY KEY AUTOINCREMENT, room INTEGER, user INTEGER UNIQUE, role INTEGER,
+LIVE = """
+ALTER TABLE outcomes ADD COLUMN claim BLOB;
+CREATE UNIQUE INDEX outcome_claim ON outcomes(claim);
+CREATE TABLE runtime(id INTEGER PRIMARY KEY CHECK(id=1), verifier BLOB NOT NULL);
+
+CREATE TABLE sessions(user INTEGER PRIMARY KEY, digest BLOB UNIQUE, expires INTEGER);
+CREATE TABLE offers(target INTEGER, guild INTEGER, expires INTEGER, PRIMARY KEY(target,guild));
+CREATE TABLE rooms(id INTEGER PRIMARY KEY AUTOINCREMENT, host INTEGER UNIQUE, map INTEGER, lock BLOB);
+CREATE TABLE seats(seq INTEGER PRIMARY KEY AUTOINCREMENT, room INTEGER, user INTEGER UNIQUE, role INTEGER,
     ready INTEGER NOT NULL DEFAULT 0);
-CREATE TEMP TABLE invites(target INTEGER, room INTEGER, expires INTEGER, PRIMARY KEY(target,room));
-CREATE TEMP TABLE kicks(target INTEGER, room INTEGER, PRIMARY KEY(target,room));
-CREATE TEMP TABLE strikes(user INTEGER, room INTEGER, expires INTEGER);
-CREATE TEMP TABLE missions(mission TEXT PRIMARY KEY, room INTEGER UNIQUE, map INTEGER, host INTEGER,
-    expires REAL NOT NULL, running INTEGER NOT NULL DEFAULT 0);
-CREATE TEMP TABLE roster(mission TEXT REFERENCES missions ON DELETE CASCADE, seq INTEGER,
-    user INTEGER, role INTEGER, ticket TEXT UNIQUE, forfeited INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(mission,user));
-CREATE UNIQUE INDEX temp.one_active_mission ON roster(user) WHERE ticket IS NOT NULL;
-CREATE TEMP TABLE penalties(user INTEGER PRIMARY KEY, expires REAL NOT NULL);
+CREATE TABLE invites(target INTEGER, room INTEGER, expires INTEGER, PRIMARY KEY(target,room));
+CREATE TABLE kicks(target INTEGER, room INTEGER, PRIMARY KEY(target,room));
+CREATE TABLE strikes(user INTEGER, room INTEGER, expires INTEGER);
+CREATE TABLE missions(mission BLOB PRIMARY KEY, nonce BLOB UNIQUE NOT NULL, claim BLOB UNIQUE,
+    room INTEGER UNIQUE, map INTEGER, host INTEGER, expires REAL NOT NULL, running INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE roster(mission BLOB REFERENCES missions ON DELETE CASCADE, seq INTEGER,
+    user INTEGER, role INTEGER, ticket BLOB UNIQUE, forfeited INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(mission,user));
+CREATE UNIQUE INDEX one_active_mission ON roster(user) WHERE ticket IS NOT NULL;
+CREATE TABLE penalties(user INTEGER PRIMARY KEY, expires REAL NOT NULL);
 """
+RUNTIME_TABLES = ("roster", "missions", "penalties", "seats", "rooms", "sessions", "kicks", "strikes", "offers", "invites")
 
 
-def migrate(db, target=3):
+def migrate(db, target=4):
     """Atomic and reversible. Refuse rollback if it would discard data."""
     try:
         db.execute("BEGIN IMMEDIATE")
         current = db.execute("PRAGMA user_version").fetchone()[0]
         app = db.execute("PRAGMA application_id").fetchone()[0]
-        if current not in (0, 1, 2, 3) or target not in (1, 2, 3):
+        if current not in range(5) or target not in range(1, 5):
             raise ValueError("Unsupported C13 schema")
         if not current:
             if app or db.execute("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'").fetchone():
@@ -68,6 +73,14 @@ def migrate(db, target=3):
             db.execute(f"PRAGMA application_id={APPLICATION_ID}")
         elif app != APPLICATION_ID:
             raise ValueError("Foreign database")
+        if current >= 4 and target < 4:
+            if (any(db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in RUNTIME_TABLES)
+                    or db.execute("SELECT 1 FROM outcomes WHERE claim IS NOT NULL LIMIT 1").fetchone()):
+                raise ValueError("Recovery data present, rollback refused")
+            for table in (*RUNTIME_TABLES, "runtime"):
+                db.execute("DROP TABLE " + table)
+            db.execute("DROP INDEX outcome_claim")
+            db.execute("ALTER TABLE outcomes DROP COLUMN claim")
         if current >= 3 and target < 3:
             if db.execute("SELECT 1 FROM outcomes LIMIT 1").fetchone():
                 raise ValueError("Mission results present, rollback refused")
@@ -78,7 +91,7 @@ def migrate(db, target=3):
                 raise ValueError("Social data present, rollback refused")
             for table in ("members", "guilds", "links"):
                 db.execute("DROP TABLE " + table)
-        for version, sql in enumerate((BASE, SOCIAL, OUTCOMES), 1):
+        for version, sql in enumerate((BASE, SOCIAL, OUTCOMES, LIVE), 1):
             if current < version <= target:
                 for statement in sql.split(";"):
                     if statement.strip():
@@ -124,32 +137,69 @@ FIELDS = {
     "invite": ("name", "via"), "leave": (), "kick": ("name",), "choose": ("role",), "room": (),
     "ready": ("lobby", "ready"), "start": ("lobby",), "current": (),
     "ticket": ("mission",), "result": ("mission",),
-    "handoff": ("mission", "lobby"), "release": ("mission", "lobby", "id"),
-    "forfeit": ("mission", "lobby", "id"),
-    "finish": ("mission", "lobby", "won", "eligible"),
+    "handoff": ("mission", "lobby", "claim"), "release": ("mission", "lobby", "id", "claim"),
+    "forfeit": ("mission", "lobby", "id", "claim"),
+    "finish": ("mission", "lobby", "won", "eligible", "claim"),
 }
 
 
 class Directory:
-    def __init__(self, path=":memory:", clock=time.monotonic, *, server_key=None):
+    def __init__(self, path=":memory:", clock=None, *, server_key=None):
         if server_key is not None and not SERVER_KEY.fullmatch(server_key):
             raise ValueError("Invalid C13 server key")
         self.server_digest = digest(server_key) if server_key else None
         self.guard = threading.Lock()
         self.counters = Counter()
-        self.clock = clock
-        self.salt = secrets.token_bytes(32)
+        # A monotonic timestamp from the previous boot cannot represent downtime.
+        self.clock = clock or (time.monotonic if path == ":memory:" else time.time)
+        secret = server_key.encode("ascii") if server_key else secrets.token_bytes(32)
+        self.salt = hmac.digest(secret, b"frontier/c13/pin", "sha256")
+        self.run_key = hmac.digest(secret, b"frontier/c13/run", "sha256")
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.sql = self.db.execute
         try:
             self.sql("PRAGMA foreign_keys=ON")
             self.sql("PRAGMA secure_delete=ON")
             self.sql("PRAGMA temp_store=MEMORY")
+            self.sql("PRAGMA locking_mode=EXCLUSIVE")
+            self.sql("PRAGMA synchronous=FULL")
             migrate(self.db)
-            self.db.executescript(TEMP)
+            with self.db:
+                self.attach(secret if server_key else None)
         except Exception:
             self.db.close()
             raise
+
+    def attach(self, secret):
+        # Without a server secret, the standalone lobby remains temporary.
+        verifier = hmac.digest(secret, b"frontier/c13/owner", "sha256") if secret else None
+        owner = self.one("SELECT verifier FROM runtime")
+        if owner and verifier and hmac.compare_digest(owner, verifier):
+            self.prune()
+            return
+        if owner:
+            # Prune expired records, but roll this transaction back too if the
+            # old service still owns any protected, unexpired state.
+            self.prune()
+            if any(self.one(f"SELECT 1 FROM {t} LIMIT 1") for t in ("missions", "rooms", "penalties")):
+                raise ValueError("Restart with the original C13 server key")
+        # Key rotation is allowed only with no open matches, rooms or penalties.
+        # Old tokens must never work after rotation. Accounts and receipts survive.
+        for table in RUNTIME_TABLES:
+            self.sql(f"DELETE FROM {table}")
+        self.sql("DELETE FROM runtime")
+        if verifier:
+            self.sql("INSERT INTO runtime VALUES(1,?)", (verifier,))
+
+    def issue(self, purpose, nonce):
+        # Store only the random nonce and lookup hashes. Derive the same public
+        # assignment and personal tickets again in the replacement process.
+        return hmac.digest(self.run_key, purpose.encode("ascii") + b":" + nonce, "sha256")[:16].hex()
+
+    def restore_ticket(self, user, nonce, stored):
+        ticket = self.issue(f"ticket:{user}", nonce)
+        check(hmac.compare_digest(stored, digest(ticket)), "recovery", 503)
+        return ticket
 
     def close(self):
         self.db.close()
@@ -300,12 +350,14 @@ class Directory:
         check(self.server_digest, "unavailable", 503)
         seats = self.sql("SELECT user,role,ready FROM seats WHERE room=? ORDER BY seq", (room,)).fetchall()
         check(2 <= len(seats) <= 3 and all(s[2] for s in seats), "unready", 409)
-        key = secrets.token_hex(16)
-        self.sql("""INSERT INTO missions(mission,room,map,host,expires)
-                    SELECT ?,id,map,host,? FROM rooms WHERE id=?""", (key, self.clock()+HANDOFF_TTL, room))
+        nonce = secrets.token_bytes(32)
+        key = self.issue("mission", nonce)
+        self.sql("""INSERT INTO missions(mission,nonce,room,map,host,expires)
+                    SELECT ?,?,id,map,host,? FROM rooms WHERE id=?""",
+                 (digest(key), nonce, self.clock()+HANDOFF_TTL, room))
         for seq, (member, role, _) in enumerate(seats):
             self.sql("INSERT INTO roster(mission,seq,user,role,ticket) VALUES(?,?,?,?,?)",
-                     (key, seq, member, role, secrets.token_hex(16)))
+                     (digest(key), seq, member, role, digest(self.issue(f'ticket:{member}', nonce))))
         # Consume the exact lobby in the same transaction. No stale invites, roles or host changes.
         for table in ("invites", "kicks", "strikes", "seats"):
             self.sql(f"DELETE FROM {table} WHERE room=?", (room,))
@@ -314,20 +366,23 @@ class Directory:
 
     def personal(self, route, d, user):
         if route == "current":
-            row = self.sql("""SELECT mission,room,map FROM missions JOIN roster USING(mission)
+            row = self.sql("""SELECT nonce,room,map FROM missions JOIN roster USING(mission)
                               WHERE user=? AND ticket IS NOT NULL""", (user,)).fetchone()
             check(row, "mission", 404)
-            return {"mission": row[0], "lobby": row[1], "map": row[2]}
+            key = self.issue("mission", row[0])
+            check(hmac.compare_digest(self.active(user), digest(key)), "recovery", 503)
+            return {"mission": key, "lobby": row[1], "map": row[2]}
         key = self.mission_id(d)
         if route == "ticket":
-            check(self.one("SELECT 1 FROM missions WHERE mission=?", key), "mission", 404)
-            row = self.sql("SELECT role,ticket FROM roster WHERE mission=? AND user=?", (key, user)).fetchone()
+            nonce = self.one("SELECT nonce FROM missions WHERE mission=?", digest(key))
+            check(nonce, "mission", 404)
+            row = self.sql("SELECT role,ticket FROM roster WHERE mission=? AND user=?", (digest(key), user)).fetchone()
             check(row and row[1], "membership", 403)
-            return {"id": user, "role": row[0], "ticket": row[1]}
+            return {"id": user, "role": row[0], "ticket": self.restore_ticket(user, nonce, row[1])}
         row = self.sql("""SELECT map,won,reward FROM outcomes JOIN results USING(mission)
                           WHERE mission=? AND user=?""", (key, user)).fetchone()
         if not row:
-            check(self.one("SELECT 1 FROM roster WHERE mission=? AND user=?", key, user), "membership", 403)
+            check(self.one("SELECT 1 FROM roster WHERE mission=? AND user=?", digest(key), user), "membership", 403)
             raise Rejected(409, "pending")
         return {"mission": key, "map": row[0], "won": bool(row[1]), "reward": bool(row[2])}
 
@@ -336,46 +391,78 @@ class Directory:
               and hmac.compare_digest(self.server_digest, digest(token)), "authority", 403)
         key = self.mission_id(d)
         room = number(d.get("lobby"), "lobby", 1, 2147483647)
+        claim = None
+        if "claim" in d:
+            check(type(d["claim"]) is str and MISSION_ID.fullmatch(d["claim"]), "claim")
+            claim = digest(d["claim"])
+        old = self.sql("SELECT receipt,rewards,claim,map,won FROM outcomes WHERE mission=? AND room=?",
+                       (key, room)).fetchone()
+        if route == "handoff" and old and claim:
+            check(old[2] == claim, "claimed", 409)
+            return {"mission": key, "lobby": room, "map": old[3], "finished": True,
+                    "won": bool(old[4]), "rewards": old[1]}
         if route == "finish":
             won, ids = d.get("won"), d.get("eligible")
             check(type(won) is bool and type(ids) is list and len(ids) <= 3, "result")
             eligible = {number(x, "member", 1, 2147483647) for x in ids}
             check(len(eligible) == len(ids) and (won or not ids), "result")
-            # A normalized fingerprint also detects a conflicting retry following account erasure.
             receipt = digest(f"{key}:{int(won)}:" + ",".join(map(str, sorted(eligible))))
-            old = self.sql("SELECT receipt,rewards FROM outcomes WHERE mission=? AND room=?", (key, room)).fetchone()
             if old:
+                check(claim == old[2], "authority", 403)
                 check(receipt == old[0], "conflict", 409)
                 return {"mission": key, "duplicate": True, "rewards": old[1]}
-        row = self.sql("SELECT map,host,running FROM missions WHERE mission=? AND room=?", (key, room)).fetchone()
+        run = digest(key)
+        row = self.sql("SELECT map,host,running,nonce,claim FROM missions WHERE mission=? AND room=?",
+                       (run, room)).fetchone()
         check(row, "mission", 404)
-        level, host, running = row
+        level, host, running, nonce, owner = row
+        check(hmac.compare_digest(self.issue("mission", nonce), key), "recovery", 503)
         if route == "handoff":
-            check(not running, "claimed", 409)
-            self.sql("UPDATE missions SET running=1,expires=? WHERE mission=?", (self.clock()+MISSION_TTL, key))
-            members = [{"id": uid, "name": name, "role": role, "ticket": ticket}
-                       for uid, name, role, ticket in self.sql("""SELECT user,name,role,ticket FROM roster
-                           JOIN accounts ON id=user WHERE mission=? ORDER BY seq""", (key,))]
+            if running:
+                # A retry cannot rotate the credential or extend the lease.
+                check(claim and owner == claim, "claimed", 409)
+            else:
+                if claim:
+                    check(not self.one("SELECT 1 FROM missions WHERE claim=? UNION ALL "
+                                       "SELECT 1 FROM outcomes WHERE claim=?", claim, claim), "claimed", 409)
+                self.sql("UPDATE missions SET running=1,expires=?,claim=? WHERE mission=?",
+                         (self.clock()+MISSION_TTL, claim, run))
+            members = []
+            for uid, name, role, ticket, forfeited in self.sql(
+                    """SELECT user,name,role,ticket,forfeited FROM roster LEFT JOIN accounts ON id=user
+                       WHERE mission=? ORDER BY seq""", (run,)):
+                entry = {"id": uid, "name": name or "", "role": role, "ticket": None}
+                if ticket:
+                    entry["ticket"] = self.restore_ticket(uid, nonce, ticket)
+                else:
+                    entry["forfeited"] = bool(forfeited)
+                members.append(entry)
             return {"mission": key, "lobby": room, "map": level, "host": host, "members": members}
         check(running, "pending", 409)
+        check(owner == claim, "authority", 403)
         if route in ("release", "forfeit"):
             member = number(d.get("id"), "member", 1, 2147483647)
-            check(self.active(member) == key, "membership", 403)
-            # Only the game server knows whether lives remain. A repeat cannot extend the timer.
             forfeited = route == "forfeit"
-            self.sql("UPDATE roster SET ticket=NULL,forfeited=? WHERE user=? AND mission=?", (forfeited, member, key))
+            slot = self.sql("""SELECT ticket,forfeited FROM roster JOIN accounts ON id=user
+                               WHERE mission=? AND user=?""", (run, member)).fetchone()
+            check(slot, "membership", 403)
+            if slot[0] is None:
+                check(claim and slot[1] == forfeited, "membership", 403)
+                return {"ok": True}
+            self.sql("UPDATE roster SET ticket=NULL,forfeited=? WHERE user=? AND mission=?", (forfeited, member, run))
             if forfeited:
                 self.sql("INSERT INTO penalties VALUES(?,?)", (member, self.clock()+PENALTY_TTL))
             return {"ok": True}
         # Eligibility belongs to this immutable roster even if an observer is already in a new match.
-        roster = {uid for uid, in self.sql("SELECT user FROM roster WHERE mission=? AND forfeited=0", (key,))}
+        roster = {uid for uid, in self.sql("SELECT user FROM roster WHERE mission=? AND forfeited=0", (run,))}
         check(eligible <= roster, "membership", 403)
-        existing = {uid for uid, in self.sql("SELECT user FROM roster JOIN accounts ON user=id WHERE mission=?", (key,))}
+        existing = {uid for uid, in self.sql("SELECT user FROM roster JOIN accounts ON user=id WHERE mission=?", (run,))}
         rewards = len(existing & eligible)
-        self.sql("INSERT INTO outcomes VALUES(?,?,?,?,?,?)", (key, room, level, won, receipt, rewards))
+        self.sql("""INSERT INTO outcomes(mission,room,map,won,receipt,rewards,claim) VALUES(?,?,?,?,?,?,?)""",
+                 (key, room, level, won, receipt, rewards, claim))
         for uid in existing:
             self.sql("INSERT INTO results VALUES(?,?,?)", (key, uid, uid in eligible))
-        self.sql("DELETE FROM missions WHERE mission=?", (key,))
+        self.sql("DELETE FROM missions WHERE mission=?", (run,))
         return {"mission": key, "duplicate": False, "rewards": rewards}
 
     def dispatch(self, route, d, token):

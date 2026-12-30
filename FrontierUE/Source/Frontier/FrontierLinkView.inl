@@ -91,7 +91,7 @@ void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
             if(P.GetWorld()->LineTraceSingleByChannel(Contact,Muzzle,End,ECC_Visibility,
                 FCollisionQueryParams(SCENE_QUERY_STAT(FrontierLinkTrace),false,&P))) End=Contact.ImpactPoint;
             Fx.LinkTrace(Muzzle,End,R.Role);
-            P.QueueReport(R.Role,P.BaseClasses[R.Role],I==Self?0:R.Y<V.Rows[Self].Y?1:2);
+            P.QueueReport(R.Role,Loadout(P,I,R.Role),I==Self?0:R.Y<V.Rows[Self].Y?1:2);
         }
     }
     Fx.LinkFX(P,Dt);
@@ -200,7 +200,7 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
         }
     }
     if(!R.Lives || R.HP<=0) return;
-    const auto& Kit=P.BaseClasses[R.Role];
+    const auto& Kit=Loadout(P,Self,R.Role);
     const auto Text=[&](float X,float Y,float Width,const FString& Line,FLinearColor Color)
     {
         FrontierDeck::DrawCaption(Canvas,Line,FVector2D(C+X*S,Y*S),Width*S,17*S,Color,.5f);

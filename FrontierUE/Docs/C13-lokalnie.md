@@ -68,6 +68,29 @@ Po osiągnięciu 97/100 w B8 uruchomiono katalog, serwer gry i dwa albo trzy oso
 
 ### Ocena zakresu
 
-**C13 oceniam na 58/100.** Wstępny katalog i sesje to 10 pkt, lobby i ograniczenia 10, kontakty i gildie 10, zgodność z UE 5, liczniki i procedura migracji 5. Za przekazanie do misji i rozliczenia przyznaję 18 z 20 pkt. Do sprawdzenia pozostają utrata odpowiedzi w trakcie przekazywania składu oraz restart serwera w środku misji. To szacunek zakresu prac, niezależny od odsetka udanych prób.
+**W wersji 0.1.12 C13 oceniono na 58/100.** Wstępny katalog i sesje to 10 pkt, lobby i ograniczenia 10, kontakty i gildie 10, zgodność z UE 5, liczniki i procedura migracji 5. Za przekazanie do misji i rozliczenia przyznaję 18 z 20 pkt. Do sprawdzenia pozostają utrata odpowiedzi w trakcie przekazywania składu oraz restart serwera w środku misji. To szacunek zakresu prac, niezależny od odsetka udanych prób.
 
 Aktywne misje, bilety i kary są przechowywane w pamięci. Zapis wyniku po restarcie wymaga wskazania pliku SQLite. Usługa zapisuje uprawnienie do nagrody. Nie synchronizuje ekwipunku profilu Androida. Do wykonania są stałe konta i synchronizacja kariery (15 pkt), wdrożenie i utrzymanie (15 pkt) oraz próby zewnętrzne (10 pkt). Przebiegi używają lokalnego skryptu do obsługi lobby i automatycznych klientów UE. W APK 0.1.12 nie uruchamiają się ani katalog, ani diagnostyczny klient C13.
+
+## 0.1.13 · 30.12.2026 · odtwarzanie misji
+
+**Ocena zakresu C13 wynosi 60/100.** W lokalnej części przyznaję teraz 20/20 za przekazanie składu, odzyskanie misji i rozliczenia. Wyniki prób są w [QA-0113](QA-0113.md). Nie zmienia to brakujących 40 punktów za trwałe konta z karierą, wdrożenie i próby z zewnątrz.
+
+Do powtórzenia w PowerShell 7.4+ z katalogu projektu, po kompilacji edytora. Uruchamiać kolejno. Każda komenda używa nowego zestawu fikcyjnych kont.
+
+~~~powershell
+$check = '.\Tools\CheckC13Mission.ps1'
+& $check -Map 1 -Party 2 -TeamRoles 3,4 -Full -GearTier 1 -Scenario Restart -RestartAt Kit -Port 29561 -PersistDirectory -RestartDirectoryWithServer
+& $check -Map 21 -Party 3 -TeamRoles 0,1,5 -GearTier 2 -Scenario Restart -RestartAt Commit -Port 29560 -PersistDirectory -RestartDirectoryWithServer
+& $check -Map 21 -Party 3 -TeamRoles 0,1,5 -GearTier 2 -Scenario Restart -RestartAt Receipt -Port 29563 -PersistDirectory -RestartDirectoryWithServer
+& $check -Map 3 -Party 3 -TeamRoles 2,3,4 -Full -GearTier 1 -Scenario Run -Port 29566 -PersistDirectory -InterruptAuthority
+~~~
+
+- `-PersistDirectory` zapisuje katalog w tymczasowej bazie SQLite, restartuje proces po meczu i weryfikuje powtórzony oraz sprzeczny wynik. Po próbie skrypt usuwa testową bazę. Domyślny tryb działa w pamięci.
+- `-RestartDirectoryWithServer` dodatkowo przerywa i odtwarza proces katalogu w trakcie misji. Odtworzenie wymaga tego samego klucza usługi, przydziału misji i plików. Nowy proces używa nowego identyfikatora przejęcia.
+- `Transit` kończy serwer w kontrolowany sposób w etapie 2. `Kit` przerywa go po zapisaniu wydatku, `Commit` po zaksięgowaniu wyniku przed ogłoszeniem go klientom, a `Receipt` po zapisaniu pierwszego odbioru przed zwrotnym potwierdzeniem. Jeśli nikt nie potrzebuje apteczki, próba `Kit` nie spełnia warunku testu.
+- W zwykłym `Run` nadzorca po niespodziewanym przerwaniu procesu z niezerowym kodem szuka zapisu tej instancji i podejmuje jedną próbę wznowienia. Dotyczy pojedynczej mapy w C13, bez dodatkowej symulacji sieci C12. `-InterruptAuthority` wymusza taką utratę procesu podczas etapu 2, bez trybu awaryjnego wewnątrz UE. Jeśli log wykazuje błąd krytyczny silnika, po próbie odzyskania skrypt nadal zgłasza błąd QA.
+
+Serwer odtwarza stan świata z ostatniego ukończonego zapisu. Typowy odstęp to 0,5 s, a wydatki, decyzja o wyniku i pierwsze potwierdzenie każdego gracza są dodatkowo utrwalane. Klient, który odebrał skrzynię, może ponowić samo potwierdzenie po restarcie na podstawie identyfikatora misji i swojego klucza. Taka wiadomość nie przywraca sterowania. Zapis dotyczy jednej kompilacji, wymaga sumy kontrolnej i wieku poniżej 30 s. Nie gwarantuje zachowania każdej klatki ruchu lub obrażeń.
+
+Nadzorca, pliki misji i klucz muszą przetrwać. Awaria całej maszyny, awaria nadzorcy, utrata dysku, migracja na inny host i rozproszona usługa internetowa pozostają poza tym zakresem. Szczegóły katalogu opisano w [instrukcji](../Tools/C13/README.md).

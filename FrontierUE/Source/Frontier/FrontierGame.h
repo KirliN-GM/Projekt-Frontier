@@ -74,6 +74,7 @@ private:
     void DrawCrew(AFrontierPilot& Pilot,float Scale);
     void LoadGuide(int32 Entry);
     int32 GuideRow = INDEX_NONE;
+    UTexture2D* TouchAtlas();
     void TrimMobileDeck(const AFrontierPilot& Pilot);
     void DrawAutoTarget(const AFrontierPilot& Pilot,float Scale);
     void DrawDeck(AFrontierPilot& Pilot);

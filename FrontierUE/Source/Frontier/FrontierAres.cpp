@@ -299,6 +299,7 @@ bool FAres::Init(AActor& Owner)
     Works=Make();
     Life=Make();
     Atmosphere=Make();
+    Frames=BuildPhase=0;
     Activity=MakeShared<FrontierAres::FActivity>();
     Activity->Stage(*Atmosphere.Get());
     Jets=MakeShared<FrontierJetSurface::FColumns>();
@@ -400,20 +401,61 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES_LIFE hq=%d population=%d vehicles=%d drones=%d work=%d ruins=%d atlas=%d"),
             LastLevels[0],People.Walkers,People.Trucks+People.Tugs,People.Couriers,WorkSite,6-Built,int(Activity->HasAtlas));
     }
-    if(Changed)
+    auto& Pending=Activity->Pending;
+    if(Changed || Pending)
     {
-        const double BakeStart=FPlatformTime::Seconds();
-        FKit Geometry[7];
-        auto Construct=[&](int32 I)
+        auto& Cache=Activity->Shadows;
+        // First open can be expensive even with an otherwise smooth frame
+        // rate. Split the real geometry, projection and submission. A level
+        // change invalidates pending work before any stale mesh can be shown.
+        if(Changed)
         {
-            if(!Dirty[I]) return;
-            if(I==6) Basin(Geometry[I]);
-            else SiteMesh(Geometry[I],I,LastLevels[I]);
-        };
-        if(Dirty[6]) ParallelFor(7,Construct);
-        else for(int32 I=0;I<6;++I) Construct(I);
-        const double MeshReady=FPlatformTime::Seconds();
-        LightColony(Geometry,Dirty,Activity->Shadows,*Receiver.Get());
+            if(Dirty[6] || Pending)
+            {
+                Dirty[6]=true;
+                Cache.Size=FrontierMobile::Enabled()?512+128*FrontierStudioCapture::Quality():1024;
+                Cache.Floor.Reset();
+            }
+            Pending=MakeUnique<FBake>(Cache.Size);
+        }
+        auto& Job=*Pending;
+        auto& Geometry=Job.Geometry;
+        const bool Opening=Dirty[6] || Job.Phase>0;
+        if(Opening) for(bool& Part:Dirty) Part=true;
+        if(!Job.Phase)
+        {
+            const double MeshStart=FPlatformTime::Seconds();
+            auto Construct=[&](int32 I)
+            {
+                if(!Dirty[I]) return;
+                // Reserve only the main opaque stream, in its owning worker.
+                // The basin has shared rock vertices and the districts use
+                // mostly separate quads. These are capacity hints, never caps.
+                auto& Surface=Geometry[I].S[1];
+                constexpr int32 Faces[]={20000,6400,7600,8200,6800,15000,88000};
+                const int32 Vertices=I==6?148000:Faces[I]*2;
+                Surface.P.Reserve(Vertices);
+                Surface.N.Reserve(Vertices);
+                Surface.Ink.Reserve(Vertices);
+                Surface.Indices.Reserve(Faces[I]*3);
+                if(I==6) Basin(Geometry[I]);
+                else SiteMesh(Geometry[I],I,LastLevels[I]);
+            };
+            // Start the large, independent terrain job before smaller structures.
+            if(Dirty[6]) ParallelFor(7,[&](int32 N){Construct(N?N-1:6);},EParallelForFlags::Unbalanced);
+            else for(int32 I=0;I<6;++I) Construct(I);
+            Job.MeshMs=1000.*(FPlatformTime::Seconds()-MeshStart);
+            Job.Phase=1;
+            if(Opening) { BuildPhase=1; return nullptr; }
+        }
+        if(Job.Phase==1)
+        {
+            ProjectColony(Job,Dirty,Cache);
+            Job.Phase=2;
+            if(Opening) { BuildPhase=2; return nullptr; }
+        }
+        const double SubmitStart=FPlatformTime::Seconds();
+        LightColony(Job,Dirty,Cache,*Receiver.Get());
         const double LightReady=FPlatformTime::Seconds();
         if(Dirty[6]) Activity->Faces[6]=Geometry[6].Bake(*Terrain.Get());
         const int Ground=Activity->Faces[6];
@@ -424,9 +466,17 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
             Structure+=Activity->Faces[I];
         }
         const double Uploaded=FPlatformTime::Seconds();
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES ground=%d structures=%d districts=%d render=%dx%d prepare=%.1fms mesh=%.1fms light=%.1fms upload=%.1fms"),
-            Ground,Structure,Built,Lens->TextureTarget->SizeX,Lens->TextureTarget->SizeY,1000.*(Uploaded-BakeStart),
-            1000.*(MeshReady-BakeStart),1000.*(LightReady-MeshReady),1000.*(Uploaded-LightReady));
+        const double UploadMs=1000.*(Uploaded-LightReady);
+        const double VertexMs=1000.*(LightReady-SubmitStart);
+        const double Total=Job.MeshMs+Job.ProjectionMs+VertexMs+UploadMs;
+        const double Longest=Opening?FMath::Max3(Job.MeshMs,Job.ProjectionMs,VertexMs+UploadMs):Total;
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARES ground=%d structures=%d districts=%d render=%dx%d prepare=%.1fms mesh=%.1fms light=%.1fms upload=%.1fms longest=%.1fms phases=%d"),
+            Ground,Structure,Built,Lens->TextureTarget->SizeX,Lens->TextureTarget->SizeY,Total,
+            Job.MeshMs,Job.ProjectionMs+VertexMs,UploadMs,Longest,Opening?3:1);
+        BuildPhase=0;
+        Force=true;
+        Changed=true;
+        Pending.Reset();
     }
     if(!Force && Frames>=4 && !FrontierStudioCapture::Ready(Clock-LastCapture,FrontierMobile::Enabled()?1./15.:1./30.))
         return Lens->TextureTarget;

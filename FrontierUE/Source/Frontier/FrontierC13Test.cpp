@@ -28,7 +28,7 @@ bool FFrontierC13Local::RunTest(const FString&)
     for (int32 i=0;i<Count;++i)
     {
         const FString Name = FString::Printf(TEXT("Pilot%dQA"), i+1);
-        const FString Form = FString::Printf(TEXT("{\"name\":\"%s\",\"version\":\"0.1.12\"}"), *Name);
+        const FString Form = FString::Printf(TEXT("{\"name\":\"%s\",\"version\":\"0.1.13\"}"), *Name);
         if (!TestTrue(TEXT("Register ephemeral local pilot"),
             Api.Post(TEXT("register"),Form,TEXT(""),200)
             && Api.Data->TryGetStringField(TEXT("token"),Sessions[i]) && !Sessions[i].IsEmpty()

@@ -45,6 +45,7 @@ struct FActivity
     FBatch Layers[3];
     FKit Motion;
     FShadowCache Shadows;
+    TUniquePtr<FBake> Pending;
     int32 Faces[7]{};
     bool HasAtlas=false;
 

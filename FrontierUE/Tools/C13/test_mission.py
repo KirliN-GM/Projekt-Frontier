@@ -242,7 +242,7 @@ class Mission(unittest.TestCase):
         self.call(self.key, "finish", 409, **ref, won=True, eligible=[1])
         with self.assertRaises(ValueError):
             migrate(self.db.db, 2)
-        self.assertEqual(self.db.one("PRAGMA user_version"), 3)
+        self.assertEqual(self.db.one("PRAGMA user_version"), 4)
         new = self.call("", "login", key=self.accounts[0]["key"], version=VERSION)["token"]
         self.assertTrue(self.call(new, "result", mission=ref["mission"])["reward"])
         self.assertEqual(self.db.one("SELECT count(*) FROM results"), 2)

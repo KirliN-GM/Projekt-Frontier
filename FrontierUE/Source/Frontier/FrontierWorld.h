@@ -14,6 +14,7 @@ struct FFrontierWorld
     void Tick(AFrontierPilot& Pilot,float Seconds);
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
     void Feedback(const AFrontierPilot& Pilot,AFrontierHUD& Hud,float Scale) const;
+    void StageLanding(AFrontierPilot& Pilot);
     void PrepareObjects(AFrontierPilot& Pilot);
     bool CaptureObjects(FFrontierObjects& Out) const;
     bool RestoreObjects(AFrontierPilot& Pilot,const FFrontierObjects& In,bool Apply);
@@ -60,6 +61,8 @@ private:
     // The state belongs to the shared mission. All scene objects live on
     // actors in its world, and are referenced weakly by the runtime.
     TSharedPtr<FFrontierEnvironment> State;
+    TSharedPtr<FFrontierEnvironment> Preparing;
+    bool BuildStep(AFrontierPilot& Pilot);
     void Begin(AFrontierPilot& Pilot);
     void AdvanceEffects(AFrontierPilot& Pilot,float Seconds,int32 PreviousEvent,float PreviousDeadline);
 };

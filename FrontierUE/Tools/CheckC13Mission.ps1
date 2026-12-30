@@ -1,18 +1,26 @@
 #Requires -Version 7.4
-# Loopback-only test. The directory uses an in-memory database. Never put
+# Loopback-only test. The default directory uses an in-memory database. Never put
 # credentials in command lines, the game URL, reports or shared mailboxes.
 [CmdletBinding()]
 param(
     [ValidateRange(1,21)][int]$Map=15,
     [ValidateSet(2,3)][int]$Party=3,
-    [ValidateSet('Run','Host','Client','Chest','Observer')][string]$Scenario='Run',
+    [ValidateSet('Run','Host','Client','Chest','Observer','Restart')][string]$Scenario='Run',
     [ValidateRange(1024,65490)][int]$Port=28891,
     [string]$Engine="$env:USERPROFILE\Epic Games\UE_5.9\Engine",
     [switch]$Full,
     [switch]$SameClass,
-    [int[]]$TeamRoles
+    [int[]]$TeamRoles,
+    [ValidateRange(-1,2)][int]$GearTier=-1,
+    [switch]$InterruptAuthority,
+    [ValidateSet('Transit','Kit','Commit','Receipt')][string]$RestartAt='Transit',
+    [switch]$RestartDirectoryWithServer,
+    [switch]$PersistDirectory
 )
 $ErrorActionPreference='Stop'
+if ($RestartDirectoryWithServer -and (!$PersistDirectory -or $Scenario -ne 'Restart')) {
+    throw 'Directory failover requires Restart and PersistDirectory.'
+}
 if ($Map -eq 16) { throw 'Map 16 is retired.' }
 if ($PSBoundParameters.ContainsKey('TeamRoles')) {
     if ($SameClass -or $TeamRoles.Count -ne $Party -or @($TeamRoles | Where-Object { $_ -notin (0..5) }).Count) {
@@ -24,12 +32,14 @@ $python=Join-Path $Engine 'Binaries\ThirdParty\Python3\3.13\Win64\python.exe'
 $server=Join-Path $PSScriptRoot 'C13\server.py'
 $root=Split-Path -Parent $PSScriptRoot
 $job=Join-Path $root ('Saved\WindowsQA\C13Mission-'+[guid]::NewGuid().ToString('N'))
+if (Test-Path -LiteralPath $job) { throw 'C13 test directory already exists.' }
 [void][IO.Directory]::CreateDirectory($job)
 
 function Invoke-FrontierDirectory {
-    param([string]$Route,[hashtable]$Payload,[int]$Index=-1,[int]$Expected=200,[string]$Refusal='')
+    param([string]$Route,[hashtable]$Payload,[int]$Index=-1,[int]$Expected=200,[string]$Refusal='',[switch]$Authority)
     $headers=@{}
-    if ($Index -ge 0) { $headers.Authorization='Bearer '+$sessions[$Index] }
+    if ($Authority) { $headers.Authorization='Bearer '+$key }
+    elseif ($Index -ge 0) { $headers.Authorization='Bearer '+$sessions[$Index] }
     $json=ConvertTo-Json -InputObject $Payload -Compress
     $uri="http://127.0.0.1:$apiPort/v1/$Route"
     $reply=Invoke-RestMethod -Method Post -Uri $uri -NoProxy -MaximumRedirection 0 -Headers $headers -Body $json `
@@ -40,19 +50,52 @@ function Invoke-FrontierDirectory {
     return $reply
 }
 
+function Stop-FrontierDirectoryService {
+    param([System.Diagnostics.Process]$Process)
+    if (!$Process) { return }
+    try {
+        if (!$Process.HasExited) { $Process.Kill() }
+        $Process.WaitForExit()
+    }
+    finally { $Process.Dispose() }
+}
+
+function Start-FrontierDirectoryService {
+    param([ValidateSet('initial','recovered','midmission')][string]$Phase)
+    $arguments="-B -E -s -u ""$server"" --port 0"
+    if ($PersistDirectory) { $arguments+=" --database ""$database""" }
+    $stdout=Join-Path $job "$Phase-port.txt"
+    $stderr=Join-Path $job "$Phase-service.log"
+    $service=Start-Process -FilePath $python -ArgumentList $arguments -WorkingDirectory (Split-Path $server) `
+        -PassThru -WindowStyle Hidden -Environment @{FRONTIER_C13_SERVER_KEY=$key} `
+        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    try {
+        $until=[DateTime]::UtcNow.AddSeconds(45)
+        do {
+            if ($service.HasExited -or [DateTime]::UtcNow -gt $until) { throw "No C13 service, see $stderr" }
+            Start-Sleep -Milliseconds 100
+            $ready=Get-Content -LiteralPath $stdout -First 1
+        } until ($ready -and $ready -cmatch '^PORT=(\d+)$')
+        $endpointPort=[int]$Matches[1]
+        if ($endpointPort -lt 1024 -or $endpointPort -gt 65535) { throw 'Invalid directory port.' }
+        $health=Invoke-RestMethod -Uri "http://127.0.0.1:$endpointPort/health" -NoProxy -MaximumRedirection 0 `
+            -TimeoutSec 6 -Verbose:$false -Debug:$false
+        if ($health.schema -ne 4 -or $health.version -cne $version) { throw 'Incompatible directory.' }
+        return [pscustomobject]@{Process=$service;Port=$endpointPort}
+    }
+    catch {
+        Stop-FrontierDirectoryService $service
+        throw
+    }
+}
+
+$version='0.1.13'
 $key=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
-$lab=Start-Process -FilePath $python -ArgumentList "-B -E -s -u ""$server"" --port 0" -WorkingDirectory (Split-Path $server) `
-    -PassThru -WindowStyle Hidden -Environment @{FRONTIER_C13_SERVER_KEY=$key} `
-    -RedirectStandardOutput "$job\port.txt" -RedirectStandardError "$job\service.log"
+$database=Join-Path $job 'local.sqlite'
+$services=@{Active=$null}
 try {
-    $until=[DateTime]::UtcNow.AddSeconds(45)
-    do {
-        if ($lab.HasExited -or [DateTime]::UtcNow -gt $until) { throw "No C13 service, see $job\service.log" }
-        Start-Sleep -Milliseconds 100
-        $ready=Get-Content -LiteralPath "$job\port.txt" -First 1
-    } until ($ready -and $ready -cmatch '^PORT=(\d+)$')
-    $apiPort=[int]$Matches[1]
-    if ($apiPort -lt 1024 -or $apiPort -gt 65535) { throw 'Invalid directory port.' }
+    $services.Active=Start-FrontierDirectoryService initial
+    $apiPort=$services.Active.Port
 
     # The last participant is an outsider. Index zero is always the lobby host.
     $sessions=[string[]]::new($Party+1)
@@ -60,7 +103,7 @@ try {
     $roles=[int[]]::new($Party)
     $tickets=[string[]]::new($Party)
     for ($i=0; $i -le $Party; $i++) {
-        $profile=Invoke-FrontierDirectory register @{name="Pilot$($i+1)QA";version='0.1.12'}
+        $profile=Invoke-FrontierDirectory register @{name="Pilot$($i+1)QA";version=$version}
         if ($profile.token -cnotmatch '^[A-Za-z0-9_-]{43}$' -or $profile.id -le 0 -or $ids -contains $profile.id) {
             throw 'Invalid disposable account.'
         }
@@ -100,6 +143,17 @@ try {
         $tickets[$i]=$claim.ticket
     }
     $directory=@{ApiPort=$apiPort; Mission=$mission; Lobby=$lobby; Key=$key; Tickets=$tickets; Roles=$roles}
+    $directory.Claim=[guid]::NewGuid().ToString('N')
+    if ($RestartDirectoryWithServer) {
+        $directory.OnRestart={
+            if (!$services.Active.Process -or $services.Active.Process.HasExited) { throw 'Directory was not running' }
+            Stop-FrontierDirectoryService $services.Active.Process
+            $services.Active=$null
+            $services.Active=Start-FrontierDirectoryService midmission
+            $directory.ApiPort=$services.Active.Port
+            Write-Host 'C13 CATALOG REOPENED with replacement authority'
+        }
+    }
     if ($Scenario -eq 'Observer') {
         $directory.OnObserver={
             $observer=$Party-1
@@ -110,7 +164,36 @@ try {
             Write-Host 'C13 REQUEUED while original mission pending'
         }
     }
-    & "$PSScriptRoot\CheckC11.ps1" -Map $Map -Party $Party -Port $Port -Scenario $Scenario -Engine $Engine -Full:$Full -Directory $directory
+    & "$PSScriptRoot\CheckC11.ps1" -Map $Map -Party $Party -Port $Port -Scenario $Scenario -Engine $Engine -Full:$Full -Directory $directory -GearTier $GearTier -RestartAt $RestartAt -InterruptAuthority:$InterruptAuthority
+
+    if ($PersistDirectory) {
+        # The result must remain available when neither the original HTTP
+        # service nor the UE server is running. Never restore from a response.
+        Stop-FrontierDirectoryService $services.Active.Process
+        $services.Active=$null
+        if (!(Test-Path -LiteralPath $database -PathType Leaf)) { throw 'Missing C13 fixture database.' }
+        $services.Active=Start-FrontierDirectoryService recovered
+        $apiPort=$services.Active.Port
+        $directory.ApiPort=$apiPort
+        $handoff=@{mission=$mission;lobby=$lobby;claim=$directory.Claim}
+        $receipt=Invoke-FrontierDirectory handoff $handoff -Authority
+        $paid=$Party-[int]($Scenario -eq 'Host')
+        if ($receipt.finished -isnot [bool] -or !$receipt.finished -or $receipt.mission -cne $mission -or
+            $receipt.map -ne $Map -or $receipt.lobby -ne $lobby -or $receipt.won -isnot [bool] -or
+            !$receipt.won -or $receipt.rewards -ne $paid -or $receipt.PSObject.Properties['members']) {
+            throw 'Invalid persisted C13 outcome.'
+        }
+        $eligibleIds=@(for ($i=0; $i -lt $Party; $i++) {
+            if ($i -gt 0 -or $Scenario -ne 'Host') { $ids[$i] }
+        })
+        $repeat=Invoke-FrontierDirectory finish ($handoff+@{won=$true;eligible=$eligibleIds}) -Authority
+        if ($repeat.duplicate -isnot [bool] -or !$repeat.duplicate -or
+            $repeat.mission -cne $mission -or $repeat.rewards -ne $paid) {
+            throw 'C13 result replay did not return the same receipt.'
+        }
+        [void](Invoke-FrontierDirectory finish ($handoff+@{won=$false;eligible=@()}) -Authority -Expected 409 -Refusal conflict)
+        Write-Host "C13 CATALOG RESTORED seats=$Party rewards=$paid duplicate=1 conflictRejected=1"
+    }
 
     # A host abandoning a live character forfeits the chest. Team victory
     # and individual eligibility are separate fields even for this player.
@@ -134,9 +217,18 @@ try {
         [void](Invoke-FrontierDirectory ticket $query $i 404 mission)
     }
     [void](Invoke-FrontierDirectory result $query $Party 403 membership)
-    Write-Host "C13 MISSION PASS map=$Map party=$Party scenario=$Scenario full=$Full sameClass=$SameClass rewards=$rewards roles=$($roles -join ',')"
+    Write-Host "C13 MISSION PASS map=$Map party=$Party scenario=$Scenario full=$Full sameClass=$SameClass rewards=$rewards roles=$($roles -join ',') gear=$GearTier persisted=$PersistDirectory"
 }
 finally {
-    if (!$lab.HasExited) { $lab.Kill(); $lab.WaitForExit() }
-    $lab.Dispose()
+    if ($services.Active) { Stop-FrontierDirectoryService $services.Active.Process }
+    # Keep diagnostic metadata only. The directory is a new GUID for this
+    # run. Never traverse the tree or clean up another run's test fixture.
+    if ($PersistDirectory) {
+        foreach ($suffix in '','-journal','-wal','-shm') {
+            $file=$database+$suffix
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+                Remove-Item -LiteralPath $file -ErrorAction Stop
+            }
+        }
+    }
 }

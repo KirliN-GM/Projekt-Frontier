@@ -29,6 +29,12 @@
             Box(-Margin,Roof,Span,High,Night);
             Hit(A::BaseOrbit,0,-Margin,Roof,Span,High);
             if(Texture) DrawTexture(Texture,X-Margin*S,Y+Roof*S,Span*S,High*S,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+            else if(District.BuildPhase)
+            {
+                const float Center=FAresView::Width*.5f;
+                Text(L(TEXT("ŁĄCZENIE Z KOLONIĄ"),TEXT("LINKING TO COLONY")),Center-180,343,360,16,Aqua,.5f,true);
+                for(int32 I=0;I<3;++I) Box(Center-101+68*I,378,64,3,I<District.BuildPhase?Aqua:Edge);
+            }
             else Text(L(TEXT("Brak obrazu kolonii"),TEXT("Colony feed unavailable")),0,399,Span,20,Signal,.5f);
             const int32 Ops[]={1,-1,2,-2,0};
             const FString Symbols[]={TEXT("+"),TEXT("−"),TEXT("›"),TEXT("‹"),TEXT("1×")};

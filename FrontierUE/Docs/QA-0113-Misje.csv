@@ -1,0 +1,11 @@
+Proba,Mapa,Gracze,Klasy,GearTier,Full,Przebieg,Zuzyte,Pozostale,OdrzuconePonowienia,Nagrody,ZgodneWyniki,SumaStanu
+A,1,2,"2,4",1,True,Transit,1,9,1,2,3,51FF7B4B
+C,21,3,"0,1,5",2,False,Commit,0,15,0,3,4,42612B5D
+D,3,3,"2,3,4",1,True,Run,0,15,0,3,4,6325E665
+E,1,2,"3,4",1,True,Kit,2,8,2,2,3,76A3E54D
+G,15,3,"2,3,4",2,False,Transit+Catalog,0,15,0,3,4,C8F6F1F7
+H,21,3,"0,1,5",2,False,Commit+Catalog,0,15,0,3,4,70FCF01F
+I,1,2,"3,4",1,True,Kit+Catalog,2,8,2,2,3,76190B34
+J,1,3,"2,3,4",0,False,Observer,0,15,0,3,3,47C85849
+K,21,3,"0,1,5",2,False,Receipt+Catalog,0,15,0,3,4,DDAA29B1
+L,3,3,"2,3,4",1,True,ProcessLoss,0,15,0,3,4,94C23ED0

@@ -34,7 +34,17 @@ void FFrontierLink::ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,
     SkillTap|=Power;
     DodgeTap|=Motion.bDodge;
     JumpTap|=Motion.bJump;
-    KitTap|=Expedition && P.Pads.AidPressed==1;
+    if(Expedition && View.Route.Gear)
+    {
+        const int32 Slot=P.Pads.AidPressed;
+        if(Slot>=0 && Slot<3 && !ActionFirst[1] && View.Route.Stock[Self][Slot])
+        {
+            ChosenPocket=uint8(Slot);
+            ExpectedStock=View.Route.Kits[Self];
+            KitTap=true;
+        }
+    }
+    else KitTap|=Expedition && P.Pads.AidPressed==1;
     const auto& R=View.Rows[Self];
     if(P.Preferences->bAutoAim && !Fire)
     {
@@ -93,7 +103,17 @@ void FFrontierLink::DrawPads(AFrontierHUD& HUD,AFrontierPilot& P)
     const auto& R=View.Rows[Self];
     Key(KeyType::Power,Layout.Power,R.PowerCooldown>0?FString::Printf(TEXT("%.1f"),R.PowerCooldown):
         FString(EN?TEXT("SKILL"):TEXT("MOC")),Aqua);
-    if(Expedition)
+    if(Expedition && View.Route.Gear)
+    {
+        for(int32 J=0;J<3;++J)
+        {
+            const auto At=Layout.Pocket(J);
+            HUD.DrawRect(FLinearColor(.01f,.04f,.06f,.78f),At.X-60*S,At.Y-48*S,120*S,96*S);
+            FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("+%d%%  ×%d"),J==2?80:50,
+                int32(View.Route.Stock[Self][J])),At,104*S,26*S,Aqua,.5f);
+        }
+    }
+    else if(Expedition)
     {
         const auto At=Layout.Pocket(1);
         HUD.DrawRect(FLinearColor(.01f,.04f,.06f,.78f),At.X-60*S,At.Y-48*S,120*S,96*S);

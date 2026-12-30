@@ -432,7 +432,7 @@ void AFrontierHUD::DrawHUD()
     if (RewardCase && !P->Link && (!P->Shared->bCleared || P->Deck.bOpen || !P->bChest)) RewardCase.Reset();
     if (FFrontierLink::Draw(*this,*P)) return;
     TrimMobileDeck(*P);
-    if (P->Shared->Shuttle) { DrawFlight(*P); return; }
+    if (P->Shared->Shuttle) { TouchAtlas(); DrawFlight(*P); return; }
     if (P->Range.Active()) { P->Range.Draw(*P,*this,*Canvas); return; }
     const bool InCrew=P->CoopSize()>0;
     const bool CrewOverlay=InCrew && (P->Shared->Crew.Lost || P->Shared->Crew.Status || P->PilotGear->Life<=0);

@@ -18,17 +18,21 @@ Aktualizacja z 30.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 7 | Kompleksowy balans sześciu klas | 95% | Wcześniejsze 90 tras i 18 prób gorszego celowania. Teraz 30 pełnych prób solo na 17–21 z ekwipunkiem i leczeniem. Powtórzyć walkę Medyka z bossem 19 z innymi zestawami. |
-| 8 | Optymalizacja mobilna | 97% w UE | [Ostatnia pełna seria B8](QA-0112.md) obejmuje 58/60 zaliczonych widoków na 20 mapach, 3/3 stany Ares i 15/15 scen obciążeniowych. Sprawdzić przycięcie 324,47 ms na mapie 21 i przekroczenia na mapach 10 oraz 15. Temperatura, bateria i długotrwała płynność na dwóch telefonach pozostają poza wynikiem UE. |
+| 8 | Optymalizacja mobilna | 100/100 w UE | [Pomiary 0.1.13](QA-0113.md) obejmują 60/60 widoków, 3/3 stany bazy i 15/15 scen. Pierwsze otwarcie Ares nadal wymaga pracy. Pomiar baterii, temperatury i klatek na telefonach poza oceną UE. |
 
 ## C · Multiplayer
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 9 | Prototyp sieci na wszystkich aktywnych mapach | 95% | Procesy UE na jednym komputerze. Sprawdzono 20 map, duety i trójki. Pozostaje długa próba sterowania przez ludzi i obserwacja na nowych trasach. |
-| 10 | Wspólna walka i umiejętności drużynowe | 92% | [47 zgodnych wyników](C10-Pojedynek.md) oraz pełna walka z bossem na mapie 1 w duecie i trójce w C11. Pozostają ruchome pociski AI, pełna wytrzymałość na dalszych mapach i wyposażenie kariery w sieci. |
+| 10 | Wspólna walka i umiejętności drużynowe | 95% | [Zestawy B7 w kooperacji](C10-Wyposazenie.md) dla sześciu klas, pełne misje w duecie i trójce, zapas apteczek po utracie serwera. Sprawdzić ruchome pociski AI oraz pełne dalsze misje z ekwipunkiem. |
 | 11 | Pełna misja kooperacyjna | 95% | [Próby w UE](C11-Misja.md) oraz przejścia 17–21, terminale, windy, odrodzenia i osobiste skrzynie. Do przejścia przez ludzi z pełną walką od lobby do menu. |
 | 12 | Testy jakości połączenia | 97% | [Pomiary C12](C12-siec.md) w UE. 50 lokalnych misji, 100 powrotów i 30 201 zgodnych porównań stanu. Do rozszerzenia o pełną kombinację profili na żywo i sprawdzenie przełączeń rzeczywistej sieci. |
-| 13 | Infrastruktura online | 58% | [Lokalne próby C13](C13-lokalnie.md) obejmują 33 testy usługi, 200 powtórzeń HTTP i 11/14 zaliczonych przejść od lobby do wyniku w procesach UE. Sprawdzić utratę potwierdzenia, restart serwera w trakcie misji i synchronizację kariery. Pozostają konta produkcyjne, wdrożenie i próby z zewnątrz. |
+| 13 | Infrastruktura online | 60% | [Próby lokalne](C13-lokalnie.md) obejmują 49 testów usługi i odzyskiwanie składu, zapasów i wyniku po awarii. Kolejne kroki to trwałe konta i synchronizacja kariery, wdrożenie i próby z zewnątrz. |
+
+## 30.12.2026 · B8, C10 i C13 w 0.1.13
+
+W [raporcie](QA-0113.md) osobno podano wyniki automatycznych prób w UE, kontrolę opóźnień poza punktacją i zakres lokalnego prototypu. Rozszerzenia dotyczące serwera wymagają procesów testowych UE i katalogu. Nie uruchamiają publicznej gry sieciowej w instalatorze Androida.
 
 ## 30.12.2026 · Ares, geometria uszkodzeń, B8 i lokalne C13 w 0.1.12
 

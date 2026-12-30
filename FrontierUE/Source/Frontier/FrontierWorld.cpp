@@ -267,6 +267,10 @@ namespace FrontierWeather
 
 struct FFrontierEnvironment
 {
+    TWeakObjectPtr<AActor> Builder;
+    TStrongObjectPtr<UMaterialInterface> BuildMetal;
+    TWeakObjectPtr<UStaticMesh> Library[5];
+    int32 NextSite=0,BuildPhase=0;
     FrontierImpact::FPool Impacts;
     FFrontierRuinFire Fires;
     FrontierCombatFX::FIndicators Incoming;
@@ -425,82 +429,121 @@ void FFrontierEnvironment::SyncChamber()
 
 void FFrontierWorld::Begin(AFrontierPilot& P)
 {
+    while(!State)StageLanding(P);
+}
+
+// The descent is an opportunity to build the actual mission incrementally.
+// Observers only see a complete registry, including on an immediate skip.
+void FFrontierWorld::StageLanding(AFrontierPilot& P)
+{
+    if(State)return;
+    if(!Preparing)Preparing=MakeShared<FFrontierEnvironment>();
+    if(BuildStep(P))
+    {
+        Preparing->BuildMetal.Reset();
+        State=MoveTemp(Preparing);
+    }
+}
+
+bool FFrontierWorld::BuildStep(AFrontierPilot& P)
+{
     using namespace FrontierWeather;
-    State=MakeShared<FFrontierEnvironment>();
-    auto& S=*State;
-    S.Map=P.Shared->bShip?1:P.Shared->MapId;
-    uint32 WeatherSeed=FPlatformTime::Cycles();
-#if WITH_DEV_AUTOMATION_TESTS
-    int32 PairMode=INDEX_NONE;
-    if(P.bCheckRun && (FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute")) ||
-        FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),PairMode)))
-        WeatherSeed=20261225u+S.Map;
-#endif
-    S.Clock.Init(S.Map,WeatherSeed);
-    if(P.Shared->Survival.Active) S.Clock.Index=3; // Keep ambient effects, skip the campaign bounty and aid schedule.
+    auto& S=*Preparing;
     UWorld* World=P.GetWorld();
-    AActor* Site=World->SpawnActor<AActor>();
-    if(!Site) return;
-    auto* Root=NewObject<USceneComponent>(Site);
-    Site->SetRootComponent(Root);
-    Root->RegisterComponent();
-    const bool WithView=P.HasMissionView();
-    FWorkshop W{Site,WithView?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")):nullptr};
-    if(!WithView && S.Map==1)FrontierHabitat::InstallShields(*Site,1);
-    else if(S.Map==1)FrontierHabitat::Build(*Site,1,5,{});
-#if WITH_DEV_AUTOMATION_TESTS
-    if(P.bCheckRun && FrontierMissions::Playable(S.Map)) FFrontierColony::VerifyTraversal(P,S.Map);
-#endif
-    UStaticMesh* Library[5]={};
-    for(const FSite& Entry:Sites)
+    if(S.BuildPhase==0)
     {
-        if(P.Shared->Survival.Active)break; // No campaign cache or destructibles in the containment arena.
-        if(Entry.Map!=S.Map)continue;
-        const FVector Base(Entry.X,Entry.Y,Entry.Z);
-        const FRotator Yaw(0,Entry.Yaw,0);
-        const int32 Kind=Entry.Kind;
-        if(Kind<0)
-        {
-            S.Room=FTransform(Yaw,Base);
-            S.VaultSite=FAnchor::Site(S.Map,TEXT("V"),Base,Entry.Yaw);
-            S.Chamber(W);
-            continue;
-        }
-        if(W.Metal && !Library[Kind])Library[Kind]=ContainerMesh(W.Metal,Kind);
-        auto* Skin=W.Model(Library[Kind],Base,Yaw);
-        const auto& Spec=Specs[Kind];
-        TWeakObjectPtr<UBoxComponent> Guard;
-        auto* Hull=W.Solid(Base+FVector(0,0,Spec.Height*.5),FVector(Spec.Length,Spec.Width,Spec.Height),Yaw,&Guard);
-        if (Spec.Radius>0) Hull->ComponentTags.Add(RoundTank);
-        S.Props.Add(FContainer{Skin,Hull,Kind,float(Spec.Health),Guard,
-            FAnchor::Site(S.Map,TEXT("P"),Base,Kind*360+(Entry.Yaw%360+360)%360)});
+        S.Map=P.Shared->bShip?1:P.Shared->MapId;
+        uint32 WeatherSeed=FPlatformTime::Cycles();
+    #if WITH_DEV_AUTOMATION_TESTS
+        int32 PairMode=INDEX_NONE;
+        if(P.bCheckRun && (FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute")) ||
+            FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),PairMode)))
+            WeatherSeed=20261225u+S.Map;
+    #endif
+        S.Clock.Init(S.Map,WeatherSeed);
+        if(P.Shared->Survival.Active) S.Clock.Index=3; // Keep ambient effects, skip the campaign bounty and aid schedule.
+        AActor* Site=World->SpawnActor<AActor>();
+        if(!Site) return true;
+        auto* Root=NewObject<USceneComponent>(Site);
+        Site->SetRootComponent(Root);
+        Root->RegisterComponent();
+        const bool WithView=P.HasMissionView();
+        S.BuildMetal.Reset(WithView?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")):nullptr);
+        if(!WithView && S.Map==1)FrontierHabitat::InstallShields(*Site,1);
+        else if(S.Map==1)FrontierHabitat::Build(*Site,1,5,{});
+    #if WITH_DEV_AUTOMATION_TESTS
+        if(P.bCheckRun && FrontierMissions::Playable(S.Map)) FFrontierColony::VerifyTraversal(P,S.Map);
+    #endif
+        S.Builder=Site;
+        ++S.BuildPhase;
+        return false;
     }
-    if(S.Map>=6 && S.Map<=10)
+    auto* Site=S.Builder.Get();
+    if(!Site)return true;
+    FWorkshop W{Site,S.BuildMetal.Get()};
+    if(S.BuildPhase==1)
     {
-        UStaticMesh* Mesh=nullptr;
-        if(W.Metal)
+        int32 Added=0;
+        while(S.NextSite<int32(UE_ARRAY_COUNT(Sites)))
         {
-            FArt Art;
-            Art.Box({0,0,1},{205,891,2},Frame);
-            for(double X:{-93.,93.})Art.Box({X,0,3},{11,888,3},Amber);
-            for(int32 I=-7;I<=7;++I)
+            const FSite& Entry=Sites[S.NextSite++];
+            if(P.Shared->Survival.Active)break; // No campaign cache or destructibles in the containment arena.
+            if(Entry.Map!=S.Map)continue;
+            const FVector Base(Entry.X,Entry.Y,Entry.Z);
+            const FRotator Yaw(0,Entry.Yaw,0);
+            const int32 Kind=Entry.Kind;
+            if(Kind<0)
             {
-                Art.Box({0,I*58.,2},{163,39,2},Rim);
-                Art.Box({0,I*58.,4},{45,19,3},Frame);
-                Art.Box({0,I*58.,6},{26,6,2},Ice);
+                S.Room=FTransform(Yaw,Base);
+                S.VaultSite=FAnchor::Site(S.Map,TEXT("V"),Base,Entry.Yaw);
+                S.Chamber(W);
+                return false;
             }
-            Mesh=Art.Bake(W.Metal);
+            const bool Fresh=W.Metal && !S.Library[Kind].IsValid();
+            if(Fresh)S.Library[Kind]=ContainerMesh(W.Metal,Kind);
+            auto* Skin=W.Model(S.Library[Kind].Get(),Base,Yaw);
+            const auto& Spec=Specs[Kind];
+            TWeakObjectPtr<UBoxComponent> Guard;
+            auto* Hull=W.Solid(Base+FVector(0,0,Spec.Height*.5),FVector(Spec.Length,Spec.Width,Spec.Height),Yaw,&Guard);
+            if (Spec.Radius>0) Hull->ComponentTags.Add(RoundTank);
+            S.Props.Add(FContainer{Skin,Hull,Kind,float(Spec.Health),Guard,
+                FAnchor::Site(S.Map,TEXT("P"),Base,Kind*360+(Entry.Yaw%360+360)%360)});
+            if(Fresh || ++Added>=4)return false;
         }
-        const int32 A=S.Map==7?3:S.Map==9?5:4;
-        const int32 B=S.Map==6?7:S.Map==7?6:S.Map;
-        for(int32 Sector:{A,B})
+        if(S.Map>=6 && S.Map<=10)
         {
-            const FVector At=FFrontierColony::Route(S.Map,(Sector-1)*50+6,((S.Map%2)==0)==(Sector==A)?-.44:.44);
-            S.Plates.Add(FSurge{{},At,W.Model(Mesh,At),FAnchor::Site(S.Map,TEXT("H"),At,Sector)});
+            UStaticMesh* Mesh=nullptr;
+            if(W.Metal)
+            {
+                FArt Art;
+                Art.Box({0,0,1},{205,891,2},Frame);
+                for(double X:{-93.,93.})Art.Box({X,0,3},{11,888,3},Amber);
+                for(int32 I=-7;I<=7;++I)
+                {
+                    Art.Box({0,I*58.,2},{163,39,2},Rim);
+                    Art.Box({0,I*58.,4},{45,19,3},Frame);
+                    Art.Box({0,I*58.,6},{26,6,2},Ice);
+                }
+                Mesh=Art.Bake(W.Metal);
+            }
+            const int32 A=S.Map==7?3:S.Map==9?5:4;
+            const int32 B=S.Map==6?7:S.Map==7?6:S.Map;
+            for(int32 Sector:{A,B})
+            {
+                const FVector At=FFrontierColony::Route(S.Map,(Sector-1)*50+6,((S.Map%2)==0)==(Sector==A)?-.44:.44);
+                S.Plates.Add(FSurge{{},At,W.Model(Mesh,At),FAnchor::Site(S.Map,TEXT("H"),At,Sector)});
+            }
         }
+        if(!W.Metal)return true;
+        ++S.BuildPhase;
+        return false;
     }
-    if(!W.Metal)return;
-    S.Fires.Create(*Site,S.Map);
+    if(S.BuildPhase==2)
+    {
+        S.Fires.Create(*Site,S.Map);
+        ++S.BuildPhase;
+        return false;
+    }
     for(TActorIterator<AActor> It(World);It;++It)
     {
         if(auto* Sun=It->FindComponentByClass<UDirectionalLightComponent>())
@@ -530,6 +573,7 @@ void FFrontierWorld::Begin(AFrontierPilot& P)
         Snow->RegisterComponent();
         S.Particles=Snow;
     }
+    return true;
 }
 
 void FFrontierWorld::PrepareObjects(AFrontierPilot& P)

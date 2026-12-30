@@ -10,6 +10,8 @@ class APlayerController;
 class FSocket;
 class FInternetAddr;
 struct FFrontierLineQuality;
+struct FFrontierClass;
+struct FFrontierLinkedLoadout;
 
 // UE local integration runs use localhost only. Network input never contains a target seat or position.
 // The server and clients are the same build. No platform ABI is used for online play.
@@ -23,6 +25,7 @@ struct FFrontierLink
     void Step(AFrontierPilot& P,APlayerController* PC,float Dt);
     ~FFrontierLink();
 private:
+    friend class FFrontierLinkedGearTest;
     enum { Max=10, Targets=3, Hello=1, Input=2, State=3, Leave=4, Busy=5, Settled=6, Confirm=7 };
     struct FRow
     {
@@ -51,12 +54,16 @@ private:
         uint8 Actions=0,Campaign=0,Resumed=0,Split=0;
         uint8 Kits[3]={2,2,2},Retries=0;
         uint8 Hop[3]={},Jumps=0;
+        // The authority selects a fixture and publishes its checksum. Only
+        // Pocket and Expected (last seen total stock) are read from input.
+        uint8 Gear=0,Stock[3][3]={},Pocket=255,Expected=0;
+        uint32 LoadoutCRC=0;
         FVector Goal() const { return FVector(X,Y,Z); }
         void Mark(FVector Point){ X=Point.X; Y=Point.Y; Z=Point.Z; }
     };
     struct FPacket
     {
-        uint32 Magic=0x46523B01,Op=0,Sequence=0,Ack=0,Mask=0;
+        uint32 Magic=0x46523C01,Op=0,Sequence=0,Ack=0,Mask=0;
         FGuid Run,Key;
         int32 Map=0,Count=0,Duel=0,Seat=-1,Joined=0,Started=0,Winner=-1,Stage=0;
         float Forward=0,Right=0,Angle=0;
@@ -104,12 +111,21 @@ private:
     void SetPhase(EPhase Phase);
     void ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,float Dt);
     void DrawPads(AFrontierHUD& HUD,AFrontierPilot& P);
-    bool Persist(AFrontierPilot& P,bool Load);
+    bool Persist(AFrontierPilot& P,bool Load,int32 Decision=-1);
     bool Remember(AFrontierPilot& P,bool Load);
     void AuditMission(AFrontierPilot& P);
     FSocket* Socket=nullptr;
     TSharedPtr<FInternetAddr> ServerAddress;
     FPacket World,View;
+    TSharedPtr<FFrontierLinkedLoadout> Loadouts[3];
+    uint8 ChosenPocket=255,ExpectedStock=0;
+    bool EquipSeat(const TArray<FFrontierClass>& Classes,int32 Index,int32 Role,const FPacket& V,bool Fresh);
+    bool MatchLoadouts(const TArray<FFrontierClass>& Classes,const FPacket& V);
+    const FFrontierClass& Loadout(const AFrontierPilot& P,int32 Index,int32 Role) const;
+    uint32 GearDigest(int32 Joined) const;
+    void UseEquippedKit(int32 I,uint8 Slot,uint8 Expected);
+    bool GearAudit(const TArray<FFrontierClass>& Classes);
+
     FSeat Seats[Max];
     FCrewSeat Models[Max];
     FFrontierCreature Foes[Targets];
@@ -163,7 +179,7 @@ private:
     void ProjectFields(AFrontierPilot& P,float Dt);
     void Engage(AFrontierPilot& P,float Dt);
     void Rush(AFrontierPilot& P,float Dt);
-    FVector Walk(AFrontierPilot& P,const FPacket& V,const FRow& R,FVector From,FVector Motion,float Dt) const;
+    FVector Walk(AFrontierPilot& P,const FPacket& V,int32 Index,FVector From,FVector Motion,float Dt) const;
     void EnemyTurn(AFrontierPilot& P,float Dt);
     void CastInput(AFrontierPilot& P,FPacket& D);
     void PresentCombat(AFrontierPilot& P,float Dt);

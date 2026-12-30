@@ -326,6 +326,20 @@ EStickResult FStickEditor::Input(float W,float H,FVector2D Point,bool Pressed,bo
 }
 }
 
+UTexture2D* AFrontierHUD::TouchAtlas()
+{
+    static const FName AtlasName(TEXT("TouchControls"));
+    if (!DeckArt.Contains(AtlasName))
+    {
+        auto* Loaded=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Frontier/Textures/TouchControls.TouchControls"));
+#if WITH_EDITOR
+        if (Loaded && Loaded->IsCompiling()) Loaded->BlockOnAnyAsyncBuild();
+#endif
+        DeckArt.Add(AtlasName,Loaded);
+    }
+    return DeckArt.FindChecked(AtlasName).Get();
+}
+
 void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
 {
     using Key=FrontierTouch::EControl;
@@ -491,16 +505,7 @@ void AFrontierHUD::DrawControls(AFrontierPilot& Pilot)
         if (Editing && Editor.Page==1) return Editor.Selected==FrontierTouch::IndexOf(K)+2;
         return Editing?(Editor.Drag>=4 && FrontierTouch::Buttons[Editor.Drag-4]==K):Pads.Held(K);
     };
-    static const FName AtlasName(TEXT("TouchControls"));
-    if (!DeckArt.Contains(AtlasName))
-    {
-        auto* Loaded=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Frontier/Textures/TouchControls.TouchControls"));
-#if WITH_EDITOR
-        if (Loaded && Loaded->IsCompiling()) Loaded->BlockOnAnyAsyncBuild();
-#endif
-        DeckArt.Add(AtlasName,Loaded);
-    }
-    auto* Tex=DeckArt.FindChecked(AtlasName).Get();
+    auto* Tex=TouchAtlas();
     auto Tile=[&](FVector2D Center,float D,float X,float Y,float Size,float Weight)
     {
         if (!Tex) return;

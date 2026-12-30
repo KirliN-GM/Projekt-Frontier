@@ -253,6 +253,7 @@ private:
     friend class FFrontierLedgerTest;
     friend class FFrontierB7Test;
 #if WITH_DEV_AUTOMATION_TESTS
+    friend struct FFrontierLink;
     bool EquipTrial(int32 Role,int32 Tier);
 #endif
     friend class FFrontierVitalsTest;

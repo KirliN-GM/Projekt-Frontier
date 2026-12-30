@@ -88,7 +88,10 @@ void AFrontierPilot::InspectDeck()
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_MOBILE_VIEW %s backdropHidden=%d font=Roboto"),Name,Hide);
         }
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_MENU_SHOT frame=%d %s"),MenuFrame,Name);
-        FScreenshotRequest::RequestScreenshot(false);
+        // Optional capture-free timing keeps all UI/input checks, but avoids the
+        // blocking readback and PNG encoding at each scripted screenshot.
+        if(!FParse::Param(FCommandLine::Get(),TEXT("FrontierTimingOnly")))
+            FScreenshotRequest::RequestScreenshot(false);
     };
     if (Shared->bShip)
     {

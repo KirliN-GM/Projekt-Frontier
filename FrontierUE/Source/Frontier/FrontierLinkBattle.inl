@@ -130,7 +130,7 @@ void FFrontierLink::ProjectFields(AFrontierPilot& P,float Dt)
         R.Effects=Seats[I].Menu?FrontierLinked::Paused:0;
         if(!FrontierLinked::Live(R)) continue;
         if(FrontierLinked::Hidden(R)) R.Effects|=FrontierLinked::Concealed;
-        const float Limit=P.BaseClasses[R.Role].HP;
+        const float Limit=Loadout(P,I,R.Role).HP;
         const float Pump=R.Role==2?FMath::Min(R.PowerLeft,Dt):0;
         float Covered=Pump;
         for(int32 J=0;J<World.Count;++J)
@@ -153,7 +153,7 @@ void FFrontierLink::DamagePilot(AFrontierPilot& P,int32 Target,float Power)
 {
     auto& R=World.Rows[Target];
     if(!FrontierLinked::Live(R)) return;
-    const float Raw=Power*FMath::Clamp(1.f-P.BaseClasses[R.Role].Armor*.01f,.1f,1.f);
+    const float Raw=Power*FMath::Clamp(1.f-Loadout(P,Target,R.Role).Armor*.01f,.1f,1.f);
     const bool Active=R.PowerLeft>0;
     const float Taken=Raw*FrontierBalance::Defence(R.Role,Active,(R.Effects&FrontierLinked::Drone)!=0);
     if(FMath::Min(Taken,R.HP)<FMath::Min(R.HP,Raw*FrontierBalance::Defence(R.Role,Active,false))) ++Shields;
@@ -237,10 +237,11 @@ bool FFrontierLink::VerifyFields(AFrontierPilot& P)
     return OK && Correct;
 }
 
-FVector FFrontierLink::Walk(AFrontierPilot& P,const FPacket& V,const FRow& R,FVector From,FVector Motion,float Dt) const
+FVector FFrontierLink::Walk(AFrontierPilot& P,const FPacket& V,int32 Index,FVector From,FVector Motion,float Dt) const
 {
+    const auto& R=V.Rows[Index];
     if(Motion.IsNearlyZero() || (R.Effects&FrontierLinked::RushActive)) return From;
-    const float Pace=P.BaseClasses[R.Role].Speed*(R.Role==1 && R.PowerLeft>0?135.f:100.f);
+    const float Pace=Loadout(P,Index,R.Role).Speed*(R.Role==1 && R.PowerLeft>0?135.f:100.f);
     FVector Next=From+Motion*(Pace*Dt);
     if(V.Fuel.HP>0 && FVector::Dist2D(Next,V.Fuel.At())<84.) return From;
     return StepOnGround(P,From,Next)?Next:From;
@@ -260,7 +261,7 @@ void FFrontierLink::Engage(AFrontierPilot& P,float Dt)
             R.Online=0; S.Departed=true; continue;
         }
         // A silent pilot stops receiving input but remains vulnerable during the grace period.
-        const auto& K=P.BaseClasses[R.Role];
+        const auto& K=Loadout(P,I,R.Role);
         if(R.HP<=0 && R.Lives && R.Online && Now>=S.Respawn)
         {
             R.HP=K.HP; R.Place(S.Origin);
@@ -301,7 +302,7 @@ void FFrontierLink::Engage(AFrontierPilot& P,float Dt)
         if(S.RushLeft<=0)
         {
             const float Boost=Expedition && S.DodgeUntil>Now+1.45 ? 2.4f : 1.f;
-            R.Place(Walk(P,World,R,R.At(),S.Motion,Dt*Boost));
+            R.Place(Walk(P,World,I,R.At(),S.Motion,Dt*Boost));
         }
     }
     ProjectFields(P,Dt);
@@ -362,7 +363,7 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
     {
         auto& S=Seats[I]; auto& R=World.Rows[I];
         if(!Live(R)) continue;
-        const auto& K=P.BaseClasses[R.Role];
+        const auto& K=Loadout(P,I,R.Role);
         const bool Active=R.PowerLeft>0;
         const float Rate=K.Rate*FrontierBalance::WeaponSpeed(R.Role,Active);
         const auto Shoot=[&]()

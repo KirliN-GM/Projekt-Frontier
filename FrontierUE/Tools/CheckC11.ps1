@@ -18,6 +18,9 @@ param(
     [ValidateRange(1550,27000)][int]$SuspendMs=1550,
     [switch]$Steady,
     [switch]$Render,
+    [ValidateRange(-1,2)][int]$GearTier=-1,
+    [switch]$InterruptAuthority,
+    [ValidateSet('Transit','Kit','Commit','Receipt')][string]$RestartAt='Transit',
     [hashtable]$Directory
 )
 $ErrorActionPreference='Stop'
@@ -37,9 +40,12 @@ $Mailbox=Join-Path $Run 'FrontierDeferred'
 [void][IO.Directory]::CreateDirectory($Mailbox)
 $All=[Collections.Generic.List[object]]::new()
 $Roles=@(0,2,3,4)
+if ($RestartAt -ne 'Transit' -and (!$Directory -or $Scenario -ne 'Restart' -or ($RestartAt -eq 'Kit' -and $GearTier -lt 0))) {
+    throw 'Crash cut requires directory Restart. Kit also requires equipped profiles.'
+}
 if ($Scenario -eq 'Observer' -and (!$Directory.OnObserver -or $Full)) { throw 'Observer requires C13 short mission' }
 if ($null -ne $Directory) {
-    if ($PSVersionTable.PSVersion -lt [version]'7.4' -or $Through -ne $Map -or $Scenario -eq 'Restart' -or
+    if ($PSVersionTable.PSVersion -lt [version]'7.4' -or $Through -ne $Map -or $Directory.Claim -cnotmatch '^[0-9a-f]{32}$' -or
         $Directory.ApiPort -lt 1024 -or $Directory.ApiPort -gt 65535 -or $Directory.Lobby -le 0 -or
         $Directory.Mission -cnotmatch '^[0-9a-f]{32}$' -or $Directory.Key -notmatch '^[0-9a-f]{64}$' -or
         $Directory.Tickets.Count -ne $Party -or $Directory.Roles.Count -ne $Party -or
@@ -57,6 +63,7 @@ $Common=@('-game','-FrontierNetProbe','-FrontierMatchProbe','-FrontierC11','-una
     '-NoUBA','-NoXGE','-NoDependsGathering','-NoMessaging','-NoZen','-NoSharedDDC','-NoRemoteShaderCompile','-FrontierMobileQA','-corelimit=2','-DDC=(EnginePak=InstalledEnginePak,Local)',
     '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol,AIAssistant,LauncherChunkInstaller,Sentry',
     '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True,[Zen]:AutoLaunch=False,[CrashReportClient]:bSendLogFile=False,[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bSendUnattendedBugReports=False,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False,[/Script/Engine.Engine]:MediumFontName=/Engine/EngineFonts/Roboto.Roboto,[/Script/Engine.Engine]:SmallFontName=/Engine/EngineFonts/Roboto.Roboto','-ExecCmds="t.MaxFPS 40"')
+if ($GearTier -ge 0) { $Common+=@('-FrontierGear',"-FrontierGearTier=$GearTier") }
 if ($Full) { $Common+='-FrontierFullEncounter' }
 if ($Quality) {
     $Common+=@('-FrontierC12',"-C12Outage=$OutageMs","-C12Suspend=$SuspendMs")
@@ -65,6 +72,9 @@ if ($Quality) {
     if ($Jitter -ne -1) { $Common+="-C12Jitter=$Jitter" }
     if ($ProfileOffset) { $Common+="-C12Offset=$ProfileOffset" }
     if ($Steady) { $Common+='-C12Steady' }
+}
+if ($InterruptAuthority -and (!$Directory -or $Scenario -ne 'Run' -or $Quality -or $Through -ne $Map)) {
+    throw 'InterruptAuthority requires a single C13 Run.'
 }
 $Case="$Scenario M$Map-$Through x$Party Full=$Full C12=$Quality"
 $Time=[Diagnostics.Stopwatch]::StartNew()
@@ -91,7 +101,9 @@ function Start-FrontierMission([int]$N,[bool]$Resume=$false) {
             'Host' { $Options+='-C11LeaveHost' }
             'Observer' { $Options+='-FrontierC13Observer' }
             'Client' { $Options+='-C11LoseClient' }
-            'Restart' { $Options+='-C11LoseServer' }
+            'Restart' {
+                if (!$N) { $Options+=if ($RestartAt -eq 'Transit') { '-C11LoseServer' } else { "-FrontierCrash$RestartAt" } }
+            }
             'Chest' { if ($N -eq $Party) { $Options+='-C11BreakChest' } }
         }
     }
@@ -109,11 +121,12 @@ function Start-FrontierMission([int]$N,[bool]$Resume=$false) {
             $Options+='-FrontierDirectoryMission'
             # Give each child only the credentials for its own side of the session.
             $Env13=@{FRONTIER_C13_SERVER_KEY=$null;FRONTIER_C13_MISSION=$null;FRONTIER_C13_LOBBY=$null
-                     FRONTIER_C13_PORT=$null;FRONTIER_C13_TICKET=$null}
+                     FRONTIER_C13_PORT=$null;FRONTIER_C13_TICKET=$null;FRONTIER_C13_CLAIM=$null}
             if ($N) {
                 $Env13.FRONTIER_C13_TICKET=$Directory.Tickets[$N-1]
             } else {
                 $Env13.FRONTIER_C13_SERVER_KEY=$Directory.Key
+                $Env13.FRONTIER_C13_CLAIM=$Directory.Claim
                 $Env13.FRONTIER_C13_PORT=[string]$Directory.ApiPort
                 $Env13.FRONTIER_C13_LOBBY=[string]$Directory.Lobby
                 $Env13.FRONTIER_C13_MISSION=$Directory.Mission
@@ -128,6 +141,11 @@ function Start-FrontierMission([int]$N,[bool]$Resume=$false) {
     Write-Host "C11 $($Time.Elapsed) START $($Child.Id) $URL $Log"
     return $Info
 }
+function Test-FrontierRecoverableServer([object]$Info) {
+    return ($null -ne $Directory -and !$Info.Number -and !$Info.Resumed -and
+        $Scenario -eq 'Run' -and !$Quality -and $Through -eq $Map -and
+        (Test-Path -LiteralPath (Join-Path $Run "C9Pilot0\Saved\FrontierLink\Route_$Port.bin") -PathType Leaf))
+}
 function Read-FrontierMission([object]$Info) {
     if ($Time.Elapsed.TotalSeconds -ge $Budget) { throw "Timeout $Case at $Run" }
     if (![IO.File]::Exists($Info.File)) { return '' }
@@ -136,6 +154,11 @@ function Read-FrontierMission([object]$Info) {
     finally { $Stream.Dispose() }
     if ($Body -match $ErrorPattern) {
         $failure=$Matches[0]
+        if ($failure -in 'Fatal error:', 'Assertion failed' -and (Test-FrontierRecoverableServer $Info)) {
+            # Finish recovery before reporting a real UE crash as a QA failure.
+            # Do not suppress failed gameplay assertions, ensures or shader errors.
+            if (!$Info.Job.HasExited -or $Info.Job.ExitCode -ne 0) { return $Body }
+        }
         if ($failure.TrimEnd() -eq 'FRONTIER_LINK FAILED Motion, correction, camera or authority check failed' -and
             $Body.Contains('FRONTIER_C11 CLAIM granted=0 already=0 failed=0') -and $Info.Number -gt 0) {
             # The UE combat probe also requires a victory. Preserve the failure
@@ -163,38 +186,106 @@ try {
     $Checks=@()
     $Broken=0
     $Requeued=$false
+    $LostStock=0
+    $Recovered=$false
+    $CrashDiagnostic=$null
+    $SavedReceipts=0
+    $InjectedLoss=$false
     while (@($All | Where-Object { !$_.Done }).Count) {
         foreach ($Info in $All.ToArray()) {
             if ($Info.Done) { continue }
             $Body=Read-FrontierMission $Info
+            # Fault injection only. No marker or special launch flag in UE.
+            # The normal unexpected-exit path below must take over unaided.
+            if ($InterruptAuthority -and !$InjectedLoss -and !$Info.Number -and !$Info.Resumed -and
+                $Body.Contains('FRONTIER_C11 PHASE id=2 stage=2 terminals=1') -and
+                !$Body.Contains('FRONTIER_C11 PHASE id=2 stage=3') -and (Test-FrontierRecoverableServer $Info)) {
+                if ($Info.Job.HasExited) { throw 'Authority already gone' }
+                Stop-Process -InputObject $Info.Job -Force -ErrorAction Stop
+                if (!$Info.Job.WaitForExit(5000)) { throw 'Interrupt timed out' }
+                $InjectedLoss=$true
+                Write-Host "C13 interruption stage=2 pid=$($Info.Job.Id)"
+            }
             if ($Scenario -eq 'Observer' -and !$Info.Number -and !$Requeued -and
                 $Body.Contains("FRONTIER_C13 DEPART seat=$($Party-1) lives=0 penalty=0")) {
                 & $Directory.OnObserver
                 $Requeued=$true
             }
+            $cut=!$Info.Number -and !$Info.Resumed -and $Scenario -eq 'Restart' -and $RestartAt -ne 'Transit' -and
+                $Body.Contains("FRONTIER_C13 CUT $($RestartAt.ToLowerInvariant())")
+            if ($cut) {
+                if ($RestartAt -eq 'Kit') {
+                    if ($Body -notmatch 'CUT kit spent=(\d+) stage=(\d+)' -or !$Matches[1]) { throw 'No saved debit' }
+                    $LostStock=[int]$Matches[1]
+                    if (!$LostStock) { throw 'No saved debit' }
+                }
+                # Only the isolated headless instance returned by this invocation.
+                if ($Info.Job.HasExited) { throw 'Authority ended before forced termination' }
+                Stop-Process -InputObject $Info.Job -Force -ErrorAction Stop
+                if (!$Info.Job.WaitForExit(5000)) { throw 'Authority still running' }
+                Write-Host "C13 CUT $RestartAt stock=$LostStock pid=$($Info.Job.Id)"
+            }
             if (!$Info.Job.HasExited) { continue }
             $Info.Done=$true
-            if ($Info.Job.ExitCode -ne 0) { throw "Exit $($Info.Job.ExitCode) in $($Info.File)" }
+            # The normal local launcher can also recover an actual process loss,
+            # outside a scripted cut. Only reuse a completed checkpoint belonging
+            # to this server profile. Reject a second failure or a clean shutdown.
+            $unexpected=!$cut -and $Info.Job.ExitCode -ne 0 -and (Test-FrontierRecoverableServer $Info)
+            if ($unexpected) {
+                Write-Host "C13 UNEXPECTED server exit $($Info.Job.ExitCode). Attempting one restore."
+                if ($Body -match $ErrorPattern) {
+                    $CrashDiagnostic="Engine error $($Matches[0]) in $($Info.File)"
+                    Write-Warning $CrashDiagnostic
+                }
+                $Recovered=$true
+                [void](Start-FrontierMission 0 $true)
+                continue
+            }
+            if (!$cut -and $Info.Job.ExitCode -ne 0) { throw "Exit $($Info.Job.ExitCode) in $($Info.File)" }
             if ($null -ne $Directory) {
-                foreach ($PrivateValue in @($Directory.Key)+$Directory.Tickets) {
+                foreach ($PrivateValue in @($Directory.Key,$Directory.Claim)+$Directory.Tickets) {
                     if ($Body.Contains($PrivateValue)) { throw 'C13 credential in test log' }
                 }
                 if (!$Info.Number) {
                     $Paid=$Party-[int]($Scenario -eq 'Host')
-                    if (!$Body.Contains("FRONTIER_C13 HANDOFF map=$Map seats=$Party replayBlocked=1") -or
-                        !$Body.Contains("FRONTIER_C13 SETTLED seats=$Party rewards=$Paid duplicate=1") -or
-                        [regex]::Matches($Body,'FRONTIER_C13 ADMIT ').Count -ne $Party) { throw 'Incomplete C13 audit' }
-                    for ($j=0; $j -lt $Party; $j++) {
-                        if (!$Body.Contains("FRONTIER_C13 ADMIT seat=$j role=$($Directory.Roles[$j])")) {
-                            throw 'C13 class or account ordering differs'
+                    if (!$Body.Contains("FRONTIER_C13 HANDOFF map=$Map seats=$Party replayBlocked=1")) { throw 'Missing C13 handoff' }
+                    if ($Info.Resumed) {
+                        if (!$Body.Contains("FRONTIER_C13 RESTORE seats=$Party") -or $Body.Contains('FRONTIER_C13 ADMIT ')) {
+                            throw 'Replacement failed to bind the original C13 roster'
+                        }
+                    } else {
+                        if ([regex]::Matches($Body,'FRONTIER_C13 ADMIT ').Count -ne $Party) { throw 'Incomplete C13 audit' }
+                        for ($j=0; $j -lt $Party; $j++) {
+                            if (!$Body.Contains("FRONTIER_C13 ADMIT seat=$j role=$($Directory.Roles[$j])")) {
+                                throw 'C13 class or account ordering differs'
+                            }
                         }
                     }
+                    if ($Info.Resumed -and $Body -match 'FRONTIER_C13 RECEIPTS saved=(\d+)') {
+                        $SavedReceipts=[int]$Matches[1]
+                        if ($SavedReceipts -ge (1 -shl $Party)) { throw 'Invalid receipt mask' }
+                    }
+                    if ($Info.Resumed -and $RestartAt -eq 'Receipt' -and
+                        (!$SavedReceipts -or !$Body.Contains("RESTORE seats=$Party settled=1 pending=-1") -or
+                        $Body -notmatch 'FRONTIER_C11 REJOIN seat=\d+ receipt=1')) { throw 'Missing receipt recovery' }
+                    if ($Info.Resumed -and $RestartAt -eq 'Kit') {
+                        $stock=0
+                        foreach ($equip in [regex]::Matches($Body,'FRONTIER_GEAR EQUIP .*?restored=(\d+)')) { $stock+=[int]$equip.Groups[1].Value }
+                        if (!$LostStock -or $stock -ne $LostStock) { throw 'Wrong equipment balance after process failure' }
+                        Write-Host "C13 RESTORED debit=$stock"
+                    }
+                    if ($Info.Resumed -and $RestartAt -eq 'Commit' -and !$Body.Contains("RESTORE seats=$Party settled=1 pending=0")) {
+                        throw 'Did not replay committed outcome'
+                    }
+                    if (!$cut -and !$Body.Contains('FRONTIER_C11 BREAK server=1') -and
+                        !$Body.Contains("FRONTIER_C13 SETTLED seats=$Party rewards=$Paid duplicate=1")) { throw 'Missing C13 receipt' }
                 }
             }
-            if ($Body -match 'FRONTIER_C11 BREAK (\w+)=1') {
+            if ($cut -or $Body -match 'FRONTIER_C11 BREAK (\w+)=1') {
                 $Broken++
-                Write-Host "C11 $($Time.Elapsed) BREAK $($Matches[1])"
+                if (!$cut) { Write-Host "C11 $($Time.Elapsed) BREAK $($Matches[1])" }
                 if ($Info.Resumed -or $Broken -gt 1) { throw 'Repeated break' }
+                if (!$Info.Number -and $Directory.OnRestart) { & $Directory.OnRestart }
                 [void](Start-FrontierMission $Info.Number $true)
                 continue
             }
@@ -211,6 +302,15 @@ try {
             $Proofs=[regex]::Matches($Body,'FRONTIER_C11 PASS map=(\d+) party=(\d+) seat=(-?\d+) ready=(\d+) terminals=7 boss=1 split=(\d+) deaths=(\d+) resumed=(\d+) restored=(\d+) exits=(\d+) digest=([A-F0-9]+)')
             if ($Proofs.Count -ne $MapIds.Count) { throw "Unexpected mission count $($Proofs.Count) in $($Info.File)" }
             if (!$Info.Number) {
+                if ($GearTier -ge 0) {
+                    $audits=[regex]::Matches($Body,"FRONTIER_GEAR PASS seats=$Party spent=(\d+) left=(\d+) replay=(\d+)")
+                    if ($audits.Count -ne $MapIds.Count) { throw 'Missing equipment audit' }
+                    foreach ($audit in $audits) {
+                        if ([int]$audit.Groups[1].Value+[int]$audit.Groups[2].Value -ne 5*$Party -or
+                            $audit.Groups[3].Value -ne $audit.Groups[1].Value) { throw 'Medical inventory mismatch' }
+                        Write-Host $audit.Value
+                    }
+                }
                 if ($Scenario -eq 'Restart' -and $Body -notmatch 'FRONTIER_C11 RESTORED') { throw 'Missing server restore' }
                 if ($Scenario -in 'Restart','Chest','Client' -and $Body -notmatch 'FRONTIER_C11 REJOIN') { throw 'No authenticated return' }
                 if ($Scenario -eq 'Host' -and $Body -notmatch 'FRONTIER_C11 EXIT seat=0') { throw 'No host departure' }
@@ -219,11 +319,14 @@ try {
             foreach ($Proof in $Proofs) {
                 $G=$Proof.Groups
                 if ([int]$G[2].Value -ne $Party -or [int]$G[4].Value -ne (1 -shl $Party)-1) { throw 'Incomplete roster' }
+                if (!$Info.Number -and ($Scenario -eq 'Restart' -or $Recovered) -and
+                    (([int]$G[7].Value -bor $SavedReceipts) -ne (1 -shl $Party)-1 -or [int]$G[8].Value -ne 1)) { throw 'Incomplete party after restart' }
                 $Checks+=[pscustomobject]@{ Map=[int]$G[1].Value; Seat=[int]$G[3].Value; Digest=$G[10].Value; Split=$G[5].Value; Respawns=$G[6].Value; Resumed=$G[7].Value }
             }
         }
         Start-Sleep -Milliseconds 120
     }
+    if ($InterruptAuthority -and (!$InjectedLoss -or !$Recovered)) { throw 'Unplanned loss not exercised' }
     if (($Scenario -eq 'Run') -ne ($Broken -eq 0)) { throw "Unexpected interruption count $Broken" }
     foreach($M in $MapIds) {
         $Slice=@($Checks | Where-Object { $_.Map -eq $M })
@@ -231,6 +334,7 @@ try {
         if ($Slice.Count -ne $Count -or @($Slice.Seat | Sort-Object -Unique).Count -ne $Count -or @($Slice.Digest | Sort-Object -Unique).Count -ne 1) { throw "Different authority and client states on $M" }
     }
     $Checks | Export-Csv -LiteralPath (Join-Path $Run 'proofs.csv')
+    if ($CrashDiagnostic) { throw "Mission restored after UE failure. $CrashDiagnostic" }
     if ($Quality) {
         & (Join-Path $PSScriptRoot 'TestC12Results.ps1') -Suites (Split-Path -Leaf $Run)
         if (!$Steady) {
