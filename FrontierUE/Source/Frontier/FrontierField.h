@@ -29,6 +29,7 @@ struct FFrontierField
     void Rush(AFrontierPilot& Pilot,const FVector& Start,const FVector& End,bool bWave,float Damage);
     bool Repel(AFrontierPilot& Pilot,int32 Index,const FVector& Delta);
     void Draw(AFrontierPilot& Pilot,AFrontierHUD& Hud) const;
+    static bool BossLane(const AFrontierPilot& Pilot,int32 Map,const FVector& From,const FVector& To);
     bool SideDone() const { return !Optional.IsEmpty() && Progress>=Optional.Num(); }
     float Breakable=0;
     int32 Weight=0,Progress=0;
@@ -58,7 +59,15 @@ private:
         FrontierEncounters::FAttack Move{};
         TArray<FVector,TInlineAllocator<10>> Pattern;
     };
-    struct FProjectile { FVector Position,Velocity; float Left,Damage; };
+    struct FProjectile
+    {
+        FVector Position,Velocity;
+        float Left,Damage;
+        uint32 Salvo=0;
+        uint8 Struck=0;
+    };
+    uint32 NextSalvo=0;
+    bool FitsBoss(const AFrontierPilot& Pilot,const FVector& From,const FVector& To) const;
     TArray<FAgent> Agents;
     FrontierCampaignPressure::FPressure Pressure;
     struct FCheckpoint

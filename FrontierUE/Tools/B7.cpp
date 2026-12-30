@@ -123,7 +123,7 @@ void emit(const Run& r,int sample,int tier,int mode,bool won)
     for(int i=0;i<size;++i) REQUIRE(a[i].valid);
     REQUIRE(won || (size==1 && a[0].m.deaths()==ResearchLimit) ||
         (size==3 && std::all_of(a,a+size,[](const Actor& p){return p.m.deaths()==3;})));
-    float totalBoss=0;
+    double totalBoss=0;
     int objectives=0;
     for(int i=0;i<size;++i)
     {

@@ -38,9 +38,62 @@ bool FFrontierLootTest::RunTest(const FString&)
         int32 Counts[6]={};
         for (int32 Ticket=0;Ticket<10000;++Ticket)
             ++Counts[FrontierStash::Tier(Ticket,Map,1,8)];
-        if (!TestTrue(TEXT("No level cap and no rarity drift"),Counts[0]==1900 && Counts[1]==5252 &&
-            Counts[2]==1700 && Counts[3]==780 && Counts[4]==302 && Counts[5]==66)) return false;
+        const bool Major=Map%10==0;
+        if (!TestTrue(TEXT("Milestone minimum is rare, without flattening higher rarities"),
+            Counts[0]==(Major?0:1900) && Counts[1]==(Major?0:5252) &&
+            Counts[2]==(Major?8852:1700) && Counts[3]==780 && Counts[4]==302 && Counts[5]==66)) return false;
     }
+
+    // Real ledger + serialization exercise both existing profiles and new
+    // extractions. A template upgrade only affects future copies.
+    for (const int32 Map:{10,20})
+    for (const bool Solo:{false,true})
+    {
+        auto* Career=C::NewSimulatedProfile();
+        if (Solo && !Career->CompletePriorForTests(Map)) return false;
+        FrontierPersonalLoot::FExtraction Win;
+        Win.Map=Map;
+        Win.Players=Solo?1:3;
+        Win.Role=1;
+        Win.XP=17;
+        Win.Credits=340;
+        Win.bEligible=true;
+        const FFrontierSoloRun Sample{1,0,100.,120.};
+        const auto Extract=[&](C* Pilot)
+        {
+            Win.Match=FGuid::NewGuid().ToString();
+            return Pilot->Settle(Pilot->OwnerId(),Win,{},Solo,Solo?&Sample:nullptr);
+        };
+        TGuardValue<int32> Both(FrontierPersonalLoot::ForcedGearMask,3);
+        if (!TestTrue(TEXT("New milestone extraction awards at least a blue chest"),
+            Extract(Career)==EClaim::Granted && Career->MapReward(Map,Solo) &&
+            Career->MapReward(Map,Solo)->Grade>=2)) return false;
+        auto& Blueprint=Career->FirstRewards.FindChecked(C::RewardSlot(Map,Solo?C::ERewardMode::Solo:C::ERewardMode::Coop));
+        Blueprint.Models={TEXT("Vektor"),TEXT("armor-1-0")};
+        const int32 At=Career->Items.Num();
+        const auto Previous=Career->Items.Last();
+        for (int32 Grade=0;Grade<=5;++Grade)
+        {
+            Blueprint.Grade=Grade;
+            auto* Loaded=ReadBack(Career);
+            if (!Loaded || !Loaded->MapReward(Map,Solo)) return false;
+            const auto& Kept=*Loaded->MapReward(Map,Solo);
+            const int32 Floor=FMath::Max(2,Grade);
+            if (!TestTrue(TEXT("Only the template minimum changes, not rolls, XP, currencies or existing gear"),
+                Kept.Grade==Floor && Kept.BonusSeed==Blueprint.BonusSeed && Kept.Models==Blueprint.Models &&
+                Kept.XP==Blueprint.XP && Kept.Credits==Blueprint.Credits && Kept.Premium==Blueprint.Premium &&
+                Kept.Materials==Blueprint.Materials && Kept.Small==Blueprint.Small && Kept.Large==Blueprint.Large &&
+                Loaded->Items.Num()==At && Loaded->Items.Last().InstanceId==Previous.InstanceId &&
+                Loaded->Items.Last().Grade==Previous.Grade && Loaded->PaidMatches.Num()==Career->PaidMatches.Num())) return false;
+            if (!TestTrue(TEXT("Replay after migration pays the elevated grade once, with its normal affixes"),
+                Extract(Loaded)==EClaim::Granted &&
+                Loaded->Settle(Loaded->OwnerId(),Win,{},Solo,Solo?&Sample:nullptr)==EClaim::AlreadyClaimed &&
+                Loaded->Items.Num()==At+2 && Loaded->Items[At].Grade==Floor && Loaded->Items.Last().Grade==Floor &&
+                Loaded->Items[At].BonusCount()==Floor-1 && Loaded->Items.Last().BonusCount()==Floor-1 &&
+                Loaded->Items[At].SourceMap==Map && Loaded->Items.Last().SourceMap==Map)) return false;
+        }
+    }
+    AddInfo(TEXT("FRONTIER_MILESTONE_LOOT PASS maps=10,20 modes=2 legacy=24 tickets=200000"));
 
     // Exercise the same catalog, grant, equipment and stat pipeline as the game.
     // Hold affixes constant to isolate the map multiplier from other modifiers.

@@ -37,7 +37,7 @@ void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
                 const auto Direction=R.At()-V.Rows[Self].At();
                 const bool Broken=R.Armor<=0 && Old.Armor>0;
                 Foes[J].Recoil(Direction,(Old.HP+Old.Armor)-(R.HP+R.Armor),Old.Armor>0,Broken,Clock);
-                Fx.Contact(P,R.At()+FVector(0,0,110),Direction,R.Z,Old.Armor,R.Armor,!R.HP,V.FinalBoss!=0);
+                Fx.Contact(P,R.At()+FVector(0,0,V.FinalBoss?110.*FrontierBalance::BossScale(V.Map):110.),Direction,R.Z,Old.Armor,R.Armor,!R.HP,V.FinalBoss!=0);
             }
             if(R.HP<=0) { Foes[J].Hide(Clock,true); continue; }
             if(Strike)
@@ -47,10 +47,10 @@ void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
                     FrontierLinked::Zones(Old,V.Map,V.FinalBoss!=0,A,[&](FVector Point)
                     { Fx.Explosion(P,Point+FVector(0,0,92),A.Width*100.f,false); });
                 else if(A.Kind==FrontierEncounters::Shot)
-                    Fx.LinkTrace(R.At()+FVector(0,0,122),Old.Anchor()+FVector(0,0,90),1);
+                    Fx.LinkTrace(R.At()+FVector(0,0,V.FinalBoss?122.*FrontierBalance::BossScale(V.Map):122.),Old.Anchor()+FVector(0,0,90),1);
             }
             const float Wind=R.PowerLeft>0?1.f-R.PowerLeft/FMath::Max(.01f,R.PowerCooldown):0.f;
-            Foes[J].Draw(P,R.Role,R.At(),R.Yaw,Clock,V.FinalBoss?335.f:J==0?223.f:169.f,Wind,Strike?1.f:0.f,HitNow?.85f:0.f);
+            Foes[J].Draw(P,R.Role,R.At(),R.Yaw,Clock,V.FinalBoss?335.f*FrontierBalance::BossScale(V.Map):J==0?223.f:169.f,Wind,Strike?1.f:0.f,HitNow?.85f:0.f);
         }
     }
     for(int32 I=0;I<V.Joined;++I)
@@ -169,7 +169,30 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
             if(Score<Best && (V.FinalBoss || ClearPath(P,R.At(),T.At()))) { Focus=J; Best=Score; }
             if(T.PowerLeft<=0) continue;
             const auto A=FrontierLinked::Move(V.Map,V.FinalBoss!=0,T.Role,T.Ammo);
-            if(A.Kind==FrontierEncounters::Blast)
+            const bool Giant=V.FinalBoss && FrontierMilestone::IsMap(V.Map);
+            if(Giant && A.Kind==FrontierEncounters::Shot)
+            {
+                // The server freezes yaw at wind-up. Show every lane, including
+                // the central safe gap of an even-numbered fan on map 20.
+                const FVector StartAt=T.At()+FVector(0,0,8);
+                for(int32 N=0;N<A.Count;++N)
+                {
+                    const auto Ray=FRotator(0,T.Yaw+(N-.5*(A.Count-1))*A.Width,0).Vector();
+                    HUD.GroundLine(StartAt,StartAt+Ray*(A.Reach*100.),Red,1.5f*S);
+                }
+            }
+            else if(Giant && A.Kind==FrontierEncounters::Dash)
+            {
+                const FVector Axis=(T.Anchor()-T.At()).GetSafeNormal2D();
+                const FVector Side=FVector(-Axis.Y,Axis.X,0)*(A.Width*100.);
+                for(int32 Sign : {-1,1})
+                {
+                    const FVector Edge=Side*Sign+FVector(0,0,8);
+                    HUD.GroundLine(T.At()+Edge,T.Anchor()+Edge,Red,2.f*S);
+                }
+                Ring(T.Anchor(),A.Width*100.f,Red);
+            }
+            else if(A.Kind==FrontierEncounters::Blast)
                 FrontierLinked::Zones(T,V.Map,V.FinalBoss!=0,A,[&](FVector Point){ Ring(Point,A.Width*100.f,Red); });
             else if(A.Kind==FrontierEncounters::Shot || A.Kind==FrontierEncounters::Dash)
                 Ring(T.Anchor(),A.Kind==FrontierEncounters::Shot?60.f:A.Width*100.f,Red);
@@ -179,10 +202,13 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
         {
             const auto& T=V.Rows[Max+Focus];
             const auto& Card=FrontierCodex::Records[T.Role];
-            const auto Cap=FrontierLinked::Health(P.Campaign.Maps[V.Map-1],V.Count,T.Role,V.FinalBoss!=0,Focus==0,ShortFixture());
+            const auto& Site=P.Campaign.Maps[V.Map-1];
+            const auto Cap=FrontierLinked::Health(Site,V.Count,T.Role,V.FinalBoss!=0,Focus==0,ShortFixture());
+            const TCHAR* Prefix=V.FinalBoss && FrontierMilestone::IsMap(V.Map)?(EN?TEXT("COLOSSUS  /  "):TEXT("KOLOS  /  ")):TEXT("");
+            const FString EnemyTitle=V.FinalBoss?FString(Prefix)+(EN?Site.BossEN:Site.Boss):FString(EN?Card.English:Card.PL);
             HUD.DrawRect(Ink,C-251*S,73*S,502*S,54*S);
             FrontierDeck::DrawCaption(Canvas,FString::Printf(TEXT("%s    HP %d / %d    %s %d"),
-                EN?Card.English:Card.PL,FMath::CeilToInt(T.HP),FMath::CeilToInt32(Cap.X),
+                *EnemyTitle,FMath::CeilToInt(T.HP),FMath::CeilToInt32(Cap.X),
                 EN?TEXT("ARMOR"):TEXT("PANCERZ"),FMath::CeilToInt(T.Armor)),FVector2D(C,87*S),485*S,17*S,Paper,.5f);
             HUD.DrawRect(Red,C-240*S,101*S,480*S*float(T.HP/Cap.X),9*S);
             if(Cap.Y>0) HUD.DrawRect(Sky,C-240*S,113*S,480*S*float(T.Armor/Cap.Y),6*S);

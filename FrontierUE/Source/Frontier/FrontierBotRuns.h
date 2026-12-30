@@ -13,7 +13,7 @@ struct FFrontierBotRun
     struct FFighter
     {
         float HP=0,MaxHP=0,Reduction=0,Hit=0,Rate=0,Reload=0,Delay=0,Loading=0,Respawn=0;
-        int32 Capacity=0,Ammo=0,Lives=0;
+        int32 Capacity=0,Ammo=0,Lives=0,TalentMask=0;
     };
     struct FEnemy
     {
@@ -32,7 +32,8 @@ struct FFrontierBotRun
 
     bool Valid() const;
     void Advance();
-    bool Serialize(FArchive& Ar);
+    static constexpr uint32 SnapshotVersion=2;
+    bool Serialize(FArchive& Ar,uint32 Version=SnapshotVersion);
 };
 
 UCLASS()

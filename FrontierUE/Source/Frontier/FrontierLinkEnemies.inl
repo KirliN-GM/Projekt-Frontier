@@ -13,7 +13,7 @@ void FFrontierLink::EnemyTurn(AFrontierPilot& P,float Dt)
         // the locked attack point. Damage still uses the telegraphed lane.
         auto Advance=[&](FVector Goal)
         {
-            const double Gap=Boss?238.:103.;
+            const double Gap=Boss?108.+FrontierBalance::BossRadius(World.Map):103.;
             const int32 Count=FMath::Max(1,FMath::CeilToInt(FVector::Dist2D(Goal,Origin)/32.));
             const FVector Stride=(Goal-Origin)/Count;
             FVector From=Origin;
@@ -28,7 +28,8 @@ void FFrontierLink::EnemyTurn(AFrontierPilot& P,float Dt)
                     if(FVector::Dist2D(To,Ally.At())<FMath::Min(Gap,FVector::Dist2D(From,Ally.At())))
                         Crowded=true;
                 }
-                if(Crowded || !StepOnGround(P,From,To)) break;
+                if(Crowded || !StepOnGround(P,From,To) ||
+                    (Boss && FrontierMilestone::IsMap(World.Map) && !FFrontierField::BossLane(P,World.Map,From,To))) break;
                 From=To;
             }
             R.Place(From);
@@ -112,7 +113,8 @@ void FFrontierLink::EnemyTurn(AFrontierPilot& P,float Dt)
         if(RangeToPilot>A.Reach*100.)
         {
             const auto& Stats=Levels[Boss?Map.BossId:R.Role][World.Map-1];
-            if(Advance(Origin+Axis*(Dt*Stats.Speed*100.))) continue;
+            if(!(Boss && FrontierMilestone::IsMap(World.Map) && Brain.Delay< -2.f && A.Kind!=Shot && A.Kind!=Blast)
+                && Advance(Origin+Axis*(Dt*Stats.Speed*100.))) continue;
             // A blocked advance cannot pin the AI to an unreachable melee action.
             ++Brain.Step; Brain.Delay=.18f;
             continue;

@@ -51,7 +51,7 @@ bool FFrontierLink::EquipSeat(const TArray<FFrontierClass>& Classes,int32 I,int3
     const int32 Gun=Profile->EquippedAt(Role,0);
     if(!Profile->GetItems().IsValidIndex(Gun) || Profile->GetItems()[Gun].Id!=Kit.Weapon ||
        Profile->GetItems()[Gun].Grade!=(Tier?2:0) || Track.Level!=(Tier?15:1) ||
-       !FrontierWeaponClock::Valid(Role,Kit) || Kit.Id!=Role ||
+       !FrontierWeaponClock::Valid(Role,Kit) || Kit.Id!=Role || Kit.TalentMask!=Track.Talents ||
        !(Kit.HP>Classes[Role].HP && Kit.Armor>=Classes[Role].Armor)) return false;
 
     const int32 Identity[]={I,Role,Tier,Track.Level,Track.Talents,Kit.Capacity};

@@ -526,6 +526,18 @@ void FFrontierField::VerifyAutoAim(AFrontierPilot& P)
         Found=P.AutoTarget==Index;
     }
     bool OK=Found;
+    if (!P.Shared->Survival.Active && FrontierMilestone::IsMap(P.Shared->MapId))
+    {
+        const int32 Map=P.Shared->MapId;
+        const bool Spawn=Agents.IsValidIndex(Leader) && Agents[Leader].Boss &&
+            BossLane(P,Map,Agents[Leader].Home,Agents[Leader].Home);
+        const auto& Site=P.Campaign.Maps[Map-1];
+        const float Expected=(Site.HP+Site.Armor)*FrontierCoopStages::Scale(P.CoopSize());
+        const float Actual=P.Shared->Duel.MaxHP+P.Shared->Duel.MaxArmor;
+        OK &= Spawn && FMath::IsNearlyEqual(Actual,Expected,.02f);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_COLOSSUS map=%d spawn=%d height=%.0f radius=%.0f actual=%.0f expected=%.0f"),
+            Map,int32(Spawn),FrontierBalance::BossHeight(Map),FrontierBalance::BossRadius(Map),Actual,Expected);
+    }
     if (P.Shared->MapId==4) OK &= VerifyStratosTraversal(P);
     const FRotator Facing=P.GetActorRotation();
     P.SetActorRotation(Facing+FRotator(0.,180.,0.));
@@ -588,7 +600,7 @@ FrontierAim::TTarget<FVector> FFrontierField::AimTarget(const AFrontierPilot& P,
     if (P.Shared->bCheckpoint)
     {
         if (Index==FrontierAim::Boss && P.Shared->Duel.bActive && P.Shared->Duel.HP>0)
-            return {P.BossPosition(),130.,380.};
+            return {P.BossPosition(),FrontierBalance::BossRadius(P.Shared->MapId),FrontierBalance::BossTargetHeight(P.Shared->MapId)};
         return {};
     }
     // On maps 2 and 3 the first objective requires gunfire to advance.
@@ -657,6 +669,33 @@ void FFrontierField::Damage(AFrontierPilot& P,float Amount)
     }
 }
 
+// A point trace down a thin corridor is not enough for a seven-metre boss.
+// Validate the full path, even when a dash or a shove resolves in one tick.
+bool FFrontierField::BossLane(const AFrontierPilot& Pilot,int32 Map,const FVector& From,const FVector& To)
+{
+    const float Radius=FrontierBalance::BossRadius(Map);
+    const float Half=FrontierBalance::BossHeight(Map)*.5f;
+    const FVector Offset(0,0,Half+8.);
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(FrontierColossusLane),false,&Pilot);
+    const auto Shape=FCollisionShape::MakeCapsule(Radius,Half);
+    if (From.Equals(To,.01))
+        return !Pilot.GetWorld()->OverlapBlockingTestByChannel(To+Offset,FQuat::Identity,ECC_Visibility,Shape,Query);
+    return !Pilot.GetWorld()->SweepTestByChannel(From+Offset,To+Offset,FQuat::Identity,ECC_Visibility,Shape,Query);
+}
+
+bool FFrontierField::FitsBoss(const AFrontierPilot& P,const FVector& From,const FVector& To) const
+{
+    const double Clearance=FrontierBalance::BossRadius(P.Shared->MapId)+48.;
+    if (To.X<P.Campaign.Gate.X+Clearance) return false;
+    for (int32 Slot=0;Slot<FMath::Max(1,P.CoopSize());++Slot)
+    {
+        if (Slot?!P.CoopAllyAlive(Slot):P.PilotGear->Life<=0) continue;
+        const auto PilotAt=Slot?P.CoopAllyFeet(Slot):P.Feet();
+        if (FVector::Dist2D(PilotAt,To)<FMath::Min(Clearance,FVector::Dist2D(PilotAt,From))) return false;
+    }
+    return BossLane(P,P.Shared->MapId,From,To);
+}
+
 void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
 {
     A.Kick=.265f;
@@ -666,7 +705,8 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     const float Radius=FMath::Max(85.f,M.Width*100.f)*(!M.Cells && A.Repeat>0 && (A.Boss?P.Shared->MapId==6:A.Id==17)?1.77f:1.f);
     if (M.Kind==Shot)
     {
-        const FVector From=A.Feet+FVector(0,0,A.Boss?185.:108.);
+        const FVector From=A.Feet+FVector(0,0,A.Boss?185.*FrontierBalance::BossScale(P.Shared->MapId):108.);
+        const uint32 Salvo=A.Boss && FrontierMilestone::IsMap(P.Shared->MapId)?++NextSalvo:0;
         const auto Aim=(A.Lock+FVector(0,0,107)-From).Rotation();
         const int32 Number=FMath::Clamp(M.Count,1,16);
         const float Speed=FMath::Max(8.f,M.Speed)*100.f;
@@ -674,7 +714,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
         {
             FRotator Rotation=Aim;
             Rotation.Yaw+=(N-(Number-1)*.5)*M.Width;
-            Shots.Add(FProjectile{From,Rotation.Vector()*Speed,M.Reach*100.f/Speed,M.Power});
+            Shots.Add(FProjectile{From,Rotation.Vector()*Speed,M.Reach*100.f/Speed,M.Power,Salvo});
         }
     }
     else if (M.Kind==Blast && P.HasMissionView())
@@ -691,7 +731,8 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
     {
         FVector Landing;
         if (FrontierArena::Place(P,Landing,A.Lock) && !FrontierArena::Blocked(P,A.Start+FVector(0,0,80),Landing+FVector(0,0,80)) &&
-            (!P.CoopSize() || A.Boss || FrontierArena::Headroom(P,Landing,A.Id)))
+            (!P.CoopSize() || A.Boss || FrontierArena::Headroom(P,Landing,A.Id)) &&
+            (!A.Boss || !FrontierMilestone::IsMap(P.Shared->MapId) || FitsBoss(P,A.Start,Landing)))
             A.Feet=Landing;
     }
     else if (M.Kind==Bomb && !A.Boss)
@@ -817,6 +858,15 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
         (R.Attacks[(A.Step+1)%2].Kind==Shot || R.Attacks[(A.Step+1)%2].Kind==Blast)) M=R.Attacks[(A.Step+1)%2];
     A.Delay-=Dt;
     const bool Ranged=M.Kind==Shot || M.Kind==Blast;
+    // A slow giant must not be baited into endlessly chasing a melee
+    // target. Move on to the next telegraphed technique if out of reach.
+    if (A.Boss && FrontierMilestone::IsMap(P.Shared->MapId) && Seen && !Ranged &&
+        A.Delay< -2.f && (Range>M.Reach*100. || FMath::Abs(Delta.Z)>=145.))
+    {
+        ++A.Step;
+        A.Delay=.15f;
+        return;
+    }
     const FVector Offset(0,0,81);
     const FVector Axis=Delta.GetSafeNormal2D(), Side(-Axis.Y*A.Lane,Axis.X*A.Lane,0);
     if (A.CoverCooldown<=0 && FrontierTactics::Cover(Ranged,A.Boss,A.Flash,A.Delay,Seen))
@@ -854,11 +904,13 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
         A.Pattern.Reset();
         if (M.Kind==Dash)
         {
-            A.Lock=A.Start+Delta.GetSafeNormal2D()*FMath::Min(M.Reach*100.,Range+245.);
+            const bool Giant=A.Boss && FrontierMilestone::IsMap(P.Shared->MapId);
+            A.Lock=A.Start+Delta.GetSafeNormal2D()*FMath::Min(M.Reach*100.,Range+(Giant?330.:245.));
             if (A.Boss)
             {
-                A.Lock.X=FMath::Clamp(A.Lock.X,P.Campaign.Gate.X+150.,P.Campaign.Exit.X+200.);
-                A.Lock.Y=FMath::Clamp(A.Lock.Y,-1800.,1800.);
+                A.Lock.X=FMath::Clamp(A.Lock.X,P.Campaign.Gate.X+(Giant?310.:150.),P.Campaign.Exit.X+(Giant?145.:200.));
+                const double Width=Giant && FrontierMissions::Voyage(P.Shared->MapId)?1300.:1800.;
+                A.Lock.Y=FMath::Clamp(A.Lock.Y,-Width,Width);
             }
         }
         else if (M.Kind==Blast)
@@ -913,6 +965,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
             }
         if (Crowded || FrontierArena::Blocked(P,A.Feet+Offset,Next+Offset+Along*38.)) continue;
         if (FrontierArena::Place(P,Next,Next) &&
+            (!A.Boss || !FrontierMilestone::IsMap(P.Shared->MapId) || FitsBoss(P,A.Feet,Next)) &&
             (!P.CoopSize() || A.Boss || FrontierArena::Headroom(P,Next,A.Id))) { A.Feet=Next; break; }
     }
 }
@@ -992,6 +1045,16 @@ void FFrontierField::Tick(AFrontierPilot& P,float Seconds)
             if (Along<0. || Along>=First || FrontierArena::Blocked(P,S.Position,Centre)) continue;
             First=Along;
             Victim=Slot;
+        }
+        // A fan of heavy rounds is one attack per recipient. At point-blank
+        // range several of the nine lanes can cross the same pilot, including
+        // across frames. Keep a mask on the remaining rounds of that fan only.
+        if (Victim!=INDEX_NONE && S.Salvo)
+        {
+            const uint8 SeatBit=uint8(1u<<Victim);
+            if (S.Struck&SeatBit) { Shots.RemoveAtSwap(I); continue; }
+            for (auto& Round:Shots)
+                if (Round.Salvo==S.Salvo) Round.Struck|=SeatBit;
         }
         if (Victim>0)
         {
@@ -1155,19 +1218,20 @@ void FFrontierField::Render(AFrontierPilot& P)
     {
         // Off-screen telegraphs still update in Think/Draw, but the attacker
         // itself has no visible pixels and casts no mobile shadow.
-        if (!A.Visible || A.HP<=0 || ((PLATFORM_ANDROID || (!A.Boss && !A.Action)) && Frustum.Outside(A.Feet)))
+        const float Bounds=A.Boss?FrontierBalance::BossHeight(P.Shared->MapId):0.f;
+        if (!A.Visible || A.HP<=0 || ((PLATFORM_ANDROID || (!A.Boss && !A.Action)) && Frustum.Outside(A.Feet,Bounds)))
         {
-            A.Figure.Hide(Timer,A.HP<=0 && !Frustum.Outside(A.Feet));
+            A.Figure.Hide(Timer,A.HP<=0 && !Frustum.Outside(A.Feet,Bounds));
             continue;
         }
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
-        const float Height=A.Boss?355.f:A.Id==12?82.f:A.Id==23?115.f:134.f+Rank*30.f;
+        const float Height=A.Boss?Bounds:A.Id==12?82.f:A.Id==23?115.f:134.f+Rank*30.f;
         const float Warn=A.Action?1.f-A.Wind/FMath::Max(.36f,A.Move.Delay):0.f;
         if(A.Figure.Draw(P,A.Boss?FrontierMissions::BossPage(P.Shared->MapId):A.RecordId(),A.Feet,A.Heading,Timer,Height,
                          Warn,A.Kick/.265f,A.Flash/.1f,FrontierTactics::UpdateInterval(
                              FVector::DistSquared2D(A.Feet,P.Feet()),A.Boss,A.Action || A.Kick>0,A.Flash>0)))continue;
         // A missing cooked asset must not leave the player fighting invisible enemies.
-        const float Size=A.Boss?1.98f:.87f+.09f*Rank;
+        const float Size=A.Boss?1.98f*FrontierBalance::BossScale(P.Shared->MapId):.87f+.09f*Rank;
         const float Swing=FMath::Sin(Timer*7+A.Id);
         const float Sway=FMath::Sin(Timer*3+A.Id);
         const FQuat Axis=FRotator(0,A.Heading,0).Quaternion();

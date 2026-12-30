@@ -91,6 +91,7 @@ bool FFrontierBotRunTest::RunTest(const FString&)
         Bot.HP=Bot.MaxHP=100;
         Bot.Lives=2;
         Bot.Hit=12;
+        Bot.TalentMask=195;
         Bot.Rate=5;
         Bot.Capacity=Bot.Ammo=1;
         Bot.Reload=1;
@@ -108,6 +109,15 @@ bool FFrontierBotRunTest::RunTest(const FString&)
         FMemoryReader Reader(Bytes);
         FRun Resume;
         if(!TestTrue(TEXT("Resume same ticket"),Resume.Serialize(Reader) && Resume.Ticket.Run==Win.Ticket.Run)) return false;
+        TestEqual(TEXT("Resume training per combatant"),Resume.Bots[0].TalentMask,195);
+        TArray<uint8> LegacyBytes;
+        FMemoryWriter LegacyWriter(LegacyBytes);
+        if(!TestTrue(TEXT("Legacy record"),Win.Serialize(LegacyWriter,1))) return false;
+        FMemoryReader LegacyReader(LegacyBytes);
+        FRun Legacy;
+        TestTrue(TEXT("Absent training defaults to zero without scaling current HP again"),
+            Legacy.Serialize(LegacyReader,1) && LegacyReader.AtEnd() && Legacy.Bots[0].TalentMask==0 &&
+            Legacy.Enemies.Num()==1 && Legacy.Enemies[0].HP==Win.Enemies[0].HP);
         for(int32 Step=0;Step<100;++Step)
         {
             Win.Advance();

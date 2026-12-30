@@ -27,9 +27,10 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
     }
 
     // Same career level, skills, armour weight and role in each paired test.
-    // 0=previous rules, 1=bare, 2=two common, 3=green + rare gun, 4=rare + two modules.
-    constexpr int32 Stages=5, Trials=32;
-    constexpr int32 Profiles[Stages]={3,2,3,4,5};
+    // 0=no added solo pressure, 1=bare, 2=two common, 3=green + rare gun, 4=rare + two modules.
+    // 5=kit 3 with no talents, 6/7=identical veteran rare kits with zero/nine points.
+    constexpr int32 Stages=8, Trials=32;
+    constexpr int32 Profiles[Stages]={3,2,3,4,5,6,7,8};
     Model::Kit Outfits[Stages][Model::Roles]{};
     UFrontierCareer* Accounts[Stages][Model::Roles]{};
     for(int32 Role=0;Role<Model::Roles;++Role)
@@ -45,9 +46,12 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
         auto Stats=Data.Classes[Role];
         Profile->ApplyLoadout(Role,Stats);
         const auto& Track=Profile->ForRole(Role);
-        const float Expected=Stage==1?0.f:Stage==3?.82f:Stage==4?.91f:.14f;
-        if(!TestTrue(TEXT("Approved level 11 equipment and talents"),Track.Level==11 &&
-            FrontierTraining::Valid(11,Track.Talents) && FrontierTraining::Free(11,Track.Talents)==0 &&
+        const float Expected=Stage==1?0.f:Stage==3 || Stage==5?.82f:Stage==4 || Stage>=6?.91f:.14f;
+        const int32 Lv=Stage>=6?18:11;
+        const bool Untrained=Stage==5 || Stage==6;
+        if(!TestTrue(TEXT("Approved level, equipment and talents"),Track.Level==Lv &&
+            FrontierTraining::Valid(Lv,Track.Talents) &&
+            (Untrained ? Track.Talents==0 : FrontierTraining::Free(Lv,Track.Talents)==0) &&
             FrontierWeaponClock::Valid(Role,Stats) &&
             FMath::IsNearlyEqual(Curve::Coverage(*Profile,Role),Expected,.00001f))) return false;
         auto& Outfit=Outfits[Stage][Role];
@@ -109,10 +113,12 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
             !Mission.solo.empty() && !Mission.objectives.empty() &&
             int32(Mission.objectives.size())==Zone.ObjectivesPL.Num())) return false;
 
-        int32 Lost[Stages]{},Cleared[Stages]{};
+        int32 Lost[Stages]{},Cleared[Stages]{},BossLoss[Stages]{},Completions[Stages]{};
+        double Arena[Stages]{};
         for(int32 Role=0;Role<Model::Roles;++Role)
         for(int32 Stage=0;Stage<Stages;++Stage)
         {
+            if(Stage>=5 && !FrontierMilestone::IsMap(Id)) continue;
             auto& Kit=Outfits[Stage][Role];
             if(Stage) Kit.pressure=Curve::Resolve(Id,*Accounts[Stage][Role],Role,0,false);
             int32 Deaths=0,BossDeaths=0,Small=0,Large=0,Shots=0,WithinThree=0;
@@ -136,17 +142,20 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
                     (Won && (M.jobs!=Zone.ObjectivesPL.Num() || M.arena<=0.f ||
                         FMath::Abs(M.bossDmg-Mission.life-Mission.armor)>1.f)))
                 {
-                    AddError(FString::Printf(TEXT("Invalid pressure run map=%d role=%d stage=%d trial=%d exposed=%d"),
-                        Id,Role,Stage,Trial,int32(Exposed)));
+                    AddError(FString::Printf(TEXT("Invalid pressure run map=%d role=%d stage=%d trial=%d exposed=%d won=%d jobs=%d dmg=%.4f pool=%.4f deaths=%d shots=%d"),
+                        Id,Role,Stage,Trial,int32(Exposed),int32(Won),M.jobs,M.bossDmg,Mission.life+Mission.armor,M.deaths(),M.shots));
                     return false;
                 }
                 ++Count;
+                Completions[Stage]+=int32(Won);
                 WithinThree+=int32(Won && M.deaths()<3);
                 Deaths+=M.deaths(); BossDeaths+=M.boss;
                 Small+=M.small; Large+=M.large; Shots+=M.shots;
                 Elapsed+=M.elapsed; BossSeconds+=M.arena;
             }
             Lost[Stage]+=Deaths;
+            BossLoss[Stage]+=BossDeaths;
+            Arena[Stage]+=BossSeconds;
             Cleared[Stage]+=WithinThree;
             Output+=FString::Printf(TEXT("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.4f,%.2f,%.2f,%d\n"),
                 Id,Role,Stage,Trials,WithinThree,Deaths,BossDeaths,Small,Large,Shots,
@@ -159,6 +168,17 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
             Lost[2]>Lost[0] && Lost[2]>Lost[3] && Lost[2]>Lost[4]);
         TestTrue(TEXT("Tracking loss still leaves a benefit to wearing a full suit"),
             Cleared[3]>Cleared[2] && Cleared[4]>=Cleared[3]);
+        if(FrontierMilestone::IsMap(Id))
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_COLOSSUS_B7 map=%d exposed=%d n=%d deaths0_6=%d/%d deaths0_9=%d/%d clears9=%d"),
+                Id,int32(Exposed),Trials*Model::Roles,BossLoss[5],BossLoss[3],BossLoss[6],BossLoss[7],Completions[7]);
+            TestTrue(TEXT("Both trained builds spend less time fighting the same giant"),
+                Arena[3]<Arena[5] && Arena[7]<Arena[6]);
+            TestTrue(TEXT("Veteran field kit completes every run inside the research limit"),
+                Completions[7]==Trials*Model::Roles);
+            TestTrue(TEXT("Training on the same kit reduces boss deaths"),
+                BossLoss[3]<BossLoss[5] && BossLoss[7]<BossLoss[6]);
+        }
         if(!Exposed)
             TestTrue(TEXT("Most pilots with rare gear can finish in three lives"),
                 Cleared[4]>Trials*Model::Roles/2);

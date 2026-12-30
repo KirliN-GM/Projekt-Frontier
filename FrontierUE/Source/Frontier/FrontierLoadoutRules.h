@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierMilestone.h"
 namespace FrontierStash
 {
 struct FMagazines
@@ -60,10 +61,15 @@ constexpr int Bonus(int Maximum, int Threat)
 {
     return (Maximum * Threat + (12 + Threat)/2) / (12 + Threat);
 }
-// Only combat threat changes these weights. Levels still gate *equipping*.
-constexpr int Tier(int Roll, int /*Map*/, int /*Level*/, int Threat)
+// PvE extraction only. Floor the first two grades at rare on milestone
+// missions, keeping each epic, legendary and mythic ticket unchanged.
+constexpr int MissionGrade(int Map,int Grade)
 {
-    if (Roll < 2500 - Bonus(1500,Threat)) return 0;
+    return FrontierMilestone::IsMap(Map) && Grade>=0 && Grade<2 ? 2 : Grade;
+}
+constexpr int Tier(int Roll, int Map, int /*Level*/, int Threat)
+{
+    if (Roll < 2500 - Bonus(1500,Threat)) return MissionGrade(Map,0);
     const int Weights[] = {0,0,1300,500,170,30};
     const int Increases[] = {0,0,1000,700,330,90};
     int Top = 10000;
@@ -72,6 +78,6 @@ constexpr int Tier(int Roll, int /*Map*/, int /*Level*/, int Threat)
         Top -= Weights[G] + Bonus(Increases[G],Threat);
         if (Roll >= Top) return G;
     }
-    return 1;
+    return MissionGrade(Map,1);
 }
 }

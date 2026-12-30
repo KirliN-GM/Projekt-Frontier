@@ -15,9 +15,9 @@ namespace FrontierLinked
         const float Fraction=Worn?FMath::Min(1.f,(Boss?1850.f:Captain?410.f:210.f)/(Life+Armor)):1.f;
         return FVector2D(Life*Fraction,Armor*Fraction);
     }
-    inline double Radius(int Index,bool Boss)
+    inline double Radius(int Index,bool Boss,int Map)
     {
-        return Index<Body?38.:Index==Fuel?55.:Boss?142.:62.;
+        return Index<Body?38.:Index==Fuel?55.:Boss?142.*FrontierBalance::BossScale(Map):62.;
     }
     inline bool Live(auto const& R) {return R.Online && R.Lives && R.HP>0;}
     inline bool Hidden(auto const& R) {return R.Role==0 && R.PowerLeft>0 && R.Team!=2;}
@@ -69,6 +69,8 @@ void FFrontierLink::Wave(AFrontierPilot& P,bool Boss)
             const double Dist=Fuel?Range-40.*(K/16):Range*(1.-.18*(K/16));
             FVector Candidate=Centre+FVector(FMath::Cos(Angle),FMath::Sin(Angle),0)*Dist;
             if(!StepOnGround(P,Centre,Candidate)) continue;
+            if(Boss && FrontierMilestone::IsMap(World.Map) &&
+                !FFrontierField::BossLane(P,World.Map,Candidate,Candidate)) continue;
             bool Good=true;
             for(int32 N=0;N<World.Count;++N)
             {
@@ -400,7 +402,7 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
                     const auto Delta=Point-R.At();
                     const double D=Delta.Size2D();
                     const auto Along=FVector::DotProduct(Ray,Delta.GetSafeNormal2D());
-                    const double Width=Radius(T,World.FinalBoss!=0);
+                    const double Width=Radius(T,World.FinalBoss!=0,World.Map);
                     if(D>=Best || (!Arena && FMath::Abs(Delta.Z)>160.) ||
                        (D>Width && (Along<=0 || D*D*(1.-Along*Along)>FMath::Square(Width+FMath::Min(25.,D*.03)))) ||
                        !ClearPath(P,R.At(),Point)) continue;
@@ -419,7 +421,8 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
                 if(Pausing) ++PausedShots;
                 if(Target==Fuel) FuelSalvo|=1u<<I;
                 else if(World.FinalBoss) { BossShooters|=1u<<I; Salvo|=1u<<I; }
-                Damage[Target]+=Power;
+                Damage[Target]+=Power*(World.FinalBoss && Target==Max?
+                    FrontierBalance::BossPenetration(World.Map,K.TalentMask):1.f);
             }
             return true;
         };

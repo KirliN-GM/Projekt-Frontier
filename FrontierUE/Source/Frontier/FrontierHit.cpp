@@ -163,6 +163,8 @@ FVector FFrontierHit::Resolve(AFrontierPilot& Lead,AFrontierPilot& Shooter,const
             FVector::Dist(Lead.GetActorLocation()+FVector(0,0,25),Point));
     if (Hit.Index==FrontierAim::Boss)
     {
+        const auto& Kit=Slot?Lead.CrewLoadout(Shooter.RoleIndex):Lead.Campaign.Classes[Lead.RoleIndex];
+        Damage*=FrontierBalance::BossPenetration(M.MapId,Kit.TalentMask);
         const float Armor=M.Duel.Armor;
         const float Pool=M.Duel.HP+Armor;
         M.Duel.Hit(Damage);

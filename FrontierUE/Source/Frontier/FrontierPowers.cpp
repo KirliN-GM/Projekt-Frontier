@@ -463,12 +463,14 @@ void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& 
     if (P.Shared->bCheckpoint)
     {
         if (!P.Shared->Duel.bActive || P.Shared->Duel.HP<=0 ||
-            !P.RushContact(Leader,Start,End,P.BossPosition(),130.f,3,bWave)) return;
+            !P.RushContact(Leader,Start,End,P.BossPosition(),FrontierBalance::BossRadius(P.Shared->MapId),3,bWave)) return;
+        DamageValue*=FrontierBalance::BossPenetration(P.Shared->MapId,P.Campaign.Classes[P.RoleIndex].TalentMask);
         const float ArmorBefore=P.Shared->Duel.Armor;
         const float PreviousPool=P.Shared->Duel.HP+ArmorBefore;
         P.Shared->Duel.Hit(DamageValue);
         P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,P.Shared->BossId);
-        P.Shared->WorldFx.BossHit(P,P.BossPosition()+FVector(0,0,156),P.BossPosition()-Start,DamageValue,ArmorBefore);
+        P.Shared->WorldFx.BossHit(P,P.BossPosition()+FVector(0,0,156.*FrontierBalance::BossScale(P.Shared->MapId)),
+            P.BossPosition()-Start,DamageValue,ArmorBefore);
         if (P.Shared->Duel.HP<=0 && P.CanRecordCareer())
             P.bCareerWriteError|=!P.Career->RecordBoss(P.RoleIndex,P.Shared->MapId);
         if (Agents.IsValidIndex(Leader))
@@ -504,7 +506,8 @@ bool FFrontierField::Repel(AFrontierPilot& P,int32 Index,const FVector& Delta)
     const FVector Next=A.Feet+Delta;
     if (A.Boss ? Next.X<P.Campaign.Gate.X+170. || Next.X>P.Campaign.Exit.X+145. ||
         FMath::Abs(Next.Y)>(P.Shared->MapId==2?1020.:1980.) : Next.X>P.Campaign.Gate.X-65.) return false;
-    const bool Moved=P.PushEnemy(A.Feet,Delta,A.Boss?130.f:60.f+6.f*FrontierEncounters::Species[A.Id].Rank);
+    if (A.Boss && FrontierMilestone::IsMap(P.Shared->MapId) && !FitsBoss(P,A.Feet,Next)) return false;
+    const bool Moved=P.PushEnemy(A.Feet,Delta,A.Boss?FrontierBalance::BossRadius(P.Shared->MapId):60.f+6.f*FrontierEncounters::Species[A.Id].Rank);
     if (Moved) Refresh=0;
     return Moved;
 }

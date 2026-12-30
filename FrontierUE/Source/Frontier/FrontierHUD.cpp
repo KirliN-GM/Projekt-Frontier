@@ -144,6 +144,69 @@ void AFrontierHUD::Arc(FVector Center, double Radius, double Start, double Sweep
     }
 }
 
+void AFrontierHUD::DrawLootCard(AFrontierPilot& Pilot,int32 PilotRole,int32 Card,float Left,float Top,float Scale)
+{
+    const auto& Result=Pilot.Shared->Debrief;
+    if (!Result.Gear.IsValidIndex(Card)) return;
+    const bool EN=Pilot.Preferences->bEnglish;
+    const auto& Item=Result.Gear[Card];
+    const auto& Career=*Pilot.Career;
+    const auto Offer=Result.Offer(Career,PilotRole,Card);
+    using EFit=FFrontierDebrief::EFit;
+    const FLinearColor Background(.012f,.031f,.055f), Track(.065f,.115f,.16f), Ice(.64f,.78f,.87f), Gold(1,.64f,.15f);
+    const FLinearColor Colors[]={Ice,{.24f,1,.47f},{.24f,.56f,1},{.77f,.35f,1},Gold,{1,.26f,.13f}};
+    const auto Tint=Colors[FMath::Clamp(Item.Grade,0,5)];
+    const auto Box=[&](float X,float Y,float W,float H,FLinearColor Color)
+    { DrawRect(Color,(Left+X)*Scale,(Top+Y)*Scale,W*Scale,H*Scale); };
+    const auto Caption=[&](const FString& Value,float X,float Y,float Width,float Size,FLinearColor Color,float Anchor=0.f)
+    {
+        FrontierDeck::DrawCaption(*Canvas,Value,{(Left+X+Width*Anchor)*Scale,(Top+Y)*Scale},Width*Scale,Size*Scale,Color,Anchor);
+    };
+    const auto L=[EN](const TCHAR* PL,const TCHAR* English){return EN?English:PL;};
+    Box(0,0,403,117,Background);
+    Box(0,0,4,117,Tint);
+    Caption(Item.Label(EN),14,16,248,16,HudPaperTint);
+    Caption(Item.Rarity(EN)+TEXT("   /   ")+Item.Mount(EN),14,36,248,13,Tint);
+    FString Hint=Item.ScaleLabel(EN);
+    if (Result.FailedCard==Card) Hint=L(TEXT("Nie udało się zapisać zmiany"),TEXT("Equipment change not saved"));
+    else if (Offer.Transfer!=MIN_int32)
+    {
+        const auto Name=Offer.Transfer>=0?Career.GetItems()[Offer.Transfer].Label(EN):
+            FString(L(TEXT("stos materiałów"),TEXT("material stack")));
+        Hint=FString(L(TEXT("Do dostawy trafi "),TEXT("Moved to transit on equip · ")))+Name;
+    }
+    Caption(Hint,14,54,248,12,Result.FailedCard==Card?Danger:Gold);
+    FString Action;
+    switch(Offer.State)
+    {
+    case EFit::Ready: Action=L(TEXT("ZAŁÓŻ"),TEXT("EQUIP")); break;
+    case EFit::Worn: Action=L(TEXT("ZAŁOŻONO"),TEXT("EQUIPPED")); break;
+    case EFit::WrongClass: Action=L(TEXT("INNA KLASA"),TEXT("CLASS LOCK")); break;
+    case EFit::TooEarly: Action=FString::Printf(TEXT("%s %d"),L(TEXT("OD POZ."),TEXT("LEVEL")),Item.RequiredLevel); break;
+    case EFit::Full: Action=L(TEXT("PEŁNY MAGAZYN"),TEXT("STORAGE FULL")); break;
+    default: Action=L(TEXT("NIEDOSTĘPNE"),TEXT("UNAVAILABLE")); break;
+    }
+    const auto Button=FrontierRewards::FCard{0,0}.Equip(Card);
+    const float X0=Button.X-Button.W*.5f,Y0=Button.Y-Button.H*.5f;
+    const bool Ready=Offer.State==EFit::Ready,Worn=Offer.State==EFit::Worn;
+    Box(X0,Y0,Button.W,Button.H,Ready?HudSignalTint:Track);
+    Caption(Action,X0+5,Button.Y,Button.W-10,Ready?16.f:13.f,Ready?Background:Worn?HudSignalTint:Gold,.5f);
+    Box(14,66,379,1,Track);
+    if (!Item.BonusCount())
+    {
+        const int32 Current=Career.EquippedAt(PilotRole,Item.Slot());
+        if (Ready && Career.GetItems().IsValidIndex(Current))
+        {
+            const auto& Old=Career.GetItems()[Current];
+            Caption(FString(L(TEXT("Zastąpi  "),TEXT("Replaces  ")))+Old.Label(EN)+TEXT("  /  ")+Old.Rarity(EN),
+                14,91,379,13,Ice);
+        }
+        else Caption(L(TEXT("Bez dodatkowych bonusów"),TEXT("No bonus stats")),14,91,379,13,Ice);
+    }
+    for(int32 I=0;I<Item.BonusCount();++I)
+        Caption(Item.BonusLabel(I,EN),14+(I%2)*192,80+(I/2)*22,186,13,HudSignalTint);
+}
+
 void AFrontierHUD::DrawResultActions(AFrontierPilot& Pilot,float Scale)
 {
     const bool EN=Pilot.Preferences->bEnglish,Team=Pilot.CoopSize()>0,Lost=Pilot.Shared->Crew.Lost;
@@ -779,8 +842,29 @@ void AFrontierHUD::DrawHUD()
             const int32 Time=FMath::FloorToInt(Survival.Age);
             Text(FString::Printf(TEXT("%02d:%02d    ·    %s   %d"),Time/60,Time%60,EN?TEXT("Kills"):TEXT("Zabici"),
                 Survival.Kills),Mid-264,Y-40,528,15,Ice,.5f);
+            const auto& Summary=P->Shared->Debrief;
             Text(FString::Printf(TEXT("%s   %d"),EN?TEXT("Stage rewards saved"):TEXT("Zapisane nagrody za etapy"),
-                Survival.Paid),Mid-264,Y+26,528,17,HudSignalTint,.5f);
+                Survival.Paid),Mid-264,Y+(Summary.Gear.IsEmpty()?26:0),528,17,HudSignalTint,.5f);
+            if (!Summary.Gear.IsEmpty())
+            {
+                const int32 First=Summary.Page*FrontierRewards::CardsPerPage;
+                const int32 Count=Summary.Gear.Num()-First;
+                Text(FString::Printf(TEXT("%s   %d / %d"),EN?TEXT("GEAR"):TEXT("SPRZĘT"),
+                    Summary.Page+1,1+(Summary.Gear.Num()-1)/FrontierRewards::CardsPerPage),
+                    Mid-170,Y+59,340,15,Ice,.5f);
+                for(int32 Step:{-1,1})
+                {
+                    if(Step<0?First==0:Count<=FrontierRewards::CardsPerPage) continue;
+                    const auto B=FrontierRewards::Turn(Step);
+                    Block(Mid+B.X-B.W*.5f,Y+B.Y-B.H*.5f,B.W,B.H,Track);
+                    Text(Step<0?TEXT("‹"):TEXT("›"),Mid+B.X-B.W*.5f,Y+B.Y,B.W,25,HudSignalTint,.5f);
+                }
+                for(int32 Row=0;Row<FMath::Min(Count,FrontierRewards::CardsPerPage);++Row)
+                {
+                    const auto Card=FrontierRewards::CardAt(FrontierRewards::ELayout::Survival,Row,Count);
+                    DrawLootCard(*P,P->RoleIndex,First+Row,Mid+Card.Left,Y+Card.Top,Scale);
+                }
+            }
             for (int32 Sign:{-1,1})
             {
                 const float X=Mid+Sign*Survival.ButtonX-Survival.ButtonHalf;

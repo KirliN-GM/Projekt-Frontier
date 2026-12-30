@@ -330,6 +330,7 @@ bool AFrontierPilot::EndLocalObservation()
         Bot.MaxHP=Kit.HP;
         Bot.Reduction=FMath::Clamp(Kit.Armor*.01f,0.f,1.f);
         Bot.Hit=Kit.Hit;
+        Bot.TalentMask=Kit.TalentMask;
         Bot.Rate=Kit.Rate;
         Bot.Reload=Kit.Reload;
         Bot.Capacity=Kit.Capacity;

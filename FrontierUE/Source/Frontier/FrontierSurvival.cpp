@@ -422,6 +422,9 @@ void FFrontierField::TickSurvival(AFrontierPilot& P,float Dt)
             S.GrantedItem.Empty();
             if(Claim==FrontierPersonalLoot::EClaim::Granted)
             {
+                auto& Summary=P.Shared->Debrief;
+                Summary.Claim=Claim;
+                Summary.BindLoot(*P.Career,P.RoleIndex,FirstItem,true);
                 const auto& Items=P.Career->GetItems();
                 const bool English=P.Preferences->bEnglish;
                 for(int32 I=FirstItem;I<Items.Num();++I)

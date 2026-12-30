@@ -62,7 +62,9 @@ struct Mission
 struct Metrics
 {
     int field=0,boss=0,shots=0,hits=0,small=0,large=0,bossKits=0,kills=0,jobs=0;
-    float elapsed=0,arena=0,useful=0,bossDmg=0,healed=0,overflow=0,self=0,given=0,prevented=0,hurt=0;
+    float elapsed=0,arena=0,useful=0,healed=0,overflow=0,self=0,given=0,prevented=0,hurt=0;
+    // Keep the sum of thousands of small post-armour deltas precise on large pools.
+    double bossDmg=0;
     int deaths() const {return field+boss;}
 };
 struct V
@@ -259,7 +261,7 @@ struct Run
                 continue;
             }
             int impacts=1;
-            if(x.Kind==Shot)
+            if(x.Kind==Shot && !(boss && FrontierMilestone::IsMap(map.id)))
             {
                 if(x.Width==0) impacts=x.Count;
                 else if(x.Width<=5 && x.Count>1 && rng.chance(.25f)) ++impacts;
@@ -384,7 +386,7 @@ struct Run
     }
     void weapon(Actor& p,Foe& target)
     {
-        const double scale=boss?1.:.46+.045*Species[target.p.id].Rank;
+        const double scale=boss?FrontierBalance::BossScale(map.id):.46+.045*Species[target.p.id].Rank;
         Body body{{},130.*scale,380.*scale};
         if(map.id==1)
         {
@@ -395,6 +397,7 @@ struct Run
         float damage=p.shoot(range,body,assist,boss,true);
         if(p.rush==.41f && range<=10.f)
             damage+=90.f*FrontierBase::Rush(p.k.talents,FrontierBase::FState{});
+        if(boss) damage*=FrontierBalance::BossPenetration(map.id,p.k.talents);
         const float before=target.pool.HP+target.pool.Armor;
         target.pool.Hit(damage);
         const float useful=before-(target.pool.HP+target.pool.Armor);
@@ -462,7 +465,9 @@ struct Run
             if(size==1 && !a[0].alive())
             {
                 if(a[0].m.deaths()>=ResearchLimit) return false;
+                const float remaining=boss && FrontierMilestone::IsMap(map.id)?a[0].cooldown:0.f;
                 a[0].spawn();
+                a[0].cooldown=remaining;
                 for(int j=target;j<n;++j) enemies[j].reset();
                 busy=0;
             }

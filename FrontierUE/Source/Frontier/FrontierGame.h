@@ -73,6 +73,7 @@ private:
     UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> CrewMaterial;
     void DrawCrew(AFrontierPilot& Pilot,float Scale);
     void DrawResultActions(AFrontierPilot& Pilot,float Scale);
+    void DrawLootCard(AFrontierPilot& Pilot,int32 PilotRole,int32 Card,float Left,float Top,float Scale);
     void LoadGuide(int32 Entry);
     int32 GuideRow = INDEX_NONE;
     UTexture2D* TouchAtlas();

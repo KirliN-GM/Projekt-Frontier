@@ -12,7 +12,10 @@ constexpr bool SquadBalance()
     {
         float hp=70000.f,armor=24000.f;
         SoloBoss(id,hp,armor);
-        if(hp+armor!=12700.f+1000.f*(id-1)) return false;
+        const float factor=(id==10 || id==20)?2.f:1.f;
+        if(hp+armor!=factor*(12700.f+1000.f*(id-1))) return false;
+        if(BossHeight(id)!=355.f*factor || BossRadius(id)!=130.f*factor) return false;
+        if(BossDamage(id,10.f)!=factor*(id==16?5.f:id>=13?9.5f:10.f)) return false;
         const float initial=hp;
         SoloBoss(id,hp,armor);
         if(hp!=initial) return false;

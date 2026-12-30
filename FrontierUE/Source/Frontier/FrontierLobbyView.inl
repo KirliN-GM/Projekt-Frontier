@@ -234,7 +234,7 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
     }
     else if(Page==V::Loot)
     {
-        Text(L(TEXT("SKRZYNIE OSOBISTE   /   PVP"),TEXT("PERSONAL CHESTS   /   PVP")),82,146,750,29,White);
+        Text(L(TEXT("SKRZYNIE PVP   /   TYLKO PRZECIW GRACZOM"),TEXT("PVP CHESTS   /   HUMAN OPPONENTS ONLY")),82,146,750,25,White);
         if(Desk.FromPvP)
             Text(FString::Printf(TEXT("%d %s   ·   %s"),D.RivalSize*2,EN?TEXT("players"):TEXT("graczy"),
                 EN?TEXT("3 lives each"):TEXT("po 3 życia")),858,146,481,19,Aqua,1);
@@ -252,7 +252,11 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
             Button(A::Train,L(TEXT("GRAJ Z BOTAMI SI"),TEXT("PLAY VS AI")),932,614,422,68,true);
             Text(FString::Printf(TEXT("%s   /   %s"),FrontierArena::Title(Pilot.NetworkDesk->ArenaParty.Pick,EN),
                 EN?TEXT("Random arena"):TEXT("Losowa arena")),82,631,820,18,Gold);
-            Text(L(TEXT("Pełne nagrody PvP · bez punktów i zmian rangi. Gra lokalna."),TEXT("Full PvP loot · no ladder points or rank changes. Local play.")),82,665,830,17,Ice);
+            Text(FString::Printf(TEXT("%s · %d %s, %d XP (50%%), %d %s · %s"),EN?TEXT("AI"):TEXT("SI"),
+                FrontierPersonalLoot::TrainingCredits,EN?TEXT("credits"):TEXT("kredytów"),FrontierPersonalLoot::TrainingXP,
+                FrontierPersonalLoot::TrainingScrap,EN?TEXT("scrap"):TEXT("złomu"),
+                EN?TEXT("no chest or rank points"):TEXT("bez skrzyń i rankingu")),
+                82,665,830,17,Ice);
         }
         else Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,667,1281,17,Ice,.5f);
     }

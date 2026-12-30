@@ -29,6 +29,28 @@ struct FButton
         return DX>=X-W*.5f && DX<=X+W*.5f && DY>=Y-H*.5f && DY<=Y+H*.5f;
     }
 };
+// The same 403 x 117 item card is used in three different result layouts.
+// Mission and Survival use centred viewport coordinates. Link uses a top origin.
+enum class ELayout { Mission, Link, Survival };
+constexpr int CardsPerPage=3;
+struct FCard
+{
+    float Left,Top;
+    constexpr FButton Equip(int Row) const { return {Row,Left+334,Top+32,122,52}; }
+};
+constexpr FCard CardAt(ELayout Layout,int Row,int Count)
+{
+    const int Visible=Count<CardsPerPage?Count:CardsPerPage;
+    return Layout==ELayout::Mission ? FCard{129,-163+126.f*Row}
+        : FCard{-201.5f+(Row-(Visible-1)*.5f)*413.f,Layout==ELayout::Link?515.f:197.f};
+}
+constexpr int EquipAt(ELayout Layout,int Count,float X,float Y)
+{
+    for (int I=0;I<CardsPerPage && I<Count;++I)
+        if (CardAt(Layout,I,Count).Equip(I).Hit(X,Y)) return I;
+    return -1;
+}
+constexpr FButton Turn(int Direction) { return {Direction,Direction*220.f,59.f,78,56}; }
 template<typename T>
 constexpr void Buttons(bool Team,bool Lost,bool Ready,bool Picker,T Visit)
 {

@@ -1,32 +1,32 @@
 # Project Frontier · plan kooperacji
 
-Aktualizacja z 30.12.2026. [Wyniki 0.1.15](QA-0115.md) i [szczegóły B7](B7-0115.md). Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
+Aktualizacja z 30.12.2026. [Wyniki 0.1.16](QA-0116.md) · [Kryteria do 100/100 dla każdego punktu](Kryteria-100.md) · [Poprzednia wersja](QA-0115.md). Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. [Pierwotne założenia](Przed-multiplayerem.md) mają charakter historyczny.
 
 ## A · Reguły i architektura
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 1 | Zasady kooperacji PvE | 91% | W 0.1.15 potwierdzono ponownie trzy misje, dziewięć skrzyń i zachowanie drużyny po awansie. W UE sprawdzono 2 i 3 osoby, gotowość, punkty odrodzenia, osobiste wyniki, karę za wyjście i utrzymanie prywatnego składu po 4 → 4 → 17 → menu. Pozostają próby z ludźmi oraz sprawdzenie balansu trzech żyć. |
+| 1 | Zasady kooperacji PvE | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 2 | Przebudowa architektury rozgrywki | 96% | Dane i logika kampanii obejmują 20 tras. Zachowano próby bez prezentacji i lokalnego kontrolera. Pozostaje rozdzielenie efektów od obiektów reguł. |
 | 3 | Jeden wspólny świat misji | 96% | Wspólny GameState, jeden MVP i zgodne rozliczenia w C12. Sprawdzić ciągłość świata przy utracie prowadzącego podczas samej walki. |
 | 4 | Identyfikacja wszystkich obiektów | 97% | 30 aren z oddzielną numeracją i stałymi identyfikatorami czterech beczek. Na 20 mapach dodano 494 deterministyczne grupy zniszczeń i zweryfikowano 738 brył kolizji. Następna próba obejmie te same pozycje w działającej misji sieciowej. |
 | 5 | Walka pod kontrolą serwera | 96% | Serwer sprawdza stan magazynka i sam ustawia czas przeładowania. Potwierdzono działanie w meczach z SI. Weryfikacja pilota, umiejętności, ruchu i apteczek. C12 sprawdza przerwy i powtórzenia poleceń. Pozostają dłuższe pojedynki przy pełnych parametrach. |
-| 6 | Zapisy kariery i ekwipunku | 97% | W UE sprawdzono zaległy przydział, 66 kombinacji klas i poziomów, 256 ustawień rozkładu, 180 wzorców łupów i 360 rozliczeń. Osobne zapisy przy awansie nie dublują skrzyń. Format v8 przechowuje termin budowy, migrację i rozliczenia. Sprawdzono awarie i kolejne użycia apteczki. Pozostaje przypisanie kariery do trwałego konta usługi. |
+| 6 | Zapisy kariery i ekwipunku | 97% | W 0.1.16 sprawdzono jednorazowe wypłaty, migrację starszych skrzyń i zakładanie właściwej kopii łupu. Testy obejmują pełny magazyn, błąd zapisu i ponowne dotknięcie. Pozostaje trwałe konto usługi i rozwiązywanie konfliktu rewizji między klientami. |
 
 ## B · Balans i urządzenia
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 7 | Kompleksowy balans sześciu klas | 95% | W 0.1.15 wykonano 17 280 symulacji i 9 tras na mapach 10, 15, 19. W dwóch podstawowych częściach szturmowiec zginął 7, 14 i 15 razy, w zielonym komplecie z rzadką bronią 1, 2 i 3 razy. Powtórzyć pełne trasy jako Medyk i sprawdzić różnice 14–15 oraz 17–18. |
-| 8 | Optymalizacja mobilna | 100/100 w UE dla 0.1.13 | Podgląd dotyku i HUD w 0.1.15 nie mierzy płynności. Brak nowej oceny B8 dla 30 aren. Zmierzyć pierwsze wejście i starcia 5v5. [Pomiary 0.1.13](QA-0113.md) obejmują 60/60 widoków, 3/3 stany bazy i 15/15 scen. Pierwsze otwarcie Ares nadal wymaga pracy. Pomiar baterii, temperatury i klatek na telefonach poza oceną UE. |
+| 7 | Kompleksowy balans sześciu klas | 95% | W 0.1.16 wykonano 19 584 symulacje sześciu klas i 12 pełnych tras na mapach 10 oraz 20. Mocniejszy zestaw i wydane punkty zmniejszają liczbę zgonów. Potrzebne przejścia ludzkie, pomiar całej kariery i testy wszystkich klas na granicach 9–11 i 19–21. |
+| 8 | Optymalizacja mobilna | 100/100 w UE dla 0.1.13 | Brak nowej oceny wydajności 0.1.16. [Pomiary 0.1.13](QA-0113.md) obejmowały 60/60 widoków, 3/3 stany bazy i 15/15 scen. Odświeżyć pomiary Ares, kolosów, skrzyni oraz 5v5 na 30 arenach. Bateria, temperatura i FPS telefonu poza oceną UE. |
 
 ## C · Multiplayer
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 9 | Prototyp sieci na wszystkich aktywnych mapach | 95% | Procesy UE na jednym komputerze. Sprawdzono 20 map, duety i trójki. Pozostaje długa próba sterowania przez ludzi i obserwacja na nowych trasach. |
-| 10 | Wspólna walka i umiejętności drużynowe | 95% | [Zestawy B7 w kooperacji](C10-Wyposazenie.md) dla sześciu klas, pełne misje w duecie i trójce, zapas apteczek po utracie serwera. Sprawdzić ruchome pociski AI oraz pełne dalsze misje z ekwipunkiem. |
-| 11 | Pełna misja kooperacyjna | 95% | Kontynuacja lokalna obejmuje 20 map, nowe instancje i zachowanie drużyny w menu. [Próby w UE](C11-Misja.md) oraz przejścia 17–21, terminale, windy, odrodzenia i osobiste skrzynie. Do przejścia przez ludzi z pełną walką od lobby do menu. |
+| 10 | Wspólna walka i umiejętności drużynowe | 96% | [Zestawy kooperacyjne](C10-Wyposazenie.md). W 0.1.16 pełny duet i trio na 10 i 20 przegrały przy nieruchomej obronie i wygrały z unikami. Sprawdzić pozostałe składy, pociski AI oraz skraj zasięgu 10 m przy opóźnieniu. |
+| 11 | Pełna misja kooperacyjna | 96% | [Pełna misja](C11-Misja.md). Na mapach 10 i 20 zgodne wyniki z 7 procesów UE, 5 osobistych wypłat i kontrola powtórki. Pozostaje przejście przez ludzi od lobby przez założenie łupu do pierwszego trafienia w następnej misji. |
 | 12 | Testy jakości połączenia | 97% | [Pomiary C12](C12-siec.md) w UE. 50 lokalnych misji, 100 powrotów i 30 201 zgodnych porównań stanu. Do rozszerzenia o pełną kombinację profili na żywo i sprawdzenie przełączeń rzeczywistej sieci. |
 | 13 | Infrastruktura online | 64% | [Kolejka PvP](PvP-kolejka.md) i [odzyskiwanie misji](C13-lokalnie.md). Zaliczone 64 testy usługi oraz lokalne dobieranie kolejnej drużyny w UE. Kolejne kroki to trwałe konta i synchronizacja kariery, wdrożenie i próby z zewnątrz. |
 
@@ -339,17 +339,17 @@ W trójosobowym treningu na 15 mapach odnotowano jeden świat, trzy punkty kontr
 
 | Mapa | Klatki | Zgony prowadzącego | Cele MVP | Wynik MVP | Suma stanu |
 |---:|---:|---:|---:|---:|---|
-| 1 | 7446 | 4 | 2 | 64,3 | b450e613 |
+| 1 | 7446 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 2 | 4873 | 2 | 5 | 56,3 | 6bfcff50 |
 | 3 | 8751 | 4 | 2 | 59,7 | 198b4b6f |
 | 4 | 6430 | 4 | 2 | 59,6 | 539e8058 |
 | 5 | 6304 | 4 | 3 | 58,0 | db66d79b |
-| 6 | 8345 | 5 | 5 | 59,3 | 070132ba |
-| 7 | 10649 | 6 | 5 | 61,1 | a0dd52e9 |
-| 8 | 12461 | 6 | 6 | 61,9 | 7261f9f5 |
+| 6 | 8345 | 97% | W 0.1.16 sprawdzono jednorazowe wypłaty, migrację starszych skrzyń i zakładanie właściwej kopii łupu. Testy obejmują pełny magazyn, błąd zapisu i ponowne dotknięcie. Pozostaje trwałe konto usługi i rozwiązywanie konfliktu rewizji między klientami. |
+| 7 | 10649 | 95% | W 0.1.16 wykonano 19 584 symulacje sześciu klas i 12 pełnych tras na mapach 10 oraz 20. Mocniejszy zestaw i wydane punkty zmniejszają liczbę zgonów. Potrzebne przejścia ludzkie, pomiar całej kariery i testy wszystkich klas na granicach 9–11 i 19–21. |
+| 8 | 12461 | 100/100 w UE dla 0.1.13 | Brak nowej oceny wydajności 0.1.16. [Pomiary 0.1.13](QA-0113.md) obejmowały 60/60 widoków, 3/3 stany bazy i 15/15 scen. Odświeżyć pomiary Ares, kolosów, skrzyni oraz 5v5 na 30 arenach. Bateria, temperatura i FPS telefonu poza oceną UE. |
 | 9 | 10592 | 5 | 9 | 59,0 | 8afbc791 |
-| 10 | 17559 | 11 | 9 | 60,7 | c5858161 |
-| 11 | 12751 | 8 | 9 | 56,4 | 60764e6f |
+| 10 | 17559 | 96% | [Zestawy kooperacyjne](C10-Wyposazenie.md). W 0.1.16 pełny duet i trio na 10 i 20 przegrały przy nieruchomej obronie i wygrały z unikami. Sprawdzić pozostałe składy, pociski AI oraz skraj zasięgu 10 m przy opóźnieniu. |
+| 11 | 12751 | 96% | [Pełna misja](C11-Misja.md). Na mapach 10 i 20 zgodne wyniki z 7 procesów UE, 5 osobistych wypłat i kontrola powtórki. Pozostaje przejście przez ludzi od lobby przez założenie łupu do pierwszego trafienia w następnej misji. |
 | 12 | 14499 | 11 | 10 | 57,9 | d445ceb8 |
 | 13 | 12043 | 7 | 11 | 58,6 | f7be6637 |
 | 14 | 13384 | 7 | 12 | 56,9 | c4bb75e0 |
@@ -414,17 +414,17 @@ Wariant z trzema miejscami w drużynie, Szturmowiec i dwaj lokalni sojusznicy. K
 
 | Mapa | Klatki walki | Strzały | Odrzucone duplikaty | W tym terminale | Śmierci | Suma stanu | Widok |
 |---:|---:|---:|---:|---:|---:|---|---|
-| 1 | 5507 | 707 | 5514 | 5 | 2 | 126b7cc9 | OK |
+| 1 | 5507 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 2 | 4868 | 666 | 4874 | 4 | 2 | 387f7c4a | - |
 | 3 | 8900 | 955 | 8904 | 0 | 4 | 347e3db6 | - |
 | 4 | 6268 | 782 | 6277 | 4 | 5 | 5a52bbb6 | OK |
 | 5 | 6148 | 766 | 6152 | 0 | 4 | 2665b3a0 | - |
-| 6 | 8415 | 972 | 8432 | 11 | 6 | 91c78c5a | OK |
-| 7 | 10210 | 1274 | 10222 | 6 | 6 | fc62d660 | - |
-| 8 | 11752 | 1335 | 11783 | 24 | 7 | d952bb0f | - |
+| 6 | 8415 | 97% | W 0.1.16 sprawdzono jednorazowe wypłaty, migrację starszych skrzyń i zakładanie właściwej kopii łupu. Testy obejmują pełny magazyn, błąd zapisu i ponowne dotknięcie. Pozostaje trwałe konto usługi i rozwiązywanie konfliktu rewizji między klientami. |
+| 7 | 10210 | 95% | W 0.1.16 wykonano 19 584 symulacje sześciu klas i 12 pełnych tras na mapach 10 oraz 20. Mocniejszy zestaw i wydane punkty zmniejszają liczbę zgonów. Potrzebne przejścia ludzkie, pomiar całej kariery i testy wszystkich klas na granicach 9–11 i 19–21. |
+| 8 | 11752 | 100/100 w UE dla 0.1.13 | Brak nowej oceny wydajności 0.1.16. [Pomiary 0.1.13](QA-0113.md) obejmowały 60/60 widoków, 3/3 stany bazy i 15/15 scen. Odświeżyć pomiary Ares, kolosów, skrzyni oraz 5v5 na 30 arenach. Bateria, temperatura i FPS telefonu poza oceną UE. |
 | 9 | 10491 | 1374 | 10513 | 18 | 4 | c6f0edf2 | - |
-| 10 | 17546 | 1664 | 17593 | 36 | 11 | 73051d2c | - |
-| 11 | 11787 | 1473 | 11836 | 42 | 7 | ce4a713a | - |
+| 10 | 17546 | 96% | [Zestawy kooperacyjne](C10-Wyposazenie.md). W 0.1.16 pełny duet i trio na 10 i 20 przegrały przy nieruchomej obronie i wygrały z unikami. Sprawdzić pozostałe składy, pociski AI oraz skraj zasięgu 10 m przy opóźnieniu. |
+| 11 | 11787 | 96% | [Pełna misja](C11-Misja.md). Na mapach 10 i 20 zgodne wyniki z 7 procesów UE, 5 osobistych wypłat i kontrola powtórki. Pozostaje przejście przez ludzi od lobby przez założenie łupu do pierwszego trafienia w następnej misji. |
 | 12 | 13480 | 1548 | 13536 | 48 | 8 | 738a2bcd | - |
 | 13 | 11641 | 1517 | 11704 | 57 | 6 | 02b94606 | - |
 | 14 | 13995 | 1733 | 14054 | 51 | 8 | 0f48e12a | - |
@@ -475,7 +475,7 @@ Test w grze sprawdza osobno początkowe HP i pancerz bossa. Na powierzchni spraw
 
 | Gracze | HP i pancerz | Boss statku, HP + pancerz | Boss Stratos, HP + pancerz | Materiały na osobę w teście skrzyni |
 |---:|---:|---:|---:|---:|
-| 1 | 100% | 12 700 | 15 700 | 8 |
+| 1 | 100% | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 2 | 140% | 17 780 | 21 980 | 8 |
 | 3 | 170% | 21 590 | 26 690 | 8 |
 
@@ -485,10 +485,10 @@ W grze Windows powtórzono dziewięć scenariuszy z limitem trzech żyć na osob
 
 | Mapa | Gracze | Klasa początkowa | Poprzednio | Po zmianie |
 |---|---:|---|---|---|
-| 1 | 1 | Szturmowiec | Porażka, 3/3 | Porażka, 3/3 |
-| 1 | 2 | Szturmowiec | Porażka, 3/3 | Ewakuacja, 2 zgony |
-| 1 | 3 | Szturmowiec | Ewakuacja, 7 zgonów | Ewakuacja, 2 zgony |
-| 1 | 3 | Taran | Ewakuacja, 4 zgony | Ewakuacja, 1 zgon |
+| 1 | 1 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
+| 1 | 2 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
+| 1 | 3 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
+| 1 | 3 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 4 | 1 | Szturmowiec | Porażka, 2/3 | Porażka, 2/3 |
 | 4 | 2 | Szturmowiec | Porażka, 2/3 | Porażka, 3/3 |
 | 4 | 3 | Szturmowiec | Porażka, 3/3 | Porażka, 3/3 |
@@ -503,14 +503,14 @@ Każdy wiersz to pojedynczy przebieg bez apteczek i bez uniku. Jest to test regu
 
 | Mapa | Liczba pilotów | Pierwsza klasa | Odblokowane punkty | Wynik |
 |---|---:|---|---:|---|
-| 1 | 1 | Szturmowiec | 3/3 | Porażka, bez nagród |
+| 1 | 1 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 4 | 1 | Szturmowiec | 2/3 | Porażka, bez nagród |
-| 1 | 2 | Szturmowiec | 3/3 | Porażka, bez nagród |
+| 1 | 2 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 4 | 2 | Szturmowiec | 2/3 | Porażka, bez nagród |
-| 1 | 3 | Szturmowiec | 3/3 | Ewakuacja |
+| 1 | 3 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 4 | 3 | Szturmowiec | 3/3 | Porażka, bez nagród |
 | 15 | 3 | Szturmowiec | 1/3 | Porażka, bez nagród |
-| 1 | 3 | Taran | 3/3 | Ewakuacja |
+| 1 | 3 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 4 | 3 | Taran | 3/3 | Porażka, bez nagród |
 
 Dwie trzyosobowe drużyny opuściły statek. Na Stratos obie wyczerpały życia po pokonaniu trzech grup. Przy nowych mnożnikach w punkcie 7 należy porównać czas ukończenia misji i materiały na minutę dla podobnego wyposażenia, z apteczkami i bez nich.
@@ -521,17 +521,17 @@ Tu włączono ponowienia po wyczerpaniu żyć, bez nagród. Zespół składał s
 
 | Mapa | Punkty w kolejności | Zgony pilota |
 |---|---|---:|
-| 1 | 1 → 2 → 3 | 4 |
+| 1 | 1 → 2 → 3 | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
 | 2 | 1 → 2 → 3 | 4 |
 | 3 | 1 → 2 → 3 | 8 |
 | 4 | 1 → 2 → 3 | 7 |
 | 5 | 1 → 2 → 3 | 8 |
-| 6 | 1 → 2 → 3 | 10 |
-| 7 | 1 → 2 → 3 | 12 |
-| 8 | 1 → 2 → 3 | 12 |
+| 6 | 1 → 2 → 3 | 97% | W 0.1.16 sprawdzono jednorazowe wypłaty, migrację starszych skrzyń i zakładanie właściwej kopii łupu. Testy obejmują pełny magazyn, błąd zapisu i ponowne dotknięcie. Pozostaje trwałe konto usługi i rozwiązywanie konfliktu rewizji między klientami. |
+| 7 | 1 → 2 → 3 | 95% | W 0.1.16 wykonano 19 584 symulacje sześciu klas i 12 pełnych tras na mapach 10 oraz 20. Mocniejszy zestaw i wydane punkty zmniejszają liczbę zgonów. Potrzebne przejścia ludzkie, pomiar całej kariery i testy wszystkich klas na granicach 9–11 i 19–21. |
+| 8 | 1 → 2 → 3 | 100/100 w UE dla 0.1.13 | Brak nowej oceny wydajności 0.1.16. [Pomiary 0.1.13](QA-0113.md) obejmowały 60/60 widoków, 3/3 stany bazy i 15/15 scen. Odświeżyć pomiary Ares, kolosów, skrzyni oraz 5v5 na 30 arenach. Bateria, temperatura i FPS telefonu poza oceną UE. |
 | 9 | 1 → 2 → 3 | 11 |
-| 10 | 1 → 2 → 3 | 21 |
-| 11 | 1 → 2 → 3 | 14 |
+| 10 | 1 → 2 → 3 | 96% | [Zestawy kooperacyjne](C10-Wyposazenie.md). W 0.1.16 pełny duet i trio na 10 i 20 przegrały przy nieruchomej obronie i wygrały z unikami. Sprawdzić pozostałe składy, pociski AI oraz skraj zasięgu 10 m przy opóźnieniu. |
+| 11 | 1 → 2 → 3 | 96% | [Pełna misja](C11-Misja.md). Na mapach 10 i 20 zgodne wyniki z 7 procesów UE, 5 osobistych wypłat i kontrola powtórki. Pozostaje przejście przez ludzi od lobby przez założenie łupu do pierwszego trafienia w następnej misji. |
 | 12 | 1 → 2 → 3 | 15 |
 | 13 | 1 → 2 → 3 | 14 |
 | 14 | 1 → 2 → 3 | 13 |

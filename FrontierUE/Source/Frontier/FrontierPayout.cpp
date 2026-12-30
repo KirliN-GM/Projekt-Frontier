@@ -157,7 +157,7 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
                 for (int32 Amount:Reward->Materials) SumMats+=Amount;
             }
             OutcomeFirst=Count;
-            Shared->Debrief.Snapshot(Career->GetItems(),Count);
+            Shared->Debrief.BindLoot(*Career,OwnerRole,Count);
             // The one-time level issue is separate from the repeatable chest.
             if (!Career->EnsureFieldKit()) bCareerWriteError=true;
         }
@@ -167,6 +167,104 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
 #if WITH_DEV_AUTOMATION_TESTS
     if (bCheckRun) VerifyMissionResult();
 #endif
+}
+
+void FFrontierDebrief::BindLoot(const UFrontierCareer& Career,int32 Role,int32 First,bool Append)
+{
+    if (!Append || GearOwner!=Career.OwnerId() || GearRole!=Role) ResetGear();
+    if (Claim!=FrontierPersonalLoot::EClaim::Granted || !Career.Tracks.IsValidIndex(Role) ||
+        !Career.Items.IsValidIndex(First) || Career.Items.Num()-First>3) return;
+    GearOwner=Career.OwnerId();
+    GearRole=Role;
+    for (int32 I=First;I<Career.Items.Num();++I)
+    {
+        const auto& Item=Career.Items[I];
+        if (Item.OnRack() || (!ItemIndices.IsEmpty() && ItemIndices.Last()>=I)) continue;
+        ItemIndices.Add(I);
+        Gear.Add(Item);
+    }
+}
+
+FFrontierDebrief::FOffer FFrontierDebrief::Offer(const UFrontierCareer& Career,int32 Role,int32 Card) const
+{
+    if (Claim!=FrontierPersonalLoot::EClaim::Granted || !GearOwner.IsValid() ||
+        Career.OwnerId()!=GearOwner || Role!=GearRole || !Gear.IsValidIndex(Card) ||
+        !ItemIndices.IsValidIndex(Card) || !Career.Tracks.IsValidIndex(Role)) return {};
+    const int32 Pick=ItemIndices[Card];
+    if (!Career.Items.IsValidIndex(Pick)) return {};
+    const auto& Item=Career.Items[Pick];
+    const auto& Draw=Gear[Card];
+    if (Item.InstanceId!=Draw.InstanceId || Item.Id!=Draw.Id || Item.Grade!=Draw.Grade ||
+        Item.BonusSeed!=Draw.BonusSeed || Item.SourceMap!=Draw.SourceMap ||
+        Item.SourceStage!=Draw.SourceStage || Item.OnRack() || Item.IsSecondary(Role)) return {};
+    if (Item.IsEquipped(Role)) return {EFit::Worn,Pick};
+    if (Career.IsReadOnly()) return {};
+    if (!Item.FitsClass(Role)) return {EFit::WrongClass,Pick};
+    if (Career.ForRole(Role).Level<Item.RequiredLevel) return {EFit::TooEarly,Pick};
+    if (!Item.bPending) return Career.CanEquip(Role,Pick)?FOffer{EFit::Ready,Pick}:FOffer{};
+    // At capacity prefer a stack which remains spendable in transit. Otherwise
+    // move only an unreserved spare. Never move a favourite, a saved loadout,
+    // another class's equipment or another card from this result.
+    if (StorageRevision!=Career.CurrentRevision())
+    {
+        StorageRevision=Career.CurrentRevision();
+        FreeByMoving=MIN_int32;
+        const int32 Used=Career.StorageUsed();
+        const int32 Limit=FrontierBase::Capacity(Career.GetColony().Levels[1]);
+        bRoom=Used<Limit;
+        if (bRoom) return {EFit::Ready,Pick};
+        if (Used==Limit)
+            for (int32 I=0;I<6;++I)
+                if (Career.OnShelf(I)) { FreeByMoving=-1-I; break; }
+        if (FreeByMoving==MIN_int32)
+            for (int32 I=0;I<Career.Items.Num();++I)
+            {
+                const auto& Spare=Career.Items[I];
+                if (Spare.bPending || Spare.bFavorite || Spare.OnRack() || Spare.RoleMask || Spare.SideMask ||
+                    Career.InBuild(I) || ItemIndices.Contains(I)) continue;
+                FreeByMoving=I;
+                break;
+            }
+    }
+    if (bRoom || FreeByMoving!=MIN_int32) return {EFit::Ready,Pick,FreeByMoving};
+    // An ordinary replaced item may itself take the incoming slot in transit.
+    const int32 Old=Career.EquippedAt(Role,Item.Slot());
+    if (Career.Items.IsValidIndex(Old))
+    {
+        const auto& Replaced=Career.Items[Old];
+        if (!Replaced.OnRack() && !Replaced.bFavorite && Replaced.RoleMask==(1<<Role) &&
+            !Replaced.SideMask && !Career.InBuild(Old)) return {EFit::Ready,Pick,Old};
+    }
+    return {EFit::Full,Pick};
+}
+
+bool FFrontierDebrief::Equip(UFrontierCareer& Career,int32 Role,int32 Card)
+{
+    StorageRevision=-1;
+    const FOffer Pick=Offer(Career,Role,Card);
+    if (Pick.State!=EFit::Ready) return false;
+    const auto ShelvesBefore=Career.Shelves;
+    auto& Item=Career.Items[Pick.Index];
+    const bool InTransit=Item.bPending;
+    if (Pick.Transfer>=0) Career.Items[Pick.Transfer].bPending=true;
+    else if (Pick.Transfer!=MIN_int32)
+    {
+        int32& Shelf=Career.Shelves[-1-Pick.Transfer];
+        Shelf-=1+(Shelf-1)%50;
+    }
+    Item.bPending=false;
+    // ToggleItem commits once and rolls back both wear masks on a failed
+    // write. No second grant, no manual stat changes and no second tap to unequip.
+    if (Career.ToggleItem(Role,Pick.Index))
+    {
+        FailedCard=INDEX_NONE;
+        return true;
+    }
+    if (Pick.Transfer>=0) Career.Items[Pick.Transfer].bPending=false;
+    Career.Shelves=ShelvesBefore;
+    Item.bPending=InTransit;
+    FailedCard=Card;
+    return false;
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -197,6 +295,89 @@ bool FFrontierDebriefTest::RunTest(const FString&)
     Result.Snapshot(Inventory,INDEX_NONE);
     TestTrue(TEXT("Training and failed saves grant no cards"),Result.Gear.IsEmpty());
     TestFalse(TEXT("Skip reveal only once"),FrontierRewards::Skip(true,FrontierRewards::RevealTime));
-    return true;
+    using namespace FrontierRewards;
+    using EFit=FFrontierDebrief::EFit;
+    using FrontierPersonalLoot::EClaim;
+    for (auto Layout:{ELayout::Mission,ELayout::Link,ELayout::Survival})
+    for (int32 Count=1;Count<=3;++Count)
+    for (int32 Row=0;Row<Count;++Row)
+    {
+        const auto B=CardAt(Layout,Row,Count).Equip(Row);
+        for (int32 X:{-1,0,1}) for (int32 Y:{-1,0,1})
+        {
+            const float DX=B.X+X*B.W*.5f,DY=B.Y+Y*B.H*.5f;
+            if (!TestEqual(TEXT("Deck, link, survival hit their own card"),EquipAt(Layout,Count,DX,DY),Row)) return false;
+            if (Layout==ELayout::Mission &&
+                !TestTrue(TEXT("Card never continues the mission"),Choice(true,false,true,false,DX,DY)==None &&
+                Choice(false,false,true,false,DX,DY)==None)) return false;
+        }
+        TestEqual(TEXT("Outside the button"),EquipAt(Layout,Count,B.X+B.W*.5f+1,B.Y),-1);
+    }
+    TGuardValue<int32> Both(FrontierPersonalLoot::ForcedGearMask,3);
+    auto* Other=UFrontierCareer::NewSimulatedProfile();
+    for (int32 Role=0;Role<FrontierStash::RoleCount;++Role)
+    {
+        auto* Pilot=UFrontierCareer::NewSimulatedProfile();
+        const auto RunId=FGuid::NewGuid();
+        for (int32 Stage=1;Stage<=2;++Stage)
+        {
+            const int32 At=Pilot->Items.Num();
+            Result.Claim=Pilot->SettleSurvival(RunId,Role,Stage);
+            Result.BindLoot(*Pilot,Role,At,Stage>1);
+            if (!TestTrue(TEXT("Keep the separately paid stages on successive pages"),
+                Result.Claim==EClaim::Granted && Result.Gear.Num()==Stage*2 &&
+                Result.Gear.Last().SourceStage==Stage)) return false;
+        }
+        const int64 Before=Pilot->CurrentRevision();
+        const int32 Count=Pilot->Items.Num();
+        if (!TestTrue(TEXT("A card can equip only the bound role on the original career"),
+            !Result.Equip(*Other,Role,0) && !Result.Equip(*Pilot,(Role+1)%6,0) &&
+            !Result.Equip(*Pilot,Role,-1) && !Result.Equip(*Pilot,Role,4))) return false;
+        const FString Serial=Result.Gear[1].InstanceId;
+        Result.Gear[1].InstanceId=Result.Gear.Last().InstanceId;
+        if (!TestFalse(TEXT("Matching model with a mismatched serial is rejected"),Result.Equip(*Pilot,Role,1))) return false;
+        Result.Gear[1].InstanceId=Serial;
+        if (!TestTrue(TEXT("Exact copy, second tap is inert and last selection wins"),
+            Result.Equip(*Pilot,Role,0) && !Result.Equip(*Pilot,Role,0) &&
+            Result.Equip(*Pilot,Role,1) && Result.Equip(*Pilot,Role,3) &&
+            Pilot->CurrentRevision()==Before+3 && Pilot->Items.Num()==Count &&
+            Pilot->EquippedAt(Role,0)==Count-1 && Pilot->ForRole(Role).SurvivalChests==2 &&
+            Pilot->SettleSurvival(RunId,Role,2)==EClaim::AlreadyClaimed)) return false;
+    }
+    auto* Full=UFrontierCareer::NewSimulatedProfile();
+    constexpr int32 Role=1;
+    FFrontierMapReward Gear;
+    Gear.SourceMap=1; Gear.Grade=1; Gear.Models.Add(TEXT("armor-2-0"));
+    // Two copies with distinct identities and a full warehouse.
+    for(int32 I=0;I<11;++I)
+        if(!Full->GrantModels(Gear)) return false;
+    if(!TestTrue(TEXT("At capacity"),Full->Store() && Full->Items.Last().bPending && Full->StorageUsed()==10)) return false;
+    Result.Claim=EClaim::Granted;
+    const int32 Last=Full->Items.Num()-1;
+    Result.BindLoot(*Full,Role,Last);
+    for(auto& Copy:Full->Items) if(!Copy.OnRack() && !Copy.bPending) Copy.bFavorite=true;
+    if(!TestTrue(TEXT("Respect protected spares"),Result.Offer(*Full,Role,0).State==EFit::Full &&
+        !Result.Equip(*Full,Role,0))) return false;
+    Full->Items[Last-1].bFavorite=false;
+    {
+        TGuardValue<FString> NoWrite(Full->SlotBase,FString());
+        if(!TestTrue(TEXT("Failed storage swap restores slot and leaves the reward in transit"),
+            !Result.Equip(*Full,Role,0) && !Full->Items[Last-1].bPending && Full->Items[Last].bPending &&
+            !Full->Items[Last].IsEquipped(Role) && Full->StorageUsed()==10)) return false;
+    }
+    if (!TestTrue(TEXT("Full bag swaps a spare in a single transaction"),
+        Result.Equip(*Full,Role,0) && Full->Items[Last].IsEquipped(Role) && Full->Items[Last-1].bPending &&
+        Full->StorageUsed()==10 && Full->Items.Num()==Last+1)) return false;
+    auto* Locked=UFrontierCareer::NewSimulatedProfile();
+    const int32 Start=Locked->Items.Num();
+    Gear.Grade=2;
+    Gear.BonusSeed=1;
+    Gear.Models.Add(TEXT("armor-1-2"));
+    if (!Locked->GrantModels(Gear) || !Locked->Store()) return false;
+    Result.BindLoot(*Locked,Role,Start);
+    TestTrue(TEXT("Enforce class and level requirements even on exact receipts"),
+        Result.Offer(*Locked,Role,0).State==EFit::TooEarly && Result.Offer(*Locked,Role,1).State==EFit::WrongClass &&
+        !Result.Equip(*Locked,Role,0) && !Result.Equip(*Locked,Role,1));
+    return !HasAnyErrors();
 }
 #endif

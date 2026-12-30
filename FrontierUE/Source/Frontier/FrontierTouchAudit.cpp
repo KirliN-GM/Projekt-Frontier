@@ -28,20 +28,23 @@ struct FFrontierTouchAudit
     struct FStep { A Action; int32 Choice; };
     enum { Any=-99, Pad=100, Bench=200, Skip=300, Finish=301, DialogConfirm=302, DialogCancel=303, Fixture=304,
         Disconnect, Rejoin, AskLeave, CancelLeave, Resume, Die1, Die2, Die3, Next, Prev, Status, Watch, CrewEnd,
-        Side, Main, Use, Help, Close, Key0=340, Defeat=360, Retry, Reward, Reveal, ShipEnd, PrivateRoom, JoinedRoom,
+        Side, Main, Use, Help, Close, Key0=340, Defeat=360, Retry, Reward, Reveal, WearArmor, WearAgain, WearGun, ShipEnd, PrivateRoom, JoinedRoom,
         NameSpace, NamePunctuation, NameAccepted, SwipeNext, SwipePrev, ModesSummary, SurvivalArrival, LegacyCampaign,
-        SurvivalLoss, SurvivalChoice, SurvivalReturned };
+        SurvivalLoss, SurvivalChoice, SurvivalReturned, WearNext, WearArrival };
     TArray<FStep> Route;
     TSet<int32> Actions, Pages, Entries, Triggered;
     int32 Cursor=0, Taps=0, Samples=0, Errors=0, Blocked=0, Windows=0;
     int32 Target=INDEX_NONE, SliderTap=0, SwipeFrame=0, Swipes=0;
     int32 Selection=0, Format=0, Transfer=0, SwipeCard=0;
+    int64 ChestRevision=0;
     TSet<int32> SoloCards, TeamCards, LockedCards, Formats;
     bool Modes=false, Migrated=false;
     // OpenLevel replaces the pawn and all touchscreen state. Only the test process
     // tracks the previous run identity and which post-defeat action it sent.
     inline static int32 SurvivalAttempts=0;
-    inline static FGuid PreviousAttempt;
+    inline static FGuid PreviousAttempt, WearOwner;
+    inline static FString WearPrimary, WearPiece;
+    inline static int32 WearRole=INDEX_NONE;
     FVector2D SwipeOrigin=FVector2D::ZeroVector;
     C Control=C::None;
     bool Inset=false, Done=false, Slate=false, Extended=false, Holding=false;
@@ -87,7 +90,8 @@ struct FFrontierTouchAudit
         }
         if(FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchShip")))
         {
-            if(!Ship) { Push(A::CrewOpen,0); Push(A::Maps); Push(A::Map,1); Push(A::Start); }
+            if(WearOwner.IsValid()) { Panel(Skip); Panel(WearArrival); }
+            else if(!Ship) { Push(A::CrewOpen,0); Push(A::Maps); Push(A::Map,1); Push(A::Start); }
             else
             {
                 Panel(Skip);
@@ -98,6 +102,7 @@ struct FFrontierTouchAudit
                     Panel(Help); Panel(Close);
                 }
                 for(int32 I=Defeat;I<=ShipEnd;++I) Panel(I);
+                Panel(WearNext);
             }
             return;
         }
@@ -808,7 +813,27 @@ bool AFrontierPilot::AuditTouch()
     }
     else if(Id>=Q::Disconnect)
     {
-        if(!Career->IsTransientCareer() || Shared->Shuttle) return Fail(TEXT("isolated mission"));
+        const bool ReceiptQA=Career && Career->SlotBase==TEXT("FrontierShipReceiptQA");
+        if(!Career || (!Career->IsTransientCareer() && !ReceiptQA) || Shared->Shuttle)
+            return Fail(TEXT("isolated mission"));
+        if(Id==Q::WearArrival)
+        {
+            if(!ReceiptQA || Shared->MapId!=2 || Deck.bOpen || RoleIndex!=Q::WearRole ||
+               Career->OwnerId()!=Q::WearOwner || !Career->SoloStats(1) ||
+               Career->SoloStats(1)->Completions!=1 || !Career->SoloUnlocked(2))
+                return Fail(TEXT("chest continuation owner or map"));
+            const auto& Items=Career->GetItems();
+            const int32 Gun=Career->EquippedAt(RoleIndex,0);
+            const auto* Plate=Items.FindByPredicate([](const auto& I){return I.InstanceId==Q::WearPiece;});
+            if(!Plate || !Plate->IsEquipped(RoleIndex) || !Items.IsValidIndex(Gun) ||
+               Items[Gun].InstanceId!=Q::WearPrimary || PilotGear->Primary.Weapon!=Items[Gun].Id)
+                return Fail(TEXT("continuation lost issued gear"));
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH TRAVEL PASS map=2 weapon=1 armor=1 receipts=1"));
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH PASS raw=%dx%d inset=%d taps=%d extra=%d slate=%d dialogButtons=0 career=0"),Raw.X,Raw.Y,int32(QA.Inset),QA.Taps,Id,int32(QA.Slate));
+            QA.Done=true;
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
         const double Scale=FMath::Min(W/1280.,H/720.);
         auto& Group=Shared->Crew;
         auto& Patrol=Shared->Patrol;
@@ -824,7 +849,20 @@ bool AFrontierPilot::AuditTouch()
             if(QA.Errors) return Fail(TEXT("coverage before mission end"));
             if(Id==Q::CrewEnd && (Shared->MapId!=4 || CoopSize()!=3 || !Group.Spectating || Group.Status || CanAcceptInput() || ActiveAccount()!=1))
                 return Fail(TEXT("spectator ownership"));
-            if(Id==Q::ShipEnd && OutcomeAge<FrontierRewards::RevealTime) return Fail(TEXT("chest not revealed"));
+            if(Id==Q::ShipEnd)
+            {
+                if(OutcomeAge<FrontierRewards::RevealTime || Shared->Debrief.Gear.Num()!=2 ||
+                    Career->CurrentRevision()!=QA.ChestRevision+2 || !Career->GetItems().IsValidIndex(OutcomeFirst+1) ||
+                    !Career->GetItems()[OutcomeFirst].IsEquipped(RoleIndex) ||
+                    Career->EquippedAt(RoleIndex,0)!=OutcomeFirst+1 || Deck.bTravel)
+                    return Fail(TEXT("chest equip transaction"));
+                if(NextDestination()!=2) return Fail(TEXT("chest continuation locked"));
+                Q::WearRole=RoleIndex;
+                Q::WearPiece=Career->GetItems()[OutcomeFirst].InstanceId;
+                Q::WearPrimary=Career->GetItems()[OutcomeFirst+1].InstanceId;
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH EQUIP PASS armor=1 gun=1 repeats=1 writes=2 taps=%d"),QA.Taps);
+                ++QA.Cursor; MenuHold=2; return true;
+            }
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH PASS raw=%dx%d inset=%d taps=%d extra=%d slate=%d dialogButtons=0 career=0"),Raw.X,Raw.Y,int32(QA.Inset),QA.Taps,Id,int32(QA.Slate));
             QA.Done=true;
             FPlatformMisc::RequestExit(false);
@@ -847,9 +885,28 @@ bool AFrontierPilot::AuditTouch()
         if(Id==Q::Reward)
         {
             if(PilotGear->Life<=0) return Fail(TEXT("retry failed"));
-            // Render-only result fixture, no payout or persistent save.
-            Shared->bCleared=bChest=true;
-            OutcomeFirst=0; OutcomeAge=0;
+            // A reproducible reward template for an isolated mission result.
+            // Settle, both wear transactions and travel use the regular paths.
+            if(!IsMissionRoleValid() || !ReceiptQA || Career->SoloStats(1)) return Fail(TEXT("ship recipient"));
+            OutcomeFirst=Career->GetItems().Num();
+            FFrontierMapReward Gear;
+            Gear.Grade=1; Gear.SourceMap=1; Gear.BonusSeed=937;
+            Gear.Credits=150; Gear.XP=10; Gear.Materials.Init(0,6); Gear.Materials[0]=1;
+            TGuardValue<int32> Both(FrontierPersonalLoot::ForcedGearMask,3);
+            if(!UFrontierCareer::DrawEquippedModels(Gear,RoleIndex)) return Fail(TEXT("ship chest draw"));
+            Career->FirstRewards.Add(UFrontierCareer::RewardSlot(1,UFrontierCareer::ERewardMode::Solo),Gear);
+            FrontierPersonalLoot::FExtraction Win;
+            Win.Role=RoleIndex; Win.Map=1; Win.Players=1; Win.bEligible=true;
+            Win.Match=SoloRunId.ToString(); Win.XP=Gear.XP; Win.Credits=Gear.Credits;
+            const FFrontierSoloRun Sample{1,1,100.,120.};
+            if(Career->Settle(Career->OwnerId(),Win,{},true,&Sample)!=FrontierPersonalLoot::EClaim::Granted)
+                return Fail(TEXT("ship chest storage"));
+            Shared->bFinal=Shared->bCleared=bChest=true;
+            Shared->Debrief.Claim=FrontierPersonalLoot::EClaim::Granted;
+            Shared->Debrief.BindLoot(*Career,RoleIndex,OutcomeFirst);
+            if (Shared->Debrief.Gear.Num()!=2) return Fail(TEXT("ship gear cards"));
+            OutcomeAge=0;
+            QA.ChestRevision=Career->CurrentRevision();
             ++QA.Cursor; MenuHold=2; return true;
         }
         if(Id==Q::Defeat || (Id>=Q::Die1 && Id<=Q::Die3))
@@ -858,7 +915,31 @@ bool AFrontierPilot::AuditTouch()
             PilotGear->Life=0;
             ++QA.Cursor; MenuHold=Id==Q::Defeat?3:65; return true;
         }
-        if(Id==Q::Retry || Id==Q::Reveal)
+        if(Id==Q::WearNext)
+        {
+            if(NextDestination()!=2 || QA.Errors || Deck.bTravel) return Fail(TEXT("next map after chest"));
+            Q::WearOwner=Career->OwnerId();
+            Card(Mid+133,H*.5/Scale+FrontierRewards::Center(true),249,28);
+            Photo=true;
+        }
+        else if(Id==Q::WearArmor || Id==Q::WearAgain || Id==Q::WearGun)
+        {
+            if (OutcomeAge<FrontierRewards::RevealTime || !IsMissionRoleValid() || Deck.bTravel ||
+                Career->CurrentRevision()!=QA.ChestRevision+(Id==Q::WearArmor?0:1)) return Fail(TEXT("reward reveal or repeat"));
+            const int32 Row=Id==Q::WearGun?1:0;
+            constexpr auto Layout=FrontierRewards::ELayout::Mission;
+            const auto Button=FrontierRewards::CardAt(Layout,Row,2).Equip(Row);
+            const FVector2D Center(W*.5+Button.X*Scale,H*.5+Button.Y*Scale);
+            const FVector2D Half(Button.W*Scale*.5,Button.H*Scale*.5);
+            const FBox2D Rect(Center-Half,Center+Half);
+            Scan(Rect,[&](FVector2D Pixel)
+            {
+                return FrontierRewards::EquipAt(Layout,2,(Pixel.X-W*.5)/Scale,(Pixel.Y-H*.5)/Scale)==Row;
+            });
+            Point=Aim(Rect);
+            Photo=true;
+        }
+        else if(Id==Q::Retry || Id==Q::Reveal)
             Card(Mid,H*.5/Scale+FrontierRewards::Center(Id==Q::Reveal),250,28);
         else if(Id>=Q::Use)
         {

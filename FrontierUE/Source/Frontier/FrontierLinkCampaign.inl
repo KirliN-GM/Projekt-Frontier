@@ -468,6 +468,72 @@ void FFrontierLink::CampaignInput(AFrontierPilot& P,FPacket& D)
     if(Route.Phase==Defence || Route.Phase==Finale)
     {
         CastInput(P,D);
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        // Optional human-like comparison for C11. Decisions use the HUD's
+        // snapshot only. The client never sets a position, damage or lives.
+        static const bool Evade=FParse::Param(FCommandLine::Get(),TEXT("FrontierEvade"));
+        if(Evade && FullTrial && Probe && View.FinalBoss && FrontierMilestone::IsMap(View.Map) &&
+           FrontierLinked::Live(View.Rows[Max]))
+        {
+            const auto& T=View.Rows[Max];
+            const FVector Here=R.At(), Centre=T.At();
+            const auto Attack=FrontierLinked::Move(View.Map,true,T.Role,T.Ammo);
+            const auto& Kit=Loadout(P,Self,R.Role);
+            const double Preferred=FMath::Clamp(Kit.Range*77.,520.,1120.);
+            const double BossDistance=FVector::Dist2D(Centre,Here);
+            const double Heading=(Here-Centre).Rotation().Yaw;
+            auto SafeDistance=[&](FVector Point)
+            {
+                if(T.PowerLeft<=0) return 300.;
+                if(Attack.Kind==FrontierEncounters::Blast)
+                {
+                    double Margin=DBL_MAX;
+                    FrontierLinked::Zones(T,View.Map,true,Attack,[&](FVector Cell){
+                        Margin=FMath::Min(Margin,FVector::Dist2D(Point,Cell)-Attack.Width*100.-36.);
+                    });
+                    return Margin;
+                }
+                if(Attack.Kind==FrontierEncounters::Shot)
+                {
+                    double Margin=DBL_MAX;
+                    for(int32 N=0;N<Attack.Count;++N)
+                    {
+                        const FVector Ray=FRotator(0,T.Yaw+(N-.5*(Attack.Count-1))*Attack.Width,0).Vector();
+                        const FVector End=Centre+Ray*(Attack.Reach*100.);
+                        Margin=FMath::Min(Margin,FVector::Dist2D(Point,FMath::ClosestPointOnSegment(Point,Centre,End))-57.);
+                    }
+                    return Margin;
+                }
+                if(Attack.Kind==FrontierEncounters::Dash)
+                    return FVector::Dist2D(Point,FMath::ClosestPointOnSegment(Point,Centre,T.Anchor()))-Attack.Width*100.-32.;
+                return FVector::Dist2D(Point,Centre)-Attack.Reach*100.-40.;
+            };
+            const bool Danger=SafeDistance(Here)<22.;
+            const bool Adjust=!D.Firing || BossDistance<Preferred*.78 || BossDistance>Preferred*1.07;
+            if(Danger || (Adjust && T.PowerLeft<=0))
+            {
+                const double Stride=Danger?FMath::Clamp(T.PowerLeft*Kit.Speed*80.,85.,315.):145.;
+                double Top=-DBL_MAX;
+                FVector Direction=FVector::ZeroVector;
+                for(int32 N=0;N<16;++N)
+                {
+                    const FVector Axis=FRotator(0,Heading+(Self%2?1.:-1.)*N*22.5,0).Vector();
+                    FVector Spot=Here+Axis*Stride;
+                    if(!StepOnGround(P,Here,Spot) || !ClearPath(P,Spot,Centre)) continue;
+                    const double Gap=FVector::Dist2D(Centre,Spot);
+                    if(Gap<FMath::Min(370.,BossDistance)) continue;
+                    const double Margin=SafeDistance(Spot);
+                    double Score=FMath::Min(80.,Margin)*6.-FMath::Abs(Gap-Preferred);
+                    for(int32 I=0;I<View.Count;++I)
+                        if(I!=Self && FrontierLinked::Live(View.Rows[I]))
+                            Score-=FMath::Max(0.,260.-FVector::Dist2D(Spot,View.Rows[I].At()))*.45;
+                    if(Score>Top) { Top=Score; Direction=Axis; }
+                }
+                D.Forward=float(Direction.X); D.Right=float(Direction.Y);
+                if(Danger && T.PowerLeft<.65f && !ActionFirst[0]) DodgeTap=true;
+            }
+        }
+#endif
         if(!CastSerial && R.Role!=1 && R.Role!=5) SkillTap=true;
         if(!View.FinalBoss && View.Stage==1 && !(Route.Jumps&(1u<<Self))) JumpTap=true;
         if(!Route.Gear)

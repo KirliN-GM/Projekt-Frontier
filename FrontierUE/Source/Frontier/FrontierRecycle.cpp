@@ -160,17 +160,17 @@ bool FFrontierRecycleTest::RunTest(const FString&)
     FFrontierMapReward Duel;
     Duel.SourceMap=4; Duel.Grade=1; Duel.PvPVariant=1;
     Duel.Models={FrontierPersonalLoot::PvPId(1,0),TEXT("Vektor")};
-    Restored->FirstRewards.Add(C::ArenaSlot(4,3,true),Duel);
+    Restored->FirstRewards.Add(C::ArenaSlot(4,3,false),Duel);
     const auto Run=FGuid::NewGuid();
     {
         TGuardValue<FString> NoSlot(Restored->SlotBase,FString());
-        if (!TestTrue(TEXT("Restore bot arena materials after failed save"),
-            Restored->SettleTraining(Owner,Run,Role,true,4,3)==EClaim::Failed &&
+        if (!TestTrue(TEXT("Restore PvP materials after failed save"),
+            Restored->SettlePvPMap(Owner,Run,Role,1,true,4,3)==EClaim::Failed &&
             Restored->Items.Num()==At+2 && Restored->Materials[1]==4 && !Restored->LastRecycled())) return false;
     }
     return TestTrue(TEXT("Keep PvP armor and recycle matching weapon exactly once"),
-        Restored->SettleTraining(Owner,Run,Role,true,4,3)==EClaim::Granted &&
-        Restored->SettleTraining(Owner,Run,Role,true,4,3)==EClaim::AlreadyClaimed &&
+        Restored->SettlePvPMap(Owner,Run,Role,1,true,4,3)==EClaim::Granted &&
+        Restored->SettlePvPMap(Owner,Run,Role,1,true,4,3)==EClaim::AlreadyClaimed &&
         Restored->Materials[1]==6 && Restored->Items.Num()==At+3 && Restored->LastRecycled()==1 &&
         Restored->Items.Last().Id==Duel.Models[0] && Restored->Valid());
 }

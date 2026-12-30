@@ -1,5 +1,6 @@
 #include "FrontierDeferred.h"
 #include "FrontierCareer.h"
+#include "FrontierDebrief.h"
 #include "FrontierEncounterRules.h"
 #include "GenericPlatform/GenericPlatformFile.h"
 #include "Misc/CommandLine.h"
@@ -240,9 +241,10 @@ bool Publish(const FTicket& Ticket,bool Won,const FExtraction& Result,const TArr
     return SaveOnce(File(Ticket,true),P);
 }
 
-FReport Collect(UFrontierCareer& Career)
+FReport Collect(UFrontierCareer& Career,const FTicket* Visible,FFrontierDebrief* Result)
 {
     FReport Report;
+    if (Result) *Result=FFrontierDebrief{};
     if (Career.IsTransientCareer() || !Career.HasSavedOwner()) return Report;
     const auto Owner=Career.OwnerId();
     const FString Root=Folder(Owner,false);
@@ -305,9 +307,21 @@ FReport Collect(UFrontierCareer& Career)
             R.Supplies=P.Supplies;
             R.Objectives=P.Objectives;
             R.Deaths=P.Deaths;
+            const int32 First=Career.GetItems().Num();
             const auto State=T.PvP?
                 Career.SettlePvPMap(Owner,T.Run,T.Role,P.Variant,true,T.Map,T.TeamSize):
                 Career.Settle(Owner,R,P.Kills);
+            // A single delivery batch may contain several results for the same
+            // map and class. Bind only the new items from the visible match.
+            if (Visible && Result && Same(*Visible,T))
+            {
+                Result->Claim=State;
+                if (State==EClaim::Granted)
+                {
+                    Result->BindLoot(Career,T.Role,First);
+                    Result->Recycled=Career.LastRecycled();
+                }
+            }
             if (State==EClaim::Granted) ++Report.Granted;
             else if (State==EClaim::AlreadyClaimed) ++Report.Already;
             else { ++Report.Failed; break; }
@@ -449,11 +463,21 @@ bool FFrontierDeferredTest::RunTest(const FString&)
         Queue(*Pilot,P3,0) && Queue(*Pilot,P5,0) &&
         Publish(P3,true,PvpResult,{},0) && Publish(P5,true,PvpResult,{},5));
     Pilot=C::ReadSlot(Base);
-    TestTrue(TEXT("All three formats settle after reloading the correct profile"),Collect(*Pilot).Granted==3 &&
+    FFrontierDebrief Opened;
+    TGuardValue<int32> BothDrops(FrontierPersonalLoot::ForcedGearMask,3);
+    TestTrue(TEXT("All three formats settle after reloading the correct profile"),Collect(*Pilot,&P1,&Opened).Granted==3 &&
         Pilot->ArenaReward(16,1) && Pilot->ArenaReward(16,1)->PvPVariant==2 &&
         Pilot->ArenaReward(30,5) && Pilot->ArenaReward(30,5)->PvPVariant==5 &&
         !Pilot->ArenaReward(30,5,true) && Pilot->ForRole(P1.Role).PvPChests==1 &&
         Pilot->ForRole(P3.Role).PvPChests==1 && Pilot->ForRole(P5.Role).PvPChests==1);
+    TestTrue(TEXT("Only the selected paid PvP receipt exposes its two serials"),
+        Opened.Gear.Num()==2 && Opened.Gear[0].Id==FrontierPersonalLoot::PvPId(2,FrontierStash::ArmorWeights[P1.Role]) &&
+        Opened.Gear[1].FitsClass(P1.Role) && !Opened.Equip(*Pilot,P3.Role,0) &&
+        Opened.Equip(*Pilot,P1.Role,0) && Opened.Equip(*Pilot,P1.Role,1));
+    Pilot=C::ReadSlot(Base);
+    TestTrue(TEXT("Both equipped serials survive travel and a repeated tap cannot remove armour"),
+        Opened.Gear.Num()==2 && Opened.Offer(*Pilot,P1.Role,0).State==FFrontierDebrief::EFit::Worn &&
+        Opened.Offer(*Pilot,P1.Role,1).State==FFrontierDebrief::EFit::Worn && !Opened.Equip(*Pilot,P1.Role,0));
     TestTrue(TEXT("No outstanding good tickets"),!Collect(*Pilot).Waiting);
 
     R.Deaths=2;

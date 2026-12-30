@@ -118,14 +118,37 @@ EClaim UFrontierCareer::SettleTraining(const FGuid& Owner,const FGuid& Run,int32
 {
     if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || Run==Owner ||
         SurvivalReceipts.Contains(Run) || !FrontierPersonalLoot::ValidArena(Map,TeamSize)) return EClaim::Failed;
-    const int32 Variant=int32(Run.A%FrontierPersonalLoot::PvPCount);
-    return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible,ArenaSlot(Map,TeamSize,true));
+    if (!bEligible) return EClaim::Ineligible;
+    if (!Tracks.IsValidIndex(Role)) return EClaim::Failed;
+    const FString Match=ReceiptKey(Run);
+    if (PaidMatches.Contains(Match)) return EClaim::AlreadyClaimed;
+
+    // A flat payment outside the chest pipeline. Never draw equipment, claim
+    // old training templates, convert fragments, recycle or touch PvP counters.
+    using namespace FrontierPersonalLoot;
+    if (bReadOnly || Materials.Num()!=6 || Credits>MAX_int32-TrainingCredits ||
+        Materials[0]>MAX_int32-TrainingScrap) return EClaim::Failed;
+    auto& Track=Tracks[Role];
+    const auto Before=Track;
+    const int32 PriorRecycled=RecycledAtGrant;
+    Track.AddExperience(TrainingXP);
+    Credits+=TrainingCredits;
+    Materials[0]+=TrainingScrap;
+    RecycledAtGrant=0;
+    PaidMatches.Add(Match);
+    if (Store()) return EClaim::Granted;
+    PaidMatches.Remove(Match);
+    Track=Before;
+    Credits-=TrainingCredits;
+    Materials[0]-=TrainingScrap;
+    RecycledAtGrant=PriorRecycled;
+    return EClaim::Failed;
 }
 
 const FFrontierMapReward* UFrontierCareer::ArenaReward(int32 Map,int32 TeamSize,bool bTraining) const
 {
-    if (!FrontierPersonalLoot::ValidArena(Map,TeamSize)) return nullptr;
-    return FirstRewards.Find(ArenaSlot(Map,TeamSize,bTraining));
+    if (bTraining || !FrontierPersonalLoot::ValidArena(Map,TeamSize)) return nullptr;
+    return FirstRewards.Find(ArenaSlot(Map,TeamSize,false));
 }
 
 const FFrontierMapReward* UFrontierCareer::MapReward(int32 Map,bool bSolo) const

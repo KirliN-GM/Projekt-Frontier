@@ -62,7 +62,9 @@
         Block(Left,16,Span,54,HudPanelTint);
         Block(Left,16,3,54,BossTarget?Gold:Red);
         const auto& Battle=P->Campaign.Maps[P->Shared->MapId-1];
-        Text(BossTarget?FString(TEXT("BOSS   /   "))+(EN?Battle.BossEN:Battle.Boss):FString(EN?Entry.English:Entry.PL),Left+13,30,Span*.55f,14,BossTarget?Gold:HudPaperTint);
+        const bool Colossus=BossTarget && !P->Shared->Survival.Active && FrontierMilestone::IsMap(Battle.Id);
+        const TCHAR* Prefix=Colossus?(EN?TEXT("COLOSSUS  /  "):TEXT("KOLOS  /  ")):TEXT("BOSS   /   ");
+        Text(BossTarget?FString(Prefix)+(EN?Battle.BossEN:Battle.Boss):FString(EN?Entry.English:Entry.PL),Left+13,30,Span*.55f,14,BossTarget?Gold:HudPaperTint);
         Text(FString::Printf(TEXT("HP  %d / %d"),FMath::CeilToInt(Hostile.Life),FMath::CeilToInt(Hostile.MaxLife)),
              Left+Span*.59f,30,Span*.41f-13,12,HudPaperTint,1);
         auto Meter=[&](float Y0,float Thick,float Ratio,FLinearColor Ink)

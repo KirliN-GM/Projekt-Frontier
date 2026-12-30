@@ -44,6 +44,7 @@ struct FFrontierClass
     float Range = 0.f; // Metres.
     float Reload = 0.f; // Seconds.
     int32 Capacity = 0;
+    int32 TalentMask = 0; // Snapshot of the approved loadout, never a fire command field.
 };
 
 struct FFrontierBox

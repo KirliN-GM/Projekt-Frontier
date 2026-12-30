@@ -8,6 +8,12 @@ namespace FrontierPersonalLoot
 {
     enum class EClaim : uint8 { Granted, AlreadyClaimed, Ineligible, Failed };
 
+    // Award against the selected class. Practice bypasses every loot roll,
+    // even on profiles with archived pre-0.1.16 training chests.
+    inline constexpr int32 PvPXP=50;
+    inline constexpr int32 TrainingXP=PvPXP/2;
+    inline constexpr int32 TrainingCredits=100;
+    inline constexpr int32 TrainingScrap=2;
     inline constexpr int32 ArenaCount=30;
     constexpr bool ValidArena(int32 Map,int32 TeamSize)
     {

@@ -19,7 +19,8 @@ bool FrontierWeaponClock::Matches(const FFrontierClass& Kit,const FFrontierClass
 {
     return Kit.Id==Approved.Id && Kit.Weapon.Equals(Approved.Weapon,ESearchCase::CaseSensitive) &&
         Kit.Hit==Approved.Hit && Kit.Range==Approved.Range && Kit.Capacity==Approved.Capacity &&
-        Kit.Rate==Approved.Rate && Kit.Reload==Approved.Reload && Kit.Muzzle==Approved.Muzzle;
+        Kit.Rate==Approved.Rate && Kit.Reload==Approved.Reload && Kit.Muzzle==Approved.Muzzle &&
+        Kit.TalentMask==Approved.TalentMask;
 }
 
 bool AFrontierPilot::IsWeaponReady() const

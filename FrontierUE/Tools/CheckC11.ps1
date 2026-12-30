@@ -9,6 +9,7 @@ param(
     [ValidateRange(1024,65490)][int]$Port=28891,
     [string]$Engine="$env:USERPROFILE\Epic Games\UE_5.9\Engine",
     [switch]$Full,
+    [switch]$Evade,
     [switch]$Quality,
     [ValidateSet(-1,0,60,120,200)][int]$Rtt=-1,
     [ValidateSet(-1,0,1,5)][int]$Loss=-1,
@@ -65,6 +66,10 @@ $Common=@('-game','-FrontierNetProbe','-FrontierMatchProbe','-FrontierC11','-una
     '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True,[Zen]:AutoLaunch=False,[CrashReportClient]:bSendLogFile=False,[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bSendUnattendedBugReports=False,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False,[/Script/Engine.Engine]:MediumFontName=/Engine/EngineFonts/Roboto.Roboto,[/Script/Engine.Engine]:SmallFontName=/Engine/EngineFonts/Roboto.Roboto','-ExecCmds="t.MaxFPS 40"')
 if ($GearTier -ge 0) { $Common+=@('-FrontierGear',"-FrontierGearTier=$GearTier") }
 if ($Full) { $Common+='-FrontierFullEncounter' }
+if ($Evade) {
+    if (!$Full -or $Scenario -ne 'Run') { throw 'Evasive pilots require a full Run.' }
+    $Common+='-FrontierEvade'
+}
 if ($Quality) {
     $Common+=@('-FrontierC12',"-C12Outage=$OutageMs","-C12Suspend=$SuspendMs")
     if ($Rtt -ne -1) { $Common+="-C12Rtt=$Rtt" }
@@ -76,7 +81,7 @@ if ($Quality) {
 if ($InterruptAuthority -and (!$Directory -or $Scenario -ne 'Run' -or $Quality -or $Through -ne $Map)) {
     throw 'InterruptAuthority requires a single C13 Run.'
 }
-$Case="$Scenario M$Map-$Through x$Party Full=$Full C12=$Quality"
+$Case="$Scenario M$Map-$Through x$Party Full=$Full C12=$Quality Evade=$Evade"
 $Time=[Diagnostics.Stopwatch]::StartNew()
 $Budget=135+$MapIds.Count*$(if ($Full) { 460 } else { 120 })
 $ErrorPattern='(?im)Fatal error:|Ensure condition failed|Assertion failed|TravelFailure|FRONTIER_(?:CREATURE|RIG) missing|FRONTIER_\w+ FAIL(?:ED)?\b.*|Failed to compile Material|Failed to find shader'

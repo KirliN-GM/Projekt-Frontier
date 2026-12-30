@@ -38,7 +38,7 @@ bool FFrontierBotRun::Valid() const
     {
         if(!(B.MaxHP>0 && B.HP>=0 && B.HP<=B.MaxHP && B.Reduction>=0 && B.Reduction<=1 &&
              B.Hit>0 && B.Respawn>=0 && B.Respawn<=60) || B.Lives<0 || B.Lives>3 ||
-            !FrontierWeaponClock::Timing(B.Capacity,B.Rate,B.Reload) ||
+           !FrontierTraining::Valid(30,B.TalentMask) || !FrontierWeaponClock::Timing(B.Capacity,B.Rate,B.Reload) ||
             !FrontierWeaponClock::Magazine(B.Capacity,B.Ammo,B.Delay,B.Loading)) return false;
     }
     for(const FEnemy& E:Enemies)
@@ -83,7 +83,8 @@ void FFrontierBotRun::Advance()
             [&]()
             {
                 auto& E=Enemies.Last();
-                E.HP-=B.Hit;
+                E.HP-=B.Hit*(FrontierEncounters::Unit(E.Id).Rank==3?
+                    FrontierBalance::BossPenetration(Ticket.Map,B.TalentMask):1.f);
                 if(E.HP<=0)
                 {
                     if(FrontierEncounters::Unit(E.Id).Rank<3) Defeated.Add(E.Id);
@@ -133,8 +134,9 @@ void FFrontierBotRun::Advance()
 
 // Save only bounded, numeric, detached state. No profiles, actor addresses or
 // inventory copies. A run can resume even if the player is now a different class.
-bool FFrontierBotRun::Serialize(FArchive& Ar)
+bool FFrontierBotRun::Serialize(FArchive& Ar,uint32 Version)
 {
+    if(Version<1 || Version>SnapshotVersion) return false;
     Ar<<Ticket.Owner<<Ticket.Run<<Ticket.Map<<Ticket.Role<<Ticket.TeamSize;
     Ar<<Reward.XP<<Reward.Credits<<Reward.Supplies<<Reward.Objectives;
     Ar<<Budget<<KillXP<<Time<<Action<<Transit;
@@ -145,6 +147,8 @@ bool FFrontierBotRun::Serialize(FArchive& Ar)
     {
         Ar<<B.HP<<B.MaxHP<<B.Reduction<<B.Hit<<B.Rate<<B.Reload<<B.Delay<<B.Loading<<B.Respawn;
         Ar<<B.Capacity<<B.Ammo<<B.Lives;
+        if(Version>=2) Ar<<B.TalentMask;
+        else if(Ar.IsLoading()) B.TalentMask=0;
     }
     Count=Enemies.Num();
     if(!BotCount(Ar,Count,MaxGuards)) return false;
@@ -167,13 +171,13 @@ bool UFrontierBotRuns::Save(const FGuid& Owner)
 {
     TArray<uint8> Bytes;
     FMemoryWriter Ar(Bytes);
-    uint32 Version=1;
+    uint32 Version=FFrontierBotRun::SnapshotVersion;
     Ar<<Version;
     int32 Count=0;
     for(const auto& Run:Runs) if(Run.Ticket.Owner==Owner) ++Count;
     if(!BotCount(Ar,Count,MaxDetached)) return false;
     for(auto& Run:Runs)
-        if(Run.Ticket.Owner==Owner && !Run.Serialize(Ar)) return false;
+        if(Run.Ticket.Owner==Owner && !Run.Serialize(Ar,Version)) return false;
     uint32 Sum=FCrc::MemCrc32(Bytes.GetData(),Bytes.Num());
     Ar<<Sum;
     return !Ar.IsError() && UGameplayStatics::SaveDataToSlot(Bytes,BotSlot(Owner),0);
@@ -200,13 +204,13 @@ void UFrontierBotRuns::Resume(UFrontierCareer& Career)
     Ar.Seek(0);
     Ar<<Version;
     int32 Count=0;
-    if(Version!=1 || !BotCount(Ar,Count,MaxDetached)) return;
+    if(Version<1 || Version>FFrontierBotRun::SnapshotVersion || !BotCount(Ar,Count,MaxDetached)) return;
     TArray<FFrontierBotRun> PendingRuns;
     TSet<FGuid> Seen;
     for(int32 I=0;I<Count;++I)
     {
         FFrontierBotRun Run;
-        if(!Run.Serialize(Ar) || Run.Ticket.Owner!=Owner || Seen.Contains(Run.Ticket.Run)) return;
+        if(!Run.Serialize(Ar,Version) || Run.Ticket.Owner!=Owner || Seen.Contains(Run.Ticket.Run)) return;
         Seen.Add(Run.Ticket.Run);
         if(FrontierDeferred::Pending(Run.Ticket)) PendingRuns.Add(MoveTemp(Run));
     }

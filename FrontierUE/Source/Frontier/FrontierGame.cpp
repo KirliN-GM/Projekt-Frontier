@@ -198,8 +198,8 @@ void AFrontierPilot::BeginPlay()
         if (!Career->EquipTrial(RoleIndex,Tier)) { LoadError=TEXT("Invalid route loadout");return; }
         RefreshLoadouts();
         const auto& Approved=Campaign.Classes[RoleIndex];
-        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TRIAL_BUILD map=%d role=%d level=%d weapon=%s hp=%.5f armor=%.5f"),
-            Shared->MapId,RoleIndex,Career->ForRole(RoleIndex).Level,*Approved.Weapon,Approved.HP,Approved.Armor);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TRIAL_BUILD map=%d role=%d level=%d weapon=%s hp=%.5f armor=%.5f build=%d"),
+            Shared->MapId,RoleIndex,Career->ForRole(RoleIndex).Level,*Approved.Weapon,Approved.HP,Approved.Armor,Approved.TalentMask);
     }
 #endif
     if (!Shared->Survival.Active) SetupCoop();
@@ -521,7 +521,10 @@ void AFrontierPilot::Retry()
         if (HasMissionView() && Shared->MapId==16) Commander.Update(BossPosition(),FVector(-100,0,0),Shared->Duel);
         Shared->Field.Retry(*this);
     }
-    PilotGear->PowerCooldown = 0;
+    // A death cannot be used to recharge the class ability against a colossus.
+    const bool KeepCooldown=!Shared->Survival.Active && Shared->bCheckpoint && PilotGear->Life<=0 &&
+        Shared->Duel.HP>0 && FrontierMilestone::IsMap(Shared->MapId);
+    if (!KeepCooldown) PilotGear->PowerCooldown=0;
     PilotGear->PilotMotion.Stop();
     PilotGear->GunDelay = PilotGear->Reload = Flash = Hurt = Hold = CueDelay = 0;
     Choose(RoleIndex);

@@ -433,6 +433,10 @@ bool UFrontierCareer::PrepareStash()
     for (auto& Pair:FirstRewards)
     {
         auto& Reward=Pair.Value;
+        // Lift legacy solo/co-op templates in place, never owned items. Do
+        // this before the early out for already seeded v6+ chest templates.
+        if (Pair.Key>=0 && Pair.Key<DuelSlotBase && Pair.Key%4<int32(ERewardMode::PvP3))
+            Reward.Grade=MissionGrade(RewardMap(Pair.Key),Reward.Grade);
         // Older arena chests had exactly one exclusive piece and no variant
         // field. Restore the original variant without changing its contents.
         if (Pair.Key<TrainingSlotBase && (Pair.Key>=DuelSlotBase || Pair.Key%4>=int32(ERewardMode::PvP3)) &&
@@ -842,7 +846,8 @@ bool UFrontierCareer::ValidRewards() const
         else
         {
             if (Training || !FrontierMissions::Playable(Map) || R.SourceMap!=Map || !R.BonusSeed ||
-                R.Grade<0 || R.Grade>5 || R.XP<0 || R.Credits<100 || R.Premium<0 || R.Premium>5 ||
+                R.Grade<0 || R.Grade>5 || R.Grade!=FrontierStash::MissionGrade(Map,R.Grade) ||
+                R.XP<0 || R.Credits<100 || R.Premium<0 || R.Premium>5 ||
                 (R.Small && (R.Small<3 || R.Small>5)) || R.Large<0 || R.Large>2 ||
                 R.Materials.Num()!=6 || R.Models.Num()>3) return false;
             int64 Total=0;
@@ -1031,6 +1036,7 @@ void UFrontierCareer::CalculateLoadout(int32 Role, FFrontierClass& Pilot, int32 
     const FDefinition* Base = Catalog().Find(Starters[Role]);
     if (!Base) return;
     const int32 Talents=Kit?Kit->Talents:Tracks[Role].Talents;
+    Pilot.TalentMask=Talents;
     const auto Colony=GetColony();
     FrontierBase::Apply(Pilot,Role,Talents,Colony);
     // Normalize against the class's baked starting DPS; magazine/reload changes

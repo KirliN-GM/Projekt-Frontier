@@ -13,6 +13,11 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "FrontierAim.h"
+#include "FrontierCampaignPressure.h"
+#include "FrontierCoopStages.h"
+#include "FrontierDuel.h"
+#include "FrontierWeaponClock.h"
 #endif
 
 namespace FrontierDataPrivate
@@ -496,6 +501,80 @@ bool FFrontierData::Load(FString& OutError)
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierColossusTest, "Frontier.Data.Colossus",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierColossusTest::RunTest(const FString&)
+{
+    using namespace FrontierBalance;
+    FFrontierData Data;
+    FString Message;
+    if (!Data.Load(Message) || !Data.Maps.IsValidIndex(19) || !Data.Classes.IsValidIndex(0))
+    {
+        AddError(TEXT("Missing campaign data for milestone battles"));
+        return false;
+    }
+    TestTrue(TEXT("By campaign number, not carousel slot or boss asset"),
+        !FrontierMilestone::IsMap(0) && !FrontierMilestone::IsMap(-10) &&
+        FrontierMilestone::IsMap(10) && FrontierMilestone::IsMap(20) &&
+        !FrontierMilestone::IsMap(FrontierMissions::Id(20)) && FrontierMilestone::IsMap(30));
+    TestTrue(TEXT("Six points at 10 and nine at 18 are attainable"),
+        FrontierTraining::Valid(10,195) && FrontierTraining::Valid(18,207));
+    auto Approved=Data.Classes[0];
+    auto Changed=Approved;
+    Changed.TalentMask=195;
+    TestFalse(TEXT("Same rifle cannot substitute another talent tree"),FrontierWeaponClock::Matches(Changed,Approved));
+    for (const int32 Map : {9,10,11,19,20,21})
+    {
+        const bool Giant=Map==10 || Map==20;
+        const float Multiplier=Giant?2.f:1.f;
+        const auto& Site=Data.Maps[Map-1];
+        const float Expected=(12700.f+1000.f*(Map-1))*Multiplier;
+        TestEqual(TEXT("Solo HP + armor exactly once"),Site.HP+Site.Armor,Expected);
+        float Life=777.f,Plating=51.f;
+        SoloBoss(Map,Life,Plating);
+        TestTrue(TEXT("Small authored pools still scale"),Life==777.f*Multiplier && Plating==51.f*Multiplier);
+        TestEqual(TEXT("Model height"),BossHeight(Map),355.f*Multiplier);
+        const FrontierAim::TTarget<FVector> Target{{1000,0,0},BossRadius(Map),BossTargetHeight(Map)};
+        const auto Contact=[&](double Side,double Z)
+        {
+            return Target.Contact(FVector(0,Side,Z),FVector::ForwardVector,1800.)>=0.;
+        };
+        TestTrue(TEXT("Ray at enlarged shoulder"),Contact(210.,110.)==Giant && Contact(0.,550.)==Giant);
+        TestFalse(TEXT("Miss beside silhouette"),Contact(262.,110.));
+        TestFalse(TEXT("Miss above silhouette"),Contact(0.,762.));
+        TestEqual(TEXT("Untrained floor"),BossPenetration(Map,0),Map==10?.70f:Map==20?.55f:1.f);
+        TestEqual(TEXT("Corrupt training grants no advantage"),BossPenetration(Map,4095),BossPenetration(Map,0));
+        TestEqual(TEXT("Six points"),BossPenetration(Map,195),Map==20?.85f:1.f);
+        TestEqual(TEXT("Nine points cap"),BossPenetration(Map,207),1.f);
+        for (const auto& Technique : FrontierEncounters::Finals[Map-1].Actions)
+        {
+            const float Hit=BossDamage(Map,Technique.Power);
+            TestEqual(TEXT("Attack after authored late-map correction"),
+                Hit,(Map>=13?Technique.Power*.95f:Technique.Power)*Multiplier);
+            const float Bare=FrontierCampaignPressure::Solo(Map,0.f).Impact(Hit);
+            const float Armored=FrontierCampaignPressure::Solo(Map,6.f*FrontierCampaignPressure::Plate(2)).Impact(Hit);
+            TestTrue(TEXT("Armor reduces danger, single hit stays survivable"),Armored<Bare && Bare<=72.f);
+        }
+        for(int32 Members=1;Members<=3;++Members)
+        {
+            const float Factor=FrontierCoopStages::Scale(Members);
+            FFrontierDuel Battle;
+            Battle.Reset(Site.HP*Factor,Site.Armor*Factor);
+            const float Total=Expected*(Members==2?1.40f:Members==3?1.70f:1.f);
+            TestTrue(TEXT("Co-op scale applied once"),FMath::IsNearlyEqual(Battle.HP+Battle.Armor,Total,.02f));
+            Battle.bActive=true;
+            Battle.Hit(100.f*BossPenetration(Map,0));
+            Battle.Hit(100.f*BossPenetration(Map,207));
+            const auto Resume=Battle;
+            const float Paid=Map==10?170.f:Map==20?155.f:200.f;
+            TestTrue(TEXT("Two builds in one fight, checkpoint keeps the remainder"),
+                FMath::IsNearlyEqual(Resume.HP+Resume.Armor,Total-Paid,.02f));
+        }
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierDataLoadTest, "Frontier.Data.CampaignAndArsenal",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
 
@@ -543,8 +622,11 @@ bool FFrontierDataLoadTest::RunTest(const FString&)
     float PreviousPool=0;
     for (const auto& Entry : Data.Maps)
     {
-        TestTrue(TEXT("Increasing boss durability"), Entry.HP>0 && Entry.Armor>0 && Entry.HP+Entry.Armor>PreviousPool);
-        PreviousPool=Entry.HP+Entry.Armor;
+        const float Factor=Entry.Id==10 || Entry.Id==20 ? 2.f:1.f;
+        const float OrdinaryPool=(Entry.HP+Entry.Armor)/Factor;
+        TestTrue(TEXT("Increasing underlying boss durability"), Entry.HP>0 && Entry.Armor>0 && OrdinaryPool>PreviousPool);
+        TestEqual(TEXT("One boost on each tenth map"),OrdinaryPool,12700.f+1000.f*(Entry.Id-1));
+        PreviousPool=OrdinaryPool;
     }
     TestTrue(TEXT("Cyclone muzzle (cm)"),Data.Classes[4].Muzzle.Equals(FVector(118,49,130.011),.01));
     TestEqual(TEXT("Heavy boost duration"),Data.Classes[4].Duration,6.f);

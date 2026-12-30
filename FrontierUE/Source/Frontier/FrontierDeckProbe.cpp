@@ -516,6 +516,36 @@ void AFrontierPilot::InspectDeck()
         }
         return;
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierMilestonePreview")))
+    {
+        MenuHold=0;
+        if(!Check(Career && Career->IsTransientCareer(),TEXT("Preview requires isolated profile"))) return;
+        auto CaptureMilestone=[&](int32 Id,bool Details)
+        {
+            if(!Check(Deck.bOpen && !Deck.bTravel && Deck.Page==P::Maps && Deck.PreviewLocked==Id &&
+                Deck.bBriefing==Details && Deck.Destination==1 && !Career->SoloUnlocked(Id),
+                TEXT("Locked boss preview cannot start mission"))) return;
+            FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir()/FString::Printf(
+                TEXT("Colossus-%d-%d.png"),Id,int32(Details)),false,false);
+        };
+        switch(MenuFrame)
+        {
+        case 8: Click(A::CrewOpen,0); break;
+        case 12: Click(A::Maps); break;
+        case 15: case 17: case 19: case 34: case 36: case 38: Click(A::Browse,1); break;
+        case 22: CaptureMilestone(10,false); break;
+        case 25: case 31: case 45: Click(A::Briefing); break;
+        case 28: CaptureMilestone(10,true); break;
+        case 40: Click(A::Map,20); break;
+        case 43: CaptureMilestone(20,false); break;
+        case 49: CaptureMilestone(20,true); break;
+        case 53:
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_COLOSSUS_MENU PASS previews=4 locked=2"));
+            FPlatformMisc::RequestExit(false);
+            break;
+        }
+        return;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("FrontierModesPreview")))
     {
         MenuHold=0;

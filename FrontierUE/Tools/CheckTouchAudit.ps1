@@ -52,6 +52,10 @@ if ($Scenario -in 'Deck','Modes'){
         throw "Modes, carousel or Survival travel failed. See $log"
     }
 }
+if($Scenario -eq 'Ship' -and (!$body.Contains('FRONTIER_TOUCH EQUIP PASS armor=1 gun=1 repeats=1 writes=2') -or
+    !$body.Contains('FRONTIER_TOUCH TRAVEL PASS map=2 weapon=1 armor=1 receipts=1'))){
+    throw "Chest equipping or repeat touch failed. See $log"
+}
 if ($Scenario -eq 'Crew' -and !$body.Contains('FRONTIER_TOUCH team board map=4')){
     throw "Wrong co-op map. See $log"
 }

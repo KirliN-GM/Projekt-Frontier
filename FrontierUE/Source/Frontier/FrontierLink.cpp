@@ -18,6 +18,7 @@
 #include "FrontierMissions.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
+#include "FrontierRewards.h"
 #include "FrontierMenuSave.h"
 #include "FrontierWatch.h"
 #include "FrontierColony.h"
@@ -1114,6 +1115,18 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
             }
         }
 #endif
+        if(!Practice && !Probe && !RetryAt && Tap && !P.Shared->Shuttle &&
+            Now-Finish>=FrontierRewards::RevealTime && Claim.Owner==P.Career->OwnerId() &&
+            Claim.Run==View.Run && Self>=0 && Self<View.Joined && Claim.Role==View.Rows[Self].Role)
+        {
+            auto& Result=P.Shared->Debrief;
+            const int32 Row=FrontierRewards::EquipAt(FrontierRewards::ELayout::Link,Result.Gear.Num(),X,Y);
+            if(Row!=INDEX_NONE)
+            {
+                if(Result.Equip(*P.Career,Claim.Role,Row)) P.PlayCue(TEXT("Uplink"));
+                return;
+            }
+        }
         if(Arena && (!Probe || FParse::Param(FCommandLine::Get(),TEXT("FrontierQueueTest"))))
         {
             if(Exit || (Tap && FMath::Abs(Y-447)<=25 && FMath::Abs(X+200)<=110)) Return(P,true);
@@ -1185,15 +1198,42 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
     {
         if(Practice)
         {
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+            const auto PriorTrack=P.Career->ForRole(R.Role);
+            const int32 PriorCredits=P.Career->GetCredits(), PriorItems=P.Career->GetItems().Num();
+            auto PriorMaterials=P.Career->GetMaterials();
+            const int32 PriorFragments=P.Career->GetFragments(), PriorPremium=P.Career->GetPremium();
+            const int32 PriorKits=P.Career->Kits(0)+P.Career->Kits(1)+P.Career->Kits(2);
+#endif
             const auto Result=P.Career->SettleTraining(Claim.Owner,View.Run,R.Role,true,View.Board.Id,View.Count/2);
             if(Result!=FrontierPersonalLoot::EClaim::Granted && Result!=FrontierPersonalLoot::EClaim::AlreadyClaimed)
             { Fail(TEXT("Cannot save training reward")); return; }
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+            if(Audit)
+            {
+                using namespace FrontierPersonalLoot;
+                const auto& After=P.Career->ForRole(R.Role);
+                auto Expected=PriorTrack;
+                Expected.AddExperience(TrainingXP);
+                if (PriorMaterials.Num()==6) PriorMaterials[0]+=TrainingScrap;
+                if(Result!=EClaim::Granted || After.Experience!=Expected.Experience || After.Level!=Expected.Level ||
+                    P.Career->GetCredits()-PriorCredits!=TrainingCredits || P.Career->GetMaterials()!=PriorMaterials ||
+                    P.Career->GetItems().Num()!=PriorItems || P.Career->GetFragments()!=PriorFragments ||
+                    P.Career->GetPremium()!=PriorPremium || P.Career->LastRecycled()!=0 ||
+                    P.Career->Kits(0)+P.Career->Kits(1)+P.Career->Kits(2)!=PriorKits ||
+                    After.Chests!=PriorTrack.Chests || After.PvPChests!=PriorTrack.PvPChests ||
+                    After.TrainingChests!=PriorTrack.TrainingChests || P.Career->ArenaReward(View.Board.Id,View.Count/2,true))
+                { Fail(TEXT("Unexpected AI match payout")); return; }
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_AI_PAY PASS arena=%d xp=%d credits=%d scrap=%d chests=0 items=0 rank=0"),
+                    int32(View.Board.Id),TrainingXP,TrainingCredits,TrainingScrap);
+            }
+#endif
             Collected=Receipt=true; Finish=Now;
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARENA RESULT winner=%d score=%d-%d receipt=1"),View.Winner,int32(View.Board.Score[0]),int32(View.Board.Score[1]));
             return;
         }
         if(!FrontierDeferred::QueueFinished(*P.Career,Claim)) { Fail(TEXT("Final receipt unavailable")); return; }
-        const auto Tally=FrontierDeferred::Collect(*P.Career);
+        const auto Tally=FrontierDeferred::Collect(*P.Career,&Claim,&P.Shared->Debrief);
         if(Expedition && Probe)
         {
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_C11 CLAIM granted=%d already=%d failed=%d"),Tally.Granted,Tally.Already,Tally.Failed);
@@ -1607,20 +1647,40 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
     }
     if(L.Collected)
     {
+        const auto& LootReport=P.Shared->Debrief;
+        if(!L.Practice && !L.RetryAt && L.Now-L.Finish>=FrontierRewards::RevealTime)
+        {
+            for(int32 I=0;I<LootReport.Gear.Num();++I)
+            {
+                const auto Card=FrontierRewards::CardAt(FrontierRewards::ELayout::Link,I,LootReport.Gear.Num());
+                HUD.DrawLootCard(P,R.Role,I,C/S+Card.Left,Card.Top,S);
+            }
+        }
         if(L.Arena)
         {
-            const auto* Prize=P.Career->ArenaReward(V.Board.Id,V.Count/2,L.Practice);
-            HUD.DrawLinkedChest(P,float(L.Now-L.Finish),Prize?Prize->Grade:1,C-162*S,38*S,324*S);
+            const auto* Prize=L.Practice?nullptr:P.Career->ArenaReward(V.Board.Id,V.Count/2);
+            if(L.Practice)
+            {
+                Label(0,149,620,EN?TEXT("VS AI   /   UNRANKED"):TEXT("MECZ Z SI   /   BEZ RANKINGU"),Mint,22);
+                Label(-210,213,200,FString::Printf(TEXT("+%d %s"),FrontierPersonalLoot::TrainingCredits,
+                    EN?TEXT("credits"):TEXT("kredytów")),Gold,19);
+                Label(0,213,200,FString::Printf(TEXT("+%d XP   (50%%)"),FrontierPersonalLoot::TrainingXP),Mint,19);
+                Label(210,213,200,FString::Printf(TEXT("+%d %s"),FrontierPersonalLoot::TrainingScrap,
+                    EN?TEXT("scrap"):TEXT("złomu")),Paper,19);
+            }
+            else if(Prize) HUD.DrawLinkedChest(P,float(L.Now-L.Finish),Prize->Grade,C-162*S,38*S,324*S);
             const auto* Result=V.Winner==2?(EN?TEXT("DRAW"):TEXT("REMIS")):
                 V.Winner==R.Team?(EN?TEXT("VICTORY"):TEXT("ZWYCIĘSTWO")):(EN?TEXT("DEFEAT"):TEXT("PORAŻKA"));
             Label(0,289,620,FString::Printf(TEXT("%s   /   %s    %d – %d"),Result,FrontierArena::Title(V.Board.Mode,EN),
                 int32(V.Board.Score[R.Team]),int32(V.Board.Score[1-R.Team])),V.Winner==R.Team?Mint:Gold,21);
-            const FString Title=Prize ? FrontierPersonalLoot::PvPChest(Prize->PvPVariant,EN) : TEXT("PvP");
-            Label(0,349,700,Title+(L.Practice?(EN?TEXT("   /   AI · Unranked"):TEXT("   /   SI · Bez rankingu")):
-                (EN?TEXT("   /   Keep your squad"):TEXT("   /   Zachowaj skład"))),Paper);
-            if (P.Career->LastRecycled()>0)
-                Label(0,388,700,FString::Printf(TEXT("%s %d   ·   %s +%d"),EN?TEXT("Recycled"):TEXT("Rozłożono"),
-                    P.Career->LastRecycled(),EN?TEXT("Materials"):TEXT("Materiały"),2*P.Career->LastRecycled()),Mint,15);
+            if (L.Practice)
+                Label(0,349,700,EN?TEXT("AI matches grant no chest or rank points"):TEXT("Mecze z SI bez skrzyń i punktów rankingowych"),Paper);
+            else if (Prize)
+                Label(0,342,700,FrontierPersonalLoot::PvPChest(Prize->PvPVariant,EN)+
+                    (EN?TEXT("   /   Keep your squad"):TEXT("   /   Zachowaj skład")),Paper);
+            if (!L.Practice && LootReport.Recycled>0)
+                Label(0,393,700,FString::Printf(TEXT("%s %d   ·   %s +%d"),EN?TEXT("Recycled"):TEXT("Rozłożono"),
+                    LootReport.Recycled,EN?TEXT("Materials"):TEXT("Materiały"),2*LootReport.Recycled),Mint,15);
             Label(-200,447,220,TEXT("MENU"),Paper);
             Label(116,447,388,L.RetryAt?(EN?TEXT("SEARCHING..."):TEXT("SZUKAM MECZU...")):EN?TEXT("CONTINUE"):TEXT("KONTYNUUJ"),Mint,21);
             return true;
@@ -1628,7 +1688,7 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
         const auto* MenuTitle=L.UsesTouch()?
             (EN?TEXT("RETURN TO MENU"):TEXT("POWRÓT DO MENU")):
             (EN?TEXT("ENTER    /    RETURN TO MENU"):TEXT("ENTER    /    POWRÓT DO MENU"));
-        if(V.Winner==R.Team || L.PvP())
+        if(!L.Practice && (V.Winner==R.Team || L.PvP()))
         {
             const auto* Reward=L.PvP()?nullptr:P.Career->MapReward(V.Map,false);
             const int32 Grade=L.PvP()?FrontierPersonalLoot::PvPGrade:Reward?Reward->Grade:0;
@@ -1658,7 +1718,7 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
             FString::Printf(TEXT("%s    /    PILOT %02d"),EN?TEXT("SPECTATING"):TEXT("OBSERWUJESZ"),L.Watched+1),Mint,20);
         Label(-274,45,86,TEXT("<  Q"),Paper);
         Label(274,45,86,TEXT("E  >"),Paper);
-        Label(0,676,930,L.Practice?(EN?TEXT("PvP · AI   /   Stay for the PvP chest. No ranking."):TEXT("PvP · SI   /   Zostań do końca po skrzynię PvP. Bez rankingu.")):L.PvP()?(EN?TEXT("You can leave now. Your reward arrives after the match."):
+        Label(0,676,930,L.Practice?(EN?TEXT("AI   /   Stay for credits, 50% XP and scrap. No chest or rank points."):TEXT("SI   /   Zostań do końca po kredyty, 50% XP i złom. Bez skrzyń i rankingu.")):L.PvP()?(EN?TEXT("You can leave now. Your reward arrives after the match."):
             TEXT("Możesz już wyjść. Nagrodę otrzymasz po zakończeniu meczu.")):
             EN?TEXT("You can leave now. A win will deliver your reward after the match."):
             TEXT("Możesz już wyjść. Jeśli drużyna wygra, odbierzesz nagrodę po meczu."),Mint);

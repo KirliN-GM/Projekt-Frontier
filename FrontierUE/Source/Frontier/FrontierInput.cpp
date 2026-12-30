@@ -107,6 +107,17 @@ void AFrontierPilot::ResultTap(float X,float Y,bool Back)
             OutcomeAge=FrontierRewards::RevealTime;
         return;
     }
+    if(!Back && !bShowCrewMaps && Shared->bCleared && !Shared->Crew.Lost && bChest &&
+        OutcomeFirst>=0 && !bPractice && !bCheckRun && IsMissionRoleValid())
+    {
+        auto& Result=Shared->Debrief;
+        const int32 Row=FrontierRewards::EquipAt(FrontierRewards::ELayout::Mission,Result.Gear.Num(),X,Y);
+        if(Row!=INDEX_NONE)
+        {
+            if(Result.Equip(*Career,RoleIndex,Row)) PlayCue(TEXT("Uplink"));
+            return;
+        }
+    }
     const int32 Destination=NextDestination();
     const int32 Action=Back?(bShowCrewMaps?FrontierRewards::Close:FrontierRewards::Menu):
         FrontierRewards::Choice(CoopSize()>0,Shared->Crew.Lost,Destination>0,bShowCrewMaps,X,Y);
@@ -151,7 +162,22 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
         float TouchX=0,TouchY=0;
         const bool Back=PC->WasInputKeyJustPressed(EKeys::Android_Back) || PC->WasInputKeyJustPressed(EKeys::Escape);
         if (!Back && !InputSurface.Tap(TouchX,TouchY)) return;
-        const int32 Choice=Back?1:FFrontierSurvival::ResultChoice((TouchX-W*.5f)/Scale,(TouchY-H*.5f)/Scale);
+        const float DX=(TouchX-W*.5f)/Scale,DY=(TouchY-H*.5f)/Scale;
+        auto& Result=Shared->Debrief;
+        if (!Back && !Result.Gear.IsEmpty() && PilotGear->Life<=0 && !bCheckRun && IsMissionRoleValid())
+        {
+            using namespace FrontierRewards;
+            const int32 First=Result.Page*CardsPerPage;
+            const int32 Row=EquipAt(ELayout::Survival,Result.Gear.Num()-First,DX,DY);
+            if(Row!=INDEX_NONE)
+            {
+                if(Result.Equip(*Career,RoleIndex,First+Row)) PlayCue(TEXT("Uplink"));
+                return;
+            }
+            if (Turn(-1).Hit(DX,DY) && Result.Page>0) { --Result.Page; return; }
+            if (Turn(1).Hit(DX,DY) && First+CardsPerPage<Result.Gear.Num()) { ++Result.Page; return; }
+        }
+        const int32 Choice=Back?1:FFrontierSurvival::ResultChoice(DX,DY);
         if (!Choice) return;
         Deck.bTravel=true;
         const FString Args=FString::Printf(TEXT("Pilot=%d"),RoleIndex);

@@ -6,7 +6,7 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
     if(!Authority || !FMath::IsFinite(Dt) || Dt<=0.f) return;
     static_assert(Max+4*Targets<=32);
     FVector Ends[Max],Impulse[Max+Targets];
-    int32 Strikes[Max+Targets]={};
+    float Strikes[Max+Targets]={};
     for(auto& V:Impulse) V=FVector::ZeroVector;
     const bool Duel=PvP(),Boss=!Duel && World.FinalBoss!=0;
     const int32 First=Duel?0:Max,Limit=Duel?World.Count:Max+Targets;
@@ -50,7 +50,7 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
                 if(S.Contacts&Bit) continue;
                 const auto Point=E.At();
                 const auto Near=WaveHit?B:FMath::ClosestPointOnSegment(Point,A,B);
-                const double Reach=Radius(T,Boss)+(WaveHit?525.:88.);
+                const double Reach=Radius(T,Boss,World.Map)+(WaveHit?525.:88.);
                 if(FMath::Abs(Point.Z-Near.Z)>135. || FVector::DistSquared(Point,Near)>Reach*Reach ||
                     !ClearPath(P,Near,Point,96.)) continue;
                 const int32 Rank=Duel?1:Boss?3:FrontierEncounters::Species[E.Role].Rank;
@@ -61,7 +61,7 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
                 const double Push=(WaveHit?900.:700.)*(Rank==3?.13:Rank==2?.60:1.);
                 S.Contacts|=Bit;
                 Impulse[T]+=Away.GetSafeNormal2D()*Push;
-                ++Strikes[T];
+                Strikes[T]+=Boss?FrontierBalance::BossPenetration(World.Map,Loadout(P,I,R.Role).TalentMask):1.f;
             }
         };
         const double Old=FrontierTitanRush::Travel(FrontierTitanRush::Seconds-S.RushLeft);
@@ -87,7 +87,7 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
         if(World.Rows[I].Effects&RushActive) World.Rows[I].Place(Ends[I]);
     for(int32 T=First;T<Limit;++T)
     {
-        if(!Strikes[T]) continue;
+        if(Strikes[T]<=0.f) continue;
         auto& E=World.Rows[T];
         const float Damage=FrontierTitanRush::Damage(0)*Strikes[T];
         if(Duel) DamagePilot(P,T,Damage);
@@ -108,11 +108,12 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
         {
             const FVector From=E.At(),Delta=Shift/Steps;
             FVector To=From+Delta;
-            if(Obstructed(From,To,Radius(T,Boss)) || !Step(From,To)) break;
+            if(Obstructed(From,To,Radius(T,Boss,World.Map)) || !Step(From,To)) break;
             if(!Duel)
             {
                 To=From;
-                if(!P.PushEnemy(To,Delta,Boss?130.f:60.f+6.f*FrontierEncounters::Species[E.Role].Rank)) break;
+                if(!P.PushEnemy(To,Delta,Boss?FrontierBalance::BossRadius(World.Map):60.f+6.f*FrontierEncounters::Species[E.Role].Rank)) break;
+                if(Boss && FrontierMilestone::IsMap(World.Map) && !FFrontierField::BossLane(P,World.Map,From,To)) break;
             }
             E.Place(To);
         }

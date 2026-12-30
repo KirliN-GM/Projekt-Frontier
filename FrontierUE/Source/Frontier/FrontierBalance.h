@@ -1,5 +1,7 @@
 #pragma once
 #include "FrontierMissions.h"
+#include "FrontierMilestone.h"
+#include "FrontierTraining.h"
 
 #include <cmath>
 
@@ -70,15 +72,41 @@ namespace FrontierBalance
         return Role==5 && Active && DistanceCm>=0. && DistanceCm<=500. ? 1.4f : 1.f;
     }
 
-    // Cap the total pool for solo campaign encounters. Later bosses retain more
-    // armor relative to life. Smaller custom encounters are never made harder.
+    // Final PvE encounters only. Keep the model, targeting and displacements
+    // in the same units. The baseline differs for the compact network arena.
+    constexpr float BossScale(int Map) { return FrontierMilestone::IsMap(Map)?2.f:1.f; }
+    constexpr float BossRadius(int Map) { return 130.f*BossScale(Map); }
+    constexpr float BossHeight(int Map) { return 355.f*BossScale(Map); }
+    constexpr float BossTargetHeight(int Map) { return 380.f*BossScale(Map); }
+
+    // The colossus resists weapon impacts and direct rushes. Every point
+    // actually invested in either branch bypasses 5 percentage points. No
+    // scaling by pilot level, unused points, deaths, or the host's abilities.
+    constexpr int BossTraining(int Map) { return FrontierMilestone::IsMap(Map)?(Map==10?6:9):0; }
+    constexpr float BossPenetration(int Map,int Talents)
+    {
+        const int Need=BossTraining(Map);
+        if (!Need) return 1.f;
+        int Learned=0;
+        if (FrontierTraining::Valid(30,Talents))
+            for(int Slot=0;Slot<6;++Slot) Learned+=FrontierTraining::Rank(Talents,Slot);
+        return Learned>=Need?1.f:(20-(Need-Learned))/20.f;
+    }
+
+    // Cap against the authored solo budget, then double both rounded pools
+    // on milestones. Co-op multipliers are applied later, once per mission.
     constexpr void SoloBoss(int Map,float& Life,float& Armor)
     {
         const float Pool=Life+Armor;
         const float Budget=12700.f+1000.f*(Map-1);
-        if (Map<1 || Map>FrontierMissions::Last || Pool<=Budget) return;
-        Life=static_cast<float>(static_cast<int>(Budget*(Life/Pool)+.5f));
-        Armor=Budget-Life;
+        if (Map<1 || Map>FrontierMissions::Last) return;
+        if (Pool>Budget)
+        {
+            Life=static_cast<float>(static_cast<int>(Budget*(Life/Pool)+.5f));
+            Armor=Budget-Life;
+        }
+        Life*=BossScale(Map);
+        Armor*=BossScale(Map);
     }
 
     // Let a heavy pilot at 4.5 m sidestep or back out of a close attack.
@@ -92,6 +120,7 @@ namespace FrontierBalance
     // The Commandant resolves separate projectiles. Scale once, after a hit.
     constexpr float BossDamage(int Map,float Power)
     {
-        return Map==16 ? Power*.50f : Map>=13 && FrontierMissions::Playable(Map) ? Power*.95f : Power;
+        const float Baseline=Map==16 ? Power*.50f : Map>=13 && FrontierMissions::Playable(Map) ? Power*.95f : Power;
+        return Baseline*BossScale(Map);
     }
 }

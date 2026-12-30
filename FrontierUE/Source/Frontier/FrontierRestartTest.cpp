@@ -108,7 +108,7 @@ bool FFrontierRestartTest::RunTest(const FString&)
     const auto& Track=Save->ForRole(5);
     int32 Materials=0;
     for (int32 N:Save->GetMaterials()) Materials+=N;
-    if (!TestTrue(TEXT("Payout effects present once"),Track.Experience==30 && Track.Level==2 &&
+    if (!TestTrue(TEXT("Payout effects present once"),Track.Experience==30+PvPXP && Track.Level==2 &&
         Track.Chests==2 && Track.PvPChests==1 && Track.Evacuations==1 && Track.Bosses==1 &&
         Track.Deaths==1 && Track.Objectives==2 && Materials==8 && Save->GetFragments()==1 &&
         Save->GetCredits()>=125 && Save->GetCredits()<=1025 &&

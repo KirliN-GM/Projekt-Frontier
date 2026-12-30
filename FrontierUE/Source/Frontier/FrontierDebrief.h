@@ -11,6 +11,20 @@ struct FFrontierDebrief
     FrontierPersonalLoot::EClaim Claim=FrontierPersonalLoot::EClaim::Failed;
     TArray<FFrontierItem> Gear;
 
+    // A card represents one newly granted copy, not a match by model or grade.
+    // A render-only preview has no binding and cannot modify a career.
+    enum class EFit : uint8 { Ready, Worn, WrongClass, TooEarly, Full, Unavailable };
+    struct FOffer
+    {
+        EFit State=EFit::Unavailable;
+        int32 Index=INDEX_NONE;
+        int32 Transfer=MIN_int32; // delivery swap: nonnegative item, -1..-6 material stack
+    };
+    int32 Page=0, FailedCard=INDEX_NONE;
+    void BindLoot(const UFrontierCareer& Career,int32 Role,int32 First,bool Append=false);
+    FOffer Offer(const UFrontierCareer& Career,int32 Role,int32 Card) const;
+    bool Equip(UFrontierCareer& Career,int32 Role,int32 Card);
+
     FString Clock() const
     {
         const int32 T=FMath::Max(0,FMath::FloorToInt(ActiveSeconds));
@@ -20,8 +34,24 @@ struct FFrontierDebrief
 
     void Snapshot(const TArray<FFrontierItem>& Inventory,int32 First)
     {
-        Gear.Reset();
+        ResetGear();
         if(Inventory.IsValidIndex(First))
             Gear.Append(Inventory.GetData()+First,Inventory.Num()-First);
+    }
+private:
+    FGuid GearOwner;
+    int32 GearRole=INDEX_NONE;
+    TArray<int32> ItemIndices;
+    mutable int64 StorageRevision=-1;
+    mutable int32 FreeByMoving=MIN_int32;
+    mutable bool bRoom=false;
+    void ResetGear()
+    {
+        Gear.Reset();
+        ItemIndices.Reset();
+        GearOwner.Invalidate();
+        GearRole=FailedCard=INDEX_NONE;
+        StorageRevision=-1;
+        Page=0;
     }
 };

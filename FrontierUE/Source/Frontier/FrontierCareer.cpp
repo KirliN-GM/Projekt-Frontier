@@ -425,6 +425,20 @@ int32 FFrontierCareerStats::Threshold() const
     return Level >= MaxLevel ? 0 : int32(FMath::RoundHalfToEven(100.0 * FMath::Pow(1.08, double(Level - 1))));
 }
 
+void FFrontierCareerStats::AddExperience(int32 Amount)
+{
+    if (Amount<=0 || Level>=MaxLevel) return;
+    int64 Total=int64(Experience)+Amount;
+    while (Level<MaxLevel)
+    {
+        const int32 Needed=Threshold();
+        if (Total<Needed) break;
+        Total-=Needed;
+        ++Level;
+    }
+    Experience=Level==MaxLevel?0:int32(Total);
+}
+
 bool UFrontierCareer::Valid() const
 {
     if (!ValidLedger()) return false;
@@ -555,6 +569,17 @@ UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base,TArray<uint8>* Re
 
 UFrontierCareer* UFrontierCareer::Read()
 {
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+    // A single isolated, on-disk account for the cross-map Slate receipt test.
+    // The usual menu probe is intentionally volatile on every map change.
+    FString Sandbox;
+    if (FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchShip")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchAudit")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Sandbox) &&
+        FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Sandbox))
+        return ReadSlot(TEXT("FrontierShipReceiptQA"));
+#endif
     return ReadSlot(CareerSlotBase());
 }
 
@@ -706,13 +731,7 @@ bool UFrontierCareer::Record(int32 ClassId,EEvent Event,int32 XP,int32 CreditsEa
     if (!Count || *Count==MAX_int32 || (Chest && T.Chests==MAX_int32)) return false;
     ++(*Count);
     if (Chest) ++T.Chests;
-    int64 Total = int64(T.Experience) + XP;
-    while (T.Level < T.MaxLevel && Total >= T.Threshold())
-    {
-        Total -= T.Threshold();
-        ++T.Level;
-    }
-    T.Experience = T.Level == T.MaxLevel ? 0 : int32(Total);
+    T.AddExperience(XP);
     bool Granted=true;
     bool Created=false;
     if (Event==EEvent::Evacuation)
@@ -841,34 +860,22 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int3
 {
     using namespace FrontierPersonalLoot;
     if (!bEligible) return EClaim::Ineligible;
-    const bool Training=RewardKey>=TrainingSlotBase;
-    if (!ValidMatch(Match) || !Tracks.IsValidIndex(Role) ||
+    if (!ValidMatch(Match) || !Tracks.IsValidIndex(Role) || RewardKey>=TrainingSlotBase ||
         !IsPvPIndex(Variant)) return EClaim::Failed;
     if (PaidMatches.Contains(Match)) return EClaim::AlreadyClaimed;
     auto& Track=Tracks[Role];
     if (bReadOnly || Track.Chests==MAX_int32) return EClaim::Failed;
-    auto& Counter=Training?Track.TrainingChests:Track.PvPChests;
-    // A bot match gets PvP equipment but never advances the competitive counter.
-    // Upgrade old practice templates in place without rerolling hits, weapons or misses.
+    const auto Before=Track;
     const auto* Previous=FirstRewards.Find(RewardKey);
     FFrontierMapReward First;
-    const bool Upgrade=Training && Previous && Previous->PvPVariant==INDEX_NONE;
-    if (Upgrade)
-    {
-        First=*Previous;
-        First.SourceMap=ArenaPowerMap(RewardMap(RewardKey));
-        First.PvPVariant=Variant;
-        for (auto& Model:First.Models)
-            if (Model.StartsWith(TEXT("armor-"))) Model=PvPId(Variant,FrontierStash::ArmorWeights[Role]);
-    }
-    else if (!Previous)
+    if (!Previous)
     {
         First.Grade=PvPGrade;
         First.PvPVariant=Variant;
         if (RewardKey!=INDEX_NONE) First.SourceMap=ArenaPowerMap(RewardMap(RewardKey));
         if (!DrawEquippedModels(First,Role)) return EClaim::Failed;
     }
-    const auto& Reward=Previous && !Upgrade?*Previous:First;
+    const auto& Reward=Previous?*Previous:First;
     const int32 OldCount=Items.Num();
     const auto BeforeMaterials=Materials;
     const int32 PriorRecycled=RecycledAtGrant;
@@ -879,16 +886,14 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int3
     }
     const bool Created=!Previous && RewardKey!=INDEX_NONE;
     if (Created) FirstRewards.Add(RewardKey,MoveTemp(First));
-    else if (Upgrade) Swap(First,FirstRewards.FindChecked(RewardKey));
     ++Track.Chests;
-    ++Counter;
+    ++Track.PvPChests;
+    Track.AddExperience(PvPXP);
     PaidMatches.Add(Match);
     if (Store()) return EClaim::Granted;
     if (Created) FirstRewards.Remove(RewardKey);
-    else if (Upgrade) Swap(First,FirstRewards.FindChecked(RewardKey));
     PaidMatches.Remove(Match);
-    --Counter;
-    --Track.Chests;
+    Track=Before;
     Materials=BeforeMaterials;
     RecycledAtGrant=PriorRecycled;
     Items.SetNum(OldCount);

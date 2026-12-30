@@ -33,6 +33,7 @@ bool FFrontierEquipmentOddsTest::RunTest(const FString&)
         Pilot->SettleTraining(Owner,Bad,0,true,1,2)==EClaim::Failed &&
         Pilot->SettleTraining(Owner,Owner,0,true,1,1)==EClaim::Failed &&
         Pilot->SettleTraining(FGuid::NewGuid(),Bad,0,true,1,3)==EClaim::Failed &&
+        Pilot->SettleTraining(Owner,Bad,INDEX_NONE,true,1,1)==EClaim::Failed &&
         Pilot->SettleTraining(Owner,Bad,0,false,1,1)==EClaim::Ineligible &&
         Pilot->FirstRewards.IsEmpty() && Pilot->PaidMatches.IsEmpty() && Pilot->Revision==0)) return false;
     for (int32 Mask=0;Mask<4;++Mask)
@@ -44,9 +45,30 @@ bool FFrontierEquipmentOddsTest::RunTest(const FString&)
             Pilot->SettleTraining(Owner,Bad,1,true,1,1)==EClaim::Failed &&
             Pilot->SettlePvPMap(Owner,Bad,1,2,true,1,1)==EClaim::Failed &&
             Pilot->Items.Num()==Count && !Pilot->Tracks[1].Chests && !Pilot->Tracks[1].TrainingChests &&
-            !Pilot->Tracks[1].PvPChests && Pilot->PaidMatches.IsEmpty() && Pilot->FirstRewards.IsEmpty())) return false;
+            !Pilot->Tracks[1].PvPChests && !Pilot->Tracks[1].Experience && !Pilot->Credits && !Pilot->Materials[0] &&
+            Pilot->PaidMatches.IsEmpty() && Pilot->FirstRewards.IsEmpty())) return false;
     }
 
+    {
+        TGuardValue<int32> TooMuchMoney(Pilot->Credits,MAX_int32-TrainingCredits+1);
+        if (!TestTrue(TEXT("Overflowing credit payment consumes no receipt"),
+            Pilot->SettleTraining(Owner,Bad,0,true,1,1)==EClaim::Failed && !Pilot->Revision &&
+            !Pilot->Materials[0] && !Pilot->Tracks[0].Experience && Pilot->PaidMatches.IsEmpty())) return false;
+    }
+    {
+        TGuardValue<int32> FullScrap(Pilot->Materials[0],MAX_int32-TrainingScrap+1);
+        if (!TestTrue(TEXT("Overflowing scrap payment consumes no receipt"),
+            Pilot->SettleTraining(Owner,Bad,0,true,1,1)==EClaim::Failed && !Pilot->Revision &&
+            !Pilot->Credits && !Pilot->Tracks[0].Experience && Pilot->PaidMatches.IsEmpty())) return false;
+    }
+    const auto TotalXP=[](FFrontierCareerStats T)
+    {
+        int32 Total=T.Experience;
+        while (T.Level>1) { --T.Level; Total+=T.Threshold(); }
+        return Total;
+    };
+    if (!TestTrue(TEXT("Training pays half a competitive match, two scrap and basic currency only"),
+        PvPXP==50 && 2*TrainingXP==PvPXP && TrainingCredits==100 && TrainingScrap==2)) return false;
     FGuid LastRun;
     int32 Receipts=0;
     for (int32 Map=1;Map<=30;++Map)
@@ -59,28 +81,44 @@ bool FFrontierEquipmentOddsTest::RunTest(const FString&)
                 TGuardValue<int32> Draw(ForcedGearMask,Mask);
                 const auto Stats=Pilot->ForRole(Role);
                 const int32 At=Pilot->Items.Num();
+                const int32 Cash=Pilot->Credits;
+                auto ExpectedMaterials=Pilot->Materials;
+                if (Training) ExpectedMaterials[0]+=TrainingScrap;
                 LastRun=FGuid::NewGuid();
                 const auto Outcome=Training ? Pilot->SettleTraining(Owner,LastRun,Role,true,Map,Size) :
                     Pilot->SettlePvPMap(Owner,LastRun,Role,Variant,true,Map,Size);
                 const auto* Chest=Pilot->ArenaReward(Map,Size,Training);
                 const auto& Now=Pilot->ForRole(Role);
                 ++Receipts;
-                if (!TestTrue(TEXT("Every arena, format and training mode has a separate template"),
-                    Outcome==EClaim::Granted && Chest && Chest->Grade==PvPGrade &&
-                    Chest->PvPVariant==(Training?int32(LastRun.A%PvPCount):Variant) && Chest->Models.Num()==(Mask&1)+(Mask>>1) &&
-                    Pilot->Items.Num()==At+Chest->Models.Num() && Pilot->FirstRewards.Num()==Receipts &&
-                    Now.Chests==Stats.Chests+1 && Now.PvPChests==Stats.PvPChests+int32(!Training) &&
-                    Now.TrainingChests==Stats.TrainingChests+int32(Training) &&
-                    Chest->SourceMap==(Map==16?15:FMath::Min(Map,21)))) return false;
-                for (int32 I=0;I<Chest->Models.Num();++I)
+                if (!TestTrue(TEXT("Settlement pays class XP, basic currency and scrap in their correct modes"),
+                    Outcome==EClaim::Granted && TotalXP(Now)-TotalXP(Stats)==(Training?TrainingXP:PvPXP) &&
+                    Pilot->Credits==Cash+(Training?TrainingCredits:0) && Pilot->Materials==ExpectedMaterials &&
+                    !Pilot->Premium && !Pilot->Fragments && !Pilot->SmallLeft && !Pilot->SmallRight &&
+                    !Pilot->LargeKits && Pilot->FirstRewards.Num()==(Receipts+1)/2 && !Pilot->LastRecycled() &&
+                    Now.Chests==Stats.Chests+int32(!Training) && Now.PvPChests==Stats.PvPChests+int32(!Training) &&
+                    Now.TrainingChests==Stats.TrainingChests)) return false;
+                if (Training)
                 {
-                    const auto& Item=Pilot->Items[At+I];
-                    const bool Armor=I==0 && (Mask&1);
-                    if (!TestTrue(TEXT("Bots pay PvP-grade armour, same tier and class, without advancing the PvP counter"),
-                        Item.Id==Chest->Models[I] && Item.Grade==PvPGrade && Item.SourceMap==Chest->SourceMap &&
-                        Item.FitsClass(Role) && (Armor ? Item.ArmorType>=0 : Item.Slot()==0) &&
-                        Item.Id.StartsWith(TEXT("PVP-"))==Armor &&
-                        (!Armor || Item.ArmorType==Chest->PvPVariant))) return false;
+                    if (!TestTrue(TEXT("AI cannot mint chest, gear or template, including arena numbers 10 and 20"),
+                        !Chest && Pilot->Items.Num()==At &&
+                        !Pilot->FirstRewards.Contains(C::ArenaSlot(Map,Size,true)))) return false;
+                }
+                else
+                {
+                    if (!TestTrue(TEXT("Competitive PvP preserves each arena's first chest"),
+                        Chest && Chest->Grade==PvPGrade && Chest->PvPVariant==Variant &&
+                        Chest->Models.Num()==(Mask&1)+(Mask>>1) && Pilot->Items.Num()==At+Chest->Models.Num() &&
+                        Chest->SourceMap==(Map==16?15:FMath::Min(Map,21)))) return false;
+                    for (int32 I=0;I<Chest->Models.Num();++I)
+                    {
+                        const auto& Item=Pilot->Items[At+I];
+                        const bool Armor=I==0 && (Mask&1);
+                        if (!TestTrue(TEXT("Actual PvP still awards gear and exclusive armor"),
+                            Item.Id==Chest->Models[I] && Item.Grade==PvPGrade && Item.SourceMap==Chest->SourceMap &&
+                            Item.FitsClass(Role) && (Armor ? Item.ArmorType>=0 : Item.Slot()==0) &&
+                            Item.Id.StartsWith(TEXT("PVP-"))==Armor &&
+                            (!Armor || Item.ArmorType==Chest->PvPVariant))) return false;
+                    }
                 }
                 if (!TestTrue(TEXT("Run receipt cannot be claimed in another arena, format, role or mode"),
                     Pilot->SettleTraining(Owner,LastRun,0,true,16,5)==EClaim::AlreadyClaimed &&
@@ -94,55 +132,92 @@ bool FFrontierEquipmentOddsTest::RunTest(const FString&)
     // Arena 4, 1v1 rolls only armour. Emulate the pre-variant save format.
     auto& Legacy=Pilot->FirstRewards.FindChecked(C::ArenaSlot(4,1,false));
     Legacy.PvPVariant=INDEX_NONE;
+    // Keep two historical practice chest formats in the file. Neither may be
+    // exposed by ArenaReward, converted into an actual PvP chest, or re-granted.
+    FFrontierMapReward Past;
+    Past.Grade=PvPGrade;
+    Past.SourceMap=1;
+    Past.Models={TEXT("armor-1-0"),TEXT("Vektor")};
+    Pilot->FirstRewards.Add(C::ArenaSlot(3,1,true),Past);
+    Past.SourceMap=4;
+    Past.PvPVariant=2;
+    Past.Models[0]=PvPId(2,0);
+    Pilot->FirstRewards.Add(C::ArenaSlot(4,1,true),Past);
+    Pilot->Tracks[1].TrainingChests=2;
+    Pilot->Tracks[1].Chests+=2;
     TArray<uint8> Image;
     if (!UGameplayStatics::SaveGameToMemory(Pilot,Image)) return false;
     auto* Reload=Cast<C>(UGameplayStatics::LoadGameFromMemory(Image));
     if (!TestTrue(TEXT("Reload all arena cells and recover historical armour-only chests"),
         Reload && Reload->PrepareStash() && Reload->Valid() && Reload->ArenaReward(4,1) &&
-        Reload->ArenaReward(4,1)->PvPVariant==4 && Reload->FirstRewards.Num()==180 &&
+        Reload->ArenaReward(4,1)->PvPVariant==4 && Reload->FirstRewards.Num()==92 &&
         Reload->SettleTraining(Owner,LastRun,1,true,30,5)==EClaim::AlreadyClaimed &&
         Reload->SettlePvPMap(Owner,LastRun,1,2,true,30,5)==EClaim::AlreadyClaimed)) return false;
     Reload->SlotBase=Pilot->SlotBase;
     for (int32 Map=1;Map<=4;++Map)
-        for (bool Training:{false,true})
+    {
+        const auto* First=Reload->ArenaReward(Map,1);
+        if (!First) return false;
+        const auto Snapshot=*First;
+        const int32 At=Reload->Items.Num();
+        TGuardValue<int32> OppositeDraw(ForcedGearMask,3-((Map+1)%4));
+        const auto NewRun=FGuid::NewGuid();
+        if (!TestTrue(TEXT("Rematch after reload pays exactly the first chest, even if both rolls missed"),
+            Reload->SettlePvPMap(Owner,NewRun,5,0,true,Map,1)==EClaim::Granted &&
+            Reload->Items.Num()==At+Snapshot.Models.Num() &&
+            Reload->ArenaReward(Map,1)->PvPVariant==Snapshot.PvPVariant)) return false;
+        for (int32 I=0;I<Snapshot.Models.Num();++I)
+            if (!TestEqual(TEXT("Rematch model"),Reload->Items[At+I].Id,Snapshot.Models[I])) return false;
+
+        const FGuid Repeat=FGuid::NewGuid();
+        const auto Before=Reload->ForRole(1);
+        const int32 Count=Reload->Items.Num();
+        const int32 Credits=Reload->Credits;
+        auto Materials=Reload->Materials;
         {
-            const auto* First=Reload->ArenaReward(Map,1,Training);
-            if (!First) return false;
-            const auto Snapshot=*First;
-            const int32 At=Reload->Items.Num();
-            TGuardValue<int32> OppositeDraw(ForcedGearMask,3-((Map+1+int32(Training))%4));
-            const auto NewRun=FGuid::NewGuid();
-            const auto Result=Training?Reload->SettleTraining(Owner,NewRun,5,true,Map,1):
-                Reload->SettlePvPMap(Owner,NewRun,5,0,true,Map,1);
-            if (!TestTrue(TEXT("Rematch after reload pays exactly the first chest, even if both rolls missed"),
-                Result==EClaim::Granted && Reload->Items.Num()==At+Snapshot.Models.Num() &&
-                Reload->ArenaReward(Map,1,Training)->PvPVariant==Snapshot.PvPVariant)) return false;
-            for (int32 I=0;I<Snapshot.Models.Num();++I)
-                if (!TestEqual(TEXT("Rematch model"),Reload->Items[At+I].Id,Snapshot.Models[I])) return false;
+            TGuardValue<FString> NoSlot(Reload->SlotBase,FString());
+            if (!TestTrue(TEXT("A failed bot settlement leaves old templates and balances intact"),
+                Reload->Valid() && Reload->SettleTraining(Owner,Repeat,1,true,Map,1)==EClaim::Failed &&
+                Reload->Credits==Credits && Reload->Materials==Materials &&
+                TotalXP(Reload->ForRole(1))==TotalXP(Before))) return false;
         }
-    auto& Practice=Reload->FirstRewards.FindChecked(C::ArenaSlot(3,1,true));
+        Materials[0]+=TrainingScrap;
+        if (!TestTrue(TEXT("Practice never pays out historical templates, even after restart"),
+            Reload->SettleTraining(Owner,Repeat,1,true,Map,1)==EClaim::Granted &&
+            Reload->SettleTraining(Owner,Repeat,1,true,Map,1)==EClaim::AlreadyClaimed &&
+            Reload->SettlePvPMap(Owner,Repeat,5,0,true,Map,1)==EClaim::AlreadyClaimed &&
+            !Reload->ArenaReward(Map,1,true) && Reload->FirstRewards.Num()==92 &&
+            Reload->Credits==Credits+TrainingCredits && Reload->Materials==Materials &&
+            Reload->Items.Num()==Count && TotalXP(Reload->ForRole(1))==TotalXP(Before)+TrainingXP &&
+            Reload->ForRole(1).PvPChests==Before.PvPChests && Reload->ForRole(1).Chests==Before.Chests &&
+            Reload->ForRole(1).TrainingChests==2 && Reload->Valid())) return false;
+    }
+    auto& Practice=Reload->FirstRewards.FindChecked(C::ArenaSlot(4,1,true));
+    if (!TestTrue(TEXT("Legacy history is immutable and cannot be used via low-level PvP"),
+        Practice.Models==Past.Models && Practice.PvPVariant==Past.PvPVariant &&
+        Reload->ClaimPvP(TEXT("test-bypass"),1,2,true,C::ArenaSlot(4,1,true))==EClaim::Failed)) return false;
     Practice.Models={PvPId((Practice.PvPVariant+1)%PvPCount,0)};
     if (!TestFalse(TEXT("Reject mismatched PvP chest"),Reload->Valid())) return false;
-    Practice.SourceMap=1;
-    Practice.PvPVariant=INDEX_NONE;
-    Practice.Models={TEXT("armor-1-0"),TEXT("Vektor")};
-    const FGuid Repeat=FGuid::NewGuid();
-    const int32 RankCount=Reload->ForRole(1).PvPChests;
-    {
-        TGuardValue<FString> NoSlot(Reload->SlotBase,FString());
-        if (!TestTrue(TEXT("A failed bot conversion leaves the historical template intact"),
-            Reload->Valid() && Reload->SettleTraining(Owner,Repeat,1,true,3,1)==EClaim::Failed &&
-            Practice.PvPVariant==INDEX_NONE && Practice.Models[0]==TEXT("armor-1-0"))) return false;
-    }
-    if (!TestTrue(TEXT("Migrate unranked chest without reroll or extra competitive results"),
-        Reload->SettleTraining(Owner,Repeat,1,true,3,1)==EClaim::Granted && Practice.SourceMap==3 &&
-        Practice.Models.Num()==2 && Practice.Models[1]==TEXT("Vektor") && Practice.Models[0]==PvPId(Practice.PvPVariant,0) &&
-        Reload->ForRole(1).PvPChests==RankCount && Reload->Valid())) return false;
-    Practice.Models={TEXT("armor-0-0"),TEXT("armor-1-0")};
+    Practice.Models={PvPId(2,0),PvPId(2,0)};
     if (!TestFalse(TEXT("Reject two armour pieces in one training chest"),Reload->Valid())) return false;
     Practice.Models={TEXT("Magazine-002")};
     if (!TestFalse(TEXT("Reject a module in an arena template"),Reload->Valid())) return false;
-    AddInfo(TEXT("FRONTIER_EQUIPMENT_ODDS PASS pairs=10000 armor=9000 weapon=9000 both=8100 neither=100 arenas=30 formats=3 templates=180"));
+
+    auto* Ladder=C::NewSimulatedProfile();
+    auto& Track=Ladder->Tracks[0];
+    const int32 Start=Ladder->Items.Num();
+    Track.Experience=Track.Threshold()-TrainingXP;
+    if (!TestTrue(TEXT("A training level-up is XP only, before any separate class issue"),
+        Ladder->SettleTraining(Ladder->OwnerId(),FGuid::NewGuid(),0,true,20,5)==EClaim::Granted &&
+        Track.Level==2 && !Track.Experience && Ladder->Items.Num()==Start && !Track.Chests &&
+        !Track.PvPChests && !Track.TrainingChests && !Ladder->Tracks[1].Experience &&
+        Ladder->PaidMatches.Num()==1 && Ladder->FirstRewards.IsEmpty())) return false;
+    Track.Level=Track.MaxLevel;
+    if (!TestTrue(TEXT("At the level cap XP cannot overflow or convert to gear"),
+        Ladder->SettleTraining(Ladder->OwnerId(),FGuid::NewGuid(),0,true,10,3)==EClaim::Granted &&
+        Track.Level==Track.MaxLevel && !Track.Experience && Ladder->Items.Num()==Start &&
+        Ladder->Credits==2*TrainingCredits && Ladder->Materials[0]==2*TrainingScrap && !Track.Chests)) return false;
+    AddInfo(TEXT("FRONTIER_EQUIPMENT_ODDS PASS pairs=10000 armor=9000 weapon=9000 both=8100 neither=100 arenas=30 formats=3 templates=90 ai=90 ai_chests=0 historical_ai=2"));
     return !HasAnyErrors();
 }
 
@@ -371,6 +446,31 @@ bool FFrontierRecurringTest::RunTest(const FString&)
         Local->SettlePvPMap(Identity,FGuid::NewGuid(),1,4,true,1,1)==EClaim::Granted &&
         FreshCopy(DuelItem,Local->Items.Last()) && Local->MapReward(1,false) &&
         Local->MapReward(1,false)->XP==37 && Local->PaidMatches.Num()==4)) return false;
+    // Real disk transactions, not just serialized snapshots. An older copy
+    // must not write a second payment over this one.
+    const FGuid PracticeRun=FGuid::NewGuid();
+    const int32 CountBeforePractice=Local->Items.Num();
+    const int32 CashBeforePractice=Local->Credits;
+    const int32 PremiumBeforePractice=Local->Premium;
+    const int32 ShardsBeforePractice=Local->Fragments;
+    auto StockBeforePractice=Local->Materials;
+    auto* OldPractice=C::ReadSlot(Base);
+    if (!TestTrue(TEXT("A stale writer cannot grant bot earnings twice"),
+        Local->SettleTraining(Identity,PracticeRun,5,true,20,5)==EClaim::Granted &&
+        OldPractice->SettleTraining(Identity,PracticeRun,5,true,20,5)==EClaim::Failed &&
+        OldPractice->Credits==CashBeforePractice && OldPractice->Materials==StockBeforePractice &&
+        !OldPractice->ForRole(5).Experience && OldPractice->PaidMatches.Num()==4)) return false;
+    Local=C::ReadSlot(Base);
+    auto ExpectedStock=StockBeforePractice;
+    ExpectedStock[0]+=TrainingScrap;
+    if (!TestTrue(TEXT("A bot match survives restart with exactly one receipt, no chest or extra gear"),
+        Local->SettleTraining(Identity,PracticeRun,5,true,20,5)==EClaim::AlreadyClaimed &&
+        Local->SettlePvPMap(Identity,PracticeRun,1,1,true,1,1)==EClaim::AlreadyClaimed &&
+        Local->Credits==CashBeforePractice+TrainingCredits && Local->Premium==PremiumBeforePractice &&
+        Local->Fragments==ShardsBeforePractice && Local->Materials==ExpectedStock &&
+        Local->ForRole(5).Experience==TrainingXP && !Local->ForRole(5).Chests &&
+        !Local->ArenaReward(20,5,true) && Local->PaidMatches.Num()==5 &&
+        Local->Items.Num()==CountBeforePractice)) return false;
     AddInfo(FString::Printf(TEXT("FRONTIER_RECURRING PASS maps=%d modes=5 first=%d repeats=%d reload=1"),
         FrontierMissions::Count,5*FrontierMissions::Count,5*FrontierMissions::Count));
     return !HasAnyErrors();

@@ -110,6 +110,7 @@ struct FRONTIER_API FFrontierCareerStats
     UPROPERTY(SaveGame) int32 Chests = 0;
     UPROPERTY(SaveGame) int32 PvPChests = 0;
     UPROPERTY(SaveGame) int32 SurvivalChests = 0;
+    // Historical chests only. Since 0.1.16 bot matches never award a chest.
     UPROPERTY(SaveGame) int32 TrainingChests = 0;
     UPROPERTY(SaveGame) int32 Level = 1;
     UPROPERTY(SaveGame) int32 Experience = 0;
@@ -117,6 +118,7 @@ struct FRONTIER_API FFrontierCareerStats
 
     static constexpr int32 MaxLevel = 100;
     int32 Threshold() const;
+    void AddExperience(int32 Amount);
 };
 
 // Only the authoritative mission settlement can submit the four fields of a run.
@@ -253,6 +255,7 @@ private:
     bool RecordEvacuation(int32 RoleIndex, int32 XP = 0, int32 CreditsEarned = 0, int32 MapId = FrontierMissions::Last,
         const TArray<int32>* Defeated = nullptr,int32 Supplies=0);
     friend struct FFrontierWorld;
+    friend struct FFrontierDebrief;
     friend class AFrontierPilot;
     bool UseKit(int32 Slot,float& HP,float MaxHP);
     // Low-level grant paths are accessible only to the per-owner transaction.
@@ -262,6 +265,7 @@ private:
 
     static bool DrawEquippedModels(FFrontierMapReward& Chest,int32 Role);
     friend class FFrontierDeferredTest;
+    friend class FFrontierDebriefTest;
     friend class FFrontierRecurringTest;
     friend class FFrontierEquipmentOddsTest;
     friend class FFrontierDurabilityTest;
@@ -287,8 +291,8 @@ private:
     {
         return Mode==ERewardMode::PvP1 ? DuelSlotBase+Map : Map*4+int32(Mode);
     }
-    // Training has its own persistent templates, but shares the same run
-    // receipts. Changing modes cannot pay out a second time for one match.
+    // Legacy training templates are kept for save validation only. The shared
+    // receipt set still blocks duplicate claims across all modes.
     static constexpr int32 TrainingSlotBase=0x20000;
     static constexpr int32 ArenaSlot(int32 Map,int32 TeamSize,bool Training)
     {
@@ -303,7 +307,7 @@ private:
     static constexpr int32 ArenaPowerMap(int32 Map)
     {
         // Arena IDs have no campaign gaps. Preserve the legacy power curve
-        // and cap it at the last authored tier. Bot matches use the same tier.
+        // and cap it at the last authored tier.
         return FrontierMissions::FromSave(Map>FrontierMissions::Last?FrontierMissions::Last:Map);
     }
     UPROPERTY(SaveGame) TMap<int32,FFrontierMapReward> FirstRewards;

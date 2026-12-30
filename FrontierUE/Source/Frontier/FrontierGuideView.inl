@@ -34,7 +34,13 @@
         if (PageStart+6<Last) Button(A::Entry,TEXT("›"),352,624,113,51,false,false,Record(PageStart+6));
         Text(FString::Printf(TEXT("%d / %d"),1+(Slot-First)/6,(Last-First+5)/6),171,649,174,16,Ice,.5f);
         Text((Final?(EN?Data.Maps[Area].BossEN:Data.Maps[Area].Boss):L(Card.PL,Card.English)).ToUpper(),516,153,599,24,White);
-        Text(L(Card.ToolPL,Card.ToolEN),516,193,599,16,Ice);
+        if (Final && FrontierMilestone::IsMap(Area+1))
+        {
+            const int32 Current=FMath::RoundToInt(100.f*FrontierBalance::BossPenetration(Area+1,Career.ForRole(D.Role).Talents));
+            Text(EN?FString::Printf(TEXT("COLOSSUS   /   ×2 HP, armor and base attack   ·   Penetration %d%%   (+5 per talent point)"),Current):FString::Printf(
+                TEXT("KOLOS   /   ×2 HP, pancerz i siła bazowa   ·   Przebicie %d%%   (+5 za punkt talentu)"),Current),516,193,858,16,Gold);
+        }
+        else Text(L(Card.ToolPL,Card.ToolEN),516,193,599,16,Ice);
         Text(Seen?(EN?FString::Printf(TEXT("Kills   %d"),Seen-1):FString::Printf(TEXT("Pokonano   %d"),Seen-1)):L(TEXT("Nie napotkano"),TEXT("Unseen")),1090,152,282,15,Seen?Gold:Ice,1);
         Box(514,224,867,1,Edge);
         Box(516,245,295,295,Glass);

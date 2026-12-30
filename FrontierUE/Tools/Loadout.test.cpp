@@ -168,7 +168,8 @@ int main()
         const int Map=FrontierMissions::Id(Position);
         assert(FrontierMissions::Playable(Map));
         const int Gear=Tier(Roll,Map,Lv,8);
-        assert(Gear>=0 && Gear<6 && Gear==Tier(Roll,1,1,8));
+        const int Raw=Tier(Roll,1,1,8);
+        assert(Gear>=0 && Gear<6 && Gear==((Map%10==0 && Raw<2)?2:Raw));
         if (Map==FrontierMissions::Last && Lv==100) ++Counts[Gear];
     }
     assert(Counts[0]==1900 && Counts[1]==5252 && Counts[2]==1700 && Counts[3]==780 && Counts[4]==302 && Counts[5]==66);

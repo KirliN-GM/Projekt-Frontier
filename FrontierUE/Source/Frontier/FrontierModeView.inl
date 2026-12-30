@@ -74,6 +74,15 @@ if (D.Page==P::Endless)
 if (D.Page==P::Maps)
 {
     const bool Team=D.bTeamMaps;
+    const auto RareBlue=FLinearColor(.24f,.65f,1.f);
+    auto ColossusTag=[&](float Left,float Bottom)
+    {
+        Box(Left,Bottom-41,357,39,Night);
+        Box(Left,Bottom-41,4,39,Gold);
+        Text(L(TEXT("KOLOS"),TEXT("COLOSSUS")),Left+15,Bottom-22,109,16,Gold);
+        Icon(I::Crate,Left+141,Bottom-22,23,RareBlue);
+        Text(L(TEXT("RZADKA LUB LEPSZA"),TEXT("RARE OR BETTER")),Left+164,Bottom-22,181,15,RareBlue);
+    };
     const bool Available=Team || (!D.PreviewLocked && Career.SoloUnlocked(D.Destination));
     const int32 Group=D.MapPage();
     const auto Clock=[](float Value)
@@ -117,6 +126,7 @@ if (D.Page==P::Maps)
                 Box(Left+Width-57,175,42,41,Night);
                 Icon(Open?I::Launch:I::Lock,Left+Width-36,195,23,Tint);
             }
+            if(FrontierMilestone::IsMap(Id)) ColossusTag(Left+14,332);
             Box(Left,344,Width,Sel?4:1,Sel?Tint:Edge);
             Text((EN?Entry.NameEN:Entry.Name).ToUpper(),Left+21,376,398,21,Sel?Tint:White);
             if (Team)
@@ -164,10 +174,19 @@ if (D.Page==P::Maps)
     {
         Box(42,160,1356,430,Panel);
         MapArt(Map.Id,42,160,430,192);
+        if(FrontierMilestone::IsMap(Map.Id)) ColossusTag(56,338);
         Text(Planet,64,391,388,23,White);
         Text(Description,64,430,388,16,Ice,0,false);
         Text(FString(TEXT("Boss   /   "))+Boss,64,485,388,17,Gold);
-        Text(FString::Printf(TEXT("%s  %d"),*L(TEXT("SEKTORY"),TEXT("SECTORS")),Map.Sectors.Num()),64,552,388,15,Aqua);
+        if(FrontierMilestone::IsMap(Map.Id))
+        {
+            const int32 Resist=FMath::RoundToInt(100.f*(1.f-FrontierBalance::BossPenetration(Map.Id,Stats.Talents)));
+            Text(L(TEXT("×2 HP, pancerz i siła ataku"),TEXT("×2 HP, armor and attack power")),64,515,388,16,Ice);
+            Text(L(TEXT("Odporność na Twój atak   "),TEXT("Resistance to your attacks   "))+FString::FromInt(Resist)+TEXT("%"),
+                64,544,388,16,Resist?Gold:Aqua);
+            Text(L(TEXT("Każdy wydany punkt talentu obniża ją o 5 p.p."),TEXT("Each talent point spent removes 5 percentage points.")),64,569,388,14,Ice,0,false);
+        }
+        else Text(FString::Printf(TEXT("%s  %d"),*L(TEXT("SEKTORY"),TEXT("SECTORS")),Map.Sectors.Num()),64,552,388,15,Aqua);
         for(int32 N=0;N<2;++N)
         {
             const float Pos=510+N*438;

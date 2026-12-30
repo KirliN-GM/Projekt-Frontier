@@ -5,6 +5,7 @@
 #include "Misc/ScopeExit.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierRoute.h"
+#include "FrontierMilestone.h"
 #include "FrontierColony.h"
 #include "FrontierWorld.h"
 #include "Camera/CameraComponent.h"
@@ -113,11 +114,22 @@ void AFrontierPilot::Tick(float Seconds)
         const auto Integrity=[&]() { return Shared->bShip?Shared->Patrol.Guards.Last().HP.Life+Shared->Patrol.Guards.Last().HP.Armor:Shared->Duel.HP+Shared->Duel.Armor; };
         const float Prev=Integrity();
         const bool WasArena=Shared->bCheckpoint;
+        const float CooldownBefore=PilotGear->PowerCooldown;
+        const bool CheckTimer=WasArena && !Shared->Survival.Active && Shared->Duel.HP>0 &&
+            FrontierMilestone::IsMap(Shared->MapId) && !CoopSize();
         SubmitRetry();
+        if(CheckTimer && PilotGear->PowerCooldown!=CooldownBefore)
+        {
+            UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT retry changed colossus cooldown"));
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
         if (WalkRoute && TestRoute)
         {
             TestRoute->Restart();
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE respawn map=%d count=%d arena=%d pos=%s"),Shared->MapId,Shared->Deaths,int32(WasArena),*Feet().ToCompactString());
+            // The cooldown survives the death. Do not count it as another cast.
+            TestRoute->LastCooldown=PilotGear->PowerCooldown;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE respawn map=%d count=%d arena=%d pos=%s cooldown=%.2f"),Shared->MapId,Shared->Deaths,int32(WasArena),*Feet().ToCompactString(),PilotGear->PowerCooldown);
         }
         if (PilotGear->Life<=0 || Shared->bCheckpoint!=WasArena || (WasArena && Integrity()!=Prev))
         { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT invalid retry map=%d"),Shared->MapId); }

@@ -1,6 +1,6 @@
     if (P->Shared->bCleared)
     {
-        // This is a read-only view of the transaction committed before liftoff.
+        // The receipt is immutable. Cards below equip the copies already in storage.
         const auto& Run=P->Shared->Debrief;
         const auto& Loot=Run.Gear;
         const bool SquadRun=P->CoopSize()>0;
@@ -133,20 +133,8 @@
             Text(L(TEXT("Brak nowego ekwipunku"),TEXT("No new gear")),X+689,Y+334,403,17,Ice,.5f);
         for(int32 N=0;N<Loot.Num();++N)
         {
-            const auto& Gear=Loot[N];
-            const auto Tint=Tints[FMath::Clamp(Gear.Grade,0,5)];
-            const float Y0=Y+157+N*126, X0=X+689;
-            Block(X0,Y0,403,117,SurfaceDark);
-            Block(X0,Y0,4,117,Tint);
-            Text(Gear.Label(EN),X0+15,Y0+20,247,16,HudPaperTint);
-            Text(Gear.Rarity(EN),X0+265,Y0+20,126,14,Tint,1);
-            Text(Gear.ScaleLabel(EN),X0+15,Y0+45,218,14,Gold);
-            Text(Gear.bPending?FString(L(TEXT("W DOSTAWIE"),TEXT("IN TRANSIT"))):Gear.Mount(EN),X0+239,Y0+45,152,13,Ice,1);
-            Block(X0+15,Y0+62,376,1,Track);
-            if(!Gear.BonusCount())
-                Text(L(TEXT("Bez dodatkowych bonusów"),TEXT("No bonus stats")),X0+15,Y0+87,376,13,Ice);
-            for(int32 B=0;B<Gear.BonusCount();++B)
-                Text(Gear.BonusLabel(B,EN),X0+15+(B%2)*191,Y0+78+(B/2)*23,185,13,HudSignalTint);
+            const auto Card=FrontierRewards::CardAt(FrontierRewards::ELayout::Mission,N,Loot.Num());
+            DrawLootCard(*P,SquadRun?P->CoopOwnerRole():P->RoleIndex,N,X+560+Card.Left,Y+320+Card.Top,Scale);
         }
         DrawResultActions(*P,Scale);
         return;
