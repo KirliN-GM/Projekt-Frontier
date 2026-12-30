@@ -178,6 +178,8 @@ void AFrontierPilot::BeginPlay()
         UFrontierCareer::Read() : UFrontierCareer::NewSimulatedProfile();
     if (HasMissionView() && GetNetMode()==NM_Standalone && Career && !Career->IsTransientCareer() && GetGameInstance())
         if (auto* ActiveBots=GetGameInstance()->GetSubsystem<UFrontierBotRuns>()) ActiveBots->Resume(*Career);
+    if (!bCheckRun && Career && !Career->IsTransientCareer() && !Career->IsReadOnly() &&
+        !Career->EnsureFieldKit()) bCareerWriteError=true;
     BaseClasses = Campaign.Classes;
     RefreshLoadouts();
     RoleIndex = Preferences->Role;
@@ -190,7 +192,8 @@ void AFrontierPilot::BeginPlay()
     if (bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierRoute")) &&
         FParse::Value(FCommandLine::Get(),TEXT("FrontierKitTrial="),TrialMode))
     {
-        const int32 Tier=Shared->MapId>=8?1:0;
+        int32 Tier=Shared->MapId>=8?1:0;
+        FParse::Value(FCommandLine::Get(),TEXT("FrontierCampaignKit="),Tier);
         Career=UFrontierCareer::NewSimulatedProfile();
         if (!Career->EquipTrial(RoleIndex,Tier)) { LoadError=TEXT("Invalid route loadout");return; }
         RefreshLoadouts();
@@ -443,6 +446,7 @@ void AFrontierPilot::Choose(int32 Index)
         else PilotGear->SecondaryIndex=INDEX_NONE;
     }
     RoleIndex = Index;
+    Shared->Field.Pressure=FrontierCampaignPressure::Resolve(Shared->MapId,*Career,Index,CoopSize(),Shared->Survival.Active);
     if (!CoopSize()) Shared->Crew.Seat[0].Role=Index;
     if (auto* Member=Shared->Member(ActiveAccount())) Member->ClassIndex=Index;
     PilotGear->Reload = PilotGear->GunDelay = Flash = 0;

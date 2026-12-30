@@ -739,6 +739,16 @@ FVector FFrontierColony::Route(int32 MapId,double ForwardMetres,double LateralMe
     return FVector(100.*ForwardMetres,Axis.X+100.*LateralMetres,Axis.Y);
 }
 
+#if WITH_DEV_AUTOMATION_TESTS
+TArray<float> FFrontierColony::ObjectiveHolds(int32 MapId)
+{
+    TArray<float> Seconds;
+    if(const auto* Info=FrontierColony::Survey(MapId))
+        for(const auto& Job:Info->Jobs) Seconds.Add(Job.Hold);
+    return Seconds;
+}
+#endif
+
 TArray<FVector> FFrontierColony::Posts(int32 MapId,int32 SectorIndex)
 {
     TArray<FVector> Points;

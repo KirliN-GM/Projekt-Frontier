@@ -21,11 +21,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierB7Test,"Frontier.Data.B7",
 bool UFrontierCareer::EquipTrial(int32 Role,int32 Tier)
 {
     auto* Profile=this;
-    if(!IsTransientCareer() || !Tracks.IsValidIndex(Role) || Tier<0 || Tier>1) return false;
+    if(!IsTransientCareer() || !Tracks.IsValidIndex(Role) || Tier<0 || Tier>5) return false;
     constexpr const TCHAR* Veterans[]={TEXT("Polaris"),TEXT("Strix"),TEXT("Volt"),
         TEXT("Prism"),TEXT("Rampart"),TEXT("Rook")};
     static_assert(UE_ARRAY_COUNT(Veterans)==FrontierStash::RoleCount);
-    const int32 Grade=Tier?2:0, Level=Tier?15:1, Pieces=Tier?6:2;
+    // Historical tiers 0/1 remain byte-compatible with the original B7 export.
+    // 2..5 all spend the same six talent points on a level 11 character.
+    const int32 Level=Tier>=2?11:Tier?15:1;
+    const int32 Pieces=Tier==2?0:(Tier==0 || Tier==3)?2:6;
+    const int32 PlateGrade=Tier==4?1:Pieces==6?2:0;
     const int32 Weight=FrontierStash::ArmorWeights[Role];
     auto& Track=Profile->Tracks[Role];
     Track.Level=Level;
@@ -35,11 +39,14 @@ bool UFrontierCareer::EquipTrial(int32 Role,int32 Tier)
         Profile->SiteLevels={1,1,0,0,0,0};
         Profile->Studies.Init(0,FrontierStash::RoleCount);
         for (int32 Slot:{0,0,1,1,3,3,4,4})
+        {
+            if (!FrontierTraining::Free(Level,Track.Talents)) break;
             if (!Profile->Train(Role,Slot)) return false;
+        }
     }
     if (!FrontierTraining::Valid(Level,Track.Talents) || FrontierTraining::Free(Level,Track.Talents)!=0) return false;
 
-    auto Equip=[&](const FString& Id,int32 Slot)
+    auto Equip=[&](const FString& Id,int32 Slot,int32 Grade,int32 Source)
     {
         const auto* Pick=UFrontierCareer::Library(Grade).FindByPredicate(
             [&](const FFrontierItem& I){return I.Id==Id;});
@@ -48,17 +55,23 @@ bool UFrontierCareer::EquipTrial(int32 Role,int32 Tier)
             return false;
         }
         const int32 Index=Profile->Items.Add(*Pick);
-        Profile->Items[Index].InstanceId=FString::Printf(TEXT("b7-%d-%d"),Role,Slot);
+        auto& Copy=Profile->Items[Index];
+        Copy.InstanceId=FString::Printf(TEXT("b7-%d-%d"),Role,Slot);
+        Copy.SourceMap=Source;
+        if (Source && Grade>=2 && (Slot==0 || Slot>=FrontierStash::ArmorBase))
+            Copy.BonusSeed=0x9E3779B9u+uint32(Slot+Role*23);
         if (!Profile->ToggleItem(Role,Index) || Profile->EquippedAt(Role,Slot)!=Index)
         {
             return false;
         }
         return true;
     };
-    if (Tier && (!Equip(Veterans[Role],0) || !Equip(TEXT("Magazine-002"),3) ||
-        !Equip(TEXT("Grip-009"),4))) return false;
+    const int32 Source=Tier==5?9:Tier==4?5:0;
+    if (Pieces==6 && !Equip(Veterans[Role],0,2,Tier==4?8:Source)) return false;
+    if ((Tier==1 || Tier==5) && (!Equip(TEXT("Magazine-002"),3,2,Source) ||
+        !Equip(TEXT("Grip-009"),4,2,Source))) return false;
     for (int32 Type=0;Type<Pieces;++Type)
-        if (!Equip(FString::Printf(TEXT("armor-%d-%d"),Type,Weight),FrontierStash::ArmorBase+Type))
+        if (!Equip(FString::Printf(TEXT("armor-%d-%d"),Type,Weight),FrontierStash::ArmorBase+Type,PlateGrade,Source))
             return false;
 
     SmallLeft=SmallRight=2;

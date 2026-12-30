@@ -30,7 +30,9 @@ const builds=sheet.map(row=>{
     return Object.fromEntries(headings.map((name,i)=>[name,i===4?f[i]:+f[i]]));
 });
 function send(...values){assert(values.every(Number.isFinite));input.push(values.join(' '));}
-for(const m of campaign.maps){
+// This historical 1..15 comparison consumes the original file (1..16).
+// IDs 17..21 use VoyageRoutes.bin and are covered in UE CampaignPressure.
+for(const m of campaign.maps.filter(entry=>entry.id<=16)){
     const posts=[];
     if(m.id!==1){
         assert.equal(int(),m.id);assert.equal(int(),m.sectors);skip(4*int());

@@ -1,4 +1,5 @@
 #include "FrontierRange.h"
+#include "FrontierWeaponClock.h"
 #include "FrontierDischarge.h"
 #include "FrontierPlayerController.h"
 #include "FrontierScatter.h"
@@ -149,7 +150,7 @@ namespace FrontierBay
     }
 
     enum EKey : int32 { None,Return,Reset,WeaponDown,WeaponUp,ProfileDown,ProfileUp,
-        Mode,Play,Motion,Centre,Left,Right,Fire,Count };
+        Mode,Play,Motion,Centre,Left,Right,Fire,ReloadKey,Count };
     struct FLayout
     {
         float Scale,Width,Height;
@@ -169,6 +170,7 @@ namespace FrontierBay
             Box(Motion,Middle+4,Height-94,165,68); Box(Centre,Middle+176,Height-94,165,68);
             Box(Left,24,Height-216,180,180); Box(Right,Width-204,Height-216,180,180);
             Box(Fire,Middle-68,Height-201,136,68);
+            Box(ReloadKey,Middle+80,Height-201,160,68);
         }
         int32 Find(FVector2D Cursor,bool =false) const
         {
@@ -582,7 +584,7 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
         {
             Key=Layout.Find(Point,bAssist);
             if (Key==None && Mouse) Key=Fire;
-            if (Action==None && Key>None && Key<Left) Action=Key;
+            if (Action==None && ((Key>None && Key<Left) || Key==ReloadKey)) Action=Key;
         }
         if (Key==Fire) Trigger=true;
         if (Key==Left || Key==Right)
@@ -594,6 +596,11 @@ void FFrontierRange::Tick(AFrontierPilot& Pilot,APlayerController& PC,float Seco
     }
     if (Action==Return) { Close(Pilot); return; }
     if (Action==FrontierBay::Centre) Centre();
+    else if (Action==ReloadKey)
+    {
+        const auto& Spec=Choices[Weapon];
+        if (bRunning) FrontierWeaponClock::StartReload(Spec.Capacity,Rounds,Spec.Reload,ReloadLeft);
+    }
     else if (Action==Play)
     {
         bRunning=!bRunning;
@@ -731,6 +738,8 @@ void FFrontierRange::Draw(AFrontierPilot& Pilot,AFrontierHUD& HUD,UCanvas& Canva
     Button(Motion,bMoving ? (EN?TEXT("MOVING"):TEXT("RUCHOME")):(EN?TEXT("FIXED"):TEXT("STAŁE")));
     Button(FrontierBay::Centre,EN?TEXT("CENTER"):TEXT("WYCENTRUJ"));
     Button(Fire,EN?TEXT("FIRE"):TEXT("OGIEŃ"));
+    Button(ReloadKey,EN?TEXT("RELOAD"):TEXT("PRZEŁADUJ"),
+        bRunning && FrontierWeaponClock::CanReload(Spec.Capacity,Rounds,ReloadLeft));
     Box(Mid-333,H-251,666,38,Ink);
     Text(!bRunning ? (EN?TEXT("FIRING RANGE   /   No rewards or equipment changes"):TEXT("STRZELNICA   /   Bez nagród i zmiany wyposażenia")) :
         bAssist ? (EN?TEXT("Aim near a plate to assist and fire. You control the view."):TEXT("Skieruj celownik w pobliże tarczy. Asysta skoryguje strzał i otworzy ogień.")) :

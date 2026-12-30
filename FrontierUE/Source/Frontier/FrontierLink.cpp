@@ -10,6 +10,7 @@
 #include "FrontierScatter.h"
 #include "FrontierTitanRush.h"
 #include "FrontierWeaponClock.h"
+#include "FrontierReloadHUD.h"
 #include "FrontierWorldRules.h"
 #include "Components/StaticMeshComponent.h"
 #include "FrontierCodex.h"
@@ -627,6 +628,11 @@ void FFrontierLink::Command(AFrontierPilot& P,const FPacket& D,int32 I)
         if((D.Route.Actions&4) && Now>=S.HopUntil && S.RushLeft<=0)
             StartHop(P,I,FVector(D.Forward,D.Right,0));
     }
+    if(D.Route.Actions&8)
+    {
+        const auto& Weapon=Loadout(P,I,R.Role);
+        FrontierWeaponClock::StartReload(Weapon.Capacity,R.Ammo,Weapon.Reload,R.Reload);
+    }
     S.PendingCast|=Pressed;
     S.Motion=FVector(D.Forward,D.Right,0).GetClampedToMaxSize(1.);
     R.Yaw=FRotator::NormalizeAxis(D.Angle);
@@ -1135,10 +1141,10 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
         if(Exit || (Status && (Resume || Pressed(EKeys::BackSpace))))
         {
             Status=!Status; ConfirmingExit=false; InterfaceTap=true;
-            SkillTap=DodgeTap=KitTap=JumpTap=FireTap=false;
+            SkillTap=DodgeTap=KitTap=JumpTap=ReloadTap=FireTap=false;
             P.Pads.Clear();
         }
-        const bool Action=!Practice && !FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch")) && Tap && X>=380 && X<=614 && Y>=620 && Y<=688;
+        const bool Action=!UsesTouch() && Tap && X>=380 && X<=614 && Y>=620 && Y<=688;
         InterfaceTap|=Action;
         if(!Held(EKeys::LeftMouseButton)) MouseCaptured=false;
         if(InterfaceTap || Status)
@@ -1260,8 +1266,9 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
                 if(PC->DeprojectMousePositionToWorld(Origin,Ray) && Ray.Z<-.01)
                     CurrentYaw=float((Origin+Ray*((R.Z+90.-Origin.Z)/Ray.Z)-R.At()).Rotation().Yaw);
             }
-            if(!Practice && !FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch")))
+            if(!UsesTouch())
             {
+                ReloadTap|=Pressed(EKeys::R) && FrontierWeaponClock::CanReload(Loadout(P,Self,R.Role).Capacity,R.Ammo,R.Reload);
                 FireTap|=!InterfaceTap && (Pressed(EKeys::LeftMouseButton) || Pressed(EKeys::SpaceBar));
                 D.Firing=!InterfaceTap && (FireTap || Held(EKeys::SpaceBar) || (Held(EKeys::LeftMouseButton) && !MouseCaptured));
             }
@@ -1278,18 +1285,19 @@ void FFrontierLink::Controls(AFrontierPilot& P,APlayerController* PC,float Dt)
     if(SkillTap && View.Started && R.HP>0 && !D.Menu) { ++CastSerial; LastCast=Now; }
     SkillTap=false;
     FireTap=false;
-    D.Route.Actions=uint8(int32(DodgeTap)+2*int32(KitTap)+4*int32(JumpTap));
-    DodgeTap=KitTap=JumpTap=false;
+    D.Route.Actions=uint8(int32(DodgeTap)+2*int32(KitTap)+4*int32(JumpTap)+8*int32(ReloadTap));
+    DodgeTap=KitTap=JumpTap=ReloadTap=false;
     D.Cast=CastSerial;
     D.Sequence=++Serial;
-    if(Expedition)
+    if(Expedition || ActionFirst[3] || (D.Route.Actions&8))
     {
-        // Retry only across a short loss burst, never across death, transit or pause.
-        for(int32 I=0;I<3;++I)
+        // Reload is shared with PvP. Retry only until acknowledged or a short loss burst ends.
+        for(int32 I=Expedition?0:3;I<4;++I)
         {
             const uint8 Bit=uint8(1u<<I);
-            if(D.Menu || Status || !R.Lives || R.HP<=0 || View.Route.Phase>=Extraction ||
-               (View.Route.Phase==Transit && (View.Route.TransitMask&(1u<<Self))))
+            if(D.Menu || Status || !View.Started || !R.Lives || R.HP<=0 ||
+               (Expedition && (View.Route.Phase==Landing || View.Route.Phase>=Extraction ||
+               (View.Route.Phase==Transit && (View.Route.TransitMask&(1u<<Self))))))
             { ActionFirst[I]=0; D.Route.Actions&=uint8(~Bit); continue; }
             if(ActionFirst[I] && (View.Ack>=ActionFirst[I] || Now>ActionUntil[I])) ActionFirst[I]=0;
             if((D.Route.Actions&Bit) && !ActionFirst[I])
@@ -1577,7 +1585,7 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
     };
     const auto& V=L.View;
     const auto& R=V.Rows[FMath::Max(0,L.Self)];
-    Label(522,45,190,L.Practice?(L.Collected?TEXT("MENU"):L.Status?(EN?TEXT("RESUME"):TEXT("WRÓĆ")):(EN?TEXT("PAUSE"):TEXT("PAUZA"))):L.Status && !L.Collected?(EN?TEXT("RESUME"):TEXT("WRÓĆ")):
+    Label(522,45,190,L.UsesTouch()?(L.Collected?TEXT("MENU"):L.Status?(EN?TEXT("RESUME"):TEXT("WRÓĆ")):(EN?TEXT("PAUSE"):TEXT("PAUZA"))):L.Status && !L.Collected?(EN?TEXT("RESUME"):TEXT("WRÓĆ")):
         V.Started && !L.Collected?(EN?TEXT("PAUSE  /  ESC"):TEXT("PAUZA  /  ESC")):TEXT("MENU  /  ESC"),Paper);
     if(!L.Error.IsEmpty()) { Label(0,322,725,L.Error,Red); return true; }
     if(!V.Started)
@@ -1607,12 +1615,17 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
                 V.Winner==R.Team?(EN?TEXT("VICTORY"):TEXT("ZWYCIĘSTWO")):(EN?TEXT("DEFEAT"):TEXT("PORAŻKA"));
             Label(0,289,620,FString::Printf(TEXT("%s   /   %s    %d – %d"),Result,FrontierArena::Title(V.Board.Mode,EN),
                 int32(V.Board.Score[R.Team]),int32(V.Board.Score[1-R.Team])),V.Winner==R.Team?Mint:Gold,21);
-            Label(0,349,620,!L.Practice?(EN?TEXT("Personal PvP chest   /   Keep your squad"):TEXT("Osobista skrzynia PvP   /   Zachowaj skład")):EN?TEXT("Training chest received   /   Same squad, new arena"):TEXT("Odebrano skrzynię treningową   /   Ten sam skład, nowa arena"),Paper);
+            const FString Title=Prize ? FrontierPersonalLoot::PvPChest(Prize->PvPVariant,EN) : TEXT("PvP");
+            Label(0,349,700,Title+(L.Practice?(EN?TEXT("   /   AI · Unranked"):TEXT("   /   SI · Bez rankingu")):
+                (EN?TEXT("   /   Keep your squad"):TEXT("   /   Zachowaj skład"))),Paper);
+            if (P.Career->LastRecycled()>0)
+                Label(0,388,700,FString::Printf(TEXT("%s %d   ·   %s +%d"),EN?TEXT("Recycled"):TEXT("Rozłożono"),
+                    P.Career->LastRecycled(),EN?TEXT("Materials"):TEXT("Materiały"),2*P.Career->LastRecycled()),Mint,15);
             Label(-200,447,220,TEXT("MENU"),Paper);
             Label(116,447,388,L.RetryAt?(EN?TEXT("SEARCHING..."):TEXT("SZUKAM MECZU...")):EN?TEXT("CONTINUE"):TEXT("KONTYNUUJ"),Mint,21);
             return true;
         }
-        const auto* MenuTitle=FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))?
+        const auto* MenuTitle=L.UsesTouch()?
             (EN?TEXT("RETURN TO MENU"):TEXT("POWRÓT DO MENU")):
             (EN?TEXT("ENTER    /    RETURN TO MENU"):TEXT("ENTER    /    POWRÓT DO MENU"));
         if(V.Winner==R.Team || L.PvP())
@@ -1645,30 +1658,57 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
             FString::Printf(TEXT("%s    /    PILOT %02d"),EN?TEXT("SPECTATING"):TEXT("OBSERWUJESZ"),L.Watched+1),Mint,20);
         Label(-274,45,86,TEXT("<  Q"),Paper);
         Label(274,45,86,TEXT("E  >"),Paper);
-        Label(0,676,930,L.Practice?(EN?TEXT("Training   /   Stay until the result to collect your chest."):TEXT("Trening   /   Zostań do zakończenia, aby odebrać skrzynię.")):L.PvP()?(EN?TEXT("You can leave now. Your reward arrives after the match."):
+        Label(0,676,930,L.Practice?(EN?TEXT("PvP · AI   /   Stay for the PvP chest. No ranking."):TEXT("PvP · SI   /   Zostań do końca po skrzynię PvP. Bez rankingu.")):L.PvP()?(EN?TEXT("You can leave now. Your reward arrives after the match."):
             TEXT("Możesz już wyjść. Nagrodę otrzymasz po zakończeniu meczu.")):
             EN?TEXT("You can leave now. A win will deliver your reward after the match."):
             TEXT("Możesz już wyjść. Jeśli drużyna wygra, odbierzesz nagrodę po meczu."),Mint);
     }
+    else if(!R.HP && !L.Status) Label(0,338,360,EN?TEXT("RESPAWNING"):TEXT("ODRODZENIE"),Gold);
+    const auto Caption=[&](float X,float Y,float Width,const FString& Line,FLinearColor Hue,float Size=12)
+    {
+        FrontierDeck::DrawCaption(Canvas,Line,FVector2D(X*S,Y*S),Width*S,Size*S,Hue,0.f);
+    };
+    const auto& Kit=L.Loadout(P,L.Self,R.Role);
+    const float Fraction=FMath::Clamp(R.HP/FMath::Max(1.f,Kit.HP),0.f,1.f);
+    HUD.DrawRect(Ink,16*S,16*S,198*S,68*S);
+    Caption(26,30,178,FString::Printf(TEXT("%s / %s"),*(EN?Kit.NameEN:Kit.Name),*Kit.Weapon),Paper);
+    Caption(26,55,178,FString::Printf(TEXT("HP %d / %d   ·   %s %d"),FMath::CeilToInt(R.HP),
+        FMath::CeilToInt(Kit.HP),EN?TEXT("Lives"):TEXT("Życia"),R.Lives),Mint);
+    HUD.DrawRect(FLinearColor(.07f,.13f,.19f),26*S,68*S,178*S,7*S);
+    HUD.DrawRect(Fraction<=.25f?Red:Mint,26*S,68*S,178*S*Fraction,7*S);
+    FrontierTouch::DrawMagazine(HUD,Canvas,S,EN,!L.Status && R.Lives && R.HP>0,R.Ammo,Kit.Capacity,R.Reload,Kit.Reload);
+    HUD.DrawRect(Ink,16*S,88*S,312*S,60*S);
+    HUD.DrawRect(Mint,16*S,88*S,3*S,60*S);
+    if(L.Arena)
+    {
+        const auto& B=V.Board;
+        Caption(26,104,292,FString::Printf(TEXT("%s    %d – %d    /    %d:%02d"),FrontierArena::Title(B.Mode,EN),
+            int32(B.Score[R.Team]),int32(B.Score[1-R.Team]),B.Time/60,B.Time%60),Mint,14);
+    }
     else
     {
-        if(L.Arena)
+        Caption(26,104,292,L.PvP()?FString::Printf(TEXT("PVP   %d v %d    /    %c"),V.Count/2,V.Count/2,R.Team?'B':'A'):
+            V.FinalBoss?TEXT("BOSS"):FString::Printf(TEXT("%s %d / 3"),EN?TEXT("CO-OP   /   WAVE"):TEXT("KOOPERACJA   /   FALA"),V.Stage),Mint,14);
+        if(L.PvP()) Caption(26,132,292,EN?TEXT("Eliminate the opposing team"):TEXT("Pokonaj przeciwną drużynę"),Paper);
+        else if(!L.Expedition || (V.Route.Phase!=Uplink && V.Route.Phase!=Transit))
         {
-            const auto& B=V.Board;
-            Label(0,45,550,FString::Printf(TEXT("%s    %d – %d    /    %d:%02d"),FrontierArena::Title(B.Mode,EN),
-                  int32(B.Score[R.Team]),int32(B.Score[1-R.Team]),B.Time/60,B.Time%60),Mint,20);
+            int32 CountLeft=0;
+            for(int32 I=0;I<Targets;++I) CountLeft+=V.Rows[Max+I].HP>0;
+            Caption(26,132,292,FString::Printf(TEXT("%s  %d"),EN?TEXT("Enemies left"):TEXT("Pozostało przeciwników"),CountLeft),Paper);
         }
-        else Label(0,45,490,L.PvP()?FString::Printf(TEXT("PVP   %d v %d    /    %c"),V.Count/2,V.Count/2,R.Team?'B':'A'):
-            V.FinalBoss?TEXT("BOSS"):FString::Printf(TEXT("%s %d / 3"),EN?TEXT("CO-OP   /   WAVE"):TEXT("KOOPERACJA   /   FALA"),V.Stage),Mint,20);
-        if(!R.HP && !L.Status) Label(0,338,360,EN?TEXT("RESPAWNING"):TEXT("ODRODZENIE"),Gold);
     }
     int32 Slot=0;
     for(int32 I=0;I<V.Joined;++I)
     {
         const auto& Other=V.Rows[I];
-        if(Other.Team==R.Team)
-            Label(-488,45+55*Slot++,250,FString::Printf(TEXT("%s %02d    HP %d    × %d"),L.Self==I?(EN?TEXT("YOU"):TEXT("TY")):TEXT("P"),I+1,
-                FMath::CeilToInt(Other.HP),Other.Lives),I==L.Watched?Gold:Other.HP>0?Mint:Paper);
+        if(I==L.Self || Other.Team!=R.Team) continue;
+        const float X=16+158*(Slot%2),Y=152+28*(Slot/2);
+        ++Slot;
+        const auto Color=I==L.Watched?Gold:Other.HP>0?Mint:Paper;
+        HUD.DrawRect(Ink,X*S,Y*S,154*S,25*S);
+        Caption(X+6,Y+10,142,FString::Printf(TEXT("P%02d    HP %d    × %d"),I+1,FMath::CeilToInt(Other.HP),Other.Lives),Color,11);
+        const float Life=FMath::Clamp(Other.HP/FMath::Max(1.f,L.Loadout(P,I,Other.Role).HP),0.f,1.f);
+        HUD.DrawRect(Color,(X+6)*S,(Y+19)*S,142*S*Life,3*S);
     }
     auto* PC=Cast<APlayerController>(P.GetController());
     if(PC) for(int32 I=0;I<Max+Targets;++I)
@@ -1676,7 +1716,7 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
         if(I>=V.Joined && (L.PvP() || I<Max)) continue;
         const auto& Row=V.Rows[I];
         FVector2D At;
-        if(Row.HP<=0 || !Row.Online || !HUD.ProjectScene(Row.At()+FVector(0,0,228),At) || At.Y<80*S) continue;
+        if(Row.HP<=0 || !Row.Online || !HUD.ProjectScene(Row.At()+FVector(0,0,228),At) || At.Y<80*S || (At.X<352*S && At.Y<228*S)) continue;
         const bool Friendly=Row.Team==R.Team;
         if(!Friendly && I<Max && Row.Role==0 && Row.PowerLeft>0) continue;
         HUD.DrawRect(Friendly?Mint:Red,At.X-15*S,At.Y,30*S,3*S);
@@ -1688,13 +1728,13 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
     if(L.Expedition && !L.Status && L.Self>=0 && R.HP>0 && (V.Route.Phase==Uplink || V.Route.Phase==Transit))
     {
         const bool Moved=(V.Route.TransitMask&(1u<<L.Self))!=0;
-        if(Moved) Label(0,105,465,EN?TEXT("WAITING FOR THE SQUAD"):TEXT("OCZEKIWANIE NA DRUŻYNĘ"),Mint);
+        if(Moved) Caption(26,132,292,EN?TEXT("WAITING FOR THE SQUAD"):TEXT("OCZEKIWANIE NA DRUŻYNĘ"),Mint);
         else
         {
             HUD.Arc(V.Route.Goal()+FVector(0,0,9),155.,0.,2.*PI,Mint);
             const auto Delta=V.Route.Goal()-R.At();
             const auto* Target=V.Route.Phase==Transit?(EN?TEXT("LIFT"):TEXT("WINDA")):TEXT("TERMINAL");
-            Label(0,105,465,FString::Printf(TEXT("%s   %.1f m   /   %d%%"),Target,Delta.Size()*.01,int32(100*V.Route.Progress)),Gold);
+            Caption(26,132,292,FString::Printf(TEXT("%s   %.1f m   /   %d%%"),Target,Delta.Size()*.01,int32(100*V.Route.Progress)),Gold);
             const auto Dir=Delta.GetSafeNormal2D();
             HUD.GroundLine(R.At()+FVector(0,0,20),R.At()+FVector(0,0,20)+Dir*FMath::Min(500.,Delta.Size2D()),Gold,3.f);
         }
@@ -1710,7 +1750,7 @@ bool FFrontierLink::Draw(AFrontierHUD& HUD,AFrontierPilot& P)
         Label(0,303,480,FString::Printf(TEXT("%s %02d   /   %s %d   /   %s %d"),EN?TEXT("Sector"):TEXT("Sektor"),
             L.Arena?int32(V.Board.Id):V.Map,EN?TEXT("Team alive"):TEXT("Żywi w drużynie"),Living,EN?TEXT("Lives"):TEXT("Życia"),R.Lives),Paper);
         Label(0,357,360,EN?TEXT("RESUME  /  ESC"):TEXT("WRÓĆ  /  ESC"),Mint,19);
-        Label(0,428,360,L.Practice?(L.ConfirmingExit?(EN?TEXT("FORFEIT TRAINING"):TEXT("POTWIERDŹ REZYGNACJĘ")):(EN?TEXT("QUIT TRAINING"):TEXT("ZAKOŃCZ TRENING"))):L.ConfirmingExit && R.Lives?(EN?TEXT("CONFIRM  /  NO REWARD, 3 MIN"):TEXT("POTWIERDŹ  /  BEZ NAGRODY, 3 MIN")):
+        Label(0,428,360,L.Practice?(L.ConfirmingExit?(EN?TEXT("FORFEIT TRAINING"):TEXT("POTWIERDŹ REZYGNACJĘ")):(EN?TEXT("QUIT AI MATCH"):TEXT("WYJDŹ Z MECZU SI"))):L.ConfirmingExit && R.Lives?(EN?TEXT("CONFIRM  /  NO REWARD, 3 MIN"):TEXT("POTWIERDŹ  /  BEZ NAGRODY, 3 MIN")):
             EN?TEXT("LEAVE  /  ENTER"):TEXT("WYJDŹ  /  ENTER"),Red,17);
     }
     return true;

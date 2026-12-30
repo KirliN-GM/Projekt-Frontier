@@ -30,6 +30,19 @@ namespace FrontierWeaponClock
             Delay>=0.f && Delay<=60.f && Loading>=0.f && Loading<=60.f;
     }
 
+    // Empty magazines already enter the automatic reload on the last shot.
+    constexpr bool CanReload(int Capacity,int Ammo,float Loading)
+    {
+        return Capacity>0 && Capacity<=1024 && Ammo>0 && Ammo<Capacity && Loading==0.f;
+    }
+
+    inline bool StartReload(int Capacity,int Ammo,float Duration,float& Loading)
+    {
+        if (!CanReload(Capacity,Ammo,Loading) || !(Duration>=.05f && Duration<=60.f)) return false;
+        Loading=Duration;
+        return true;
+    }
+
     bool Valid(int Role, const FFrontierClass& Kit);
     bool Matches(const FFrontierClass& Kit, const FFrontierClass& Approved);
 

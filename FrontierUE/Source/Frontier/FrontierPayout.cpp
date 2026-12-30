@@ -1,6 +1,7 @@
 #include "FrontierGame.h"
 #include "Engine/World.h"
 #include "FrontierCareer.h"
+#include "FrontierRecycle.h"
 #include "FrontierDeferred.h"
 #include "FrontierFirstAid.h"
 #include "FrontierEncounterRules.h"
@@ -150,11 +151,15 @@ void AFrontierPilot::SettleMission(int32 Kills,bool bSide)
                 SumLarge=Reward->Large;
                 SumCredits=Reward->Credits;
                 SumPremium=Reward->Premium;
-                SumMats=0;
+                Shared->Debrief.Recycled=Career->LastRecycled();
+                Shared->Debrief.SalvageUnits=Shared->Debrief.Recycled*FrontierRecycle::Units;
+                SumMats=Shared->Debrief.SalvageUnits;
                 for (int32 Amount:Reward->Materials) SumMats+=Amount;
             }
             OutcomeFirst=Count;
             Shared->Debrief.Snapshot(Career->GetItems(),Count);
+            // The one-time level issue is separate from the repeatable chest.
+            if (!Career->EnsureFieldKit()) bCareerWriteError=true;
         }
         else if (Claim==EClaim::Failed) bCareerWriteError=true;
     }

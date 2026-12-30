@@ -1,24 +1,24 @@
 # Project Frontier · plan kooperacji
 
-Aktualizacja z 30.12.2026. Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
+Aktualizacja z 30.12.2026. [Wyniki 0.1.15](QA-0115.md) i [szczegóły B7](B7-0115.md). Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. Dokładne [kryteria odbioru](Przed-multiplayerem.md) pozostają osobno.
 
 ## A · Reguły i architektura
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 1 | Zasady kooperacji PvE | 91% | W UE sprawdzono 2 i 3 osoby, gotowość, punkty odrodzenia, osobiste wyniki, karę za wyjście i utrzymanie prywatnego składu po 4 → 4 → 17 → menu. Pozostają próby z ludźmi oraz sprawdzenie balansu trzech żyć. |
+| 1 | Zasady kooperacji PvE | 91% | W 0.1.15 potwierdzono ponownie trzy misje, dziewięć skrzyń i zachowanie drużyny po awansie. W UE sprawdzono 2 i 3 osoby, gotowość, punkty odrodzenia, osobiste wyniki, karę za wyjście i utrzymanie prywatnego składu po 4 → 4 → 17 → menu. Pozostają próby z ludźmi oraz sprawdzenie balansu trzech żyć. |
 | 2 | Przebudowa architektury rozgrywki | 96% | Dane i logika kampanii obejmują 20 tras. Zachowano próby bez prezentacji i lokalnego kontrolera. Pozostaje rozdzielenie efektów od obiektów reguł. |
 | 3 | Jeden wspólny świat misji | 96% | Wspólny GameState, jeden MVP i zgodne rozliczenia w C12. Sprawdzić ciągłość świata przy utracie prowadzącego podczas samej walki. |
 | 4 | Identyfikacja wszystkich obiektów | 97% | 30 aren z oddzielną numeracją i stałymi identyfikatorami czterech beczek. Na 20 mapach dodano 494 deterministyczne grupy zniszczeń i zweryfikowano 738 brył kolizji. Następna próba obejmie te same pozycje w działającej misji sieciowej. |
-| 5 | Walka pod kontrolą serwera | 96% | Weryfikacja pilota, umiejętności, ruchu i apteczek. C12 sprawdza przerwy i powtórzenia poleceń. Pozostają dłuższe pojedynki przy pełnych parametrach. |
-| 6 | Zapisy kariery i ekwipunku | 97% | Sprawdzono start na nowym profilu, 180 wzorców nagród i zapobieganie podwójnym rozliczeniom. Format v8 przechowuje termin budowy, migrację i rozliczenia. Sprawdzono awarie i kolejne użycia apteczki. Pozostaje przypisanie kariery do trwałego konta usługi. |
+| 5 | Walka pod kontrolą serwera | 96% | Serwer sprawdza stan magazynka i sam ustawia czas przeładowania. Potwierdzono działanie w meczach z SI. Weryfikacja pilota, umiejętności, ruchu i apteczek. C12 sprawdza przerwy i powtórzenia poleceń. Pozostają dłuższe pojedynki przy pełnych parametrach. |
+| 6 | Zapisy kariery i ekwipunku | 97% | W UE sprawdzono zaległy przydział, 66 kombinacji klas i poziomów, 256 ustawień rozkładu, 180 wzorców łupów i 360 rozliczeń. Osobne zapisy przy awansie nie dublują skrzyń. Format v8 przechowuje termin budowy, migrację i rozliczenia. Sprawdzono awarie i kolejne użycia apteczki. Pozostaje przypisanie kariery do trwałego konta usługi. |
 
 ## B · Balans i urządzenia
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 7 | Kompleksowy balans sześciu klas | 95% | Wcześniejsze 90 tras i 18 prób gorszego celowania. Teraz 30 pełnych prób solo na 17–21 z ekwipunkiem i leczeniem. Powtórzyć walkę Medyka z bossem 19 z innymi zestawami. |
-| 8 | Optymalizacja mobilna | 100/100 w UE dla 0.1.13 | Brak nowej oceny B8 dla 30 aren. Zmierzyć pierwsze wejście i starcia 5v5. [Pomiary 0.1.13](QA-0113.md) obejmują 60/60 widoków, 3/3 stany bazy i 15/15 scen. Pierwsze otwarcie Ares nadal wymaga pracy. Pomiar baterii, temperatury i klatek na telefonach poza oceną UE. |
+| 7 | Kompleksowy balans sześciu klas | 95% | W 0.1.15 wykonano 17 280 symulacji i 9 tras na mapach 10, 15, 19. W dwóch podstawowych częściach szturmowiec zginął 7, 14 i 15 razy, w zielonym komplecie z rzadką bronią 1, 2 i 3 razy. Powtórzyć pełne trasy jako Medyk i sprawdzić różnice 14–15 oraz 17–18. |
+| 8 | Optymalizacja mobilna | 100/100 w UE dla 0.1.13 | Podgląd dotyku i HUD w 0.1.15 nie mierzy płynności. Brak nowej oceny B8 dla 30 aren. Zmierzyć pierwsze wejście i starcia 5v5. [Pomiary 0.1.13](QA-0113.md) obejmują 60/60 widoków, 3/3 stany bazy i 15/15 scen. Pierwsze otwarcie Ares nadal wymaga pracy. Pomiar baterii, temperatury i klatek na telefonach poza oceną UE. |
 
 ## C · Multiplayer
 

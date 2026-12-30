@@ -13,7 +13,7 @@ $editor = Join-Path $UnrealRoot 'Engine\Binaries\Win64\UnrealEditor.exe'
 if (!(Test-Path -LiteralPath "$root\Binaries\Win64\UnrealEditor-Frontier.dll")) { throw 'Compile FrontierEditor first.' }
 [void][System.IO.Directory]::CreateDirectory("$root\Saved")
 $flags = @(
-    ('"' + $root + '\Frontier.uproject"'), ("/Game/Maps/" + $Map + "?Launch"), '-game', '-FrontierStickTest',
+    ('"' + $root + '\Frontier.uproject"'), ("/Game/Maps/" + $Map + "?Launch"), '-game', '-FrontierStickTest','-FrontierMenuTest',
     '-benchmark', '-fps=30', '-seconds=12', '-RenderOffscreen', '-windowed', "-ResX=$Width", "-ResY=$Height",
     '-dx11','-noraytracing','-NoLoadingScreen','-NoPython','-NoLiveCoding','-NoSound','-NoP4','-unattended',
     '-nosplash','-nopause','-NoCrashDialog','-NoZenAutoLaunch','-DDC-ForceMemoryCache','-NoAssetRegistryCache',

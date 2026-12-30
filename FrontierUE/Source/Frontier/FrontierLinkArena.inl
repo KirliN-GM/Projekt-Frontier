@@ -102,7 +102,7 @@ void FFrontierLink::MarkArena(AFrontierHUD& HUD,AFrontierPilot& P)
     {
         FVector2D At;
         if(!HUD.ProjectScene(Point+FVector(0,0,125),At)) return;
-        if(At.Y<132*S || At.Y>655*S || FMath::Abs(At.X-C)>572*S) return;
+        if((At.X<392*S && At.Y<224*S) || At.Y<132*S || At.Y>655*S || FMath::Abs(At.X-C)>572*S) return;
         if(At.Y>176*S) HUD.Arc(Point+FVector(0,0,9),Radius,0.,2.*PI,Hue);
         HUD.DrawRect(Ink,At.X-61*S,At.Y-15*S,122*S,30*S);
         FrontierDeck::DrawCaption(Canvas,Name,At,116*S,16*S,Hue,.5f);
@@ -135,9 +135,7 @@ void FFrontierLink::MarkArena(AFrontierHUD& HUD,AFrontierPilot& P)
                 B.Owner[J]==R.Team?(EN?TEXT("OUR"):TEXT("NASZ")):(EN?TEXT("FOE"):TEXT("WRÓG")));
         }
     }
-    const float Row=IsDuel()?139.f:92.f;
-    HUD.DrawRect(Ink,C-244*S,(Row-15)*S,488*S,30*S);
-    FrontierDeck::DrawCaption(Canvas,Hint,FVector2D(C,Row*S),478*S,15*S,Paper,.5f);
+    FrontierDeck::DrawCaption(Canvas,Hint,FVector2D(26*S,132*S),292*S,12*S,Paper,0.f);
     // Tactical inset uses the same axes as the fixed top camera. Hide cloaked enemies.
     const float X=C+344*S,Y=124*S;
     const auto Dot=[&](FVector Point,float Size,FLinearColor Hue)

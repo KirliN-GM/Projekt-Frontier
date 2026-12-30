@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierWeaponClock.h"
 #include "FrontierCareer.h"
 #include "FrontierFlight.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -150,10 +151,12 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& OrderI
     AidFeedback=FMath::Max(0.f,AidFeedback-Seconds);
     if (Input.Slot!=INDEX_NONE) UseFirstAid(Input.Slot);
     if (!Input.Dodge && !Input.Power && Input.Switch) SwitchWeapon();
-    if (Input.Reload && !Input.Switch && !Input.Dodge && !IsRushing() &&
-        !PilotGear->PilotMotion.Dodging() && IsWeaponReady() && PilotGear->Reload<=0 &&
-        PilotGear->Ammo<Campaign.Classes[RoleIndex].Capacity)
-        PilotGear->Reload=Campaign.Classes[RoleIndex].Reload;
+    // Dodge and rush block firing but the magazine timer runs through both.
+    if (Input.Reload && !Input.Switch && IsWeaponReady())
+    {
+        const auto& Weapon=Campaign.Classes[RoleIndex];
+        FrontierWeaponClock::StartReload(Weapon.Capacity,PilotGear->Ammo,Weapon.Reload,PilotGear->Reload);
+    }
     if (Input.DirectAim && !PilotGear->PilotMotion.Dodging())
     {
         SetActorRotation(FRotator(0,Input.Yaw,0));

@@ -3,9 +3,8 @@
 void UFrontierCareer::PrepareCampaign()
 {
     if (OriginalAccess!=0) return;
-    // v1-v6 let every existing pilot select any of the twenty missions.
-    // Preserve that entitlement without pretending they finished the campaign.
-    OriginalAccess=Revision>0?FrontierMissions::Last:1;
+    // Recover evidence of old clears, never a blanket permission to skip levels.
+    OriginalAccess=1;
     if (Revision<=0) return;
     for (int32 I=1;I<=FrontierMissions::Count;++I)
     {
@@ -24,8 +23,10 @@ const FFrontierSoloStats* UFrontierCareer::SoloStats(int32 Map) const
 
 int32 UFrontierCareer::LastUnlockedMap() const
 {
-    int32 Map=OriginalAccess>0?OriginalAccess:1;
-    while (Map!=FrontierMissions::Last && CampaignStats.Contains(Map))
+    // Imported and pre-v7 saves can have legitimate, non-contiguous history.
+    // Preserve those records, but a gap blocks every subsequent launch.
+    int32 Map=1;
+    while (Map!=FrontierMissions::Last && CampaignStats.Contains(Map) && MapReward(Map,true))
         Map=FrontierMissions::Next(Map);
     return Map;
 }
@@ -43,7 +44,7 @@ bool UFrontierCareer::ValidCampaign() const
     for (const auto& Pair:CampaignStats)
     {
         const auto& Run=Pair.Value;
-        if (!SoloUnlocked(Pair.Key) || !MapReward(Pair.Key,true) || Run.Completions<1 || Run.Kills<0 ||
+        if (!FrontierMissions::Playable(Pair.Key) || !MapReward(Pair.Key,true) || Run.Completions<1 || Run.Kills<0 ||
             Run.Damage<0 || Run.Respawns<0 || !FMath::IsFinite(Run.Seconds) || !FMath::IsFinite(Run.BestSeconds) ||
             Run.Seconds<0 || Run.BestSeconds<0 || Run.BestSeconds>Run.Seconds) return false;
         if (Run.Seconds==0.f)
@@ -63,16 +64,23 @@ bool UFrontierCareer::ValidCampaign() const
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
-bool UFrontierCareer::LoadLegacyCampaignFixtureForTests()
+bool UFrontierCareer::CompletePriorForTests(int32 Target)
 {
-    // Only the isolated in-memory test slots may emulate a pre-v7 pilot.
-    if (!IsTransientCareer() || !CampaignStats.IsEmpty() || !SurvivalReceipts.IsEmpty()) return false;
-    const int64 OldRevision=Revision;
-    Revision=FMath::Max<int64>(Revision,1);
-    OriginalAccess=0;
-    PrepareCampaign();
-    Revision=OldRevision;
-    return ValidCampaign() && LastUnlockedMap()==FrontierMissions::Last;
+    if (!IsTransientCareer() || !FrontierMissions::Playable(Target)) return false;
+    const FFrontierSoloRun Sample{1,0,100.,120.};
+    for (int32 N=1;N<FrontierMissions::Ordinal(Target);++N)
+    {
+        const int32 Map=FrontierMissions::Id(N);
+        if (SoloStats(Map)) continue;
+        FrontierPersonalLoot::FExtraction Win;
+        Win.Map=Map;
+        Win.Match=FGuid::NewGuid().ToString();
+        Win.Players=1;
+        Win.Role=0;
+        Win.bEligible=true;
+        if (Settle(OwnerId(),Win,{},true,&Sample)!=FrontierPersonalLoot::EClaim::Granted) return false;
+    }
+    return ValidCampaign() && SoloUnlocked(Target);
 }
 #endif
 
@@ -268,12 +276,33 @@ bool FFrontierCampaignProgressTest::RunTest(const FString&)
     Save->CampaignStats.FindChecked(1).BestSeconds=999.f;
     if (!TestFalse(TEXT("Reject a best time slower than the latest run"),Save->Valid())) return false;
     auto* Old=C::NewSimulatedProfile();
-    if (!TestTrue(TEXT("Legacy pilots without saved chest history keep old map availability"),
+    if (!TestTrue(TEXT("Legacy profile without receipts"),
         Old->RecordObjective(0))) return false;
     Old->OriginalAccess=0;
     Old=Reload(Old);
     if (!TestTrue(TEXT("Legacy migration does not need an explicit version tag"),
-        Old && Old->SoloUnlocked(21) && !Old->SoloStats(21) && !Old->SoloUnlocked(16))) return false;
+        Old && !Old->SoloUnlocked(21) && !Old->SoloStats(21) && !Old->SoloUnlocked(16))) return false;
+    // Simulate the former unrestricted entitlement with a real completion on 19
+    // but no earlier wins. The player keeps the reward without unlocking 19 or 20.
+    auto* Gap=C::NewSimulatedProfile();
+    if (!Gap->CompletePriorForTests(20)) return false;
+    Gap->OriginalAccess=FrontierMissions::Last;
+    for (int32 M=1;M<19;++M)
+    {
+        Gap->CampaignStats.Remove(M);
+        Gap->FirstRewards.Remove(C::RewardSlot(M,C::ERewardMode::Solo));
+    }
+    Gap=Reload(Gap);
+    if (!TestTrue(TEXT("Sparse historical wins survive reload but do not bypass the chain"),
+        Gap && Gap->SoloStats(19) && Gap->LastUnlockedMap()==1 &&
+        !Gap->SoloUnlocked(19) && !Gap->SoloUnlocked(20))) return false;
+    Win.Map=19;
+    Win.Match=FGuid::NewGuid().ToString();
+    if (!TestTrue(TEXT("Reject a stale launch and recover historical wins once gaps close"),
+        Gap->Settle(Gap->OwnerId(),Win,{},true,&Quick)==EClaim::Failed &&
+        Gap->CompletePriorForTests(17) && Gap->LastUnlockedMap()==17 &&
+        Gap->CompletePriorForTests(19) && Gap->LastUnlockedMap()==20 &&
+        Gap->SoloStats(19)->Completions==1 && !Gap->SoloUnlocked(21))) return false;
     AddInfo(TEXT("FRONTIER_SOLO_PROGRESS PASS maps=20 measured=40 reloads=20 legacy=1 rollback=1"));
     return true;
 }

@@ -38,6 +38,9 @@ struct FRONTIER_API FFrontierItem
     UPROPERTY(SaveGame) int32 Livery = 0;
     // Rebuilt from the shipped catalog when a save is loaded.
     int32 RequiredLevel = 1;
+    // Issued copies live on the pilot's rack, independently of warehouse space.
+    bool IsIssued() const { return InstanceId.StartsWith(TEXT("issue15-"),ESearchCase::CaseSensitive); }
+    bool OnRack() const { return IsIssued() || InstanceId.StartsWith(TEXT("starter-"),ESearchCase::CaseSensitive); }
     bool IsEquipped(int32 Role) const { return Role >= 0 && Role < FrontierStash::RoleCount && (RoleMask & (1 << Role)) != 0; }
     bool IsSecondary(int32 Role) const { return Role>=0 && Role<FrontierStash::RoleCount && (SideMask & (1<<Role))!=0; }
     FString Label(bool bEnglish) const;
@@ -175,7 +178,7 @@ public:
     static FFrontierSurvivalReward SurvivalReward(int32 Stage);
     FrontierPersonalLoot::EClaim SettleSurvival(const FGuid& Run,int32 Role,int32 Stage);
 #if WITH_DEV_AUTOMATION_TESTS
-    bool LoadLegacyCampaignFixtureForTests();
+    bool CompletePriorForTests(int32 Target=FrontierMissions::Last);
 #endif
     FrontierPersonalLoot::EClaim SettlePvPMap(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,
         bool bEligible,int32 Map,int32 TeamSize);
@@ -188,8 +191,14 @@ public:
     int32 GetPremium() const { return Premium; }
     const TArray<int32>& GetMaterials() const { return Materials; }
     int32 StorageUsed() const;
+    bool EnsureFieldKit();
+    int32 FieldUpgrades(int32 Role,TArray<int32>* Picks=nullptr) const;
+    bool EquipFieldKit(int32 Role);
     int32 OnShelf(int32 Grade) const { return Shelves.IsValidIndex(Grade)?Shelves[Grade]:0; }
     bool ExchangeCargo(int32 Incoming,int32 Outgoing,int64 Expected);
+    int32 AutoRecycleRules() const;
+    bool ConfigureAutoRecycle(int32 Rules,int64 ExpectedRevision);
+    int32 LastRecycled() const { return RecycledAtGrant; }
     int32 GetFragments() const { return Fragments; }
     const TArray<FFrontierItem>& GetItems() const { return Items; }
     static const TArray<FFrontierItem>& Library(int32 Grade);
@@ -260,6 +269,7 @@ private:
     friend class FFrontierLootTest;
     friend class FFrontierLedgerTest;
     friend class FFrontierB7Test;
+    friend class FFrontierCampaignPressureTest;
 #if WITH_DEV_AUTOMATION_TESTS
     friend struct FFrontierLink;
     bool EquipTrial(int32 Role,int32 Tier);
@@ -290,11 +300,11 @@ private:
         if (Key>=TrainingSlotBase) Key-=TrainingSlotBase;
         return Key>=DuelSlotBase ? Key-DuelSlotBase : Key/4;
     }
-    static constexpr int32 ArenaPowerMap(int32 Map,bool Training)
+    static constexpr int32 ArenaPowerMap(int32 Map)
     {
         // Arena IDs have no campaign gaps. Preserve the legacy power curve
-        // and cap it at the last authored tier. Bots grant base power only.
-        return Training ? 1 : FrontierMissions::FromSave(Map>FrontierMissions::Last?FrontierMissions::Last:Map);
+        // and cap it at the last authored tier. Bot matches use the same tier.
+        return FrontierMissions::FromSave(Map>FrontierMissions::Last?FrontierMissions::Last:Map);
     }
     UPROPERTY(SaveGame) TMap<int32,FFrontierMapReward> FirstRewards;
     // Nonzero even for a brand new career. UE can omit default-valued fields,
@@ -305,10 +315,13 @@ private:
     void PrepareCampaign();
     bool ValidCampaign() const;
     friend class FFrontierCampaignProgressTest;
+    friend class FFrontierFieldKitTest;
+    int32 RackCapacity() const;
     friend class FFrontierSurvivalLootTest;
     bool ValidRewards() const;
     bool ValidLedger() const;
     friend class FFrontierForgeTest;
+    friend class FFrontierRecycleTest;
     friend class FFrontierBuildTest;
     bool CommitBase(const FrontierBase::FState& State);
     bool PrepareBase();
@@ -343,6 +356,11 @@ private:
     UPROPERTY(SaveGame) TArray<int32> Materials;
     UPROPERTY(SaveGame) TArray<int32> Shelves;
     UPROPERTY(SaveGame) bool bArmorNext=false;
+    UPROPERTY(SaveGame) int32 RecyclePolicy=0;
+    // Display only. The same career transaction saves gear, materials and
+    // receipt. No discard queue may run again on load.
+    int32 RecycledAtGrant=0;
+    bool CanAutoRecycle(const FFrontierItem& Pick) const;
     UPROPERTY(SaveGame) TArray<FFrontierItem> Items;
     UPROPERTY(SaveGame) TArray<FFrontierBuild> Builds;
     // Keep the source snapshot intact for future import migrations.
@@ -358,6 +376,8 @@ private:
         int32 RewardKey=INDEX_NONE,const FFrontierMapReward* StageReward=nullptr,int32 Stage=0);
     // Only reindex worn slots after a transaction. The training range can compare
     // thousands of copies, but at most one item per slot affects the result.
+    mutable int64 IssueRevision = -1;
+    mutable int32 IssueRole = INDEX_NONE, IssueCount = 0;
     mutable int64 IndexedRevision = -1;
     mutable TArray<int32> Worn[ClassCount];
     mutable int32 Sidearms[ClassCount]={};

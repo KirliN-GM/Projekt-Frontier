@@ -1,5 +1,6 @@
 #include "FrontierCareer.h"
 #include "FrontierAffixes.h"
+#include "FrontierRecycle.h"
 #include "Misc/Crc.h"
 #include "FrontierCargo.h"
 #include "FrontierTraining.h"
@@ -261,6 +262,7 @@ FString FFrontierItem::BonusLabel(int32 Index,bool bEnglish) const
 
 FString FFrontierItem::ScaleLabel(bool bEnglish) const
 {
+    if (IsIssued()) return bEnglish ? TEXT("Class issue") : TEXT("Przydział klasy");
     if (!SourceMap) return {};
     const TCHAR* MapName=SourceStage ? (bEnglish ? TEXT("Survival · stage") : TEXT("Survival · etap")) :
         (bEnglish ? TEXT("Map") : TEXT("Mapa"));
@@ -419,7 +421,7 @@ bool UFrontierCareer::PrepareStash()
     if (Shelves.IsEmpty() && Materials.Num()==6)
     {
         Shelves.Init(0,6);
-        FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),[](int32){});
+        FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,RackCapacity(),[](int32){});
     }
     for (auto& Item : Items)
     {
@@ -458,7 +460,7 @@ bool UFrontierCareer::PrepareStash()
     if (bWarehouseOrder && WorkSite==INDEX_NONE)
     {
         if (!ValidStash()) return false;
-        FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),[](int32){});
+        FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,RackCapacity(),[](int32){});
     }
     return true;
 }
@@ -827,12 +829,13 @@ bool UFrontierCareer::ValidRewards() const
         const int32 Key=Training?Entry.Key-TrainingSlotBase:Entry.Key;
         const int32 Map=RewardMap(Entry.Key);
         const bool Arena=Key>=DuelSlotBase || Key%4>=int32(ERewardMode::PvP3);
-        const bool Exclusive=Arena && !Training;
         const auto& R=Entry.Value;
+        const bool LegacyTraining=Training && R.PvPVariant==INDEX_NONE;
+        const bool Exclusive=Arena && !LegacyTraining;
         if (Exclusive ? !FrontierPersonalLoot::IsPvPIndex(R.PvPVariant) : R.PvPVariant!=INDEX_NONE) return false;
         if (Arena)
         {
-            if (Map<1 || Map>FrontierPersonalLoot::ArenaCount || R.SourceMap!=ArenaPowerMap(Map,Training) ||
+            if (Map<1 || Map>FrontierPersonalLoot::ArenaCount || R.SourceMap!=(LegacyTraining?1:ArenaPowerMap(Map)) ||
                 R.BonusSeed || R.Models.Num()>2 || R.Grade!=FrontierPersonalLoot::PvPGrade || R.XP || R.Credits ||
                 R.Premium || R.Small || R.Large || !R.Materials.IsEmpty()) return false;
         }
@@ -881,19 +884,31 @@ bool UFrontierCareer::ValidRewards() const
 
 bool UFrontierCareer::GrantModels(const FFrontierMapReward& Reward)
 {
-    if (Reward.Models.Num()>3 || Items.Num()>32768-Reward.Models.Num()) return false;
+    if (Reward.Models.Num()>3) return false;
+    TArray<FFrontierItem,TInlineAllocator<3>> NewGear;
+    int32 Recycled=0;
     for (const FString& Id:Reward.Models)
     {
         const auto* Model=RewardModel(Reward.Grade,Id);
         if (!Model) return false;
-        auto& Item=Items.Emplace_GetRef(*Model);
+        FFrontierItem Item=*Model;
         Item.bPending=true;
         Item.Stars=Reward.Grade>=3 ? 1 : 0;
         Item.SourceMap=Reward.SourceMap;
         if (FrontierStash::HasBonuses(Item))
             Item.BonusSeed=FrontierStash::NonzeroSeed(FCrc::StrCrc32(*Id,Reward.BonusSeed));
         Item.InstanceId=FGuid::NewGuid().ToString(EGuidFormats::Digits);
+        // Only new rolls pass the filter. Never scan an owned copy for
+        // removal, modify a saved chest, or retry a discard after loading.
+        if (CanAutoRecycle(Item) && Materials.IsValidIndex(Item.Grade) &&
+            Materials[Item.Grade]<=MAX_int32-(Recycled+1)*FrontierRecycle::Units)
+            ++Recycled;
+        else NewGear.Add(MoveTemp(Item));
     }
+    if (Items.Num()>32768-NewGear.Num()) return false;
+    for (auto& Item:NewGear) Items.Add(MoveTemp(Item));
+    if (Recycled) Materials[Reward.Grade]+=Recycled*FrontierRecycle::Units;
+    RecycledAtGrant=Recycled;
     return true;
 }
 

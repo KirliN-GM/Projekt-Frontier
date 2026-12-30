@@ -9,7 +9,7 @@
 namespace FrontierTouch
 {
     enum class EControl : uint8 { None, Left, Right, Jump, Dodge, Power, Camera, Menu, Settings, Fire, Weapon,
-        KitLeft,KitMiddle,KitRight };
+        KitLeft,KitMiddle,KitRight,Reload };
     // The v1 profile has nine slots. The retired swap key at slot 3 must
     // neither occupy a hit area nor displace saved camera / fire positions.
     constexpr int32 ButtonCount=8, SavedCount=9;
@@ -144,6 +144,12 @@ namespace FrontierTouch
                 return FMath::Abs(D.X)<=Half.X && FMath::Abs(D.Y)<=Half.Y;
             }
         };
+        // Fixed magazine in the protected HUD strip, independent of the saved pad order.
+        static FFootprint Magazine(float HudScale)
+        {
+            return {FVector2D(274,50)*HudScale,FVector2D(54,34)*HudScale,0};
+        }
+        FFootprint ReloadButton() const { return Magazine(1.5f*Scale); }
         FFootprint Bounds(int32 I,FVector2D Pos) const
         {
             const auto Key=Buttons[I];
@@ -277,6 +283,7 @@ namespace FrontierTouch
         {
             for(int32 I=0;I<3;++I)
                 if(InPocket(Pos,I)) return EControl(int32(EControl::KitLeft)+I);
+            if (ReloadButton().Contains(Pos)) return EControl::Reload;
             auto Near=[&](FVector2D C,float R){ return (C-Pos).SizeSquared() <= FMath::Square(R); };
             if (Near(Hat[0],StickRadius[0])) return EControl::Left;
             if (Near(Hat[1],StickRadius[1])) return EControl::Right;
@@ -355,6 +362,7 @@ namespace FrontierTouch
     struct FState
     {
         bool WeaponPressed=false;
+        bool ReloadPressed=false;
         int32 AidPressed=INDEX_NONE;
         float LookY=0;
         EControl Captured[FSample::Fingers+1] = {};
@@ -368,7 +376,7 @@ namespace FrontierTouch
         void Read(const FLayout& Layout, const FSample& Frame, bool Swapped,
                   FFrontierMotion::FInput& Motion, bool& Fire, bool& Ability, bool& Menu, bool& Camera, bool& Settings, bool AutoFire=true)
         {
-            WeaponPressed=false;
+            WeaponPressed=ReloadPressed=false;
             AidPressed=INDEX_NONE;
             LookY=0;
             // Release before acquisition so a second contact can take over on the same frame.
@@ -391,6 +399,7 @@ namespace FrontierTouch
                     Motion.bDodge |= Owner==EControl::Dodge;
                     Ability |= Owner==EControl::Power;
                     WeaponPressed |= Owner==EControl::Weapon;
+                    ReloadPressed |= Owner==EControl::Reload;
                     Menu |= Owner==EControl::Menu;
                     Camera |= Owner==EControl::Camera;
                     Settings |= Owner==EControl::Settings;

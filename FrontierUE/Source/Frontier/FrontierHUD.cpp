@@ -21,6 +21,7 @@
 #include "FrontierMenuSave.h"
 #include "FrontierCareer.h"
 #include "FrontierGlyphs.h"
+#include "FrontierReloadHUD.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
@@ -627,7 +628,7 @@ void AFrontierHUD::DrawHUD()
         DrawLine(Tip.X,Tip.Y,Tip.X+Scale*(-12*Dir.X+Sign*7*Dir.Y),Tip.Y+Scale*(-12*Dir.Y-Sign*7*Dir.X),HudSignalTint,3);
 
     P->Shared->WorldFx.Feedback(*P,*this,Scale);
-    // Fixed-width gauges on the left, mission in the centre and touch targets on the right.
+    // Keep the player and objectives above the team, independent of the centre target gauge.
     const auto& Stats=P->Career->ForRole(P->RoleIndex);
     const int32 Next=Stats.Threshold();
     const float Total=W/Scale;
@@ -643,103 +644,115 @@ void AFrontierHUD::DrawHUD()
         FrontierDeck::DrawCaption(*Canvas,Str,{(x+Align*w)*Scale,y*Scale},w*Scale,pt*Scale,Col,Align);
     };
 #include "FrontierChest.inl"
-    Block(16,16,312,80,HudPanelTint);
-    Block(16,16,3,80,Health);
-    Block(29,27,45,58,FLinearColor(.03f,.085f,.115f));
-    Text(EN?TEXT("LVL"):TEXT("POZ."),30,40,43,9,Ice,.5f);
-    Text(FString::FromInt(Stats.Level),30,63,43,18,HudPaperTint,.5f);
+    Block(16,16,198,68,HudPanelTint);
+    Block(16,16,3,68,Health);
+    Text(FString::Printf(TEXT("%s %d   ·   %s / %s"),EN?TEXT("LVL"):TEXT("POZ."),Stats.Level,
+        *(EN?Kit.NameEN:Kit.Name),*Kit.Weapon),26,27,178,11,Ice);
     auto Gauge=[&](float y,const TCHAR* Name,const FString& Values,float Fraction,FLinearColor Color)
     {
-        Text(Name,86,y,38,10,Color);
-        Text(Values,126,y,188,10,HudPaperTint,1);
-        Block(86,y+10,228,7,Track);
-        Block(86,y+10,228*FMath::Clamp(Fraction,0.f,1.f),7,Color);
+        Text(Name,26,y,36,10,Color);
+        Text(Values,62,y,142,11,HudPaperTint,1);
+        Block(26,y+8,178,5,Track);
+        Block(26,y+8,178*FMath::Clamp(Fraction,0.f,1.f),5,Color);
     };
-    Gauge(32,TEXT("HP"),FString::Printf(TEXT("%d / %d"),FMath::Max(0,FMath::CeilToInt(P->PilotGear->Life)),FMath::CeilToInt(Kit.HP)),HP,Health);
-    Gauge(65,TEXT("EXP"),Next>0?FString::Printf(TEXT("%d / %d"),Stats.Experience,Next):TEXT("MAX"),
+    Gauge(44,TEXT("HP"),FString::Printf(TEXT("%d / %d"),FMath::Max(0,FMath::CeilToInt(P->PilotGear->Life)),FMath::CeilToInt(Kit.HP)),HP,Health);
+    Gauge(66,TEXT("EXP"),Next>0?FString::Printf(TEXT("%d / %d"),Stats.Experience,Next):TEXT("MAX"),
           Next>0?float(Stats.Experience)/Next:1.f,Gold);
-    // Touch layout uses 1920x1080 units, this overlay uses 1280x720.
+    FrontierTouch::DrawMagazine(*this,*Canvas,Scale,EN,!CrewOverlay && HP>0,
+        P->PilotGear->Ammo,Kit.Capacity,P->PilotGear->Reload,Kit.Reload);
     const float Margin=FMath::Max(334.f,FrontierTouch::FLayout::ToolbarReserve(P->Preferences.Get())*(2.f/3.f));
-    const float MissionWidth=Total-336-Margin;
 #include "FrontierThreat.inl"
-    Block(336,16+Shift,MissionWidth,68,HudPanelTint);
-    Block(336,16+Shift,3,68,HudSignalTint);
     const auto& Survival=P->Shared->Survival;
+    const float Clock=P->PilotGear->PowerLeft>0?P->PilotGear->PowerLeft:P->PilotGear->PowerCooldown;
+    FString Ability=EN?Kit.AbilityEN:Kit.Ability;
+    if (P->PilotGear->PowerLeft>0 && (P->RoleIndex==2 || P->RoleIndex==3))
+        Ability+=FString::Printf(TEXT("  ·  %d m"),FrontierBalance::SupportMetres);
+    if(Clock>0) Ability+=FString::Printf(TEXT("  %.1f s"),Clock);
+    Block(16,86,312,17,HudPanelTint);
+    Text(Ability,26,94,186,10,P->PilotGear->PowerLeft>0?Gold:Ice);
+    if(Survival.Active)
+    {
+        const int32 Age=FMath::FloorToInt(Survival.Age);
+        Text(FString::Printf(TEXT("%s  %02d:%02d"),EN?TEXT("Reactor"):TEXT("Reaktor"),Age/60,Age%60),216,94,102,10,Ice,1);
+    }
+    else Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),InCrew?P->CoopOwnerDeaths():P->Shared->Deaths),216,94,102,10,Ice,1);
+
+    // Stay within the reserved area even when a second weapon is equipped.
+    Block(16,105,312,44,HudPanelTint);
+    Block(16,105,3,44,HudSignalTint);
     if (Survival.Active)
     {
-        const FString Heading=FString::Printf(TEXT("SURVIVAL   /   %s %02d    ·    %s %d/3"),
-            EN?TEXT("STAGE"):TEXT("ETAP"),Survival.Stage(),EN?TEXT("WAVE"):TEXT("FALA"),Survival.Wave());
-        Text(Heading,354,35+Shift,(MissionWidth-36)*.68f,13,HudSignalTint);
-        Text(FString::Printf(TEXT("%s   %d"),EN?TEXT("KILLS"):TEXT("ZABICI"),Survival.Kills),
-            354+(MissionWidth-36)*.68f,35+Shift,(MissionWidth-36)*.32f,11,Ice,1);
+        Text(FString::Printf(TEXT("%s %02d   ·   %s %d/3   ·   %s %d"),EN?TEXT("STAGE"):TEXT("ETAP"),Survival.Stage(),
+            EN?TEXT("WAVE"):TEXT("FALA"),Survival.Wave(),EN?TEXT("KILLS"):TEXT("ZABICI"),Survival.Kills),26,115,292,11,HudSignalTint);
         FString Status;
-        if(Survival.SavePending)Status=EN?TEXT("Reward save failed. Retrying…"):TEXT("Błąd zapisu nagrody. Ponawiam…");
+        if(Survival.SavePending) Status=EN?TEXT("Reward save failed. Retrying…"):TEXT("Błąd zapisu nagrody. Ponawiam…");
         else if(Survival.Countdown>0)
         {
             Status=FString::Printf(TEXT("%s  %d s"),EN?TEXT("Incoming wave in"):TEXT("Atak za"),FMath::CeilToInt(Survival.Countdown));
             if(Survival.Wave()==1 && Survival.Paid>0)
             {
                 const auto Gift=UFrontierCareer::SurvivalReward(Survival.Paid);
-                Status+=FString::Printf(TEXT("    ·    +%d XP    +%d CR    +%d %s"),Gift.XP,Gift.Credits,
+                Status+=FString::Printf(TEXT("  ·  +%d XP  +%d CR  +%d %s"),Gift.XP,Gift.Credits,
                     Gift.Materials,EN?TEXT("supplies"):TEXT("mat."));
                 if(!Survival.GrantedItem.IsEmpty())
                 {
-                    Block(336,86+Shift,MissionWidth,36,HudPanelTint);
-                    Text(Survival.GrantedItem,354,104+Shift,MissionWidth-36,13,Gold,.5f);
+                    Block(16,153,312,30,HudPanelTint);
+                    Text(Survival.GrantedItem,26,168,292,12,Gold,.5f);
                 }
             }
         }
         else Status=FString::Printf(TEXT("%s  %d / %d    ·    %s  %d"),EN?TEXT("Remaining"):TEXT("Pozostało"),
             Survival.Left(),Survival.Total(),EN?TEXT("Attacking"):TEXT("Atakuje"),Survival.Alive());
-        Text(Status,354,60+Shift,MissionWidth-36,14,Survival.SavePending?Danger:Survival.Countdown>0?Gold:HudPaperTint);
-        const float Span=(MissionWidth-44)/3;
+        Text(Status,26,134,292,12,Survival.SavePending?Danger:Survival.Countdown>0?Gold:HudPaperTint);
         for(int32 N=1;N<=3;++N)
         {
-            const float Start=354+(N-1)*(Span+4);
-            Block(Start,77+Shift,Span,3,Track);
-            if(N<=Survival.Wave())Block(Start,77+Shift,Span*(N<Survival.Wave()?1.f:float(Survival.WaveKills)/Survival.Total()),3,HudSignalTint);
+            const float Start=26+(N-1)*99;
+            Block(Start,145,94,3,Track);
+            if(N<=Survival.Wave()) Block(Start,145,94*(N<Survival.Wave()?1.f:float(Survival.WaveKills)/Survival.Total()),3,HudSignalTint);
         }
     }
-    else if (InCrew)
+    else
     {
-        const int32 Remaining=P->Shared->bShip?P->Shared->Patrol.CoopRemaining(*P):P->Shared->Field.CoopRemaining(*P);
-        const FString StageLabel=P->CoopStage()>=FrontierCoopStages::Count?
-            (EN?TEXT("CHECKPOINTS  3/3"):TEXT("PUNKTY KONTROLNE  3/3")):
-            FString::Printf(TEXT("%s  %d/3    ·    %s  %d/3"),EN?TEXT("STAGE"):TEXT("ETAP"),P->CoopStage()+1,
-                EN?TEXT("CHECKPOINT GUARDS"):TEXT("STRAŻ PUNKTU"),Remaining);
-        Text(FString::Printf(TEXT("%02d   %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name)),354,35+Shift,(MissionWidth-50)*.4f,11,Ice);
-        Text(StageLabel,354+(MissionWidth-50)*.4f+14,35+Shift,(MissionWidth-50)*.6f,11,GateFight?Gold:HudSignalTint,1);
-    }
-    else Text(FString::Printf(TEXT("%02d    %s    /    %02d    %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name),
-         Sector+1,*(EN?Arena.SectorsEN:Arena.Sectors)[Sector]),354,35+Shift,MissionWidth-36,11,Ice);
-    if (!Survival.Active) Text(FString::Printf(TEXT("%s    ·    %.0f m"),*Order,Distance),354,62+Shift,MissionWidth-36,14,HudPaperTint);
-    if (!P->Shared->bShip && !P->Shared->bCheckpoint && P->Shared->Field.Optional.Num())
-    {
+        FString Progress;
+        if(InCrew)
+        {
+            const int32 Remaining=P->Shared->bShip?P->Shared->Patrol.CoopRemaining(*P):P->Shared->Field.CoopRemaining(*P);
+            Progress=P->CoopStage()>=FrontierCoopStages::Count?
+                (EN?TEXT("CHECKPOINTS 3/3"):TEXT("PUNKTY KONTROLNE 3/3")):
+                FString::Printf(TEXT("%s %d/3  ·  %s %d/3"),EN?TEXT("STAGE"):TEXT("ETAP"),P->CoopStage()+1,
+                    EN?TEXT("GUARDS LEFT"):TEXT("STRAŻ"),Remaining);
+        }
+        else if(P->Shared->bShip)
+            Progress=FString::Printf(TEXT("%s %d/%d"),EN?TEXT("SECTOR"):TEXT("SEKTOR"),Sector+1,Arena.Sectors.Num());
+        else
+            Progress=FString::Printf(TEXT("%s %d/%d"),EN?TEXT("GOALS"):TEXT("CELE"),
+                FMath::Clamp(P->Shared->JobIndex,0,Data.Jobs.Num()),Data.Jobs.Num());
+        const auto& Sectors=EN?Arena.SectorsEN:Arena.Sectors;
+        FString Heading=FString::Printf(TEXT("%02d   %s"),Arena.Id,*(EN?Arena.NameEN:Arena.Name));
+        if(!InCrew && Sectors.IsValidIndex(Sector)) Heading+=TEXT(" / ")+Sectors[Sector];
+        const float Right=InCrew?148.f:100.f;
         const auto& F=P->Shared->Field;
-        const FString Side=P->Shared->MapId==2?F.SideLabel(EN):EN?Arena.SideEN:Arena.Side;
-        const FString Progress=F.SideDone()?(EN?TEXT("DONE"):TEXT("GOTOWE")):
-            FString::Printf(TEXT("%d/%d   %.0f m"),F.Progress,F.Optional.Num(),FVector::Dist(P->Feet(),F.Optional[F.Progress])*.01);
-        Block(336,86+Shift,MissionWidth,32,HudPanelTint);
-        Text(Side,354,102+Shift,MissionWidth-165,11,Gold);
-        Text(Progress,Total-Margin-140,102+Shift,121,11,F.SideDone()?HudSignalTint:Gold,1);
+        const bool ShipSide=P->Shared->bShip && (!P->Shared->Patrol.Mission.Sealed || P->Shared->Patrol.Mission.Side);
+        const bool Optional=ShipSide || (!P->Shared->bShip && !P->Shared->bCheckpoint && F.Optional.Num()>0);
+        const float Row=Optional?113.f:116.f;
+        Text(Heading,26,Row,286-Right,10,Ice);
+        Text(Progress,318-Right,Row,Right,10,GateFight?Gold:HudSignalTint,1);
+        Text(Order,26,Optional?127.f:136.f,234,12,HudPaperTint);
+        Text(FString::Printf(TEXT("%.0f m"),Distance),264,Optional?127.f:136.f,54,11,HudPaperTint,1);
+        if(Optional)
+        {
+            const bool Done=ShipSide?P->Shared->Patrol.Mission.Side:F.SideDone();
+            const FString Side=ShipSide?(EN?TEXT("Optional · Sorting bay"):TEXT("Poboczne · Sortownia")):
+                P->Shared->MapId==2?F.SideLabel(EN):EN?Arena.SideEN:Arena.Side;
+            FString Counter=EN?TEXT("DONE"):TEXT("GOTOWE");
+            if(ShipSide && !Done)
+                Counter=FString::Printf(TEXT("0/1   %.0f m"),FVector::Dist(P->Feet(),FVector(FrontierShip::SideNorth,FrontierShip::SideEast,0))*.01);
+            else if(!Done && F.Optional.IsValidIndex(F.Progress))
+                Counter=FString::Printf(TEXT("%d/%d   %.0f m"),F.Progress,F.Optional.Num(),FVector::Dist(P->Feet(),F.Optional[F.Progress])*.01);
+            Text(Side,26,142,199,10,Gold);
+            Text(Counter,230,142,88,10,Done?HudSignalTint:Gold,1);
+        }
     }
-    // Keep the centre clear for the reticle, especially in the two close views.
-    Block(16,102,312,46,HudPanelTint);
-    Text(FString::Printf(TEXT("%s   /   %s"),*(EN?Kit.NameEN:Kit.Name),*Kit.Weapon),29,116,184,10,HudPaperTint);
-    Text(P->PilotGear->Reload>0 ? FString::Printf(TEXT("%.1f s"),P->PilotGear->Reload) : FString::Printf(TEXT("%d / %d"),P->PilotGear->Ammo,Kit.Capacity),
-         217,116,97,11,P->PilotGear->Reload>0?Gold:HudSignalTint,1);
-    const float Clock=P->PilotGear->PowerLeft>0?P->PilotGear->PowerLeft:P->PilotGear->PowerCooldown;
-    FString Ability=EN?Kit.AbilityEN:Kit.Ability;
-    if (P->PilotGear->PowerLeft>0 && (P->RoleIndex==2 || P->RoleIndex==3))
-        Ability+=FString::Printf(TEXT("  ·  %d m"),FrontierBalance::SupportMetres);
-    const FString Status=Clock>0?FString::Printf(TEXT("%s  %.1f s"),*Ability,Clock):Ability;
-    Text(Status,29,135,182,10,P->PilotGear->PowerLeft>0?Gold:Ice);
-    if(Survival.Active)
-    {
-        const int32 Age=FMath::FloorToInt(Survival.Age);
-        Text(FString::Printf(TEXT("%s  %02d:%02d"),EN?TEXT("Reactor"):TEXT("Reaktor"),Age/60,Age%60),216,135,98,10,Ice,1);
-    }
-    else Text(FString::Printf(TEXT("%s  %d"),EN?TEXT("Deaths"):TEXT("Zgony"),InCrew?P->CoopOwnerDeaths():P->Shared->Deaths),216,135,98,10,Ice,1);
     if (P->Preferences->bMeter)
     {
         FString Reading=FString::Printf(TEXT("%.0f FPS"),P->SmoothedFPS);

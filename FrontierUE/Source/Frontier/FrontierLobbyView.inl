@@ -249,10 +249,10 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         }
         if(Desk.FromPvP)
         {
-            Button(A::Train,L(TEXT("TRENING Z BOTAMI"),TEXT("TRAIN WITH BOTS")),932,614,422,68,true);
+            Button(A::Train,L(TEXT("GRAJ Z BOTAMI SI"),TEXT("PLAY VS AI")),932,614,422,68,true);
             Text(FString::Printf(TEXT("%s   /   %s"),FrontierArena::Title(Pilot.NetworkDesk->ArenaParty.Pick,EN),
                 EN?TEXT("Random arena"):TEXT("Losowa arena")),82,631,820,18,Gold);
-            Text(L(TEXT("Trening bez przedmiotów PvP. Gra online niedostępna."),TEXT("No PvP exclusives in training. Online play unavailable.")),82,665,830,17,Ice);
+            Text(L(TEXT("Pełne nagrody PvP · bez punktów i zmian rangi. Gra lokalna."),TEXT("Full PvP loot · no ladder points or rank changes. Local play.")),82,665,830,17,Ice);
         }
         else Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,667,1281,17,Ice,.5f);
     }

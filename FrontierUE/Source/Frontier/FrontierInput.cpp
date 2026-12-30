@@ -288,7 +288,7 @@ bool AFrontierPilot::ReadLocalInput(APlayerController* PC,FFrontierIntent& Input
     Input.Fire=bFire;
     Input.Power=bPower;
     Input.Switch=Pads.WeaponPressed || PC->WasInputKeyJustPressed(EKeys::X);
-    Input.Reload=PC->WasInputKeyJustPressed(EKeys::R);
+    Input.Reload=!Deck.bSuppressFire && (Pads.ReloadPressed || PC->WasInputKeyJustPressed(EKeys::R));
     Input.StickPitch=Controls.bLookHeld ? -Pads.LookY : 0.f;
     Input.PitchKey=float(PC->IsInputKeyDown(EKeys::Up))-float(PC->IsInputKeyDown(EKeys::Down));
     Input.ResetPitch=PC->WasInputKeyJustPressed(EKeys::Home);

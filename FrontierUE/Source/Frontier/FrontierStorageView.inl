@@ -18,8 +18,8 @@
             Text(FString::FromInt(Career.OnShelf(N)),X0,269,166,16,White,.5f);
             Text(FString::FromInt(Colony.Stock[N]-Career.OnShelf(N)),X0,302,166,14,Gold,.5f);
         }
-        Text(L(TEXT("Materiały w dostawie możesz od razu wydać w bazie. Jedno miejsce mieści 50 sztuk lub jeden przedmiot."),
-            TEXT("Materials in transit are available for spending. Each slot holds 50 units or one item.")),65,346,1300,15,Ice);
+        Text(L(TEXT("Miejsce mieści 50 materiałów lub 1 przedmiot. Broń startowa i przydział klasy nie zajmują miejsc. Dostawy materiałów są dostępne w bazie."),
+            TEXT("Slots hold 50 materials or 1 item. Starter and class gear use no slots. Materials in transit are spendable.")),65,346,1300,15,Ice);
         const auto Selector=[&](const TArray<int32>& Entries,int32 Pos,float X0,A Action,const FString& Title)
         {
             Box(X0,380,644,143,Glass); EdgeBox(X0,380,644,143,Edge);

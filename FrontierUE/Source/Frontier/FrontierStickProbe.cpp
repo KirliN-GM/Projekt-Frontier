@@ -27,7 +27,8 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
         Sample.Contacts[Pointer]={Pos,true,Fresh};
     };
     auto Shot=[](){ FScreenshotRequest::RequestScreenshot(false); };
-    if (StickFrame==23) Shot();
+    if (StickFrame==23) { Shot(); Touch(2,Layout.ReloadButton().Center,true); }
+    if (StickFrame==24) Expect(Pads.ReloadPressed && PilotGear->Reload==0,TEXT("full magazine blocks reload"));
     // Check clear views at spawn before approaching cover in the second pass.
     if (StickFrame>=24 && StickFrame<=26)
     {
@@ -47,6 +48,10 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
             GetActorRotation().Yaw>1 && PilotGear->Ammo<Campaign.Classes[RoleIndex].Capacity,TEXT("simultaneous input"));
         Shot();
     }
+    if (StickFrame==55 || StickFrame==56) Touch(2,Layout.ReloadButton().Center,StickFrame==55);
+    if (StickFrame==56) Expect(Pads.ReloadPressed && PilotGear->Reload>0 && Pads.Held(Key::Left) &&
+        Pads.Held(Key::Right),TEXT("partial reload with movement and aim"));
+    if (StickFrame==57) Expect(!Pads.ReloadPressed && PilotGear->Reload>0,TEXT("holding reload does not retrigger"));
     if (StickFrame==62) Expect(!Pads.Held(Key::Left) && Pads.Held(Key::Right),TEXT("release"));
     if (StickFrame==73) Expect(Pads.Stick[0].IsNearlyZero() && Pads.Stick[1].IsNearlyZero(),TEXT("center"));
     if (StickFrame==81)
@@ -89,7 +94,17 @@ void AFrontierPilot::InspectSticks(const FrontierTouch::FLayout& Layout, Frontie
         Preferences->bAutoAim=false;
     }
     if (StickFrame==178) Touch(0,Layout.Dodge,true);
-    if (StickFrame==186) Expect(PilotGear->PilotMotion.Dodging(),TEXT("dodge"));
+    if (StickFrame==180 && Campaign.Classes[RoleIndex].Capacity>1)
+    {
+        Expect(PilotGear->PilotMotion.Dodging() && !PilotGear->Reload,TEXT("dodge before reload"));
+        Touch(0,Layout.ReloadButton().Center,true);
+    }
+    if (StickFrame==186)
+    {
+        Expect(PilotGear->PilotMotion.Dodging(),TEXT("dodge"));
+        if (Campaign.Classes[RoleIndex].Capacity>1)
+            Expect(PilotGear->Reload>0,TEXT("reload during dodge"));
+    }
     if (StickFrame==221) Touch(1,Layout.Power,true);
     if (StickFrame==234)
     {

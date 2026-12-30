@@ -119,7 +119,17 @@
         Text(L(TEXT("ZDOBYTY EKWIPUNEK"),TEXT("GEAR RECOVERED")),X+689,Y+131,211,14,Ice);
         Text(FString::Printf(TEXT("%s   %d / 5"),L(TEXT("Fragmenty"),TEXT("Fragments")),P->Career->GetFragments()),
             X+900,Y+131,192,14,Ice,1);
-        if(Loot.IsEmpty())
+        if(Run.Recycled>0)
+        {
+            const float RecycleY=Y+157+Loot.Num()*126;
+            Block(X+689,RecycleY,403,94,SurfaceDark);
+            Block(X+689,RecycleY,4,94,Signal);
+            Text(FString::Printf(TEXT("%s   × %d"),L(TEXT("Rozłożono automatycznie"),TEXT("Auto-recycled")),Run.Recycled),
+                X+704,RecycleY+24,374,16,HudPaperTint);
+            Text(FString::Printf(TEXT("+%d   %s"),Run.SalvageUnits,
+                L(TEXT("mat. wliczone w sumę"),TEXT("materials included in total"))),X+704,RecycleY+61,374,15,Signal);
+        }
+        else if(Loot.IsEmpty())
             Text(L(TEXT("Brak nowego ekwipunku"),TEXT("No new gear")),X+689,Y+334,403,17,Ice,.5f);
         for(int32 N=0;N<Loot.Num();++N)
         {

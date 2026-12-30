@@ -460,6 +460,14 @@ void AFrontierPilot::VerifyCrew()
             auto* ParallelSave=UFrontierCareer::Read();
             if (!Check(ParallelSave && ParallelSave->OwnerId()==Career->OwnerId() && ParallelSave->RecordObjective(0),
                 TEXT("competing write"))) return;
+            const auto CountIssued=[](const UFrontierCareer& Profile)
+            {
+                int32 Count=0;
+                for (const auto& Item:Profile.GetItems()) if (Item.IsIssued()) ++Count;
+                return Count;
+            };
+            const int32 PriorIssue=CountIssued(*ParallelSave);
+            const int32 PriorLevel=ParallelSave->ForRole(5).Level;
             const auto ExpectedRevision=ParallelSave->CurrentRevision()+1;
             for(int32 I=0;I<3;++I)
             {
@@ -490,11 +498,21 @@ void AFrontierPilot::VerifyCrew()
                     TEXT("missing or duplicate personal chest"))) return;
             }
             auto* Saved=UFrontierCareer::Read();
+            // The grant is one additional, independently retryable transaction
+            // only if a level-up added actual items. Never allow a second chest.
+            const int32 Added=CountIssued(*Career)-PriorIssue;
+            const bool Advanced=Career->ForRole(5).Level>PriorLevel;
+            if(!Check(Added>=0 && (!Added || Advanced) && Saved &&
+                CountIssued(*Saved)==CountIssued(*Career) && !bCareerWriteError &&
+                Career->EnsureFieldKit() && Career->CurrentRevision()==Saved->CurrentRevision(),
+                TEXT("milestone issue lost or repeated"))) return;
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SETTLEMENT issue=%d before=%d after=%d"),
+                Added,PriorLevel,Career->ForRole(5).Level);
             if(!Check(Shared->Settlements==1 && Shared->Winner.Id==2 && Shared->Winner.Objectives==1. &&
                 Shared->Member(1)->Contribution.Objectives==0. && Shared->Winner.Team>0 &&
                 CanClaimCoop() && Shared->bCleared && bChest && CoopGuestRoles().Num()==2 &&
                 Saved && Saved->OwnerId()==Career->OwnerId() && Saved->ForRole(5).Chests==Chests[0]+1 &&
-                Saved->CurrentRevision()==ExpectedRevision && Saved->ForRole(0).Objectives==ParallelSave->ForRole(0).Objectives,
+                Saved->CurrentRevision()==ExpectedRevision+(Added>0?1:0) && Saved->ForRole(0).Objectives==ParallelSave->ForRole(0).Objectives,
                 TEXT("settlement did not persist once"))) return;
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_SETTLEMENT PASS owner=1 duplicate=0 mvp=2 profiles=3 chests=3 conflict=1"));
         }

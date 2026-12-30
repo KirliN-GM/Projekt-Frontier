@@ -103,7 +103,7 @@ if ($PilotControls) {
         if ($id -lt 1 -or $id -gt 21){throw "Invalid map $id"}
         if ($id -in 1,15) {
             $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
-            Invoke-FrontierControlCheck "Sticks-$id" @("/Game/Maps/$($level)?Launch",'-FrontierStickTest','-seconds=12') @("FRONTIER_STICKS PASS map=$id")
+            Invoke-FrontierControlCheck "Sticks-$id" @("/Game/Maps/$($level)?Launch",'-FrontierStickTest','-FrontierMenuTest','-seconds=12') @("FRONTIER_STICKS PASS map=$id")
         }
         $level=if ($id -eq 1){'MapOne'}else{'RedArsenal'}
         $pilot=if($ForcePilot -ge 0){$ForcePilot}else{($id+3)%6}

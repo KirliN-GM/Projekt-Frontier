@@ -118,7 +118,8 @@ EClaim UFrontierCareer::SettleTraining(const FGuid& Owner,const FGuid& Run,int32
 {
     if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || Run==Owner ||
         SurvivalReceipts.Contains(Run) || !FrontierPersonalLoot::ValidArena(Map,TeamSize)) return EClaim::Failed;
-    return ClaimPvP(ReceiptKey(Run),Role,INDEX_NONE,bEligible,ArenaSlot(Map,TeamSize,true));
+    const int32 Variant=int32(Run.A%FrontierPersonalLoot::PvPCount);
+    return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible,ArenaSlot(Map,TeamSize,true));
 }
 
 const FFrontierMapReward* UFrontierCareer::ArenaReward(int32 Map,int32 TeamSize,bool bTraining) const
@@ -154,7 +155,6 @@ bool FFrontierLedgerTest::RunTest(const FString&)
         const auto Other=FGuid::NewGuid();
         auto* Save=C::NewSimulatedProfile();
         const FGuid Owner=Save->OwnerId();
-        Save->SmallLeft=Save->SmallRight=Save->LargeKits=2;
         float HP=1.f;
         FExtraction R;
         R.Match=Run.ToString(EGuidFormats::DigitsWithHyphens).ToLower();
@@ -168,35 +168,40 @@ bool FFrontierLedgerTest::RunTest(const FString&)
         R.Deaths=Size>1?1:0;
         const bool Solo=Size==1;
         const FFrontierSoloRun Complete{3,0,500.,12.};
-        if (Solo && !Save->LoadLegacyCampaignFixtureForTests()) return false;
+        if (Solo && !Save->CompletePriorForTests(Map)) return false;
+        Save->SmallLeft=Save->SmallRight=Save->LargeKits=2;
+        const int32 OtherChests=Save->ForRole((Role+1)%6).Chests;
+        const int64 Base=Save->Revision;
+        const int32 Previous=Save->PaidMatches.Num();
+        const int32 OldChests=Save->ForRole(Role).Chests;
         if (!TestTrue(TEXT("Ownership, eligibility and ordering before any write"),
             Save->IsTransientCareer() && Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Ineligible &&
             Save->SpendKit(Other,Run,1,1,HP,100)==EClaim::Failed &&
             Save->SpendKit(Owner,Run,2,1,HP,100)==EClaim::Failed &&
             Save->SpendKit(Owner,Run,1,-1,HP,100)==EClaim::Failed &&
-            Save->Revision==0 && Save->KitActions.IsEmpty() && HP==1)) return false;
+            Save->Revision==Base+0 && Save->KitActions.IsEmpty() && HP==1)) return false;
         for (int32 Slot=0;Slot<3;++Slot)
         {
             HP=1.f;
             if (!TestTrue(TEXT("Exactly one debit and one heal per confirmed command"),
                 Save->SpendKit(Owner,Run,Slot+1,Slot,HP,100)==EClaim::Granted &&
-                HP==(Slot==2?81.f:51.f) && Save->Kits(Slot)==1 && Save->Revision==Slot+1)) return false;
+                HP==(Slot==2?81.f:51.f) && Save->Kits(Slot)==1 && Save->Revision==Base+Slot+1)) return false;
             HP=5.f;
             if (!TestTrue(TEXT("Reordered, modified duplicate cannot heal or charge another slot"),
                 Save->SpendKit(Owner,Run,1,(Slot+1)%3,HP,100)==EClaim::AlreadyClaimed &&
-                HP==5 && Save->Revision==Slot+1)) return false;
+                HP==5 && Save->Revision==Base+Slot+1)) return false;
         }
         R.bEligible=true;
         Save->Credits=MAX_int32;
         if (!TestTrue(TEXT("Rejected rewards cannot close a run or change counters"),
             Save->Settle(Other,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Failed &&
-            Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Failed && Save->Revision==3 &&
-            Save->PaidMatches.IsEmpty() && !Save->ForRole(Role).Chests && !Save->ForRole(Role).Bosses &&
+            Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Failed && Save->Revision==Base+3 &&
+            Save->PaidMatches.Num()==Previous && Save->ForRole(Role).Chests==OldChests && !Save->ForRole(Role).Bosses &&
             Save->Sighting(0)==0 && Save->GetCredits()==MAX_int32)) return false;
         Save->Credits=0;
         if (!TestTrue(TEXT("Retry after rollback produces a complete grant"),
-            Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Granted && Save->Revision==4 &&
-            Save->ForRole(Role).Chests==1 && Save->ForRole(Role).Experience==37 &&
+            Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::Granted && Save->Revision==Base+4 &&
+            Save->ForRole(Role).Chests==1+OldChests && Save->ForRole(Role).Experience==37 &&
             Save->ForRole(Role).Deaths==R.Deaths && Save->ForRole(Role).Objectives==(Solo?0:2) &&
             Save->GetCredits()>=170 && Save->HasSavedOwner() &&
             Save->Sighting(FrontierMissions::BossPage(Map))==(Solo?0:2))) return false;
@@ -210,9 +215,9 @@ bool FFrontierLedgerTest::RunTest(const FString&)
             Save->Settle(Owner,R,Kills,Solo,Solo?&Complete:nullptr)==EClaim::AlreadyClaimed &&
             Save->SettlePvP(Owner,Run,R.Role,0,true)==EClaim::AlreadyClaimed &&
             Save->SpendKit(Owner,Run,4,0,HP,100)==EClaim::Failed &&
-            Save->Revision==4 && Save->PaidMatches.Num()==1 && Save->GetCredits()==Credits &&
+            Save->Revision==Base+4 && Save->PaidMatches.Num()==Previous+1 && Save->GetCredits()==Credits &&
             Save->Premium==Premium && Save->Materials==Mats && Save->Items.Num()==Items &&
-            Save->Kits(0)==Left && HP==5 && !Save->ForRole(R.Role).Chests)) return false;
+            Save->Kits(0)==Left && HP==5 && Save->ForRole(R.Role).Chests==OtherChests)) return false;
         ++Trials;
     }
     if (!TestEqual(TEXT("All map, class and party combinations"),Trials,FrontierMissions::Count*6*3)) return false;

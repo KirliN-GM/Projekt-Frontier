@@ -5,6 +5,12 @@ FrontierForge::FQuote UFrontierCareer::Quote(int32 Role,int32 Index,int32 Op,int
 {
     if (bReadOnly || !Tracks.IsValidIndex(Role) || !Items.IsValidIndex(Index) || !Materials.IsValidIndex(Items[Index].Grade)) return {};
     const auto& Pick=Items[Index];
+    if (Pick.IsIssued() && Op==FrontierForge::Recycle)
+    {
+        FrontierForge::FQuote Protected;
+        Protected.Reason=FrontierForge::Starter;
+        return Protected;
+    }
     const auto State=GetColony();
     bool Starter=false;
     if (Pick.ArmorType<0) for (const TCHAR* Id:FrontierStash::Starters) if (Pick.Id==Id) { Starter=true; break; }

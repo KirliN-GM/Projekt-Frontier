@@ -14,6 +14,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "FrontierCareer.h"
+#include "FrontierRecycle.h"
 #include "FrontierTraining.h"
 #include "FrontierCodex.h"
 #include "CanvasItem.h"
@@ -74,7 +75,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     // Inventory comparisons always use the saved primary, even when pausing with weapon II in hand.
     const bool UsingSide=D.bPaused && D.Role==Pilot.RoleIndex && Pilot.PilotGear->Magazines.Second;
     const auto& PilotClass=UsingSide && (D.Page==P::Stash || D.Page==P::Builds)?Pilot.PilotGear->Holstered:Data.Classes[D.Role];
-    const auto& Map=Data.Maps[D.Destination-1];
+    const auto& Map=Data.Maps[(D.PreviewLocked?D.PreviewLocked:D.Destination)-1];
     const FString RoleName=(EN?PilotClass.NameEN:PilotClass.Name).ToUpper();
     const FString Planet=(EN?Map.NameEN:Map.Name).ToUpper();
     FString Skill=EN?PilotClass.AbilityEN:PilotClass.Ability;
@@ -302,6 +303,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Box(-X/S,715-(N+1)*3,W/S,3.1f,Shade);
         Box(-X/S+N*12,84,12.1f,631,Shade);
     }
+#include "FrontierRecycleView.inl"
     const bool bColony=D.Page==P::Base && D.BaseTab==0;
     if (!bColony)
     {
@@ -344,6 +346,13 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 (EN?TEXT("MUTED"):TEXT("WYCISZONO")),Pref.MusicTrack+1,FrontierPlaylist::Count),552,27,246,12,Tint);
             Text(FrontierPlaylist::Title(Pref.MusicTrack),552,53,246,17,White);
             if(D.bPaused) Text(EN?TEXT("PAUSED"):TEXT("PAUZA"),884,42,144,14,Gold,.5f);
+        }
+        else if (!D.bPaused && (D.Page==P::Storage || D.Page==P::Stash) && !Career.IsReadOnly())
+        {
+            const bool On=(Career.AutoRecycleRules() & FrontierRecycle::Enabled)!=0;
+            Button(A::RecycleOpen,L(TEXT("AUTO-ROZKŁADANIE"),TEXT("AUTO-RECYCLE"))+
+                (On ? L(TEXT("   /   WŁ."),TEXT("   /   ON")) : L(TEXT("   /   WYŁ."),TEXT("   /   OFF"))),
+                488,13,367,58,false,On);
         }
         else
         {
@@ -399,6 +408,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             const bool Hot=Button(i==0?A::Profile:i==1?A::Stash:i==2?A::Storage:i==3 && !D.bPaused?A::Base:i==8?A::Guide:i==4||i==7?A::Account:A::None,TEXT(""),35,Y0,292,55,false,false,i==4?1:i==7?2:0);
             Icon(Marks[i],67,Y0+27.5f,24,Enabled?Aqua:Faded);
             Text(Labels[i],98,Y0+27.5f,175,16,Enabled?White:Ice,0,Enabled);
+            if (!i && !D.bPaused && Career.FieldUpgrades(D.Role)>0)
+                Text(L(TEXT("SPRZĘT +"),TEXT("GEAR +")),179,Y0+27.5f,96,13,Gold,1);
             Icon(Enabled?I::Arrow:I::Lock,299,Y0+27.5f,Enabled?18:16,Hot?Aqua:Faded);
         }
         const bool ClassHot=Button(D.bPaused?A::Weapons:A::Classes,TEXT(""),461,105,378,54);
@@ -683,8 +694,18 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 : Skill;
             Row(L(TEXT("Zdolność"),TEXT("Ability")),AbilityLabel,878,559,498);
         }
-        Button(A::Builds,L(TEXT("BUILDY"),TEXT("BUILDS")),865,614,230,60);
-        Button(A::Stash,L(TEXT("EKWIPUNEK"),TEXT("INVENTORY")),1103,614,287,60,true);
+        const int32 ReadyKit=!D.bPaused && D.ProfileTab==0 ? Career.FieldUpgrades(D.Role):0;
+        if (ReadyKit)
+        {
+            Button(A::Builds,L(TEXT("BUILDY"),TEXT("BUILDS")),865,614,112,60);
+            Button(A::Stash,L(TEXT("EKWIPUNEK"),TEXT("INVENTORY")),984,614,164,60);
+            Button(A::FieldKit,L(TEXT("ZAŁÓŻ PRZYDZIAŁ · "),TEXT("EQUIP ISSUE · "))+FString::FromInt(ReadyKit),1155,614,235,60,true);
+        }
+        else
+        {
+            Button(A::Builds,L(TEXT("BUILDY"),TEXT("BUILDS")),865,614,230,60);
+            Button(A::Stash,L(TEXT("EKWIPUNEK"),TEXT("INVENTORY")),1103,614,287,60,true);
+        }
         return;
     }
 #include "FrontierStorageView.inl"

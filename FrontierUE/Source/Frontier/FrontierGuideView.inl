@@ -57,7 +57,8 @@
         const int32 CardLife=BossCard?FMath::RoundToInt(Data.Maps[Area].HP):FMath::RoundToInt(StatsRow.Integrity-StatsRow.Armor);
         const int32 CardArmor=BossCard?FMath::RoundToInt(Data.Maps[Area].Armor):FMath::RoundToInt(StatsRow.Armor);
         Text((EN?FString::Printf(TEXT("%d HP   /   %d armor"),CardLife,CardArmor):FString::Printf(TEXT("%d HP   /   %d pancerza"),CardLife,CardArmor)),512,640,304,15,White,.5f);
-        Text(L(TEXT("ATAK"),TEXT("ATTACK")),838,262,243,13,Aqua);
+        const auto MissionPressure=FrontierCampaignPressure::Resolve(Area+1,Career,D.Role,0,false);
+        Text(L(TEXT("ATAK · SOLO"),TEXT("ATTACK · SOLO")),838,262,243,13,Aqua);
         Text(L(TEXT("ZASIĘG    /    ZAMACH    /    SIŁA"),TEXT("REACH    /    WINDUP    /    POWER")),1066,262,302,12,Ice,1);
         const bool Family=!Final && FrontierEncounters::Unit(Id).Rank==3;
         if (Family)
@@ -89,6 +90,7 @@
                 Move.Delay=FrontierBalance::BossWindup(Area+1,Move.Delay,Move.Reach);
                 Move.Power=FrontierBalance::BossDamage(Area+1,Move.Power);
             }
+            Move.Power=MissionPressure.Impact(Move.Power);
             const float Y0=282+N*63.f;
             Box(832,Y0,550,56,N>=4?Active:Glass);
             Text(SignalCard?(EN?Data.Maps[Area].MoveNamesEN[N]:Data.Maps[Area].MoveNames[N]):L(M.PL,M.English),845,Y0+28,241,15,N>=4?Gold:White);

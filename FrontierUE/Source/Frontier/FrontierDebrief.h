@@ -6,6 +6,7 @@ struct FFrontierDebrief
 {
     double ActiveSeconds=0.;
     int32 Shots=0, Enemies=0, LevelBefore=1;
+    int32 Recycled=0, SalvageUnits=0;
     bool bSide=false;
     FrontierPersonalLoot::EClaim Claim=FrontierPersonalLoot::EClaim::Failed;
     TArray<FFrontierItem> Gear;

@@ -1,8 +1,13 @@
+bool FFrontierLink::UsesTouch() const
+{
+    return Practice || FrontierMobile::Enabled() || FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"));
+}
+
 // Reuse the mission HUD's saved positions, stick curves and per-finger capture.
 // Input contains intent for our own seat only. Hits and cooldowns belong to the host.
 void FFrontierLink::ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,float Dt)
 {
-    if(!Practice && !FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))) return;
+    if(!UsesTouch()) return;
     int32 W=0,H=0;
     const FFrontierSurface Surface(PC,W,H);
     if(W<=0 || H<=0) return;
@@ -25,6 +30,16 @@ void FFrontierLink::ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,
         Finger.Down=PC.IsInputKeyDown(EKeys::LeftMouseButton);
         Finger.New=PC.WasInputKeyJustPressed(EKeys::LeftMouseButton);
     }
+    bool CheckMagazine=false;
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+    CheckMagazine=Audit && AuditTicks<=26 && FParse::Param(FCommandLine::Get(),TEXT("FrontierReloadQA"));
+    if(CheckMagazine)
+    {
+        Sample={};
+        if(AuditTicks==3 || AuditTicks==18) Sample.Contacts[0]={Layout.ReloadButton().Center,true,true};
+        if(AuditTicks==10) Sample.Contacts[0]={Layout.Trigger,true,true};
+    }
+#endif
     FFrontierMotion::FInput Motion{};
     bool Fire=false,Power=false,Menu=false,Camera=false,Settings=false;
     P.Pads.Read(Layout,Sample,P.bSwap,Motion,Fire,Power,Menu,Camera,Settings);
@@ -46,7 +61,22 @@ void FFrontierLink::ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,
     }
     else KitTap|=Expedition && P.Pads.AidPressed==1;
     const auto& R=View.Rows[Self];
-    if(P.Preferences->bAutoAim && !Fire)
+    ReloadTap|=P.Pads.ReloadPressed && FrontierWeaponClock::CanReload(Loadout(P,Self,R.Role).Capacity,R.Ammo,R.Reload);
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+    if(CheckMagazine)
+    {
+        const int32 Size=Loadout(P,Self,R.Role).Capacity;
+        if((AuditTicks==5 && (R.Fire || R.Reload>0 || R.Ammo!=Size)) ||
+           (AuditTicks==16 && (R.Fire!=1 || R.Ammo!=Size-1 || R.Reload>0)) ||
+           (AuditTicks==22 && (R.Fire!=1 || R.Ammo!=Size-1 || R.Reload<=0)))
+        { Fail(TEXT("FRONTIER_RELOAD ARENA FAIL")); return; }
+        if(AuditTicks==22)
+        {
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_RELOAD ARENA PASS ammo=%d/%d reload=%.2f"),int32(R.Ammo),Size,R.Reload);
+        }
+    }
+#endif
+    if(P.Preferences->bAutoAim && !Fire && !CheckMagazine)
     {
         const FVector Facing=FRotator(0,CurrentYaw,0).Vector();
         for(int32 J=0;J<(PvP()?View.Count:Targets);++J)
@@ -65,7 +95,7 @@ void FFrontierLink::ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,
 
 void FFrontierLink::DrawPads(AFrontierHUD& HUD,AFrontierPilot& P)
 {
-    if((!Practice && !FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))) || Status ||
+    if(!UsesTouch() || Status ||
        !View.Started || Self<0 || Self>=View.Count || View.Rows[Self].HP<=0) return;
     auto& Canvas=*HUD.Canvas;
     const FrontierTouch::FLayout Layout(Canvas.SizeX,Canvas.SizeY,P.Preferences.Get());

@@ -612,7 +612,7 @@ bool UFrontierCareer::Store()
     const bool Next=bArmorNext;
     if (Shelves.IsEmpty()) Shelves.Init(0,6);
     TArray<int32> Released;
-    FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,FrontierBase::Capacity(GetColony().Levels[1]),
+    FrontierCargo::Settle(Items,Items.Num(),Shelves,Materials,bArmorNext,RackCapacity(),
         [&](int32 Pick){Released.Add(Pick);});
     ++Revision;
     // The journal is the commit point. If promotion is interrupted the next
@@ -687,6 +687,7 @@ bool UFrontierCareer::Record(int32 ClassId,EEvent Event,int32 XP,int32 CreditsEa
     const FFrontierCareerStats Before = T;
     const int32 OldCount = Items.Num(), OldCredits = Credits, OldPremium = Premium;
     const int32 OldFragments = Fragments;
+    const int32 PriorRecycled=RecycledAtGrant;
     const int32 OldLeft=SmallLeft,OldRight=SmallRight,OldLarge=LargeKits;
     const TArray<int32> OldMaterials = Materials;
     int32* Count = nullptr;
@@ -745,6 +746,7 @@ bool UFrontierCareer::Record(int32 ClassId,EEvent Event,int32 XP,int32 CreditsEa
     Credits = OldCredits;
     Premium = OldPremium;
     Fragments = OldFragments;
+    RecycledAtGrant=PriorRecycled;
     Materials = OldMaterials;
     T = Before;
     return false;
@@ -841,23 +843,35 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int3
     if (!bEligible) return EClaim::Ineligible;
     const bool Training=RewardKey>=TrainingSlotBase;
     if (!ValidMatch(Match) || !Tracks.IsValidIndex(Role) ||
-        (Training ? Variant!=INDEX_NONE : !IsPvPIndex(Variant))) return EClaim::Failed;
+        !IsPvPIndex(Variant)) return EClaim::Failed;
     if (PaidMatches.Contains(Match)) return EClaim::AlreadyClaimed;
     auto& Track=Tracks[Role];
     if (bReadOnly || Track.Chests==MAX_int32) return EClaim::Failed;
     auto& Counter=Training?Track.TrainingChests:Track.PvPChests;
-    // A training payout cannot grant an exclusive item or advance the PvP counter.
+    // A bot match gets PvP equipment but never advances the competitive counter.
+    // Upgrade old practice templates in place without rerolling hits, weapons or misses.
     const auto* Previous=FirstRewards.Find(RewardKey);
     FFrontierMapReward First;
-    if (!Previous)
+    const bool Upgrade=Training && Previous && Previous->PvPVariant==INDEX_NONE;
+    if (Upgrade)
+    {
+        First=*Previous;
+        First.SourceMap=ArenaPowerMap(RewardMap(RewardKey));
+        First.PvPVariant=Variant;
+        for (auto& Model:First.Models)
+            if (Model.StartsWith(TEXT("armor-"))) Model=PvPId(Variant,FrontierStash::ArmorWeights[Role]);
+    }
+    else if (!Previous)
     {
         First.Grade=PvPGrade;
         First.PvPVariant=Variant;
-        if (RewardKey!=INDEX_NONE) First.SourceMap=ArenaPowerMap(RewardMap(RewardKey),Training);
+        if (RewardKey!=INDEX_NONE) First.SourceMap=ArenaPowerMap(RewardMap(RewardKey));
         if (!DrawEquippedModels(First,Role)) return EClaim::Failed;
     }
-    const auto& Reward=Previous?*Previous:First;
+    const auto& Reward=Previous && !Upgrade?*Previous:First;
     const int32 OldCount=Items.Num();
+    const auto BeforeMaterials=Materials;
+    const int32 PriorRecycled=RecycledAtGrant;
     if (Reward.Models.Num()>2 || !GrantModels(Reward))
     {
         Items.SetNum(OldCount);
@@ -865,14 +879,18 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int3
     }
     const bool Created=!Previous && RewardKey!=INDEX_NONE;
     if (Created) FirstRewards.Add(RewardKey,MoveTemp(First));
+    else if (Upgrade) Swap(First,FirstRewards.FindChecked(RewardKey));
     ++Track.Chests;
     ++Counter;
     PaidMatches.Add(Match);
     if (Store()) return EClaim::Granted;
     if (Created) FirstRewards.Remove(RewardKey);
+    else if (Upgrade) Swap(First,FirstRewards.FindChecked(RewardKey));
     PaidMatches.Remove(Match);
     --Counter;
     --Track.Chests;
+    Materials=BeforeMaterials;
+    RecycledAtGrant=PriorRecycled;
     Items.SetNum(OldCount);
     return EClaim::Failed;
 }
@@ -1035,11 +1053,11 @@ bool FFrontierPersonalLootTest::RunTest(const FString&)
     }
     TestEqual(TEXT("Six distinct PvP chests"),Titles.Num(),6);
     auto* Packed=UFrontierCareer::NewSimulatedProfile();
-    for (int32 I=0;I<PvPCount;++I)
+    for (int32 I=0;I<11;++I)
         TestTrue(TEXT("A full warehouse keeps the reward in reserve"),
-            Packed->ClaimPvP(FString::FromInt(I),0,I,true)==EClaim::Granted);
+            Packed->ClaimPvP(FString::FromInt(I),0,I%PvPCount,true)==EClaim::Granted);
     TestTrue(TEXT("Overflow is owned but not equipped"),
-        Packed->GetItems().Num()==12 && Packed->GetItems().Last().bPending && !Packed->CanEquip(0,11));
+        Packed->StorageUsed()==10 && Packed->GetItems().Num()==17 && Packed->GetItems().Last().bPending && !Packed->CanEquip(0,16));
     const int32 Before=Stale->GetItems().Num();
     TestTrue(TEXT("Stale PvP writer keeps no item or receipt"),
         Stale->ClaimPvP(TEXT("pvp-stale"),0,0,true)==EClaim::Failed && Stale->GetItems().Num()==Before &&

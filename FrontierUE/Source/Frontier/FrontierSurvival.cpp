@@ -1,6 +1,7 @@
 #include "FrontierSurvival.h"
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
+#include "FrontierRecycle.h"
 #include "FrontierMenuSave.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -430,6 +431,13 @@ void FFrontierField::TickSurvival(AFrontierPilot& P,float Dt)
                 }
                 if(Items.IsValidIndex(FirstItem))
                     S.GrantedItem+=TEXT("   ·   ")+Items[FirstItem].Rarity(English);
+                if(const int32 Recycled=P.Career->LastRecycled())
+                {
+                    if (!S.GrantedItem.IsEmpty()) S.GrantedItem+=TEXT("   ·   ");
+                    S.GrantedItem+=FString::Printf(TEXT("%s × %d   +%d %s"),
+                        English?TEXT("Recycled"):TEXT("Rozłożono"),Recycled,
+                        Recycled*FrontierRecycle::Units,English?TEXT("materials"):TEXT("mat."));
+                }
             }
             P.PlayCue(TEXT("Uplink"));
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_SURVIVAL stage=%d kills=%d time=%.1f"),S.Paid,S.Kills,S.Age);

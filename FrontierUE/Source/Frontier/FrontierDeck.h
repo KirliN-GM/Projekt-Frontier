@@ -19,7 +19,8 @@ namespace FrontierDeck
         BaseCamera, BaseOrbit, BaseService, BaseScan, BaseClose,
         CrewOpen, CrewBack, CrewBoard, CrewSeat, CrewNew, CrewLock, CrewDigit, CrewCreate, CrewJoin, CrewPin,
         CrewLeave, CrewChoose, CrewKick, CrewInvite, CrewOffer, CrewNick, CrewMap, CrewStart, CrewLoot,
-        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track, Altitude, Format, TeamMaps, Survival, Deploy, ArenaMode, Train, Requeue };
+        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track, Altitude, Format, TeamMaps, Survival, Deploy, ArenaMode, Train, Requeue,
+        RecycleOpen, RecycleFlag, RecycleSave, FieldKit };
 
     struct FTarget
     {
@@ -47,7 +48,9 @@ namespace FrontierDeck
         int32 Destination = FrontierMissions::Last;
         static constexpr int32 PageSize=3;
         static constexpr int32 MapPages=(FrontierMissions::Count+PageSize-1)/PageSize;
-        int32 MapPage() const { return (FrontierMissions::Ordinal(Destination)-1)/PageSize; }
+        // Previewing locked artwork must not change the mission selected for launch.
+        int32 PreviewLocked=0,PreviewOrigin=0;
+        int32 MapPage() const { return (FrontierMissions::Ordinal(PreviewLocked?PreviewLocked:Destination)-1)/PageSize; }
         bool bTeamMaps=false;
         int32 RivalSize=3, MapOrigin=1;
         float Swipe=0;
@@ -76,6 +79,9 @@ namespace FrontierDeck
         static constexpr int32 BossCard(int32 Map){return Map>=17?48+Map-17:25+Map;}
         int32 Inbound=0,Outbound=0, StorageStatus=0;
         int64 StorageRevision=-1;
+        int64 RecycleRevision=-1;
+        int32 RecycleDraft=0;
+        bool bRecycleError=false;
         TArray<int32> Shipments,SpareSlots;
         int32 ProfileTab = 0;
         float PreviewYaw = 0.f, DragX = 0.f;
@@ -107,8 +113,10 @@ namespace FrontierDeck
             if (NewPage==EPage::Home && (Page!=NewPage || MatchArtwork==INDEX_NONE))
                 MatchArtwork=MatchArtwork==INDEX_NONE ? FMath::RandRange(0,2) : (MatchArtwork+FMath::RandRange(1,2))%3;
             if (NewPage!=EPage::Inspection) Inspector.Reset();
+            if (NewPage!=Page) RecycleRevision=-1;
             if (NewPage!=EPage::Base || BaseTab!=0) { Ares.Reset(); bSiteOpen=false; }
             if (Page!=NewPage) bDossier=bSuitZoom=false;
+            if (NewPage!=EPage::Maps) PreviewLocked=0;
             Page = NewPage;
             Focus = INDEX_NONE;
             Targets.Reset();

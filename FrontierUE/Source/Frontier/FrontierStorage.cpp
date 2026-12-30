@@ -4,7 +4,7 @@
 int32 UFrontierCareer::StorageUsed() const
 {
     int32 Used=0;
-    for (const auto& Item:Items) if (!Item.bPending) ++Used;
+    for (const auto& Item:Items) if (!Item.bPending && !Item.OnRack()) ++Used;
     for (int32 Quantity:Shelves) Used+=FrontierCargo::Slots(Quantity);
     return Used;
 }
@@ -23,7 +23,7 @@ bool UFrontierCareer::ExchangeCargo(int32 Incoming,int32 Outgoing,int64 Expected
     {
         if (!Items.IsValidIndex(Outgoing)) return false;
         auto& Hold=Items[Outgoing];
-        if (Hold.bPending || Hold.bFavorite || Hold.RoleMask || Hold.SideMask || InBuild(Outgoing)) return false;
+        if (Hold.OnRack() || Hold.bPending || Hold.bFavorite || Hold.RoleMask || Hold.SideMask || InBuild(Outgoing)) return false;
         Hold.bPending=true;
     }
     Items[Incoming].bPending=false;

@@ -4,6 +4,7 @@
 #include "FrontierAim.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierCoopStages.h"
+#include "FrontierCampaignPressure.h"
 class AFrontierPilot;
 class AFrontierHUD;
 class UInstancedStaticMeshComponent;
@@ -59,6 +60,7 @@ private:
     };
     struct FProjectile { FVector Position,Velocity; float Left,Damage; };
     TArray<FAgent> Agents;
+    FrontierCampaignPressure::FPressure Pressure;
     struct FCheckpoint
     {
         FrontierCoopStages::FLine Squad;

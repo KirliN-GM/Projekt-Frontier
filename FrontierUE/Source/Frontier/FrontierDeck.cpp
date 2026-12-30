@@ -1,4 +1,5 @@
 #include "FrontierDeck.h"
+#include "FrontierRecycle.h"
 #include "FrontierLink.h"
 #include "FrontierVoiceIds.h"
 #include "FrontierEncounterRules.h"
@@ -43,7 +44,15 @@ void AFrontierPilot::SetupDeck()
     ApplyGraphics();
     Deck.Role = RoleIndex;
     Deck.Destination = Preferences->Map;
-    if (GetWorld()->URL.HasOption(TEXT("Launch")))
+#if WITH_DEV_AUTOMATION_TESTS
+    if (bStickProbe && GetWorld()->URL.HasOption(TEXT("Launch")) && Career->IsTransientCareer() &&
+        !Career->SoloUnlocked(Shared->MapId) && !Career->CompletePriorForTests(Shared->MapId))
+    {
+        UE_LOG(LogTemp,Error,TEXT("FRONTIER_STICKS FAIL transient fixture map=%d"),Shared->MapId);
+    }
+#endif
+    if (GetWorld()->URL.HasOption(TEXT("Launch")) &&
+        (Shared->Survival.Active || CoopSize() || Career->SoloUnlocked(Shared->MapId)))
     {
         Deck.Destination = Shared->MapId;
         Deck.bSuppressFire = true;
@@ -97,6 +106,7 @@ void AFrontierPilot::SetDeckOpen(bool bOpen)
     Pads.Clear();
     AutoTarget=INDEX_NONE;
     Deck.bOpen = bOpen;
+    if (bOpen && !Deck.bPaused && Career && !Career->IsReadOnly() && !Career->EnsureFieldKit()) bCareerWriteError=true;
     SetMenuBackdropHidden(bOpen && !Range.Active());
     if (!bOpen) Deck.bPaused = false;
     Deck.Go(FDeckPage::Home);
@@ -133,6 +143,39 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     using A = FDeckAction;
     using P = FDeckPage;
     if (Deck.bTravel || Action == A::None) return;
+    if (Deck.RecycleRevision>=0)
+    {
+        if (Action==A::RecycleFlag && Choice>0 && Choice<=FrontierRecycle::KeepTwo && !(Choice & (Choice-1)))
+        {
+            Deck.RecycleDraft^=Choice;
+            Deck.bRecycleError=false;
+            Deck.Go(Deck.Page);
+        }
+        else if (Action==A::Home || Action==A::RecycleSave)
+        {
+            if (Action==A::RecycleSave && (Deck.bPaused ||
+                !Career->ConfigureAutoRecycle(Deck.RecycleDraft,Deck.RecycleRevision)))
+            {
+                Deck.bRecycleError=true;
+                return;
+            }
+            Deck.RecycleRevision=-1;
+            if (Deck.Page==P::Storage) DeckAction(A::Storage);
+            else RebuildInventory();
+        }
+        return;
+    }
+    if (Action==A::RecycleOpen)
+    {
+        if ((Deck.Page==P::Storage || Deck.Page==P::Stash) && !Deck.bPaused && !Career->IsReadOnly())
+        {
+            Deck.RecycleRevision=Career->CurrentRevision();
+            Deck.RecycleDraft=Career->AutoRecycleRules();
+            Deck.bRecycleError=false;
+            Deck.Go(Deck.Page);
+        }
+        return;
+    }
     if (Deck.bSiteOpen)
     {
         if (Action==A::Home) Action=A::BaseClose;
@@ -335,7 +378,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         {
             const auto& Cargo=Career->GetItems()[N];
             if (Cargo.bPending) Deck.Shipments.Add(N);
-            else if (!Cargo.RoleMask && !Cargo.SideMask && !Cargo.bFavorite && !Career->InBuild(N)) Deck.SpareSlots.Add(N);
+            else if (!Cargo.OnRack() && !Cargo.RoleMask && !Cargo.SideMask && !Cargo.bFavorite && !Career->InBuild(N)) Deck.SpareSlots.Add(N);
         }
         Deck.Go(P::Storage);
         break;
@@ -390,6 +433,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
     case A::Maps: case A::TeamMaps:
         if (!Deck.bPaused && Deck.Page==P::PvE)
         {
+            Deck.PreviewLocked=0;
             Deck.bTeamMaps=Action==A::TeamMaps;
             Deck.bBriefing=false;
             Deck.Swipe=0;
@@ -545,6 +589,14 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
             Deck.bEquipError=false;
         }
         break;
+    case A::FieldKit:
+        if (!Deck.bPaused && Deck.Page==P::Profile && Deck.ProfileTab==0 && !Deck.bPortraits)
+        {
+            Deck.bEquipError=!Career->EquipFieldKit(Deck.Role);
+            if (!Deck.bEquipError) RefreshLoadouts();
+            Deck.Go(P::Profile);
+        }
+        break;
     case A::Equip:
         if (!Deck.bPaused && !Deck.bCollection && Deck.Page==P::Stash && Career->CanEquip(Deck.Role,Deck.Item))
         {
@@ -572,6 +624,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
             else
             {
                 Deck.ImportResult=1;
+                if(!Career->EnsureFieldKit()) bCareerWriteError=true;
                 Pref.Role=Deck.Role=FMath::Clamp(Snapshot.Role,0,4);
                 Pref.Portrait=FMath::Clamp(Snapshot.Avatar,0,23);
                 if (Deck.Playable(Snapshot.LastLanding)) Pref.Map=Deck.Destination=Snapshot.LastLanding;
@@ -683,14 +736,19 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         if (Deck.bPaused || Deck.Page!=P::Maps || Deck.bBriefing || (Choice!=1 && Choice!=-1)) break;
         if (const int32 NewPage=Deck.MapPage()+Choice; NewPage>=0 && NewPage<Deck.MapPages)
         {
-            Deck.Destination=FrontierMissions::Id(NewPage*Deck.PageSize+1);
+            const int32 First=FrontierMissions::Id(NewPage*Deck.PageSize+1);
+            Deck.PreviewLocked=(!Deck.bTeamMaps && !Career->SoloUnlocked(First))?First:0;
+            if (!Deck.PreviewLocked) Deck.Destination=First;
             Deck.Go(P::Maps);
         }
         break;
     case A::Map:
         if (!Deck.bPaused && Deck.Page==P::Maps && !Deck.bBriefing && Deck.Playable(Choice) &&
             (FrontierMissions::Ordinal(Choice)-1)/Deck.PageSize==Deck.MapPage() && Campaign.Maps.IsValidIndex(Choice-1))
-            Deck.Destination=Choice;
+        {
+            Deck.PreviewLocked=(!Deck.bTeamMaps && !Career->SoloUnlocked(Choice))?Choice:0;
+            if (!Deck.PreviewLocked) Deck.Destination=Choice;
+        }
         break;
     case A::Apply:
         if (Deck.bPaused) break;
@@ -700,7 +758,7 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
         DeckAction(A::Home);
         break;
     case A::Start:
-        if (Deck.bPaused || Deck.Page!=P::Maps || !Deck.Playable(Deck.Destination)) break;
+        if (Deck.bPaused || Deck.Page!=P::Maps || Deck.PreviewLocked || !Deck.Playable(Deck.Destination)) break;
         if (Deck.bTeamMaps) { CoopAction(A::CrewOpen,0); break; }
         if (!Career->SoloUnlocked(Deck.Destination)) break;
         Pref.Map = Deck.Destination;
@@ -891,6 +949,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
                 if (Deck.Page==P::Maps && FMath::Abs(Deck.Swipe)>=55.f)
                 {
                     Deck.Destination=Deck.MapOrigin;
+                    Deck.PreviewLocked=Deck.PreviewOrigin;
                     if(!bToggle) DeckAction(A::Browse,Deck.Swipe<0?1:-1);
                 }
                 Deck.Swipe=0;
@@ -940,6 +999,7 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
                 Deck.DragX=Point.X;
                 Deck.Swipe=0;
                 Deck.MapOrigin=Deck.Destination;
+                Deck.PreviewOrigin=Deck.PreviewLocked;
                 Invoke(T);
             }
             else if (Deck.Targets.IsValidIndex(T) && Deck.Targets[T].Action==A::InspectOrbit && !Deck.Targets[T].Index && Deck.Inspector)

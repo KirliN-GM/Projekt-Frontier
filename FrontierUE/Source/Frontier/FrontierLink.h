@@ -105,7 +105,7 @@ private:
     void BeginArena(AFrontierPilot& P,const FrontierArena::FBoard& B);
     void TrainBots(AFrontierPilot& P,float Dt);
     void MarkArena(AFrontierHUD& HUD,AFrontierPilot& P);
-    bool Expedition=false,ReadyVote=false,DodgeTap=false,KitTap=false,JumpTap=false;
+    bool Expedition=false,ReadyVote=false,DodgeTap=false,KitTap=false,JumpTap=false,ReloadTap=false;
     FGuid Proof;
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
     TSharedPtr<struct FFrontierC13Roster> LocalRoster;
@@ -121,8 +121,8 @@ private:
 #endif
     TSharedPtr<FFrontierLineQuality> Quality;
     // Keep each tap alive until one of its input packets is acknowledged.
-    uint32 ActionFirst[3]={};
-    double ActionUntil[3]={};
+    uint32 ActionFirst[4]={};
+    double ActionUntil[4]={};
     double PhaseTime=0,NextSave=0;
     FVector SectorCentre=FVector::ZeroVector;
     int32 Respawns=0,HostExits=0;
@@ -132,6 +132,7 @@ private:
     void CampaignInput(AFrontierPilot& P,FPacket& D);
     bool LocateSector(AFrontierPilot& P,int32 Index);
     void SetPhase(EPhase Phase);
+    bool UsesTouch() const;
     void ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,float Dt);
     void DrawPads(AFrontierHUD& HUD,AFrontierPilot& P);
     bool Persist(AFrontierPilot& P,bool Load,int32 Decision=-1);

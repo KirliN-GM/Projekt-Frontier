@@ -47,7 +47,7 @@ if (D.Page==P::PvE || D.Page==P::Versus)
             Button(A::ArenaMode,FrontierArena::Title(N,EN),35+276*N,625,266,61,false,Party.Pick==N,N);
         if(Pilot.NetworkDesk->ReturnSeat.Valid(Career.OwnerId()))
             Button(A::Requeue,L(TEXT("KONTYNUUJ ZE SKŁADEM"),TEXT("CONTINUE WITH SQUAD")),891,115,514,65,true);
-        else Text(Party.Size?FString::Printf(TEXT("%s   /   %dv%d   ·   %s"),EN?TEXT("Squad ready"):TEXT("Skład gotowy"),Party.Size,Party.Size,EN?TEXT("Training"):TEXT("Trening")):
+        else Text(Party.Size?FString::Printf(TEXT("%s   /   %dv%d   ·   %s"),EN?TEXT("Squad ready"):TEXT("Skład gotowy"),Party.Size,Party.Size,EN?TEXT("AI · unranked"):TEXT("SI · bez rankingu")):
             L(TEXT("30 aren   /   3 życia"),TEXT("30 arenas   /   3 lives")),860,146,534,18,Gold,1);
     }
     return;
@@ -74,7 +74,7 @@ if (D.Page==P::Endless)
 if (D.Page==P::Maps)
 {
     const bool Team=D.bTeamMaps;
-    const bool Available=Team || Career.SoloUnlocked(D.Destination);
+    const bool Available=Team || (!D.PreviewLocked && Career.SoloUnlocked(D.Destination));
     const int32 Group=D.MapPage();
     const auto Clock=[](float Value)
     {
@@ -83,6 +83,14 @@ if (D.Page==P::Maps)
     };
     const FString Heading=Team?L(TEXT("KOOPERACJA"),TEXT("CO-OP")):L(TEXT("KAMPANIA"),TEXT("CAMPAIGN"));
     Text(Heading,43,123,459,26,White);
+    if(!Team && !D.PreviewLocked && FrontierMissions::Ordinal(D.Destination)>2)
+    {
+        const auto Worn=FrontierCampaignPressure::Resolve(D.Destination,Career,D.Role,0,false);
+        const int32 Extra=FMath::RoundToInt(100.f*(Worn.Force-1.f));
+        Text(FString::Printf(TEXT("%02d  ·  %s  +%d%%"),D.Destination,
+            *L(TEXT("Atak wroga z tym pancerzem"),TEXT("Enemy DMG with your armor")),Extra),
+            225,123,368,15,Extra>70?Gold:Ice,0,false);
+    }
     if (!D.bBriefing)
     {
         for(int32 N=0;N<D.MapPages;++N) Box(612+N*32,120,25,5,N==Group?Aqua:Edge);
@@ -92,7 +100,7 @@ if (D.Page==P::Maps)
         {
             const int32 Id=FrontierMissions::Id(Group*D.PageSize+N+1);
             const auto& Entry=Data.Maps[Id-1];
-            const bool Sel=D.Destination==Id, Open=Team || Career.SoloUnlocked(Id);
+            const bool Sel=!D.PreviewLocked && D.Destination==Id, Open=Team || Career.SoloUnlocked(Id);
             const auto* Result=Team?nullptr:Career.SoloStats(Id);
             const bool Known=Result && Result->Seconds>0;
             const float Left=42+(3-Visible)*229+N*458+D.Swipe*.28f;
@@ -155,7 +163,7 @@ if (D.Page==P::Maps)
     else
     {
         Box(42,160,1356,430,Panel);
-        MapArt(D.Destination,42,160,430,192);
+        MapArt(Map.Id,42,160,430,192);
         Text(Planet,64,391,388,23,White);
         Text(Description,64,430,388,16,Ice,0,false);
         Text(FString(TEXT("Boss   /   "))+Boss,64,485,388,17,Gold);

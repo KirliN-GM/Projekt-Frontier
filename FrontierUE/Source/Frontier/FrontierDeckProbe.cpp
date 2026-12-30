@@ -882,7 +882,7 @@ void AFrontierPilot::InspectDeck()
     case 95: Click(A::Home); break;
     case 96: Click(A::Home); break;
     case 97:
-        if(Check(Career->LoadLegacyCampaignFixtureForTests(),TEXT("isolated migrated profile"))) Click(A::CrewOpen,0);
+        if(Check(Career->CompletePriorForTests(),TEXT("isolated migrated profile"))) Click(A::CrewOpen,0);
         break;
     case 98: Click(A::Maps); break;
     case 99: case 101: case 103: case 105: Click(A::Browse,1); break;
@@ -1040,7 +1040,18 @@ void AFrontierPilot::InspectDeck()
         break;
     case 188: Click(A::Stash); break;
     case 189: Shot(P::Stash,TEXT("stash")); break;
-    case 190: Click(A::PickItem,3); break;
+    case 190:
+    {
+        // Trial profiles now contain prior campaign drops. Select a different
+        // visible row, since the initial weapon can be several pages back.
+        const int32 At=Deck.ItemOrder.IndexOfByKey(Deck.Item);
+        if (!Check(At>=0 && Deck.ItemOrder.Num()>1,TEXT("stash has no selection"))) break;
+        const int32 Next=At%5==4 || At+1==Deck.ItemOrder.Num()?At-1:At+1;
+        const int32 Item=Deck.ItemOrder[Next];
+        Click(A::PickItem,Item);
+        Check(Deck.Item==Item,TEXT("stash selection unchanged"));
+        break;
+    }
     case 191: Click(A::Home); break;
     case 193: Click(A::Start); break;
     case 194: Click(A::Maps); break;

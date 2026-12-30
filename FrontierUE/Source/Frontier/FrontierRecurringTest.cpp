@@ -67,20 +67,20 @@ bool FFrontierEquipmentOddsTest::RunTest(const FString&)
                 ++Receipts;
                 if (!TestTrue(TEXT("Every arena, format and training mode has a separate template"),
                     Outcome==EClaim::Granted && Chest && Chest->Grade==PvPGrade &&
-                    Chest->PvPVariant==(Training?INDEX_NONE:Variant) && Chest->Models.Num()==(Mask&1)+(Mask>>1) &&
+                    Chest->PvPVariant==(Training?int32(LastRun.A%PvPCount):Variant) && Chest->Models.Num()==(Mask&1)+(Mask>>1) &&
                     Pilot->Items.Num()==At+Chest->Models.Num() && Pilot->FirstRewards.Num()==Receipts &&
                     Now.Chests==Stats.Chests+1 && Now.PvPChests==Stats.PvPChests+int32(!Training) &&
                     Now.TrainingChests==Stats.TrainingChests+int32(Training) &&
-                    Chest->SourceMap==(Training?1:Map==16?15:FMath::Min(Map,21)))) return false;
+                    Chest->SourceMap==(Map==16?15:FMath::Min(Map,21)))) return false;
                 for (int32 I=0;I<Chest->Models.Num();++I)
                 {
                     const auto& Item=Pilot->Items[At+I];
                     const bool Armor=I==0 && (Mask&1);
-                    if (!TestTrue(TEXT("No training exclusive, no module, correct class and source tier"),
+                    if (!TestTrue(TEXT("Bots pay PvP-grade armour, same tier and class, without advancing the PvP counter"),
                         Item.Id==Chest->Models[I] && Item.Grade==PvPGrade && Item.SourceMap==Chest->SourceMap &&
                         Item.FitsClass(Role) && (Armor ? Item.ArmorType>=0 : Item.Slot()==0) &&
-                        Item.Id.StartsWith(TEXT("PVP-"))==(Armor && !Training) &&
-                        (!Armor || Training || Item.ArmorType==Variant))) return false;
+                        Item.Id.StartsWith(TEXT("PVP-"))==Armor &&
+                        (!Armor || Item.ArmorType==Chest->PvPVariant))) return false;
                 }
                 if (!TestTrue(TEXT("Run receipt cannot be claimed in another arena, format, role or mode"),
                     Pilot->SettleTraining(Owner,LastRun,0,true,16,5)==EClaim::AlreadyClaimed &&
@@ -121,8 +121,23 @@ bool FFrontierEquipmentOddsTest::RunTest(const FString&)
                 if (!TestEqual(TEXT("Rematch model"),Reload->Items[At+I].Id,Snapshot.Models[I])) return false;
         }
     auto& Practice=Reload->FirstRewards.FindChecked(C::ArenaSlot(3,1,true));
-    Practice.Models={PvPId(0,0)};
-    if (!TestFalse(TEXT("Reject a forged exclusive in training"),Reload->Valid())) return false;
+    Practice.Models={PvPId((Practice.PvPVariant+1)%PvPCount,0)};
+    if (!TestFalse(TEXT("Reject mismatched PvP chest"),Reload->Valid())) return false;
+    Practice.SourceMap=1;
+    Practice.PvPVariant=INDEX_NONE;
+    Practice.Models={TEXT("armor-1-0"),TEXT("Vektor")};
+    const FGuid Repeat=FGuid::NewGuid();
+    const int32 RankCount=Reload->ForRole(1).PvPChests;
+    {
+        TGuardValue<FString> NoSlot(Reload->SlotBase,FString());
+        if (!TestTrue(TEXT("A failed bot conversion leaves the historical template intact"),
+            Reload->Valid() && Reload->SettleTraining(Owner,Repeat,1,true,3,1)==EClaim::Failed &&
+            Practice.PvPVariant==INDEX_NONE && Practice.Models[0]==TEXT("armor-1-0"))) return false;
+    }
+    if (!TestTrue(TEXT("Migrate unranked chest without reroll or extra competitive results"),
+        Reload->SettleTraining(Owner,Repeat,1,true,3,1)==EClaim::Granted && Practice.SourceMap==3 &&
+        Practice.Models.Num()==2 && Practice.Models[1]==TEXT("Vektor") && Practice.Models[0]==PvPId(Practice.PvPVariant,0) &&
+        Reload->ForRole(1).PvPChests==RankCount && Reload->Valid())) return false;
     Practice.Models={TEXT("armor-0-0"),TEXT("armor-1-0")};
     if (!TestFalse(TEXT("Reject two armour pieces in one training chest"),Reload->Valid())) return false;
     Practice.Models={TEXT("Magazine-002")};

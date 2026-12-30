@@ -51,7 +51,6 @@
         else {UE_LOG(LogTemp,Display,TEXT("FRONTIER_THREAT frame=%d id=%d hp=%.1f armor=%.1f"),P->FrameIndex,Hostile.Id,Hostile.Life,Hostile.Armor);}
     }
 #endif
-    const float Shift=Fighting?58.f:0.f;
     if(Fighting)
     {
         const auto& Entry=FrontierCodex::Records[Hostile.Id];

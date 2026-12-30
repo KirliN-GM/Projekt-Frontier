@@ -748,7 +748,7 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
         A.Wind=M.Interval;
         return;
     }
-    A.Delay=A.Boss?(1.15f-.17f*A.Phase):1.55f+float(A.Id%4)*.21f;
+    A.Delay=Pressure.Recovery*(A.Boss?(1.15f-.17f*A.Phase):1.55f+float(A.Id%4)*.21f);
     A.Action=false;
     ++A.Step;
 }
@@ -768,7 +768,7 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
     const FVector Player=Slot?P.CoopAllyFeet(Slot):P.Feet(),Delta=Player-A.Feet;
     const double Range=Delta.Size2D();
     const bool Hidden=!Slot && P.PilotGear->PowerLeft>0 && P.RoleIndex==0;
-    const bool Seen=!Hidden && (A.Boss || Range<(A.Notice>0?2600:1550)) &&
+    const bool Seen=!Hidden && (A.Boss || Range<(A.Notice>0?2600.f:Pressure.AlertCm)) &&
         !FrontierArena::Blocked(P,A.Feet+FVector(0,0,120),Player+FVector(0,0,120));
     A.Memory-=Dt;
     A.Radio-=Dt;
@@ -843,6 +843,8 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
                 if(Other->Visible && Other->Action && Other->HP>0 && ++Busy>=Limit) { A.Delay=.22f; return; }
         }
         A.Action=true;
+        // Seal the adjusted impact once. Projectiles and echoes carry it unchanged.
+        M.Power=Pressure.Impact(M.Power);
         A.Move=M;
         A.Start=A.Feet;
         A.Lock=Player;

@@ -4,6 +4,7 @@
 #include "FrontierMenuSave.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "FrontierCareer.h"
+#include "FrontierRecycle.h"
 #include "FrontierWatch.h"
 #include "FrontierRewards.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -191,10 +192,17 @@ struct FFrontierTouchAudit
         Push(A::Home);
         Push(A::Storage);
         if(Extended) { Push(A::Inbound,1); Push(A::Outbound,1); Push(A::Exchange); }
+        Push(A::RecycleOpen);
+        for(int32 Bit:{FrontierRecycle::Enabled,FrontierRecycle::Weapons,FrontierRecycle::Armor,
+                       FrontierRecycle::Armor,FrontierRecycle::Common,FrontierRecycle::Uncommon,
+                       FrontierRecycle::Rare,FrontierRecycle::IncludeEqual,FrontierRecycle::KeepTwo})
+            Push(A::RecycleFlag,Bit);
+        Push(A::RecycleSave);
+        Push(A::RecycleOpen); Push(A::RecycleFlag,FrontierRecycle::Enabled); Push(A::RecycleSave);
         Push(A::Home); Push(A::Profile); Push(A::Portraits); Push(A::Face,8);
         Push(A::Details,1); Push(A::Details,2);
         if(Extended) Push(A::Talent,0);
-        Push(A::Details,0); Push(A::Slot,0); Push(A::Home);
+        Push(A::Details,0); if(Extended) Push(A::FieldKit); Push(A::Slot,0); Push(A::Home);
         Push(A::Builds); Push(A::BuildSlot,1); Push(A::BuildRequest,1); Push(A::BuildConfirm); Push(A::Home); Push(A::Home);
         Push(A::Guide);
         for(int32 I=2;I<=FrontierMissions::Last;++I) if(FrontierMissions::Playable(I))Push(A::GuideMap,I);
@@ -222,7 +230,8 @@ struct FFrontierTouchAudit
         {
             Push(A::Stash); Push(A::PickItem,3); Push(A::Bench); Push(A::Home); Push(A::Home);
         }
-        Push(A::Stash); Push(A::Rotate,30); Push(A::Collection); Push(A::Fit); Push(A::Filter);
+        Push(A::Stash); Push(A::RecycleOpen); Push(A::RecycleFlag,FrontierRecycle::Enabled); Push(A::Home);
+        Push(A::Rotate,30); Push(A::Collection); Push(A::Fit); Push(A::Filter);
         Push(A::Rarity); Push(A::Sort); Push(A::Collection); Push(A::Home);
         TeamBoard(); Push(A::CrewLoot); Push(A::CrewBack);
         Push(A::CrewNew); Push(A::CrewMap,1); Push(A::CrewLock,1);
@@ -232,14 +241,14 @@ struct FFrontierTouchAudit
         Push(A::CrewKick,2);
         Push(A::CrewLeave); ExitBoard();
         Push(A::Range);
-        for(int32 I=2;I<=13;++I) Panel(Bench+I);
+        for(int32 I=2;I<=14;++I) Panel(Bench+I);
         Panel(Bench+1);
         Panel(LegacyCampaign); Push(A::Start); Push(A::Maps);
         for(int32 I=0;I<4;++I) Push(A::Browse,1);
         Push(A::Map,15); Push(A::Briefing); Push(A::Briefing);
         Push(A::Start); Panel(Skip);
         if(Extended) Action(C::Weapon);
-        for(C Key:{C::Left,C::Right,C::Fire,C::Jump,C::Dodge,C::Power,C::KitLeft,C::KitMiddle,
+        for(C Key:{C::Left,C::Right,C::Fire,C::Reload,C::Jump,C::Dodge,C::Power,C::KitLeft,C::KitMiddle,
             C::KitRight,C::Camera,C::Menu}) Action(Key);
         Push(A::Leave); Push(A::Home); Push(A::Resume);
         Action(C::Settings); if(Slate) Push(A::Language);
@@ -315,7 +324,9 @@ bool AFrontierPilot::AuditTouch()
         // Check the actual selection and the launch affordance on the NEXT draw.
         const int32 Mission=QA.Selection;
         const bool Available=Deck.bTeamMaps || QA.Migrated || Mission==1;
-        if(!Deck.bOpen || Deck.Page!=P::Maps || Deck.bTravel || Deck.Destination!=Mission ||
+        if(!Deck.bOpen || Deck.Page!=P::Maps || Deck.bTravel ||
+            (Available?(Deck.Destination!=Mission || Deck.PreviewLocked!=0):
+                (Deck.PreviewLocked!=Mission || Deck.Destination!=1)) ||
             !FrontierMissions::Playable(Mission) || HasButton(A::Start)!=Available ||
             (!Deck.bTeamMaps && (!Career || Career->SoloUnlocked(Mission)!=Available)))
             return Fail(TEXT("mission selection, lock or launch control"));
@@ -402,7 +413,7 @@ bool AFrontierPilot::AuditTouch()
     }
     if(Id==Q::LegacyCampaign)
     {
-        if(!Career || !Career->IsTransientCareer() || !Career->LoadLegacyCampaignFixtureForTests() ||
+        if(!Career || !Career->IsTransientCareer() || !Career->CompletePriorForTests() ||
             !Career->SoloUnlocked(15) || Shared->MapId!=15)
             return Fail(TEXT("legacy campaign fixture"));
         QA.Migrated=true;
@@ -432,11 +443,15 @@ bool AFrontierPilot::AuditTouch()
         // Unlock conditional construction, raid and talent controls. No
         // profile actions or mutations are allowed on a persistent career.
         Career->Tracks[4].Level=2;
+        if(!Career->EnsureFieldKit()) return Fail(TEXT("level issue setup"));
         Career->SiteLevels={5,1,1,1,1,5};
         Career->Materials.Init(1000,6);
-        // Fill all fifteen free warehouse slots. Otherwise the next
-        // transaction automatically delivers both pending boxes.
-        Career->Shelves={250,100,100,100,100,100};
+        // Fill all remaining slots, excluding issued equipment and starters
+        // on the pilot's rack. Keep multiple stacks for the swap selector.
+        Career->Shelves.Init(0,6);
+        const int32 FreeSlots=FrontierBase::Capacity(Career->SiteLevels[1])-Career->StorageUsed();
+        if (FreeSlots<2) return Fail(TEXT("warehouse setup"));
+        for (int32 I=0;I<FreeSlots;++I) Career->Shelves[I%6]+=50;
         for(int32 I=0;I<2;++I)
         {
             auto Cargo=Career->Items[7+I];
@@ -639,6 +654,10 @@ bool AFrontierPilot::AuditTouch()
         if(Deck.Page==P::Versus && (!HasButton(A::Format,1) || !HasButton(A::Format,3) || !HasButton(A::Format,5)))
             return Fail(TEXT("missing PvP format"));
         if(Deck.Page==P::Endless && !HasButton(A::Deploy)) return Fail(TEXT("missing survival launch"));
+        if(Deck.RecycleRevision>=0 && HasButton(A::RecycleSave)!=FrontierRecycle::Valid(Deck.RecycleDraft))
+            return Fail(TEXT("invalid recycle toggle state"));
+        if(Deck.Page==P::Stash && Step.Action==A::Rotate && (Career->AutoRecycleRules() & FrontierRecycle::Enabled))
+            return Fail(TEXT("automatic recycling remained enabled after cancellation"));
         if(Deck.Page==P::Maps && !Deck.bBriefing)
         {
             // Validate every visible card, including the sparse final page.
@@ -683,6 +702,7 @@ bool AFrontierPilot::AuditTouch()
         }
         else Point=Aim(Rect(Deck.Targets[Index]));
         Photo=Step.Action==A::Swap || QA.Cursor==0 ||
+            (Step.Action==A::RecycleSave && (Deck.RecycleDraft & FrontierRecycle::Enabled)) ||
             (QA.Modes && ((Step.Action==A::Format && Id==1) || Step.Action==A::Survival || Step.Action==A::Deploy ||
             (Step.Action==A::Map && (Id==2 || Id==17 || Id==21)))) || (Step.Action==A::Quality && Id==0) || (Step.Action==A::Entry && Id==43);
     }
@@ -742,6 +762,7 @@ bool AFrontierPilot::AuditTouch()
         };
         for(int32 I=0;I<2;++I) Test(I?C::Right:C::Left,{Layout.Hat[I],{},Layout.StickRadius[I]});
         for(int32 I=0;I<3;++I) Test(C(int32(C::KitLeft)+I),{Layout.Pocket(I),FVector2D(60,48)*Layout.Scale,0});
+        Test(C::Reload,Layout.ReloadButton());
         for(int32 I=0;I<FrontierTouch::ButtonCount;++I)
             if(Layout.WeaponKey || FrontierTouch::Buttons[I]!=C::Weapon)
                 Test(FrontierTouch::Buttons[I],Layout.Bounds(I,Layout.Position(I)));

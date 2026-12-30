@@ -14,6 +14,7 @@ struct FFrontierColony
     static void ProtectShip(UWorld& World);
 #if WITH_DEV_AUTOMATION_TESTS
     static void VerifyTraversal(ACharacter& Pilot,int32 MapId);
+    static TArray<float> ObjectiveHolds(int32 MapId);
 #endif
     static void Cutaway(UWorld& World, const FVector& Feet, bool bTopDown);
     static int32 Sector(int32 MapId, double Xcm);
