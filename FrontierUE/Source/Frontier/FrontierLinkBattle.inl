@@ -43,6 +43,7 @@ namespace FrontierLinked
 bool FFrontierLink::ClearPath(AFrontierPilot& P,FVector From,FVector To,double Height) const
 {
     const FVector Up(0,0,Height);
+    if(Arena) return Arena->Layout.Clear(From+Up,To+Up);
     return !P.GetWorld()->LineTraceTestByChannel(From+Up,To+Up,ECC_Visibility,
         FCollisionQueryParams(SCENE_QUERY_STAT(FrontierSharedFire),false,&P));
 }
@@ -243,6 +244,7 @@ FVector FFrontierLink::Walk(AFrontierPilot& P,const FPacket& V,int32 Index,FVect
     if(Motion.IsNearlyZero() || (R.Effects&FrontierLinked::RushActive)) return From;
     const float Pace=Loadout(P,Index,R.Role).Speed*(R.Role==1 && R.PowerLeft>0?135.f:100.f);
     FVector Next=From+Motion*(Pace*Dt);
+    if(Arena) return Arena->Layout.Move(From,Next-From);
     if(V.Fuel.HP>0 && FVector::Dist2D(Next,V.Fuel.At())<84.) return From;
     return StepOnGround(P,From,Next)?Next:From;
 }
@@ -376,7 +378,20 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
                 int32 Target=-1;
                 double Best=K.Range*100.;
                 const FVector Eye=R.At()+FVector(0,0,110);
-                const int32 Object=P.Shared->WorldFx.LinkBlock(P,Eye,Eye+Ray*Best,Best);
+                int32 Object=-1;
+                if(Arena)
+                {
+                    for(int32 J=0;J<4;++J)
+                    {
+                        if(World.Board.Bursts&(1<<J)) continue;
+                        const FVector Drum=Arena->Layout.Barrel(J), Offset=Drum-Eye;
+                        const double Axis=FVector::DotProduct(Ray,Offset);
+                        if(Axis<0 || Axis>=Best || Offset.SizeSquared2D()-Axis*Axis>39.*39. ||
+                           !Arena->Layout.Clear(Eye,Drum)) continue;
+                        Object=J; Best=Axis;
+                    }
+                }
+                else Object=P.Shared->WorldFx.LinkBlock(P,Eye,Eye+Ray*Best,Best);
                 for(int32 T=PvP()?0:Max;T<(PvP()?World.Count:Fuel+1);++T)
                 {
                     if(T==Fuel ? World.Fuel.HP<=0 : (!Live(World.Rows[T]) || World.Rows[T].Team==R.Team ||
@@ -386,7 +401,7 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
                     const double D=Delta.Size2D();
                     const auto Along=FVector::DotProduct(Ray,Delta.GetSafeNormal2D());
                     const double Width=Radius(T,World.FinalBoss!=0);
-                    if(D>=Best || FMath::Abs(Delta.Z)>160. ||
+                    if(D>=Best || (!Arena && FMath::Abs(Delta.Z)>160.) ||
                        (D>Width && (Along<=0 || D*D*(1.-Along*Along)>FMath::Square(Width+FMath::Min(25.,D*.03)))) ||
                        !ClearPath(P,R.At(),Point)) continue;
                     Best=D; Target=T;
@@ -424,7 +439,18 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
                 Damage[T]+=Spec.BlastPower;
         }
     };
-    const uint64 Lost=P.Shared->WorldFx.LinkDamage(Objects,Blast);
+    if(Arena)
+    {
+        for(int32 J=0;J<4;++J)
+        {
+            if(Objects[J]<=0 || (World.Board.Bursts&(1<<J))) continue;
+            Arena->Barrels[J]-=Objects[J];
+            if(Arena->Barrels[J]>0) continue;
+            World.Board.Bursts|=uint8(1u<<J);
+            Blast(Arena->Layout.Barrel(J),FrontierWeather::Specs[J/2]);
+        }
+    }
+    const uint64 Lost=Arena?0:P.Shared->WorldFx.LinkDamage(Objects,Blast);
     World.BrokenLo|=uint32(Lost);
     World.BrokenHi|=uint32(Lost>>32);
     if(World.Fuel.HP>0 && Damage[Fuel]>0)

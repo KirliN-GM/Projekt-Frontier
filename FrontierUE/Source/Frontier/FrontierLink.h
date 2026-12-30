@@ -17,6 +17,8 @@ struct FFrontierLinkedLoadout;
 // The server and clients are the same build. No platform ABI is used for online play.
 struct FFrontierLink
 {
+    static bool Requeue(AFrontierPilot& P);
+    static bool Train(AFrontierPilot& P,int32 Size,int32 Role);
     static bool Boot(AFrontierPilot& P);
     static bool TestClient(const AFrontierPilot& P);
     static bool Open(AFrontierPilot& P,bool Create);
@@ -63,7 +65,7 @@ private:
     };
     struct FPacket
     {
-        uint32 Magic=0x46523C01,Op=0,Sequence=0,Ack=0,Mask=0;
+        uint32 Magic=0x46523C02,Op=0,Sequence=0,Ack=0,Mask=0;
         FGuid Run,Key;
         int32 Map=0,Count=0,Duel=0,Seat=-1,Joined=0,Started=0,Winner=-1,Stage=0;
         float Forward=0,Right=0,Angle=0;
@@ -73,6 +75,7 @@ private:
         uint32 BrokenLo=0,BrokenHi=0;
         uint64 Broken() const { return (uint64(BrokenHi)<<32)|BrokenLo; }
         FRoute Route;
+        FrontierArena::FBoard Board;
         FRow Rows[Max+Targets];
     };
     struct FSeat
@@ -91,10 +94,30 @@ private:
         bool PendingCast=false,Menu=false;
         bool Fire=false,Departed=false,Published=false,Confirmed=false,ReadyToPlay=false;
     };
+    TSharedPtr<FrontierArena::FMatch> Arena;
+    bool Practice=false,Audit=false,Reforming=false;
+    FGuid LastKeys[Max],LastOwners[Max];
+    int32 LastRoles[Max]={};
+    void ReopenArena(AFrontierPilot& P);
+    void Retain(AFrontierPilot& P);
+    double RetryAt=0;
+    int32 AuditTicks=0;
+    void BeginArena(AFrontierPilot& P,const FrontierArena::FBoard& B);
+    void TrainBots(AFrontierPilot& P,float Dt);
+    void MarkArena(AFrontierHUD& HUD,AFrontierPilot& P);
     bool Expedition=false,ReadyVote=false,DodgeTap=false,KitTap=false,JumpTap=false;
     FGuid Proof;
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
     TSharedPtr<struct FFrontierC13Roster> LocalRoster;
+    // Loopback QA only. Each synthetic seat has its own UDP endpoint and save.
+    struct FProbeSeat
+    {
+        TSharedPtr<FFrontierLink> Connection;
+        TStrongObjectPtr<UFrontierCareer> Profile;
+        int32 Role=0;
+    };
+    TArray<FProbeSeat> ProbeSeats;
+    bool IsProbeSeat=false;
 #endif
     TSharedPtr<FFrontierLineQuality> Quality;
     // Keep each tap alive until one of its input packets is acknowledged.

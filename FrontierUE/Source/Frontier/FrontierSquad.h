@@ -50,6 +50,8 @@ public:
     bool InviteGuild(int32 Host,int32 Id);
     bool Kick(int32 Host,int32 Id);
     bool Choose(int32 Id,int32 Role);
+    bool SetMap(int32 Host,int32 Map);
+    bool Regroup(int32 Host);
     bool Start(int32 Host);
     bool Leave(int32 Id);
     bool DetachBots(int32 RoomId,int32 EliminatedOwner);

@@ -19,7 +19,7 @@ namespace FrontierDeck
         BaseCamera, BaseOrbit, BaseService, BaseScan, BaseClose,
         CrewOpen, CrewBack, CrewBoard, CrewSeat, CrewNew, CrewLock, CrewDigit, CrewCreate, CrewJoin, CrewPin,
         CrewLeave, CrewChoose, CrewKick, CrewInvite, CrewOffer, CrewNick, CrewMap, CrewStart, CrewLoot,
-        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track, Altitude, Format, TeamMaps, Survival, Deploy };
+        CrewNet, CrewSize, CrewChannel, CrewConnect, CrewPvP, Track, Altitude, Format, TeamMaps, Survival, Deploy, ArenaMode, Train, Requeue };
 
     struct FTarget
     {

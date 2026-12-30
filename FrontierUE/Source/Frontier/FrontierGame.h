@@ -72,6 +72,7 @@ private:
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> RosterMaterial;
     UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> CrewMaterial;
     void DrawCrew(AFrontierPilot& Pilot,float Scale);
+    void DrawResultActions(AFrontierPilot& Pilot,float Scale);
     void LoadGuide(int32 Entry);
     int32 GuideRow = INDEX_NONE;
     UTexture2D* TouchAtlas();
@@ -143,6 +144,9 @@ private:
     bool PrepareLocalFrame(float Seconds);
     bool ReadLocalInput(APlayerController* PC,FFrontierIntent& Input);
     void ReadResult(APlayerController* PC,float Seconds);
+    bool bShowCrewMaps=false;
+    int32 NextDestination() const;
+    void ResultTap(float X,float Y,bool Back=false);
     void SimulateMission(float Seconds,const FFrontierIntent& Input,FFrontierMotion::FStep& Step,bool Passive=false);
     void PresentMission(APlayerController& PC,float Seconds,const FFrontierMotion::FStep& Step);
     bool SubmitConsole(EFrontierConsoleAction Action,int32 Choice=INDEX_NONE);
@@ -184,6 +188,7 @@ private:
     void CoopAllyDamage(int32 Slot,float RawDamage);
     bool FinishCoop();
     void SetupCoop();
+    bool StartCrewMap(int32 Map,bool Rematch);
     void CoopAction(FrontierDeck::EAction Action,int32 Choice);
     void EnterCrewName();
     bool InviteByName(const FString& Nick);

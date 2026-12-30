@@ -145,7 +145,8 @@ void AFrontierPilot::BeginPlay()
     bCheckRun = FParse::Param(FCommandLine::Get(),TEXT("FrontierVerify"));
 #endif
     Shared->MapId=FrontierMissions::Resolve(Shared->bShip,FCString::Atoi(*RequestedMap),bCheckRun);
-    if(HasMissionView() && FrontierMissions::Playable(Shared->MapId) && FrontierMobile::Enabled())
+    const bool ArenaTravel=GetWorld()->URL.GetOption(TEXT("Arena="),nullptr) && !Shared->bShip && Shared->MapId==2;
+    if(!ArenaTravel && HasMissionView() && FrontierMissions::Playable(Shared->MapId) && FrontierMobile::Enabled())
         FFrontierCreature::Prepare(FrontierMissions::BossPage(Shared->MapId));
     Shared->Survival.Active=GetNetMode()==NM_Standalone && Shared->MapId==19 && !Shared->bShip &&
         !GetWorld()->URL.HasOption(TEXT("Crew")) &&
@@ -154,11 +155,19 @@ void AFrontierPilot::BeginPlay()
 #if WITH_DEV_AUTOMATION_TESTS
     bMenuProbe = !bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest"))
         && FParse::Param(FCommandLine::Get(),TEXT("DeckFlow"));
+#if WITH_EDITOR
+    FString ArenaDir;
+    if(!ArenaTravel && !bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierArenaMenu")) &&
+       FParse::Value(FCommandLine::Get(),TEXT("UserDir="),ArenaDir) &&
+       FPaths::GetCleanFilename(ArenaDir).StartsWith(TEXT("ArenaQA")) &&
+       FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),ArenaDir))
+        bMenuProbe=true;
+#endif
     bStickProbe = FParse::Param(FCommandLine::Get(),TEXT("FrontierStickTest"));
     FreshSettings |= bMenuProbe || bStickProbe || FParse::Param(FCommandLine::Get(),TEXT("FrontierLobbyTest"));
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
-    if (Shared->MapId>1 && FrontierMissions::Playable(Shared->MapId) && !FFrontierColony::Build(*GetWorld(),Shared->MapId,Campaign,LoadError,Preferences->bEnglish,HasMissionView()))
+    if (!ArenaTravel && Shared->MapId>1 && FrontierMissions::Playable(Shared->MapId) && !FFrontierColony::Build(*GetWorld(),Shared->MapId,Campaign,LoadError,Preferences->bEnglish,HasMissionView()))
     {
         if (LoadError.IsEmpty()) LoadError=TEXT("Nie udało się odtworzyć sektora");
         UE_LOG(LogTemp,Error,TEXT("Frontier: %s"),*LoadError);
@@ -203,7 +212,8 @@ void AFrontierPilot::BeginPlay()
     NextKitOperation=Career->KitActions.FindRef(ActiveRun);
     for (const auto& Member:Shared->Roster)
     {
-        Member->Recipient=Member->Contribution.Id==1?Career.Get():UFrontierCareer::NewSimulatedProfile();
+        Member->Recipient=Member->Contribution.Id==1?Career.Get():NetworkDesk->LocalBotRecipient(Member->Contribution.Id);
+        if(!Member->Recipient) { LoadError=TEXT("Cannot bind local crew recipient"); return; }
         Member->BoundProfile=Member->Recipient->OwnerId();
     }
     PrepareGunAudio();
@@ -225,6 +235,18 @@ void AFrontierPilot::BeginPlay()
     {
         FString Path = FString::Printf(TEXT("/Game/Frontier/Audio/%s.%s"),Name,Name);
         if (auto* Wave = LoadObject<USoundBase>(nullptr,*Path)) Audio.Add(FName(Name),Wave);
+    }
+    if(ArenaTravel)
+    {
+        bReady=true;
+        Choose(RoleIndex);
+        if(!FFrontierLink::Boot(*this))
+        {
+            bReady=false;
+            LoadError=TEXT("Arena session unavailable");
+            UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/RedArsenal"),true);
+        }
+        return;
     }
     if (Shared->bShip)
     {

@@ -20,9 +20,9 @@
 
 namespace
 {
-    enum class ECrewOverlayInput : uint8 { Idle, Status, Dismiss, ToggleLink, Leave, ExitResult, Prev, Next };
+    enum class ECrewOverlayInput : uint8 { Idle, Status, Dismiss, ToggleLink, Leave, Prev, Next };
 
-    ECrewOverlayInput ReadCrewOverlay(APlayerController& PC,bool Lost,bool Confirm,bool Collapsed)
+    ECrewOverlayInput ReadCrewOverlay(APlayerController& PC,bool Confirm,bool Collapsed)
     {
         int32 W=0,H=0;
         const FFrontierSurface Surface(PC,W,H);
@@ -46,9 +46,6 @@ namespace
                 return ECrewOverlayInput::Next;
             return ECrewOverlayInput::Idle;
         }
-        if(Lost)
-            return Press(0) || Escape || PC.WasInputKeyJustPressed(EKeys::Enter)
-                ? ECrewOverlayInput::ExitResult : ECrewOverlayInput::Idle;
         if(Press(210)) return ECrewOverlayInput::Leave;
         if(!Confirm && Press(0)) return ECrewOverlayInput::ToggleLink;
         if(Toggle || Press(-210))
@@ -560,8 +557,13 @@ bool AFrontierPilot::CrewStep(APlayerController* PC,float Seconds)
     if(!Local && !Rules.Grace(1)) Shared->Crew.Status=Shared->Crew.Confirm=false;
     const bool Observing=Shared->Crew.Spectating && !Shared->Crew.Lost;
     if(Rules.Grace(1) && !Shared->Crew.Lost) Shared->Crew.Status=true;
-    const auto Action=Local && (Observing || Shared->Crew.Status || Shared->Crew.Lost)?
-        ReadCrewOverlay(*PC,Shared->Crew.Lost,Shared->Crew.Confirm,Observing && !Shared->Crew.Status):
+    if(Shared->Crew.Lost)
+    {
+        if(Local) ReadResult(PC,Seconds);
+        return true;
+    }
+    const auto Action=Local && (Observing || Shared->Crew.Status)?
+        ReadCrewOverlay(*PC,Shared->Crew.Confirm,Observing && !Shared->Crew.Status):
         ECrewOverlayInput::Idle;
     if(Observing)
     {
@@ -609,11 +611,6 @@ bool AFrontierPilot::CrewStep(APlayerController* PC,float Seconds)
         return true;
     }
     if(Action==ECrewOverlayInput::Status) Shared->Crew.Status=true;
-    if(Shared->Crew.Lost)
-    {
-        if(Action==ECrewOverlayInput::ExitResult) CrewExit(false);
-        return true;
-    }
     if(Action==ECrewOverlayInput::Leave)
     {
         if(Rules.Grace(1) && !Rules.Member(1).Lives) Rules.Reconnect(1);

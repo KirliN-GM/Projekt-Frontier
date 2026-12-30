@@ -5,6 +5,132 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierEquipmentOddsTest,"Frontier.Data.EquipmentOdds",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierEquipmentOddsTest::RunTest(const FString&)
+{
+    using namespace FrontierPersonalLoot;
+    using C=UFrontierCareer;
+    // Exact distribution, no probabilistic thresholds or flaky seeds.
+    int32 Outcomes[4]={};
+    for (int32 A=0;A<100;++A)
+        for (int32 W=0;W<100;++W)
+        {
+            const auto Draw=DrawGear(A,W);
+            ++Outcomes[int32(Draw.Armor)+2*int32(Draw.Weapon)];
+        }
+    if (!TestTrue(TEXT("Independent 90/90, including neither and both"),
+        Outcomes[0]==100 && Outcomes[1]==900 && Outcomes[2]==900 && Outcomes[3]==8100)) return false;
+
+    auto* Pilot=C::NewSimulatedProfile();
+    const auto Owner=Pilot->OwnerId();
+    const auto Bad=FGuid::NewGuid();
+    if (!TestTrue(TEXT("Reject invalid or ineligible training without reserving any receipt"),
+        Pilot->SettleTraining(Owner,Bad,0,true,0,1)==EClaim::Failed &&
+        Pilot->SettleTraining(Owner,Bad,0,true,31,5)==EClaim::Failed &&
+        Pilot->SettleTraining(Owner,Bad,0,true,1,2)==EClaim::Failed &&
+        Pilot->SettleTraining(Owner,Owner,0,true,1,1)==EClaim::Failed &&
+        Pilot->SettleTraining(FGuid::NewGuid(),Bad,0,true,1,3)==EClaim::Failed &&
+        Pilot->SettleTraining(Owner,Bad,0,false,1,1)==EClaim::Ineligible &&
+        Pilot->FirstRewards.IsEmpty() && Pilot->PaidMatches.IsEmpty() && Pilot->Revision==0)) return false;
+    for (int32 Mask=0;Mask<4;++Mask)
+    {
+        TGuardValue<int32> Draw(ForcedGearMask,Mask);
+        TGuardValue<FString> NoSlot(Pilot->SlotBase,FString());
+        const int32 Count=Pilot->Items.Num();
+        if (!TestTrue(TEXT("All outcomes roll back on failed commit, including zero and two items"),
+            Pilot->SettleTraining(Owner,Bad,1,true,1,1)==EClaim::Failed &&
+            Pilot->SettlePvPMap(Owner,Bad,1,2,true,1,1)==EClaim::Failed &&
+            Pilot->Items.Num()==Count && !Pilot->Tracks[1].Chests && !Pilot->Tracks[1].TrainingChests &&
+            !Pilot->Tracks[1].PvPChests && Pilot->PaidMatches.IsEmpty() && Pilot->FirstRewards.IsEmpty())) return false;
+    }
+
+    FGuid LastRun;
+    int32 Receipts=0;
+    for (int32 Map=1;Map<=30;++Map)
+        for (int32 Size:{1,3,5})
+            for (bool Training:{false,true})
+            {
+                const int32 Role=(Map+Size)%FrontierStash::RoleCount;
+                const int32 Variant=Map%PvPCount;
+                const int32 Mask=(Map+Size+int32(Training))%4;
+                TGuardValue<int32> Draw(ForcedGearMask,Mask);
+                const auto Stats=Pilot->ForRole(Role);
+                const int32 At=Pilot->Items.Num();
+                LastRun=FGuid::NewGuid();
+                const auto Outcome=Training ? Pilot->SettleTraining(Owner,LastRun,Role,true,Map,Size) :
+                    Pilot->SettlePvPMap(Owner,LastRun,Role,Variant,true,Map,Size);
+                const auto* Chest=Pilot->ArenaReward(Map,Size,Training);
+                const auto& Now=Pilot->ForRole(Role);
+                ++Receipts;
+                if (!TestTrue(TEXT("Every arena, format and training mode has a separate template"),
+                    Outcome==EClaim::Granted && Chest && Chest->Grade==PvPGrade &&
+                    Chest->PvPVariant==(Training?INDEX_NONE:Variant) && Chest->Models.Num()==(Mask&1)+(Mask>>1) &&
+                    Pilot->Items.Num()==At+Chest->Models.Num() && Pilot->FirstRewards.Num()==Receipts &&
+                    Now.Chests==Stats.Chests+1 && Now.PvPChests==Stats.PvPChests+int32(!Training) &&
+                    Now.TrainingChests==Stats.TrainingChests+int32(Training) &&
+                    Chest->SourceMap==(Training?1:Map==16?15:FMath::Min(Map,21)))) return false;
+                for (int32 I=0;I<Chest->Models.Num();++I)
+                {
+                    const auto& Item=Pilot->Items[At+I];
+                    const bool Armor=I==0 && (Mask&1);
+                    if (!TestTrue(TEXT("No training exclusive, no module, correct class and source tier"),
+                        Item.Id==Chest->Models[I] && Item.Grade==PvPGrade && Item.SourceMap==Chest->SourceMap &&
+                        Item.FitsClass(Role) && (Armor ? Item.ArmorType>=0 : Item.Slot()==0) &&
+                        Item.Id.StartsWith(TEXT("PVP-"))==(Armor && !Training) &&
+                        (!Armor || Training || Item.ArmorType==Variant))) return false;
+                }
+                if (!TestTrue(TEXT("Run receipt cannot be claimed in another arena, format, role or mode"),
+                    Pilot->SettleTraining(Owner,LastRun,0,true,16,5)==EClaim::AlreadyClaimed &&
+                    Pilot->SettlePvPMap(Owner,LastRun,2,3,true,30,1)==EClaim::AlreadyClaimed &&
+                    Pilot->SettleSurvival(LastRun,Role,1)==EClaim::Failed &&
+                    Pilot->PaidMatches.Num()==Receipts && Pilot->CurrentRevision()==Receipts)) return false;
+            }
+    if (!TestTrue(TEXT("No campaign progress for arena matches"),Receipts==180 && Pilot->LastUnlockedMap()==1 &&
+        !Pilot->MapReward(1,true) && !Pilot->MapReward(16,false) && !Pilot->ArenaReward(31,1))) return false;
+
+    // Arena 4, 1v1 rolls only armour. Emulate the pre-variant save format.
+    auto& Legacy=Pilot->FirstRewards.FindChecked(C::ArenaSlot(4,1,false));
+    Legacy.PvPVariant=INDEX_NONE;
+    TArray<uint8> Image;
+    if (!UGameplayStatics::SaveGameToMemory(Pilot,Image)) return false;
+    auto* Reload=Cast<C>(UGameplayStatics::LoadGameFromMemory(Image));
+    if (!TestTrue(TEXT("Reload all arena cells and recover historical armour-only chests"),
+        Reload && Reload->PrepareStash() && Reload->Valid() && Reload->ArenaReward(4,1) &&
+        Reload->ArenaReward(4,1)->PvPVariant==4 && Reload->FirstRewards.Num()==180 &&
+        Reload->SettleTraining(Owner,LastRun,1,true,30,5)==EClaim::AlreadyClaimed &&
+        Reload->SettlePvPMap(Owner,LastRun,1,2,true,30,5)==EClaim::AlreadyClaimed)) return false;
+    Reload->SlotBase=Pilot->SlotBase;
+    for (int32 Map=1;Map<=4;++Map)
+        for (bool Training:{false,true})
+        {
+            const auto* First=Reload->ArenaReward(Map,1,Training);
+            if (!First) return false;
+            const auto Snapshot=*First;
+            const int32 At=Reload->Items.Num();
+            TGuardValue<int32> OppositeDraw(ForcedGearMask,3-((Map+1+int32(Training))%4));
+            const auto NewRun=FGuid::NewGuid();
+            const auto Result=Training?Reload->SettleTraining(Owner,NewRun,5,true,Map,1):
+                Reload->SettlePvPMap(Owner,NewRun,5,0,true,Map,1);
+            if (!TestTrue(TEXT("Rematch after reload pays exactly the first chest, even if both rolls missed"),
+                Result==EClaim::Granted && Reload->Items.Num()==At+Snapshot.Models.Num() &&
+                Reload->ArenaReward(Map,1,Training)->PvPVariant==Snapshot.PvPVariant)) return false;
+            for (int32 I=0;I<Snapshot.Models.Num();++I)
+                if (!TestEqual(TEXT("Rematch model"),Reload->Items[At+I].Id,Snapshot.Models[I])) return false;
+        }
+    auto& Practice=Reload->FirstRewards.FindChecked(C::ArenaSlot(3,1,true));
+    Practice.Models={PvPId(0,0)};
+    if (!TestFalse(TEXT("Reject a forged exclusive in training"),Reload->Valid())) return false;
+    Practice.Models={TEXT("armor-0-0"),TEXT("armor-1-0")};
+    if (!TestFalse(TEXT("Reject two armour pieces in one training chest"),Reload->Valid())) return false;
+    Practice.Models={TEXT("Magazine-002")};
+    if (!TestFalse(TEXT("Reject a module in an arena template"),Reload->Valid())) return false;
+    AddInfo(TEXT("FRONTIER_EQUIPMENT_ODDS PASS pairs=10000 armor=9000 weapon=9000 both=8100 neither=100 arenas=30 formats=3 templates=180"));
+    return !HasAnyErrors();
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierRecurringTest,"Frontier.Data.RecurringRewards",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
     EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
@@ -32,7 +158,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
     const auto Bad=FGuid::NewGuid();
     if (!TestTrue(TEXT("Invalid or ineligible PvP never establishes a first chest"),
         Save->SettlePvPMap(FGuid::NewGuid(),Bad,0,0,true,1,3)==EClaim::Failed &&
-        Save->SettlePvPMap(Owner,Bad,0,0,true,16,5)==EClaim::Failed &&
+        Save->SettlePvPMap(Owner,Bad,0,0,true,31,5)==EClaim::Failed &&
         Save->SettlePvPMap(Owner,Bad,0,0,true,1,2)==EClaim::Failed &&
         Save->SettlePvPMap(Owner,Bad,0,0,false,1,1)==EClaim::Ineligible &&
         Save->SettlePvPMap(Owner,Bad,0,0,true,1,4)==EClaim::Failed &&
@@ -43,6 +169,8 @@ bool FFrontierRecurringTest::RunTest(const FString&)
         const int32 Map=FrontierMissions::Id(Position);
         for (bool Solo:{true,false})
         {
+            const int32 Mask=(Position+int32(Solo))%4;
+            TGuardValue<int32> ForceOutcome(ForcedGearMask,Mask);
             FExtraction R;
             R.Match=FGuid::NewGuid().ToString();
             R.Map=Map;
@@ -68,6 +196,17 @@ bool FFrontierRecurringTest::RunTest(const FString&)
             if (!TestTrue(TEXT("First PvE chest freezes map and seed"),
                 Snapshot.SourceMap==Map && Snapshot.BonusSeed!=0)) return false;
             const auto SecondIndex=Save->Items.Num();
+            int32 Armors=0,Weapons=0;
+            for (int32 I=FirstIndex;I<SecondIndex;++I)
+            {
+                const auto& Gear=Save->Items[I];
+                Armors+=int32(Gear.ArmorType>=0);
+                Weapons+=int32(Gear.Slot()==0);
+                if (!TestEqual(TEXT("Gear retains chest rarity"),Gear.Grade,Snapshot.Grade)) return false;
+            }
+            if (!TestTrue(TEXT("Independent armour and weapon; separate module roll"),
+                Armors==(Mask&1) && Weapons==(Mask>>1) && Snapshot.PvPVariant==INDEX_NONE)) return false;
+            ForcedGearMask=3-Mask;
             const auto SecondCredits=Save->Credits;
             const auto SecondPremium=Save->Premium;
             const auto SecondSmall=Save->SmallLeft+Save->SmallRight;
@@ -109,6 +248,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
         for (int32 Size:{1,3,5})
         {
             const auto Run=FGuid::NewGuid();
+            TGuardValue<int32> ArmorOnly(ForcedGearMask,1);
             const int32 Variant=(Map+Size)%PvPCount;
             if (!TestTrue(TEXT("PvP team sizes maintain independent exclusive chests"),
                 Save->SettlePvPMap(Owner,Run,1,Variant,true,Map,Size)==EClaim::Granted &&
@@ -116,6 +256,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
                 Save->Items.Last().Id==PvPId(Variant,FrontierStash::ArmorWeights[1]) &&
                 Save->SettlePvPMap(Owner,Run,2,0,true,Map,Size==1?3:8-Size)==EClaim::AlreadyClaimed)) return false;
             const auto Original=Save->Items.Last();
+            ForcedGearMask=2;
             if (!TestTrue(TEXT("A new PvP run cannot reroll chest type or class fit"),
                 Save->SettlePvPMap(Owner,FGuid::NewGuid(),4,(Variant+1)%PvPCount,true,Map,Size)==EClaim::Granted &&
                 FreshCopy(Original,Save->Items.Last()))) return false;
@@ -124,8 +265,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Exactly five templates per map and two receipts per template"),
         Save->FirstRewards.Num()==5*FrontierMissions::Count &&
         Save->PaidMatches.Num()==10*FrontierMissions::Count && Save->Valid())) return false;
-    // The historical last map and all new destinations must survive a restart together.
-    // The retired slot must stay empty, including the duel range.
+    // This fixture visits only IDs also in the campaign. PvP 16 has its own test.
     TArray<uint8> Image;
     if (!TestTrue(TEXT("Serialize the complete campaign"),UGameplayStatics::SaveGameToMemory(Save,Image))) return false;
     auto* Restart=Cast<C>(UGameplayStatics::LoadGameFromMemory(Image));
@@ -136,7 +276,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
     for (auto Mode:{C::ERewardMode::Solo,C::ERewardMode::Coop,C::ERewardMode::PvP1,
         C::ERewardMode::PvP3,C::ERewardMode::PvP5})
     {
-        if (!TestFalse(TEXT("No retired chest"),Restart->FirstRewards.Contains(
+        if (!TestFalse(TEXT("No unvisited chest"),Restart->FirstRewards.Contains(
             C::RewardSlot(FrontierMissions::Retired,Mode)))) return false;
         for (int32 Map:{15,17,18,19,20,21})
         {
@@ -204,6 +344,7 @@ bool FFrontierRecurringTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Retry after restart reuses the saved outcome"),
         Local->Settle(Identity,R,{})==EClaim::Granted && Local->Credits==2*FirstCash &&
         Local->ForRole(R.Role).Experience==37 && Local->PaidMatches.Num()==2)) return false;
+    TGuardValue<int32> BothGearTypes(ForcedGearMask,3);
     const auto DuelRun=FGuid::NewGuid();
     if (!TestTrue(TEXT("Duel saves keep legacy slots and use new per-map receipts"),
         C::RewardSlot(1,C::ERewardMode::Solo)==4 && C::RewardSlot(15,C::ERewardMode::PvP5)==63 &&

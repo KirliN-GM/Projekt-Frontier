@@ -4,7 +4,10 @@
 #include "FrontierSquad.h"
 #include "FrontierRig.h"
 #include "FrontierGait.h"
+#include "FrontierArenaRules.h"
 #include "FrontierSession.generated.h"
+
+class UFrontierCareer;
 
 // Lifetime is per game instance. No static lobbies shared between PIE clients.
 // This adapter hosts local seats only. It never trusts a map URL for a roster.
@@ -13,14 +16,25 @@ class FRONTIER_API UFrontierSession final : public UGameInstanceSubsystem
 {
     GENERATED_BODY()
 public:
+    FrontierArena::FParty ArenaParty;
+    FrontierArena::FReturn ReturnSeat;
     FFrontierSquad Directory;
     int32 LaunchRoom=0;
     int32 Choice[5]={0,0,2,4,5};
     FString Run;
+#if WITH_DEV_AUTOMATION_TESTS
+    int32 ContinueStep=0;
+    FString PriorCrewRun;
+    FGuid ContinueProfiles[3];
+#endif
     double LastClock=0;
     void Open(const FString& Name,int32 DefaultRole,int64 PenaltyUntil);
     void Pump();
     void Retire();
+    UFrontierCareer* LocalBotRecipient(int32 Id);
+private:
+    int32 ProfileRoom=0;
+    UPROPERTY(Transient) TMap<int32,TObjectPtr<UFrontierCareer>> BotProfiles;
 };
 
 // Match selector IDs are not necessarily the number of connected pilots.

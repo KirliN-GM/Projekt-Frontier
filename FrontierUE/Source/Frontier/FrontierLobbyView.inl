@@ -95,9 +95,15 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
             Button(A::CrewSize,Labels[N],68+(N-FirstFormat)*Pitch,197,Pitch-12,64,false,Pilot.LinkFormat==Formats[N],Formats[N]);
         Text(L(TEXT("MAPA"),TEXT("MAP")),68,313,694,17,Ice);
         Box(68,344,741,67,Glass);
+        if(FrontierLocal::Versus(Pilot.LinkFormat))
+            Text(FString::Printf(TEXT("%s   /   %s"),FrontierArena::Title(Pilot.NetworkDesk->ArenaParty.Pick,EN),
+                EN?TEXT("Random arena"):TEXT("Losowa arena")),78,377,721,20,Aqua,.5f);
+        else
+        {
         Button(A::CrewMap,TEXT("<"),68,344,76,67,false,false,-1);
         Text(SectorName(Desk.Map),158,377,560,20,Aqua,.5f);
         Button(A::CrewMap,TEXT(">"),733,344,76,67,false,false,1);
+        }
         Text(L(TEXT("KANAŁ"),TEXT("CHANNEL")),68,466,694,17,Ice);
         for(int32 N=1;N<=8;++N)
             Button(A::CrewChannel,FString::FromInt(N),68+(N-1)*94,500,83,60,false,Pilot.Channel==N,N);
@@ -243,10 +249,12 @@ if(D.Page==P::Coop && Pilot.NetworkDesk)
         }
         if(Desk.FromPvP)
         {
-            Text(L(TEXT("Dobieranie graczy online jest jeszcze niedostępne."),
-                TEXT("Online matchmaking is not yet available.")),81,635,1281,18,Gold,.5f);
+            Button(A::Train,L(TEXT("TRENING Z BOTAMI"),TEXT("TRAIN WITH BOTS")),932,614,422,68,true);
+            Text(FString::Printf(TEXT("%s   /   %s"),FrontierArena::Title(Pilot.NetworkDesk->ArenaParty.Pick,EN),
+                EN?TEXT("Random arena"):TEXT("Losowa arena")),82,631,820,18,Gold);
+            Text(L(TEXT("Trening bez przedmiotów PvP. Gra online niedostępna."),TEXT("No PvP exclusives in training. Online play unavailable.")),82,665,830,17,Ice);
         }
-        Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,667,1281,17,Ice,.5f);
+        else Text(L(TEXT("Te przedmioty wypadają wyłącznie ze skrzyń PvP."),TEXT("These items drop exclusively from PvP chests.")),81,667,1281,17,Ice,.5f);
     }
     if(!Desk.Notice.IsEmpty())
     {

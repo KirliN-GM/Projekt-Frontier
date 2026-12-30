@@ -100,6 +100,7 @@ bool FFrontierRestartTest::RunTest(const FString&)
         if (!TestTrue(TEXT("Seed owned inventory and commit first dose"),
             Save->Store() && Save->SpendKit(Owner,Run,1,0,HP,100)==EClaim::Granted &&
             HP==60.f && Save->Kits(0)==2 && Save->Revision==2)) return false;
+        TGuardValue<int32> BothGearTypes(FrontierPersonalLoot::ForcedGearMask,3);
         if (!TestTrue(TEXT("Commit one co-op and one exclusive PvP payout"),
             Save->Settle(Owner,Result,Kills)==EClaim::Granted &&
             Save->SettlePvP(Owner,PvP,5,0,true)==EClaim::Granted)) return false;

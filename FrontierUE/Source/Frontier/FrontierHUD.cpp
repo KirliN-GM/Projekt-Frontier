@@ -143,6 +143,61 @@ void AFrontierHUD::Arc(FVector Center, double Radius, double Start, double Sweep
     }
 }
 
+void AFrontierHUD::DrawResultActions(AFrontierPilot& Pilot,float Scale)
+{
+    const bool EN=Pilot.Preferences->bEnglish,Team=Pilot.CoopSize()>0,Lost=Pilot.Shared->Crew.Lost;
+    const int32 Current=Pilot.Shared->MapId,Destination=Pilot.NextDestination();
+    const bool Picker=Pilot.bShowCrewMaps && Team && Destination;
+    const FLinearColor Ink(.003f,.012f,.026f),Tile(.024f,.064f,.098f),Gold(1.f,.64f,.15f),Ice(.64f,.78f,.87f);
+    const auto L=[EN](const TCHAR* PL,const TCHAR* English){return EN?English:PL;};
+    const auto Box=[&](float X,float Y,float W,float H,FLinearColor C)
+    {
+        DrawRect(C,Canvas->SizeX*.5f+X*Scale,Canvas->SizeY*.5f+Y*Scale,W*Scale,H*Scale);
+    };
+    const auto Line=[&](const FString& S,float X,float Y,float W,float Size,FLinearColor C)
+    {
+        FrontierDeck::DrawCaption(*Canvas,S,{Canvas->SizeX*.5f+X*Scale,Canvas->SizeY*.5f+Y*Scale},W*Scale,Size*Scale,C,.5f);
+    };
+    if(Picker)
+    {
+        DrawRect({.001f,.004f,.01f,.82f},0,0,Canvas->SizeX,Canvas->SizeY);
+        Box(-560,-308,1120,616,Ink);
+        Box(-560,-308,1120,4,HudSignalTint);
+        Line(L(TEXT("WYBIERZ MAPĘ I ROZPOCZNIJ MISJĘ"),TEXT("CHOOSE A MAP AND DEPLOY")),-115,-262,828,22,HudPaperTint);
+        Line(FString::Printf(TEXT("%s   %d/3"),L(TEXT("TEN SAM SKŁAD"),TEXT("SAME SQUAD")),Pilot.CoopSize()),
+            -115,-232,828,14,HudSignalTint);
+    }
+    FrontierRewards::Buttons(Team,Lost,Destination>0,Picker,[&](FrontierRewards::FButton B)
+    {
+        const float Left=B.X-B.W*.5f,Top=B.Y-B.H*.5f;
+        if(B.Action>0)
+        {
+            const auto& Sector=Pilot.Campaign.Maps[B.Action-1];
+            const bool Repeat=B.Action==Current;
+            const auto Tint=Repeat?Gold:HudSignalTint;
+            Box(Left,Top,B.W,B.H,Tile);
+            Box(Left,Top,3,B.H,Tint);
+            Line(FString::Printf(TEXT("%s   %02d"),Repeat?L(TEXT("POWTÓRZ"),TEXT("REPLAY")):L(TEXT("MAPA"),TEXT("MAP")),B.Action),
+                B.X,B.Y-15,B.W-24,13,Tint);
+            Line(EN?Sector.NameEN:Sector.Name,B.X,B.Y+13,B.W-20,17,HudPaperTint);
+            return;
+        }
+        const bool Primary=B.Action==FrontierRewards::Proceed || (Lost && B.Action==FrontierRewards::Again);
+        Box(Left,Top,B.W,B.H,Primary?Gold:Tile);
+        if(!Primary) Box(Left,Top+B.H-3,B.W,3,B.Action==FrontierRewards::Menu?Ice:HudSignalTint);
+        FString Caption=TEXT("MENU");
+        if(B.Action==FrontierRewards::Again)
+            Caption=Lost?FString(L(TEXT("KONTYNUUJ · POWTÓRZ"),TEXT("CONTINUE · RETRY"))):
+                FString::Printf(TEXT("%s   %02d"),L(TEXT("POWTÓRZ"),TEXT("REPLAY")),Current);
+        if(B.Action==FrontierRewards::Change) Caption=L(TEXT("ZMIEŃ MAPĘ"),TEXT("CHANGE MAP"));
+        if(B.Action==FrontierRewards::Close) Caption=L(TEXT("WRÓĆ"),TEXT("BACK"));
+        if(B.Action==FrontierRewards::Proceed)
+            Caption=Destination==Current?FString(L(TEXT("KONTYNUUJ · POWTÓRZ FINAŁ"),TEXT("CONTINUE · REPLAY FINALE"))):
+                FString::Printf(TEXT("%s   %02d"),L(TEXT("KONTYNUUJ  /  MAPA"),TEXT("CONTINUE  /  MAP")),Destination);
+        Line(Caption,B.X,B.Y,B.W-18,Lost?14:17,Primary?Ink:HudPaperTint);
+    });
+}
+
 void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
 {
     const auto& Crew=Pilot.Shared->Crew;
@@ -301,7 +356,7 @@ void AFrontierHUD::DrawCrew(AFrontierPilot& Pilot,float Scale)
         const FString Notice=Penalty?FString::Printf(TEXT("%s   %d:%02d"),L(TEXT("Blokada dołączania"),
             TEXT("Join penalty")),Penalty/60,Penalty%60):L(TEXT("Drużyna straciła wszystkie życia."),TEXT("The squad has no lives left."));
         Text(Notice,Mid-308,CY+85,616,16,Danger,.5f);
-        Button(0,L(TEXT("WRÓĆ DO MENU"),TEXT("BACK TO MENU")),HudSignalTint,Ink);
+        DrawResultActions(Pilot,Scale);
         return;
     }
     const bool EndLocal=Pilot.CanEndObservation() || (Grace && !Directory.Member(1).Lives);
@@ -717,7 +772,7 @@ void AFrontierHUD::DrawHUD()
             {
                 const float X=Mid+Sign*Survival.ButtonX-Survival.ButtonHalf;
                 Block(X,Y+Survival.ButtonY-Survival.ButtonHeight,2*Survival.ButtonHalf,2*Survival.ButtonHeight,Sign>0?Gold:Track);
-                Text(Sign>0?(EN?TEXT("PLAY AGAIN"):TEXT("ZAGRAJ PONOWNIE")):TEXT("MENU"),
+                Text(Sign>0?(EN?TEXT("CONTINUE · NEW RUN"):TEXT("KONTYNUUJ · OD NOWA")):TEXT("MENU"),
                     X+7,Y+Survival.ButtonY,2*Survival.ButtonHalf-14,15,Sign>0?FLinearColor::Black:Ice,.5f);
             }
             return;

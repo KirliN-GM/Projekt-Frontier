@@ -22,11 +22,10 @@
         const float ButtonY=Y+320+FrontierRewards::Center(true);
         const bool Preview=FrontierRewards::Skip(Saved,T);
         Block(X+28,Y+545,1064,1,Track);
-        Block(X+310,ButtonY-28,500,56,Gold);
-        Text(Preview?L(TEXT("POKAŻ NAGRODY"),TEXT("REVEAL REWARDS")):
-            L(TEXT("WRÓĆ DO MENU"),TEXT("RETURN TO MENU")),X+320,ButtonY,480,17,Ink,.5f);
         if(Preview)
         {
+            Block(X+310,ButtonY-28,500,56,Gold);
+            Text(L(TEXT("POKAŻ NAGRODY"),TEXT("REVEAL REWARDS")),X+320,ButtonY,480,17,Ink,.5f);
             Text(FString::Printf(TEXT("%s  /  %02d"),L(TEXT("EWAKUACJA"),TEXT("EXTRACTION")),P->Shared->MapId),
                 X+28,Y+39,218,16,Ice);
             Text(EN?Arena.NameEN:Arena.Name,X+865,Y+39,227,16,Ice,1);
@@ -92,6 +91,7 @@
                 L(TEXT("Nie udało się zapisać nagród"),TEXT("Could not save rewards"));
             Block(X+360,Y+157,732,369,SurfaceDark);
             Text(Reason,X+374,Y+338,704,18,P->bPractice?Ice:Danger,.5f);
+            DrawResultActions(*P,Scale);
             return;
         }
         Text(FString(L(TEXT("SKRZYNIA  /  "),TEXT("CHEST  /  ")))+FFrontierItem::GradeName(Grade,EN).ToUpper(),
@@ -138,5 +138,6 @@
             for(int32 B=0;B<Gear.BonusCount();++B)
                 Text(Gear.BonusLabel(B,EN),X0+15+(B%2)*191,Y0+78+(B/2)*23,185,13,HudSignalTint);
         }
+        DrawResultActions(*P,Scale);
         return;
     }

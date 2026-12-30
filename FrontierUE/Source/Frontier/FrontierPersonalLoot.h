@@ -8,6 +8,38 @@ namespace FrontierPersonalLoot
 {
     enum class EClaim : uint8 { Granted, AlreadyClaimed, Ineligible, Failed };
 
+    inline constexpr int32 ArenaCount=30;
+    constexpr bool ValidArena(int32 Map,int32 TeamSize)
+    {
+        return Map>=1 && Map<=ArenaCount && (TeamSize==1 || TeamSize==3 || TeamSize==5);
+    }
+
+    struct FGearDraw
+    {
+        bool Armor, Weapon;
+        constexpr int32 Count() const { return int32(Armor)+int32(Weapon); }
+    };
+
+    // Rolls are percentiles 0..99. Grade, class affinity and modules are
+    // different draws. Neither result can suppress or force the other.
+    constexpr FGearDraw DrawGear(int32 ArmorRoll,int32 WeaponRoll)
+    {
+        return {ArmorRoll<90,WeaponRoll<90};
+    }
+#if WITH_DEV_AUTOMATION_TESTS
+    // Tests can force all four outcomes without reseeding the game RNG.
+    inline thread_local int32 ForcedGearMask=INDEX_NONE;
+#endif
+    inline FGearDraw RollGear()
+    {
+#if WITH_DEV_AUTOMATION_TESTS
+        if (ForcedGearMask!=INDEX_NONE) return DrawGear((ForcedGearMask&1)?89:90,(ForcedGearMask&2)?89:90);
+#endif
+        const int32 ArmorRoll=FMath::RandRange(0,99);
+        const int32 WeaponRoll=FMath::RandRange(0,99);
+        return DrawGear(ArmorRoll,WeaponRoll);
+    }
+
     struct FExtraction
     {
         FString Match;

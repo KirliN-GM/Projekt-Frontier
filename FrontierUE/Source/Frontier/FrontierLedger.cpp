@@ -108,10 +108,23 @@ EClaim UFrontierCareer::SettlePvP(const FGuid& Owner,const FGuid& Run,int32 Role
 EClaim UFrontierCareer::SettlePvPMap(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,
     bool bEligible,int32 Map,int32 TeamSize)
 {
-    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || SurvivalReceipts.Contains(Run) || !FrontierMissions::Playable(Map) ||
-        (TeamSize!=1 && TeamSize!=3 && TeamSize!=5)) return EClaim::Failed;
-    return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible,
-        RewardSlot(Map,TeamSize==1?ERewardMode::PvP1:TeamSize==3?ERewardMode::PvP3:ERewardMode::PvP5));
+    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || Run==Owner ||
+        SurvivalReceipts.Contains(Run) || !FrontierPersonalLoot::ValidArena(Map,TeamSize)) return EClaim::Failed;
+    return ClaimPvP(ReceiptKey(Run),Role,Variant,bEligible,ArenaSlot(Map,TeamSize,false));
+}
+
+EClaim UFrontierCareer::SettleTraining(const FGuid& Owner,const FGuid& Run,int32 Role,
+    bool bEligible,int32 Map,int32 TeamSize)
+{
+    if (!Owner.IsValid() || Owner!=ProfileId || !Run.IsValid() || Run==Owner ||
+        SurvivalReceipts.Contains(Run) || !FrontierPersonalLoot::ValidArena(Map,TeamSize)) return EClaim::Failed;
+    return ClaimPvP(ReceiptKey(Run),Role,INDEX_NONE,bEligible,ArenaSlot(Map,TeamSize,true));
+}
+
+const FFrontierMapReward* UFrontierCareer::ArenaReward(int32 Map,int32 TeamSize,bool bTraining) const
+{
+    if (!FrontierPersonalLoot::ValidArena(Map,TeamSize)) return nullptr;
+    return FirstRewards.Find(ArenaSlot(Map,TeamSize,bTraining));
 }
 
 const FFrontierMapReward* UFrontierCareer::MapReward(int32 Map,bool bSolo) const

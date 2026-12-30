@@ -32,9 +32,9 @@ namespace
     bool ValidTicket(const FTicket& T)
     {
         if (!T.Owner.IsValid() || !T.Run.IsValid() || T.Owner==T.Run ||
-            !FrontierMissions::Playable(T.Map) || T.Role<0 || T.Role>=FrontierStash::RoleCount) return false;
-        if (T.PvP) return (T.Team==0 || T.Team==1) && (T.TeamSize==1 || T.TeamSize==3 || T.TeamSize==5);
-        return T.Team==0 && T.TeamSize>=1 && T.TeamSize<=3;
+            T.Role<0 || T.Role>=FrontierStash::RoleCount) return false;
+        if (T.PvP) return (T.Team==0 || T.Team==1) && FrontierPersonalLoot::ValidArena(T.Map,T.TeamSize);
+        return FrontierMissions::Playable(T.Map) && T.Team==0 && T.TeamSize>=1 && T.TeamSize<=3;
     }
 
     bool Same(const FTicket& A,const FTicket& B)
@@ -342,9 +342,9 @@ bool FFrontierDeferredTest::RunTest(const FString&)
     const FTicket A{Owner,FGuid::NewGuid(),1,1,3,0,false};
     const FTicket B{Owner,FGuid::NewGuid(),1,1,2,0,false};
     const FTicket Lost{Owner,FGuid::NewGuid(),2,1,3,0,false};
-    const FTicket P1{Owner,FGuid::NewGuid(),2,3,1,1,true};
+    const FTicket P1{Owner,FGuid::NewGuid(),16,3,1,1,true};
     const FTicket P3{Owner,FGuid::NewGuid(),2,4,3,1,true};
-    const FTicket P5{Owner,FGuid::NewGuid(),FrontierMissions::Last,5,5,0,true};
+    const FTicket P5{Owner,FGuid::NewGuid(),30,5,5,0,true};
     const FTicket Damaged{Owner,FGuid::NewGuid(),3,0,3,0,false};
     const FTicket Mismatch{Owner,FGuid::NewGuid(),4,0,3,0,false};
     const FTicket EarlyPvP{Owner,FGuid::NewGuid(),5,0,5,0,true};
@@ -386,6 +386,9 @@ bool FFrontierDeferredTest::RunTest(const FString&)
     TestFalse(TEXT("No retired maps"),Queue(*Pilot,Wrong,0));
     Wrong.Map=FrontierMissions::Last+1;
     TestFalse(TEXT("Unknown maps are also rejected"),Queue(*Pilot,Wrong,0));
+    Wrong=P3;
+    Wrong.Map=31;
+    TestFalse(TEXT("Unknown PvP arena"),Publish(Wrong,true));
     Wrong=P3;
     Wrong.TeamSize=4;
     TestFalse(TEXT("Only supported teams"),Publish(Wrong,true));
@@ -447,7 +450,9 @@ bool FFrontierDeferredTest::RunTest(const FString&)
         Publish(P3,true,PvpResult,{},0) && Publish(P5,true,PvpResult,{},5));
     Pilot=C::ReadSlot(Base);
     TestTrue(TEXT("All three formats settle after reloading the correct profile"),Collect(*Pilot).Granted==3 &&
-        Pilot->ForRole(P1.Role).PvPChests==1 &&
+        Pilot->ArenaReward(16,1) && Pilot->ArenaReward(16,1)->PvPVariant==2 &&
+        Pilot->ArenaReward(30,5) && Pilot->ArenaReward(30,5)->PvPVariant==5 &&
+        !Pilot->ArenaReward(30,5,true) && Pilot->ForRole(P1.Role).PvPChests==1 &&
         Pilot->ForRole(P3.Role).PvPChests==1 && Pilot->ForRole(P5.Role).PvPChests==1);
     TestTrue(TEXT("No outstanding good tickets"),!Collect(*Pilot).Waiting);
 

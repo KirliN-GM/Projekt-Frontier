@@ -2,6 +2,7 @@
 #include "FrontierLink.h"
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
+#include "FrontierCareer.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -13,6 +14,21 @@ void UFrontierSession::Pump()
     const double Now=FPlatformTime::Seconds();
     if(LastClock>0.) Directory.Tick(Now-LastClock);
     LastClock=Now;
+}
+
+UFrontierCareer* UFrontierSession::LocalBotRecipient(int32 Id)
+{
+    // A seat is identified by account, not by class or the order in which
+    // the bots joined. Two AI pilots may use the same class as the owner.
+    if(Id<2 || Id>4 || !LaunchRoom || Directory.RoomOf(Id)!=LaunchRoom) return nullptr;
+    if(ProfileRoom!=LaunchRoom)
+    {
+        BotProfiles.Reset();
+        ProfileRoom=LaunchRoom;
+    }
+    auto& Profile=BotProfiles.FindOrAdd(Id);
+    if(!Profile) Profile=UFrontierCareer::NewSimulatedProfile();
+    return Profile.Get();
 }
 
 void UFrontierSession::Open(const FString& Name,int32 DefaultRole,int64 PenaltyUntil)
@@ -39,9 +55,14 @@ void UFrontierSession::Retire()
 {
     if(!LaunchRoom) return;
     auto Room=Directory.Room(LaunchRoom);
-    if(!Room.bFinished) Directory.Finish(LaunchRoom,false);
-    for(const auto& M:Room.Members)
-        if(Directory.RoomOf(M.Id)==LaunchRoom) Directory.Leave(M.Id);
+    // Returning after a result retires the run, not the party. The menu
+    // must not auto-launch this crew when the owner plays another mode.
+    if(!Room.bFinished || Directory.RoomOf(1)!=LaunchRoom || !Directory.Regroup(1))
+    {
+        if(!Room.bFinished) Directory.Finish(LaunchRoom,false);
+        for(const auto& M:Room.Members)
+            if(Directory.RoomOf(M.Id)==LaunchRoom) Directory.Leave(M.Id);
+    }
     LaunchRoom=0; Run.Reset();
 }
 
@@ -110,6 +131,30 @@ bool AFrontierPilot::InviteByName(const FString& Nick)
     return NetworkDesk->Directory.Invite(1,Nick) && JoinInvitedBot(*NetworkDesk);
 }
 
+bool AFrontierPilot::StartCrewMap(int32 Map,bool Rematch)
+{
+    if(!NetworkDesk || IsCrewProxy() || Deck.bTravel || !FrontierMissions::Playable(Map) ||
+       !Campaign.Maps.IsValidIndex(Map-1)) return false;
+    auto& Service=*NetworkDesk;
+    auto& Rules=Service.Directory;
+    const int32 Room=Rules.RoomOf(1);
+    if(!Room || Rules.Room(Room).Host!=1 || Rules.Ban(1)) return false;
+    if(Rematch)
+    {
+        if(!Shared->bFinal || !CoopSize() || Shared->Crew.Room!=Room || Service.LaunchRoom!=Room ||
+           !Rules.Regroup(1)) return false;
+    }
+    else if(Service.LaunchRoom || CoopSize() || !Deck.bOpen || Lobby.Mode!=ECrewUI::Lobby) return false;
+    if(!Rules.SetMap(1,Map) || !Rules.Start(1)) return false;
+    Service.LaunchRoom=Room;
+    Service.Run=FGuid::NewGuid().ToString();
+    Deck.bTravel=true;
+    Lobby.Close();
+    UGameplayStatics::OpenLevel(this,Map==1?FName(TEXT("/Game/Maps/MapOne")):FName(TEXT("/Game/Maps/RedArsenal")),
+        true,FString::Printf(TEXT("Pilot=%d?Mission=%d?Launch?Crew"),Rules.Member(1).Role,Map));
+    return true;
+}
+
 void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
 {
     using A=FrontierDeck::EAction;
@@ -129,6 +174,7 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     {
         Lobby.Map=Deck.Destination;
         Lobby.FromPvP=Action==A::CrewPvP;
+        if(!Lobby.FromPvP && Current.Host==Who) Rules.SetMap(Who,Lobby.Map);
         if(!Rules.RoomOf(1)) Service.Choice[1]=Deck.Role;
         SelectDesk();
         if(Lobby.FromPvP)
@@ -279,14 +325,8 @@ void AFrontierPilot::CoopAction(FrontierDeck::EAction Action,int32 N)
     case A::CrewNick: EnterCrewName();return;
     case A::CrewLoot: Mode=V::Loot; OK=true;break;
     case A::CrewStart:
-        if(Current.Host!=Who || !Current.Id || Rules.RoomOf(1)!=Current.Id || !Rules.Start(Who)) break;
-        Service.LaunchRoom=Current.Id;
-        Service.Run=FGuid::NewGuid().ToString();
-        Deck.bTravel=true;
-        Lobby.Close();
-        UGameplayStatics::OpenLevel(this,Current.Map==1?FName(TEXT("/Game/Maps/MapOne")):FName(TEXT("/Game/Maps/RedArsenal")),
-            true,FString::Printf(TEXT("Pilot=%d?Mission=%d?Launch?Crew"),Rules.Member(1).Role,Current.Map));
-        return;
+        if(StartCrewMap(Current.Map,false)) return;
+        break;
     default: return;
     }
     if(!OK && Lobby.Notice.IsEmpty())

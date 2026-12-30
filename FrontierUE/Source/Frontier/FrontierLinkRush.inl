@@ -10,6 +10,14 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
     for(auto& V:Impulse) V=FVector::ZeroVector;
     const bool Duel=PvP(),Boss=!Duel && World.FinalBoss!=0;
     const int32 First=Duel?0:Max,Limit=Duel?World.Count:Max+Targets;
+    const auto Step=[&](FVector From,FVector& To)
+    {
+        if(!Arena) return StepOnGround(P,From,To);
+        const auto Moved=Arena->Layout.Move(From,To-From);
+        if(FVector::DistSquared2D(To,Moved)>1.) return false;
+        To=Moved;
+        return true;
+    };
     const auto Obstructed=[&](FVector A,FVector B,double Width)
     {
         if(World.Fuel.HP<=0) return false;
@@ -64,7 +72,7 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
             const double Stride=FMath::Min(40.,Left);
             const FVector From=Ends[I];
             FVector To=From+Axis*Stride;
-            if(Obstructed(From,To,29.) || !StepOnGround(P,From,To))
+            if(Obstructed(From,To,29.) || !Step(From,To))
             {
                 Strike(From,From,true);
                 S.RushLeft=0.f;
@@ -100,7 +108,7 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
         {
             const FVector From=E.At(),Delta=Shift/Steps;
             FVector To=From+Delta;
-            if(Obstructed(From,To,Radius(T,Boss)) || !StepOnGround(P,From,To)) break;
+            if(Obstructed(From,To,Radius(T,Boss)) || !Step(From,To)) break;
             if(!Duel)
             {
                 To=From;

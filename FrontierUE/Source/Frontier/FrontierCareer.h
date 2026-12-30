@@ -69,6 +69,8 @@ struct FRONTIER_API FFrontierMapReward
     UPROPERTY(SaveGame) int32 SourceMap=0;
     UPROPERTY(SaveGame) uint32 BonusSeed=0;
     UPROPERTY(SaveGame) TArray<FString> Models;
+    // Keep the chest identity even if its exclusive armour roll missed.
+    UPROPERTY(SaveGame) int32 PvPVariant=INDEX_NONE;
 };
 
 // Builds reference the exact owned copy. An empty string is an intentionally empty mount.
@@ -105,6 +107,7 @@ struct FRONTIER_API FFrontierCareerStats
     UPROPERTY(SaveGame) int32 Chests = 0;
     UPROPERTY(SaveGame) int32 PvPChests = 0;
     UPROPERTY(SaveGame) int32 SurvivalChests = 0;
+    UPROPERTY(SaveGame) int32 TrainingChests = 0;
     UPROPERTY(SaveGame) int32 Level = 1;
     UPROPERTY(SaveGame) int32 Experience = 0;
     UPROPERTY(SaveGame) int32 Talents = 0;
@@ -176,6 +179,9 @@ public:
 #endif
     FrontierPersonalLoot::EClaim SettlePvPMap(const FGuid& Owner,const FGuid& Run,int32 Role,int32 Variant,
         bool bEligible,int32 Map,int32 TeamSize);
+    FrontierPersonalLoot::EClaim SettleTraining(const FGuid& Owner,const FGuid& Run,int32 Role,
+        bool bEligible,int32 Map,int32 TeamSize);
+    const FFrontierMapReward* ArenaReward(int32 Map,int32 TeamSize,bool bTraining=false) const;
     const FFrontierMapReward* MapReward(int32 Map,bool bSolo) const;
     const FFrontierCareerStats& ForRole(int32 RoleIndex) const;
     int32 GetCredits() const { return Credits; }
@@ -245,8 +251,10 @@ private:
     FrontierPersonalLoot::EClaim ClaimPvP(const FString& Match,int32 Role,int32 Variant,bool bEligible,
         int32 RewardKey=INDEX_NONE);
 
+    static bool DrawEquippedModels(FFrontierMapReward& Chest,int32 Role);
     friend class FFrontierDeferredTest;
     friend class FFrontierRecurringTest;
+    friend class FFrontierEquipmentOddsTest;
     friend class FFrontierDurabilityTest;
     friend class FFrontierRestartTest;
     friend class FFrontierLootTest;
@@ -269,9 +277,24 @@ private:
     {
         return Mode==ERewardMode::PvP1 ? DuelSlotBase+Map : Map*4+int32(Mode);
     }
+    // Training has its own persistent templates, but shares the same run
+    // receipts. Changing modes cannot pay out a second time for one match.
+    static constexpr int32 TrainingSlotBase=0x20000;
+    static constexpr int32 ArenaSlot(int32 Map,int32 TeamSize,bool Training)
+    {
+        return (Training ? TrainingSlotBase : 0) +
+            RewardSlot(Map,TeamSize==1?ERewardMode::PvP1:TeamSize==3?ERewardMode::PvP3:ERewardMode::PvP5);
+    }
     static constexpr int32 RewardMap(int32 Key)
     {
+        if (Key>=TrainingSlotBase) Key-=TrainingSlotBase;
         return Key>=DuelSlotBase ? Key-DuelSlotBase : Key/4;
+    }
+    static constexpr int32 ArenaPowerMap(int32 Map,bool Training)
+    {
+        // Arena IDs have no campaign gaps. Preserve the legacy power curve
+        // and cap it at the last authored tier. Bots grant base power only.
+        return Training ? 1 : FrontierMissions::FromSave(Map>FrontierMissions::Last?FrontierMissions::Last:Map);
     }
     UPROPERTY(SaveGame) TMap<int32,FFrontierMapReward> FirstRewards;
     // Nonzero even for a brand new career. UE can omit default-valued fields,

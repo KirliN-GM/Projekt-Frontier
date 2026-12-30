@@ -73,6 +73,39 @@ void AFrontierPilot::InspectDeck()
             && Deck.Hit(Center) == Index, TEXT("button outside viewport or covered"))) return;
         DeckAction(Target.Action, Target.Index);
     };
+#if WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("FrontierArenaMenu")))
+    {
+        if(!Check(NetworkDesk && Career && !Career->IsTransientCareer(),TEXT("persistent training profile"))) return;
+        auto& Team=NetworkDesk->ArenaParty;
+        if(Team.QAVisits>=2)
+        {
+            if(MenuFrame==11)
+            {
+                const bool Kept=Deck.bOpen && Deck.Page==P::Home && Team.Size==3 &&
+                    Team.Pick==FrontierArena::Centre && Team.Owner==Career->OwnerId() && Career->HasSavedOwner();
+                if(Check(Kept,TEXT("lost team on return to menu")))
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_ARENA MENU PASS saved=1 party=3 visits=2"));
+                FPlatformMisc::RequestExit(false);
+            }
+            return;
+        }
+        switch(MenuFrame)
+        {
+        case 8: if(Check(Deck.Page==P::Home && !Career->HasSavedOwner(),TEXT("test needs a new profile"))) Click(A::CrewPvP); break;
+        case 11: Click(A::ArenaMode,FrontierArena::Centre); break;
+        case 15: FScreenshotRequest::RequestScreenshot(false); break;
+        case 18: Click(A::Format,3); break;
+        case 22: FScreenshotRequest::RequestScreenshot(false); break;
+        case 25:
+            Click(A::Train);
+            Check(Deck.bTravel && Team.Size==3 && Team.Pick==FrontierArena::Centre &&
+                  Career->HasSavedOwner() && Team.Owner==Career->OwnerId(),TEXT("first launch from menu"));
+            break;
+        }
+        return;
+    }
+#endif
     auto Shot = [&](P Expected, const TCHAR* Name, bool bMenu = true)
     {
         if (!Check(Deck.Page == Expected && Deck.bOpen == bMenu && !Deck.bTravel

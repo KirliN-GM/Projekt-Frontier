@@ -26,13 +26,14 @@ struct FFrontierC13Roster
         return Value.Len()==32 && FGuid::ParseExact(Value,EGuidFormats::Digits,Out) && Out.IsValid();
     }
 
-    bool Load(int32 Map,int32 Count,FGuid& Run,bool Restore)
+    bool Load(int32 Map,int32 Count,FGuid& Run,bool Restore,int32 ArenaRule=0)
     {
         AuthorityKey=FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_SERVER_KEY"));
         Mission=FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_MISSION"));
         Claim=FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_CLAIM"));
         FGuid Group;
-        if(!ReadTicket(Claim,Group) || Claim!=Claim.ToLower() || !ReadTicket(Mission,Run) || AuthorityKey.Len()!=64 || Count<2 || Count>3 ||
+        if(!ReadTicket(Claim,Group) || Claim!=Claim.ToLower() || !ReadTicket(Mission,Run) || AuthorityKey.Len()!=64 ||
+           (ArenaRule ? (ArenaRule<1 || ArenaRule>4 || Restore || (Count!=2 && Count!=6 && Count!=10)) : (Count<2 || Count>3)) ||
            !LexTryParseString(DirectoryPort,*FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_PORT"))) ||
            DirectoryPort<1024 || DirectoryPort>65535 ||
            !LexTryParseString(Lobby,*FPlatformMisc::GetEnvironmentVariable(TEXT("FRONTIER_C13_LOBBY"))) || Lobby<=0)
@@ -53,6 +54,13 @@ struct FFrontierC13Roster
             return Restore && Api.Data->TryGetBoolField(TEXT("won"),Won) &&
                 Api.Data->TryGetNumberField(TEXT("rewards"),Paid) && Paid>=0 && Paid<=Count && (Won || Paid==0);
         }
+        int32 Size=0,Mode=0;
+        if(ArenaRule)
+        {
+            if(!Api.Data->TryGetNumberField(TEXT("size"),Size) || Size!=Count/2 ||
+               !Api.Data->TryGetNumberField(TEXT("mode"),Mode) || Mode!=ArenaRule) return false;
+        }
+        else if(Api.Data->HasField(TEXT("mode"))) return false;
         if(!Api.Data->TryGetNumberField(TEXT("host"),Host) || Host<=0 ||
            !Api.Data->TryGetArrayField(TEXT("members"),Rows) || Rows->Num()!=Count) return false;
         for(const auto& Json:*Rows)
@@ -64,6 +72,8 @@ struct FFrontierC13Roster
             if(!Pilot.IsValid() || !Pilot->TryGetNumberField(TEXT("id"),NewMember.Account) ||
                NewMember.Account<=0 || (Members.IsEmpty() && NewMember.Account!=Host) ||
                !Pilot->TryGetNumberField(TEXT("role"),NewMember.Role) || NewMember.Role<0 || NewMember.Role>=6) return false;
+            int32 Side=-1;
+            if(ArenaRule && (!Pilot->TryGetNumberField(TEXT("team"),Side) || Side!=Members.Num()%2)) return false;
             if(Pilot->TryGetStringField(TEXT("ticket"),Ticket))
             {
                 if(!ReadTicket(Ticket,NewMember.Ticket)) return false;
@@ -79,6 +89,13 @@ struct FFrontierC13Roster
             Members.Add(NewMember);
         }
         // Verify that the service cannot allocate a second authority for this run.
+        if(ArenaRule)
+        {
+            const FGuid Other=FGuid::NewGuid();
+            const auto Invalid=FString::Printf(TEXT("{\"lobby\":%d,\"mission\":\"%s\",\"claim\":\"%s\"}"),
+                Lobby,*Mission,*Other.ToString(EGuidFormats::Digits).ToLower());
+            return Api.Post(TEXT("handoff"),Invalid,AuthorityKey,409);
+        }
         return Api.Post(TEXT("handoff"),Unclaimed,AuthorityKey,409);
     }
 
@@ -100,6 +117,27 @@ struct FFrontierC13Roster
         if(!Api.Post(Lives>0?TEXT("forfeit"):TEXT("release"),Query,AuthorityKey,200) ||
            !Api.Data->TryGetBoolField(TEXT("ok"),Ok) || !Ok) return false;
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_C13 DEPART seat=%d lives=%d penalty=%d"),Slot,Lives,Lives>0?180:0);
+        return true;
+    }
+
+    bool CompleteArena(int32 Winner,int32 Eligible) const
+    {
+        if(Winner<0 || Winner>2 || Eligible<0 || Eligible>Members.Num()) return false;
+        const auto Body=FString::Printf(TEXT("{\"mission\":\"%s\",\"lobby\":%d,\"winner\":%d,\"claim\":\"%s\"}"),
+            *Mission,Lobby,Winner,*Claim);
+        FrontierC13::FProbe Api{DirectoryPort,nullptr};
+        for(int32 Attempt=0;Attempt<2;++Attempt)
+        {
+            FString Bound;
+            bool Duplicate=false;
+            int32 Rewards=-1,Team=-1;
+            if(!Api.Post(TEXT("pvp-finish"),Body,AuthorityKey,200) ||
+               !Api.Data->TryGetStringField(TEXT("mission"),Bound) || Bound!=Mission ||
+               !Api.Data->TryGetBoolField(TEXT("duplicate"),Duplicate) || (Attempt && !Duplicate) ||
+               !Api.Data->TryGetNumberField(TEXT("winner"),Team) || Team!=Winner ||
+               !Api.Data->TryGetNumberField(TEXT("rewards"),Rewards) || Rewards!=Eligible) return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_C13 PVP winner=%d rewards=%d duplicate=1"),Winner,Eligible);
         return true;
     }
 

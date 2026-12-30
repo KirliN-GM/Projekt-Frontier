@@ -433,9 +433,10 @@ bool UFrontierCareer::Valid() const
     for (int32 I = 0; I < ClassCount; ++I)
     {
         const auto& T = Tracks[I];
+        const int64 MissionChests=int64(T.Chests)-T.PvPChests-T.SurvivalChests-T.TrainingChests;
         if (T.ClassId != I || T.Deaths < 0 || T.Objectives < 0 || T.Bosses < 0 ||
-            T.PvPChests < 0 || T.SurvivalChests < 0 || T.Chests < T.PvPChests ||
-            T.Chests-T.PvPChests < T.SurvivalChests || T.Evacuations < T.Chests-T.PvPChests-T.SurvivalChests ||
+            T.PvPChests < 0 || T.SurvivalChests < 0 || T.TrainingChests < 0 ||
+            MissionChests < 0 || T.Evacuations < MissionChests ||
             T.Level < 1 || T.Level > T.MaxLevel ||
             T.Experience < 0 || (T.Level == T.MaxLevel ? T.Experience != 0 : T.Experience >= T.Threshold()))
             return false;
@@ -838,33 +839,41 @@ FrontierPersonalLoot::EClaim UFrontierCareer::ClaimPvP(const FString& Match,int3
 {
     using namespace FrontierPersonalLoot;
     if (!bEligible) return EClaim::Ineligible;
-    if (!ValidMatch(Match) || !Tracks.IsValidIndex(Role) || !IsPvPIndex(Variant)) return EClaim::Failed;
+    const bool Training=RewardKey>=TrainingSlotBase;
+    if (!ValidMatch(Match) || !Tracks.IsValidIndex(Role) ||
+        (Training ? Variant!=INDEX_NONE : !IsPvPIndex(Variant))) return EClaim::Failed;
     if (PaidMatches.Contains(Match)) return EClaim::AlreadyClaimed;
     auto& Track=Tracks[Role];
-    if (bReadOnly || Track.Chests==MAX_int32 || Items.Num()>=32768) return EClaim::Failed;
-    // This is a match-owner entry point. Browsing the gallery, solo and PvE
-    // cannot grant an exclusive item or progress a PvP chest counter.
+    if (bReadOnly || Track.Chests==MAX_int32) return EClaim::Failed;
+    auto& Counter=Training?Track.TrainingChests:Track.PvPChests;
+    // A training payout cannot grant an exclusive item or advance the PvP counter.
     const auto* Previous=FirstRewards.Find(RewardKey);
     FFrontierMapReward First;
     if (!Previous)
     {
         First.Grade=PvPGrade;
-        if (RewardKey!=INDEX_NONE) First.SourceMap=RewardMap(RewardKey);
-        First.Models.Add(PvPId(Variant,FrontierStash::ArmorWeights[Role]));
+        First.PvPVariant=Variant;
+        if (RewardKey!=INDEX_NONE) First.SourceMap=ArenaPowerMap(RewardMap(RewardKey),Training);
+        if (!DrawEquippedModels(First,Role)) return EClaim::Failed;
     }
     const auto& Reward=Previous?*Previous:First;
-    if (Reward.Models.Num()!=1 || !GrantModels(Reward)) return EClaim::Failed;
+    const int32 OldCount=Items.Num();
+    if (Reward.Models.Num()>2 || !GrantModels(Reward))
+    {
+        Items.SetNum(OldCount);
+        return EClaim::Failed;
+    }
     const bool Created=!Previous && RewardKey!=INDEX_NONE;
     if (Created) FirstRewards.Add(RewardKey,MoveTemp(First));
     ++Track.Chests;
-    ++Track.PvPChests;
+    ++Counter;
     PaidMatches.Add(Match);
     if (Store()) return EClaim::Granted;
     if (Created) FirstRewards.Remove(RewardKey);
     PaidMatches.Remove(Match);
-    --Track.PvPChests;
+    --Counter;
     --Track.Chests;
-    Items.Pop();
+    Items.SetNum(OldCount);
     return EClaim::Failed;
 }
 
@@ -1001,6 +1010,7 @@ bool FFrontierPersonalLootTest::RunTest(const FString&)
     TestTrue(TEXT("Reject unknown PvP variant and role"),
         Owner->ClaimPvP(TEXT("pvp-bad"),0,PvPCount,true)==EClaim::Failed &&
         Owner->ClaimPvP(TEXT("pvp-bad"),INDEX_NONE,0,true)==EClaim::Failed);
+    TGuardValue<int32> ArmorOnly(ForcedGearMask,1);
     TSet<FString> Titles;
     for (int32 I=0;I<PvPCount;++I)
     {
@@ -1009,7 +1019,7 @@ bool FFrontierPersonalLootTest::RunTest(const FString&)
         const FString Title=PvPChest(I,false);
         Titles.Add(Title);
         TestTrue(TEXT("PvP chest is visibly marked"),Title.StartsWith(TEXT("PVP")) && PvPChest(I,true).StartsWith(TEXT("PVP")));
-        TestTrue(TEXT("One exclusive item per match"),Owner->ClaimPvP(Match,I,I,true)==EClaim::Granted &&
+        TestTrue(TEXT("Armour-only outcome grants the exclusive item"),Owner->ClaimPvP(Match,I,I,true)==EClaim::Granted &&
             Owner->GetItems().Num()==Index+1);
         if (!Owner->GetItems().IsValidIndex(Index)) break;
         const auto& Pick=Owner->GetItems()[Index];
@@ -1260,6 +1270,8 @@ bool FFrontierDurabilityTest::RunTest(const FString&)
     auto* Pilot=C::ReadSlot(Base);
     const FGuid Owner=Pilot->ProfileId;
     const FString ClaimKey=TEXT("recovery-pvp-1");
+    TGuardValue<int32> BothGearTypes(FrontierPersonalLoot::ForcedGearMask,3);
+    const int32 InitialItems=Pilot->Items.Num();
     const TArray<uint8> Broken={1,2,3,4};
     if (!TestTrue(TEXT("Initial durable generation"),Owner.IsValid() && Pilot->RecordDeath(0) &&
         Pilot->Revision==1 && SameImage(A,J))) return false;
@@ -1268,7 +1280,8 @@ bool FFrontierDurabilityTest::RunTest(const FString&)
         TGuardValue<FString> NoCommit(SkipCareerWrite,J);
         TestTrue(TEXT("Refusal before commit rolls back item, chest, key and revision"),
             Pilot->ClaimPvP(ClaimKey,0,0,true)==EClaim::Failed && Pilot->Revision==1 &&
-            !Pilot->PaidMatches.Contains(ClaimKey) && !Pilot->Tracks[0].Chests && SameImage(A,J));
+            !Pilot->PaidMatches.Contains(ClaimKey) && !Pilot->Tracks[0].Chests &&
+            Pilot->Items.Num()==InitialItems && SameImage(A,J));
     }
     const int32 Count=Pilot->Items.Num();
     {
@@ -1276,7 +1289,7 @@ bool FFrontierDurabilityTest::RunTest(const FString&)
         TGuardValue<FString> NoPromotion(SkipCareerWrite,B);
         if (!TestTrue(TEXT("Read-back commits after a lost ACK even when publication fails"),
             Pilot->ClaimPvP(ClaimKey,0,0,true)==EClaim::Granted && Pilot->Revision==2 &&
-            Pilot->Items.Num()==Count+1 && !UGameplayStatics::DoesSaveGameExist(B,0))) return false;
+            Pilot->Items.Num()==Count+2 && !UGameplayStatics::DoesSaveGameExist(B,0))) return false;
     }
     const FString Serial=Pilot->Items.Last().InstanceId;
     {
@@ -1289,7 +1302,7 @@ bool FFrontierDurabilityTest::RunTest(const FString&)
     if (!TestTrue(TEXT("Journal restores pending promotion and original item identity"),
         Restart->UsedBackup() && !Restart->IsReadOnly() && Restart->ProfileId==Owner && Restart->Revision==2 &&
         Restart->ClaimPvP(ClaimKey,0,0,true)==EClaim::AlreadyClaimed &&
-        Restart->Items.Num()==Count+1 && Restart->Items.Last().InstanceId==Serial)) return false;
+        Restart->Items.Num()==Count+2 && Restart->Items.Last().InstanceId==Serial)) return false;
     {
         TGuardValue<FString> NoRepair(SkipCareerWrite,B);
         TestTrue(TEXT("Do not overwrite the only committed copy before repairing B"),

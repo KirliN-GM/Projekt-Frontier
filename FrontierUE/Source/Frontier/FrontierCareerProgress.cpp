@@ -90,6 +90,27 @@ FFrontierSurvivalReward UFrontierCareer::SurvivalReward(int32 Stage)
     return Reward;
 }
 
+bool UFrontierCareer::DrawEquippedModels(FFrontierMapReward& Chest,int32 Role)
+{
+    using namespace FrontierPersonalLoot;
+    const auto Equipment=RollGear();
+    if (Equipment.Armor)
+    {
+        const int32 Weight=FrontierStash::ArmorWeights[Role];
+        Chest.Models.Add(Chest.PvPVariant!=INDEX_NONE ? PvPId(Chest.PvPVariant,Weight) :
+            FString::Printf(TEXT("armor-%d-%d"),FMath::RandRange(0,5),Weight));
+    }
+    if (Equipment.Weapon)
+    {
+        TArray<const FFrontierItem*> Pool;
+        for (const auto& Item:Library(Chest.Grade))
+            if (Item.Slot()==0 && Item.FitsClass(Role) && !Item.Id.StartsWith(TEXT("PVP-"))) Pool.Add(&Item);
+        if (Pool.IsEmpty()) return false;
+        Chest.Models.Add(Pool[FMath::RandHelper(Pool.Num())]->Id);
+    }
+    return true;
+}
+
 FrontierPersonalLoot::EClaim UFrontierCareer::SettleSurvival(const FGuid& Run,int32 Role,int32 Stage)
 {
     using FrontierPersonalLoot::EClaim;
@@ -111,17 +132,7 @@ FrontierPersonalLoot::EClaim UFrontierCareer::SettleSurvival(const FGuid& Run,in
     Chest.Materials[Scale.Grade]=Scale.Materials;
     Chest.BonusSeed=FMath::Max(1u,FGuid::NewGuid().A);
 
-    // Every stage gives one class-compatible weapon or armour piece.
-    // Rotate the category by stage so both are guaranteed over each pair.
-    const bool Armor=Stage%2==0;
-    TArray<const FFrontierItem*> Pool;
-    for (const auto& Item:Library(Chest.Grade))
-    {
-        if ((Armor?Item.ArmorType>=0:Item.Slot()==0) && !Item.Id.StartsWith(TEXT("PVP-")) &&
-            Item.FitsClass(Role)) Pool.Add(&Item);
-    }
-    if (Pool.IsEmpty()) return EClaim::Failed;
-    Chest.Models.Add(Pool[FMath::RandHelper(Pool.Num())]->Id);
+    if (!DrawEquippedModels(Chest,Role)) return EClaim::Failed;
     // One high water mark per run allows kit debits between waves. Never
     // conflate survival chests with an evacuation or a solo first reward.
     auto& Marker=SurvivalReceipts.FindOrAdd(Run);
@@ -294,19 +305,27 @@ bool FFrontierSurvivalLootTest::RunTest(const FString&)
             const auto Spec=C::SurvivalReward(Stage);
             const auto Before=C::SurvivalReward(Stage-1);
             const int32 Balance=Pilot->Credits,Items=Pilot->Items.Num();
-            if (!TestTrue(TEXT("Each stage gives one progressively stronger class-compatible item"),
+            const int32 Mask=(Stage-1)%4;
+            TGuardValue<int32> ForceOutcome(ForcedGearMask,Mask);
+            const int32 Count=(Mask&1)+(Mask>>1);
+            if (!TestTrue(TEXT("All four gear outcomes preserve stage rewards and progression"),
                 Spec.XP>Before.XP && Spec.Credits>Before.Credits && Spec.Grade>=Before.Grade &&
                 Spec.Materials>=Before.Materials && FrontierMissions::Playable(Spec.SourceMap) &&
                 Pilot->SettleSurvival(Run,Role,Stage)==EClaim::Granted && Pilot->Credits==Balance+Spec.Credits &&
-                Pilot->Items.Num()==Items+1 && Pilot->Tracks[Role].SurvivalChests==Stage &&
+                Pilot->Items.Num()==Items+Count && Pilot->Tracks[Role].SurvivalChests==Stage &&
                 Pilot->Tracks[Role].Chests==Stage && !Pilot->Tracks[Role].Evacuations &&
                 !Pilot->Tracks[Role].PvPChests && Pilot->FirstRewards.IsEmpty() &&
                 Pilot->LastUnlockedMap()==1 && Pilot->SurvivalReceipts.Num()==1)) return false;
-            const auto& Item=Pilot->Items.Last();
-            if (!TestTrue(TEXT("Independent survival provenance and power, no PvP item"),
-                Item.FitsClass(Role) && !Item.Id.StartsWith(TEXT("PVP-")) && Item.Grade==Spec.Grade &&
-                Item.SourceStage==Stage && Item.SourceMap==Spec.SourceMap &&
-                (Item.ArmorType>=0)==(Stage%2==0) && Item.ScaleLabel(true).Contains(TEXT("Survival")))) return false;
+            for (int32 I=0;I<Count;++I)
+            {
+                const auto& Item=Pilot->Items[Items+I];
+                const bool Armor=(Mask&1) && I==0;
+                if (!TestTrue(TEXT("Independent survival provenance and power, no PvP item"),
+                    Item.FitsClass(Role) && !Item.Id.StartsWith(TEXT("PVP-")) && Item.Grade==Spec.Grade &&
+                    Item.SourceStage==Stage && Item.SourceMap==Spec.SourceMap &&
+                    (Armor ? Item.ArmorType>=0 : Item.Slot()==0) && Item.ScaleLabel(true).Contains(TEXT("Survival"))))
+                    return false;
+            }
             if (Stage==12)
             {
                 TArray<uint8> Bytes;

@@ -393,6 +393,7 @@ void FFrontierField::TickSurvival(AFrontierPilot& P,float Dt)
             // receipt. Never spawn the next stage with an unpaid previous stage.
             S.RetryIn-=Dt;
             if(S.RetryIn>0.f)return;
+            int32 FirstItem=P.Career->GetItems().Num();
             auto Claim=P.Career->SettleSurvival(P.SoloRunId,P.RoleIndex,S.Stage());
             if(Claim==FrontierPersonalLoot::EClaim::Failed && P.Career->IsReadOnly() && !P.Career->IsTransientCareer())
             {
@@ -405,6 +406,7 @@ void FFrontierField::TickSurvival(AFrontierPilot& P,float Dt)
                 {
                     P.Career=Latest;
                     Member->Recipient=Latest;
+                    FirstItem=Latest->GetItems().Num();
                     Claim=Latest->SettleSurvival(P.SoloRunId,P.RoleIndex,S.Stage());
                 }
             }
@@ -417,12 +419,17 @@ void FFrontierField::TickSurvival(AFrontierPilot& P,float Dt)
             S.SavePending=false;
             S.Paid=S.Stage();
             S.GrantedItem.Empty();
-            if(Claim==FrontierPersonalLoot::EClaim::Granted && !P.Career->GetItems().IsEmpty())
+            if(Claim==FrontierPersonalLoot::EClaim::Granted)
             {
-                const auto& Item=P.Career->GetItems().Last();
+                const auto& Items=P.Career->GetItems();
                 const bool English=P.Preferences->bEnglish;
-                if(Item.SourceStage==S.Paid)
-                    S.GrantedItem=Item.Label(English)+TEXT("   ·   ")+Item.Rarity(English);
+                for(int32 I=FirstItem;I<Items.Num();++I)
+                {
+                    if(!S.GrantedItem.IsEmpty()) S.GrantedItem+=TEXT(" + ");
+                    S.GrantedItem+=Items[I].Label(English);
+                }
+                if(Items.IsValidIndex(FirstItem))
+                    S.GrantedItem+=TEXT("   ·   ")+Items[FirstItem].Rarity(English);
             }
             P.PlayCue(TEXT("Uplink"));
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_SURVIVAL stage=%d kills=%d time=%.1f"),S.Paid,S.Kills,S.Age);

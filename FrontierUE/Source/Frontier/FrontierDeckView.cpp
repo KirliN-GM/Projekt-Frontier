@@ -416,6 +416,17 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 for (int32 J=0;J<24;++J) Box(Left,Top+Height-96+J*4,Width,4.2f,FLinearColor(.001f,.004f,.01f,.94f*J/24));
                 Box(Left+21,Top+Height-49,4,30,Tint);
                 Text(Versus?TEXT("PvP"):TEXT("PvE"),Left+40,Top+Height-35,260,32,White);
+                if(!Versus && Pilot.NetworkDesk)
+                {
+                    const auto& Directory=Pilot.NetworkDesk->Directory;
+                    const auto Room=Directory.Room(Directory.RoomOf(1));
+                    if(Room.Id && !Room.bStarted)
+                    {
+                        Box(Left+187,Top+Height-53,183,36,FLinearColor(.005f,.036f,.05f,.91f));
+                        Text(FString::Printf(TEXT("%s  %d/3"),*L(TEXT("DRUŻYNA"),TEXT("SQUAD")),Room.Members.Num()),
+                            Left+194,Top+Height-35,169,15,Tint,.5f);
+                    }
+                }
                 Icon(I::Arrow,Left+398,Top+Height-32,21,Tint);
                 EdgeBox(Left,Top,Width,Height,Hot?White:Tint);
             };

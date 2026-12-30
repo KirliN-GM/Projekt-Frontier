@@ -245,7 +245,7 @@ FString FFrontierItem::BonusLabel(int32 Index,bool bEnglish) const
         {TEXT("Czas skilla"),TEXT("Skill duration"),TEXT(" ms")},
         {TEXT("Odnowienie"),TEXT("Cooldown"),TEXT("%"),true},
         {TEXT("Odnowienie"),TEXT("Cooldown"),TEXT(" ms"),true},
-        {TEXT("Drop sprzętu"),TEXT("Gear chance"),TEXT(" pp")},
+        {TEXT("Drop modułów"),TEXT("Module chance"),TEXT(" pp")},
         {TEXT("Drop surowców"),TEXT("Salvage"),TEXT(" pp")},
         {TEXT("Sprzęt klasy"),TEXT("Class focus"),TEXT(" pp")},
         {TEXT("Kredyty skrzyni"),TEXT("Chest credits"),TEXT("%")},
@@ -431,6 +431,12 @@ bool UFrontierCareer::PrepareStash()
     for (auto& Pair:FirstRewards)
     {
         auto& Reward=Pair.Value;
+        // Older arena chests had exactly one exclusive piece and no variant
+        // field. Restore the original variant without changing its contents.
+        if (Pair.Key<TrainingSlotBase && (Pair.Key>=DuelSlotBase || Pair.Key%4>=int32(ERewardMode::PvP3)) &&
+            Reward.PvPVariant==INDEX_NONE && Reward.Models.Num()==1 && Reward.Models[0].StartsWith(TEXT("PVP-")))
+            for (const auto& Item:Library(FrontierPersonalLoot::PvPGrade))
+                if (Item.Id==Reward.Models[0]) { Reward.PvPVariant=Item.ArmorType; break; }
         if (Reward.SourceMap || Reward.BonusSeed) continue;
         Reward.SourceMap=RewardMap(Pair.Key);
         if (Pair.Key<DuelSlotBase && Pair.Key%4<int32(ERewardMode::PvP3))
@@ -768,15 +774,15 @@ bool UFrontierCareer::RollLoot(int32 Role,int32 Level,int32 MapId,const TArray<i
 
     Reward.Grade=Tier(FMath::RandRange(0,9999),MapId,Level,Threat);
     const int32 Chance = Bonus(15,Threat);
-    if (FMath::RandRange(0,99) < 40 + Chance + Gear)
+    const auto Equipment=FrontierPersonalLoot::RollGear();
+    if (Equipment.Armor)
     {
         const int32 Type = FMath::RandRange(0,5);
         const int32 Weight = FMath::RandRange(0,99)<Focus ? ArmorWeights[Role] : FMath::RandRange(0,2);
         Reward.Models.Add(FString::Printf(TEXT("armor-%d-%d"),Type,Weight));
     }
-    const auto Draw = [&](bool bModule, int32 Percent)
+    const auto Draw = [&](bool bModule)
     {
-        if (FMath::RandRange(0,99) >= Percent) return;
         const bool Targeted=!bModule && FMath::RandRange(0,99)<Focus;
         TArray<const FDefinition*> Pool;
         for (const auto& Entry : Catalog())
@@ -785,10 +791,12 @@ bool UFrontierCareer::RollLoot(int32 Role,int32 Level,int32 MapId,const TArray<i
             if (bModule ? D.Kind==Module : D.bPlayable && (!Targeted || Fits(Role,D.Kind)))
                 Pool.Add(&D);
         }
-        if (!Pool.IsEmpty()) Reward.Models.Add(Pool[FMath::RandRange(0,Pool.Num()-1)]->Id);
+        if (Pool.IsEmpty()) return false;
+        Reward.Models.Add(Pool[FMath::RandHelper(Pool.Num())]->Id);
+        return true;
     };
-    Draw(false,30 + Chance + Gear);
-    Draw(true,8 + (Chance*7+7)/15 + Gear);
+    if (Equipment.Weapon && !Draw(false)) return false;
+    if (FMath::RandRange(0,99)<8 + (Chance*7+7)/15 + Gear && !Draw(true)) return false;
     const auto Aid=FrontierFirstAid::Open([](int A,int B){return FMath::RandRange(A,B);});
     Reward.Small=Aid.Small;
     Reward.Large=Aid.Large;
@@ -812,23 +820,26 @@ namespace
 
 bool UFrontierCareer::ValidRewards() const
 {
-    if (FirstRewards.Num()>5*FrontierMissions::Count) return false;
+    if (FirstRewards.Num()>2*FrontierMissions::Count+6*FrontierPersonalLoot::ArenaCount) return false;
     for (const auto& Entry:FirstRewards)
     {
-        const bool Duel=Entry.Key>=DuelSlotBase;
+        const bool Training=Entry.Key>=TrainingSlotBase;
+        const int32 Key=Training?Entry.Key-TrainingSlotBase:Entry.Key;
         const int32 Map=RewardMap(Entry.Key);
-        if (!FrontierMissions::Playable(Map)) return false;
-        const bool PvP=Duel || Entry.Key%4>=int32(ERewardMode::PvP3);
+        const bool Arena=Key>=DuelSlotBase || Key%4>=int32(ERewardMode::PvP3);
+        const bool Exclusive=Arena && !Training;
         const auto& R=Entry.Value;
-        if (R.SourceMap!=Map || (PvP ? R.BonusSeed!=0 : R.BonusSeed==0)) return false;
-        if (PvP)
+        if (Exclusive ? !FrontierPersonalLoot::IsPvPIndex(R.PvPVariant) : R.PvPVariant!=INDEX_NONE) return false;
+        if (Arena)
         {
-            if (R.Models.Num()!=1 || R.Grade!=FrontierPersonalLoot::PvPGrade || R.XP || R.Credits ||
+            if (Map<1 || Map>FrontierPersonalLoot::ArenaCount || R.SourceMap!=ArenaPowerMap(Map,Training) ||
+                R.BonusSeed || R.Models.Num()>2 || R.Grade!=FrontierPersonalLoot::PvPGrade || R.XP || R.Credits ||
                 R.Premium || R.Small || R.Large || !R.Materials.IsEmpty()) return false;
         }
         else
         {
-            if (R.Grade<0 || R.Grade>5 || R.XP<0 || R.Credits<100 || R.Premium<0 || R.Premium>5 ||
+            if (Training || !FrontierMissions::Playable(Map) || R.SourceMap!=Map || !R.BonusSeed ||
+                R.Grade<0 || R.Grade>5 || R.XP<0 || R.Credits<100 || R.Premium<0 || R.Premium>5 ||
                 (R.Small && (R.Small<3 || R.Small>5)) || R.Large<0 || R.Large>2 ||
                 R.Materials.Num()!=6 || R.Models.Num()>3) return false;
             int64 Total=0;
@@ -843,10 +854,11 @@ bool UFrontierCareer::ValidRewards() const
         for (const FString& Id:R.Models)
         {
             const auto* Model=RewardModel(R.Grade,Id);
-            if (!Model || Id.StartsWith(TEXT("PVP-"))!=PvP) return false;
+            if (!Model) return false;
             if (Model->ArmorType>=0)
             {
-                if (Armor) return false;
+                if (Armor || Id.StartsWith(TEXT("PVP-"))!=Exclusive ||
+                    (Exclusive && Model->ArmorType!=R.PvPVariant)) return false;
                 Armor=true;
                 continue;
             }
@@ -854,7 +866,7 @@ bool UFrontierCareer::ValidRewards() const
             if (!D) return false;
             if (D->Kind==FrontierStash::Module)
             {
-                if (Module) return false;
+                if (Arena || Module) return false;
                 Module=true;
             }
             else

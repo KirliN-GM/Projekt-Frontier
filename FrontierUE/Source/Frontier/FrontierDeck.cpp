@@ -1,4 +1,5 @@
 #include "FrontierDeck.h"
+#include "FrontierLink.h"
 #include "FrontierVoiceIds.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierPlayerController.h"
@@ -170,6 +171,24 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
             PlayCue(TEXT("Uplink"));
             Deck.Go(Action==A::CrewPvP?P::Versus:P::PvE);
         }
+        return;
+    }
+    if(Action==A::ArenaMode)
+    {
+        if(NetworkDesk && Deck.Page==P::Versus && Choice>=0 && Choice<=FrontierArena::Deathmatch)
+            NetworkDesk->ArenaParty.Pick=Choice;
+        return;
+    }
+    if(Action==A::Requeue)
+    {
+        if(Deck.Page==P::Versus && !Deck.bPaused) FFrontierLink::Requeue(*this);
+        return;
+    }
+    if(Action==A::Train)
+    {
+        if(Deck.Page==P::Coop && Lobby.FromPvP && Lobby.Mode==ECrewUI::Loot &&
+           !FFrontierLink::Train(*this,Deck.RivalSize,Deck.Role))
+            Lobby.Notice=Preferences->bEnglish?TEXT("Training unavailable"):TEXT("Trening niedostępny");
         return;
     }
     if (Action==A::Format)
@@ -375,6 +394,12 @@ void AFrontierPilot::DeckAction(FDeckAction Action, int32 Choice)
             Deck.bBriefing=false;
             Deck.Swipe=0;
             Deck.Destination=Deck.bTeamMaps || Career->SoloUnlocked(Pref.Map) ? Pref.Map : Career->LastUnlockedMap();
+            if(Deck.bTeamMaps && NetworkDesk)
+            {
+                const auto& Directory=NetworkDesk->Directory;
+                const auto Room=Directory.Room(Directory.RoomOf(1));
+                if(Room.Id && !Room.bStarted) Deck.Destination=Room.Map;
+            }
             Deck.Go(P::Maps);
         }
         break;
@@ -724,6 +749,10 @@ bool AFrontierPilot::HandleDeck(APlayerController& PC)
     using P = FDeckPage;
     if (bCheckRun) return false;
     if (Deck.bTravel) return true;
+    // Let the result screen close its map picker on Android Back. A pause
+    // overlay must never open on top of a completed mission or a wipe.
+    if (!Deck.bOpen && (Shared->bCleared || Shared->Crew.Lost ||
+        (Shared->Survival.Active && PilotGear->Life<=0))) return false;
     if (TextOverlay.IsValid())
     {
         if (PC.WasInputKeyJustPressed(EKeys::Escape) || PC.WasInputKeyJustPressed(EKeys::Android_Back)) CloseAccountEditor();

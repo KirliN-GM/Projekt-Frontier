@@ -74,10 +74,74 @@ bool AFrontierPilot::PrepareLocalFrame(float Seconds)
     return true;
 }
 
+int32 AFrontierPilot::NextDestination() const
+{
+    if(!Shared->bFinal || !FrontierMissions::Playable(Shared->MapId) || bPractice || bCheckRun ||
+       !IsMissionRoleValid() || (!Shared->Crew.Lost && (!bChest || OutcomeFirst<0 ||
+       Shared->Debrief.Claim!=FrontierPersonalLoot::EClaim::Granted))) return 0;
+    const int32 Current=Shared->MapId;
+    const int32 Next=FrontierMissions::Next(Current);
+    if(CoopSize())
+    {
+        // The next instance has already claimed the lobby when OpenLevel
+        // is queued. Keep this final frame's actions stable until travel.
+        if(Deck.bTravel) return Shared->Crew.Lost?Current:Next;
+        const auto& Rules=NetworkDesk->Directory;
+        const auto Room=Rules.Room(Shared->Crew.Room);
+        if(Room.Host!=1 || !Room.bFinished || Room.Id!=NetworkDesk->LaunchRoom || Rules.Ban(1)) return 0;
+        for(const auto& M:Room.Members)
+            if(M.bIdle && Rules.RoomOf(M.Id)==Room.Id) return 0;
+        return Shared->Crew.Lost?Current:Next;
+    }
+    if(!Career->SoloStats(Current)) return 0;
+    const int32 Destination=FrontierRewards::CampaignAfter(Current);
+    return Career->SoloUnlocked(Destination)?Destination:0;
+}
+
+void AFrontierPilot::ResultTap(float X,float Y,bool Back)
+{
+    if(Deck.bTravel || (!Shared->bCleared && !Shared->Crew.Lost)) return;
+    if(Shared->bCleared && FrontierRewards::Skip(bChest && OutcomeFirst>=0,OutcomeAge))
+    {
+        if(Back || FrontierRewards::FButton{0,0,FrontierRewards::Center(true),500,56}.Hit(X,Y))
+            OutcomeAge=FrontierRewards::RevealTime;
+        return;
+    }
+    const int32 Destination=NextDestination();
+    const int32 Action=Back?(bShowCrewMaps?FrontierRewards::Close:FrontierRewards::Menu):
+        FrontierRewards::Choice(CoopSize()>0,Shared->Crew.Lost,Destination>0,bShowCrewMaps,X,Y);
+    if(Action==FrontierRewards::None) return;
+    if(Action==FrontierRewards::Change || Action==FrontierRewards::Close)
+    {
+        bShowCrewMaps=Action==FrontierRewards::Change;
+        return;
+    }
+    if(CoopSize())
+    {
+        if(Action==FrontierRewards::Menu) CrewExit(false);
+        else if(Destination) StartCrewMap(Action>0?Action:Action==FrontierRewards::Again?Shared->MapId:Destination,true);
+        return;
+    }
+    // Both routes remember the next unlocked mission. The final mission
+    // stays selected for replay, without wrapping campaign progress to 01.
+    if(Destination && Preferences && Preferences->Map!=Destination)
+    {
+        const int32 Previous=Preferences->Map;
+        Preferences->Map=Destination;
+        if (!Preferences->Write()) Preferences->Map=Previous;
+    }
+    Deck.bTravel=true;
+    if(Action==FrontierRewards::Proceed && Destination)
+        UGameplayStatics::OpenLevel(this,Destination==1?FName(TEXT("/Game/Maps/MapOne")):FName(TEXT("/Game/Maps/RedArsenal")),
+            true,FString::Printf(TEXT("Pilot=%d?Mission=%d?Launch"),RoleIndex,Destination));
+    else UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
+}
+
 void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
 {
+    if(Deck.bTravel) return;
     if (Shared->bCleared) OutcomeAge+=Seconds;
-    else if (PC) Shared->WorldFx.Fall(*this,Seconds);
+    else if (PC && !Shared->Crew.Lost) Shared->WorldFx.Fall(*this,Seconds);
     if (!PC) return;
     int32 W=0,H=0;
     const FFrontierSurface InputSurface(*PC,W,H);
@@ -85,8 +149,9 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
     if (Shared->Survival.Active)
     {
         float TouchX=0,TouchY=0;
-        if (Deck.bTravel || !InputSurface.Tap(TouchX,TouchY)) return;
-        const int32 Choice=FFrontierSurvival::ResultChoice((TouchX-W*.5f)/Scale,(TouchY-H*.5f)/Scale);
+        const bool Back=PC->WasInputKeyJustPressed(EKeys::Android_Back) || PC->WasInputKeyJustPressed(EKeys::Escape);
+        if (!Back && !InputSurface.Tap(TouchX,TouchY)) return;
+        const int32 Choice=Back?1:FFrontierSurvival::ResultChoice((TouchX-W*.5f)/Scale,(TouchY-H*.5f)/Scale);
         if (!Choice) return;
         Deck.bTravel=true;
         const FString Args=FString::Printf(TEXT("Pilot=%d"),RoleIndex);
@@ -94,40 +159,19 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
             Choice==2?Args+TEXT("?Mission=19?Launch?Survival=1"):Args);
         return;
     }
-    auto OnResult=[&](float X,float Y)
-    {
-        return FMath::Abs(X-W*.5f)<=250*Scale && FMath::Abs(Y-H*.5f-FrontierRewards::Center(Shared->bCleared)*Scale)<=28*Scale;
-    };
-    bool Submit=PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Enter);
+    const bool Submit=PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Enter);
     float X=0,Y=0;
-    Submit|=InputSurface.Tap(X,Y) && OnResult(X,Y);
-    if (Submit)
+    const bool Tap=InputSurface.Tap(X,Y);
+    X=(X-W*.5f)/Scale;
+    Y=(Y-H*.5f)/Scale;
+    if(Shared->bCleared || Shared->Crew.Lost)
     {
-        if (Shared->bCleared && FrontierRewards::Skip(bChest,OutcomeAge))
-        {
-            OutcomeAge=FrontierRewards::RevealTime;
-            return;
-        }
-        if (Shared->bCleared)
-        {
-            // Preserve the actual level choice for replay after the last mission.
-            // Solo, co-op and the training range must never move each other's progress.
-            if (Career && Preferences && !CoopSize() && !bPractice && !bCheckRun &&
-                Shared->Debrief.Claim==FrontierPersonalLoot::EClaim::Granted &&
-                Career->SoloStats(Shared->MapId) && Shared->MapId!=FrontierMissions::Last)
-            {
-                const int32 Destination=FrontierMissions::Next(Shared->MapId);
-                if (Career->SoloUnlocked(Destination) && Preferences->Map!=Destination)
-                {
-                    const int32 Previous=Preferences->Map;
-                    Preferences->Map=Destination;
-                    if (!Preferences->Write()) Preferences->Map=Previous;
-                }
-            }
-            UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/RedArsenal"),true,FString::Printf(TEXT("Pilot=%d"),RoleIndex));
-        }
-        else { Deck.bSuppressFire=true; SubmitRetry(); }
+        const bool Back=Submit || PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::Android_Back);
+        if(Tap || Back) ResultTap(X,Y,Back);
+        return;
     }
+    if (Submit || (Tap && FrontierRewards::FButton{0,0,FrontierRewards::Center(false),500,56}.Hit(X,Y)))
+        { Deck.bSuppressFire=true; SubmitRetry(); }
 }
 
 // Only this adapter samples hardware, bindings and the local display.

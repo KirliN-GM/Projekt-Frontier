@@ -6,19 +6,19 @@ Aktualizacja z 30.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 1 | Zasady kooperacji PvE | 90% | W UE sprawdzono 2 i 3 osoby, gotowość, punkty odrodzenia, osobiste wyniki i karę za wyjście. Pozostają próby z ludźmi oraz sprawdzenie balansu trzech żyć. |
+| 1 | Zasady kooperacji PvE | 91% | W UE sprawdzono 2 i 3 osoby, gotowość, punkty odrodzenia, osobiste wyniki, karę za wyjście i utrzymanie prywatnego składu po 4 → 4 → 17 → menu. Pozostają próby z ludźmi oraz sprawdzenie balansu trzech żyć. |
 | 2 | Przebudowa architektury rozgrywki | 96% | Dane i logika kampanii obejmują 20 tras. Zachowano próby bez prezentacji i lokalnego kontrolera. Pozostaje rozdzielenie efektów od obiektów reguł. |
 | 3 | Jeden wspólny świat misji | 96% | Wspólny GameState, jeden MVP i zgodne rozliczenia w C12. Sprawdzić ciągłość świata przy utracie prowadzącego podczas samej walki. |
-| 4 | Identyfikacja wszystkich obiektów | 97% | Na 20 mapach dodano 494 deterministyczne grupy zniszczeń i zweryfikowano 738 brył kolizji. Następna próba obejmie te same pozycje w działającej misji sieciowej. |
+| 4 | Identyfikacja wszystkich obiektów | 97% | 30 aren z oddzielną numeracją i stałymi identyfikatorami czterech beczek. Na 20 mapach dodano 494 deterministyczne grupy zniszczeń i zweryfikowano 738 brył kolizji. Następna próba obejmie te same pozycje w działającej misji sieciowej. |
 | 5 | Walka pod kontrolą serwera | 96% | Weryfikacja pilota, umiejętności, ruchu i apteczek. C12 sprawdza przerwy i powtórzenia poleceń. Pozostają dłuższe pojedynki przy pełnych parametrach. |
-| 6 | Zapisy kariery i ekwipunku | 97% | Format v8 przechowuje termin budowy, migrację i rozliczenia. Sprawdzono awarie i kolejne użycia apteczki. Pozostaje przypisanie kariery do trwałego konta usługi. |
+| 6 | Zapisy kariery i ekwipunku | 97% | Sprawdzono start na nowym profilu, 180 wzorców nagród i zapobieganie podwójnym rozliczeniom. Format v8 przechowuje termin budowy, migrację i rozliczenia. Sprawdzono awarie i kolejne użycia apteczki. Pozostaje przypisanie kariery do trwałego konta usługi. |
 
 ## B · Balans i urządzenia
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
 | 7 | Kompleksowy balans sześciu klas | 95% | Wcześniejsze 90 tras i 18 prób gorszego celowania. Teraz 30 pełnych prób solo na 17–21 z ekwipunkiem i leczeniem. Powtórzyć walkę Medyka z bossem 19 z innymi zestawami. |
-| 8 | Optymalizacja mobilna | 100/100 w UE | [Pomiary 0.1.13](QA-0113.md) obejmują 60/60 widoków, 3/3 stany bazy i 15/15 scen. Pierwsze otwarcie Ares nadal wymaga pracy. Pomiar baterii, temperatury i klatek na telefonach poza oceną UE. |
+| 8 | Optymalizacja mobilna | 100/100 w UE dla 0.1.13 | Brak nowej oceny B8 dla 30 aren. Zmierzyć pierwsze wejście i starcia 5v5. [Pomiary 0.1.13](QA-0113.md) obejmują 60/60 widoków, 3/3 stany bazy i 15/15 scen. Pierwsze otwarcie Ares nadal wymaga pracy. Pomiar baterii, temperatury i klatek na telefonach poza oceną UE. |
 
 ## C · Multiplayer
 
@@ -26,9 +26,13 @@ Aktualizacja z 30.12.2026. Przy zamykaniu każdego zadania należy powtórzyć t
 |---|---|---:|---|
 | 9 | Prototyp sieci na wszystkich aktywnych mapach | 95% | Procesy UE na jednym komputerze. Sprawdzono 20 map, duety i trójki. Pozostaje długa próba sterowania przez ludzi i obserwacja na nowych trasach. |
 | 10 | Wspólna walka i umiejętności drużynowe | 95% | [Zestawy B7 w kooperacji](C10-Wyposazenie.md) dla sześciu klas, pełne misje w duecie i trójce, zapas apteczek po utracie serwera. Sprawdzić ruchome pociski AI oraz pełne dalsze misje z ekwipunkiem. |
-| 11 | Pełna misja kooperacyjna | 95% | [Próby w UE](C11-Misja.md) oraz przejścia 17–21, terminale, windy, odrodzenia i osobiste skrzynie. Do przejścia przez ludzi z pełną walką od lobby do menu. |
+| 11 | Pełna misja kooperacyjna | 95% | Kontynuacja lokalna obejmuje 20 map, nowe instancje i zachowanie drużyny w menu. [Próby w UE](C11-Misja.md) oraz przejścia 17–21, terminale, windy, odrodzenia i osobiste skrzynie. Do przejścia przez ludzi z pełną walką od lobby do menu. |
 | 12 | Testy jakości połączenia | 97% | [Pomiary C12](C12-siec.md) w UE. 50 lokalnych misji, 100 powrotów i 30 201 zgodnych porównań stanu. Do rozszerzenia o pełną kombinację profili na żywo i sprawdzenie przełączeń rzeczywistej sieci. |
-| 13 | Infrastruktura online | 60% | [Próby lokalne](C13-lokalnie.md) obejmują 49 testów usługi i odzyskiwanie składu, zapasów i wyniku po awarii. Kolejne kroki to trwałe konta i synchronizacja kariery, wdrożenie i próby z zewnątrz. |
+| 13 | Infrastruktura online | 64% | [Kolejka PvP](PvP-kolejka.md) i [odzyskiwanie misji](C13-lokalnie.md). Zaliczone 64 testy usługi oraz lokalne dobieranie kolejnej drużyny w UE. Kolejne kroki to trwałe konta i synchronizacja kariery, wdrożenie i próby z zewnątrz. |
+
+## 30.12.2026 · Dalsza gra z drużyną w 0.1.14
+
+[Raport](QA-0114.md) · [Areny](Areny-0114.md) · [Skrzynie](Lup-0114.md) · [PvE](Kontynuacja-PvE.md). W APK można sprawdzić trening i kooperację lokalną. Testy oddzielnych klientów i dobierania przeciwnika w katalogu odbyły się na jednym komputerze. Do gry z ludźmi na telefonach potrzeba klienta usługi w Androidzie, bezpiecznego transportu sieciowego i udostępnienia serwerów.
 
 ## 30.12.2026 · B8, C10 i C13 w 0.1.13
 

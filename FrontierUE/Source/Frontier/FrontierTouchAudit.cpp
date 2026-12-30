@@ -111,6 +111,7 @@ struct FFrontierTouchAudit
         }
         // Verify each branch on a new account before the advanced equipment fixture.
         Push(A::CrewPvP);
+        for(int32 Mode:{1,2,3,4,0}) Push(A::ArenaMode,Mode);
         for(int32 Size:{1,3,5}) { Push(A::Format,Size); Push(A::CrewBack); }
         Push(A::Home); Push(A::CrewOpen,1); Push(A::Home); // Footer shortcut is not the artwork.
         Push(A::CrewOpen,0); Push(A::Survival); Push(A::Home);

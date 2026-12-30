@@ -5,6 +5,13 @@ void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
     if(!P.HasMissionView() || !View.Started) return;
     auto& Fx=P.Shared->WorldFx;
     Fx.LinkAdvance(Dt);
+    if(Arena && View.Board.Bursts!=Presented.Board.Bursts)
+    {
+        for(int32 I=0;I<4;++I)
+            if((View.Board.Bursts&~Presented.Board.Bursts)&(1u<<I))
+                Fx.Explosion(P,Arena->Layout.Barrel(I),float(FrontierWeather::Specs[I/2].Radius),I>=2);
+        P.PlayCue(TEXT("Wave"));
+    }
     if(View.Broken()!=Presented.Broken()) Fx.LinkBroken(P,View.Broken()&~Presented.Broken());
     const auto& V=View;
     const float Clock=float(Now-Born);
@@ -206,7 +213,7 @@ void FFrontierLink::DrawCombat(AFrontierHUD& HUD,AFrontierPilot& P)
         FrontierDeck::DrawCaption(Canvas,Line,FVector2D(C+X*S,Y*S),Width*S,17*S,Color,.5f);
     };
     const FLinearColor Accent=R.PowerLeft>0?Mint:R.PowerCooldown>0?Gold:Sky;
-    const bool Touch=FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"));
+    const bool Touch=Practice || FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"));
     if(Touch)
     {
         HUD.DrawRect(Ink,C-136*S,510*S,272*S,76*S);

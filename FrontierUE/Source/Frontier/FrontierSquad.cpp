@@ -202,14 +202,39 @@ bool FFrontierSquad::Choose(int32 Id,int32 Role)
     return true;
 }
 
+bool FFrontierSquad::SetMap(int32 Host,int32 Map)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Host));
+    if(!Lobby || Lobby->View.Host!=Host || Lobby->View.bStarted || !FrontierMissions::Playable(Map)) return false;
+    Lobby->View.Map=Map;
+    return true;
+}
+
+bool FFrontierSquad::Regroup(int32 Host)
+{
+    FLobby* Lobby=Rooms.Find(RoomOf(Host));
+    if(!Lobby || Lobby->View.Host!=Host || !Lobby->View.bStarted || !Lobby->View.bFinished) return false;
+    auto& View=Lobby->View;
+    // Never pull an eliminated spectator back from another mission or
+    // silently clear an outstanding reconnect deadline.
+    for(const auto& M:View.Members)
+        if(RoomOf(M.Id)==View.Id && (M.bLeft || M.bIdle || Ban(M.Id))) return false;
+    const int32 RoomId=View.Id;
+    View.Members.RemoveAll([this,RoomId](const FFrontierMember& M){return RoomOf(M.Id)!=RoomId;});
+    for(auto& M:View.Members) M.Lives=LivesPerPlayer;
+    View.Stage=0;
+    View.bStarted=View.bFinished=View.bWon=false;
+    return true;
+}
+
 bool FFrontierSquad::Start(int32 Host)
 {
     FLobby* Lobby=Rooms.Find(RoomOf(Host));
     if (!Lobby || Lobby->View.Host!=Host || Lobby->View.bStarted) return false;
     Lobby->View.bStarted=true;
+    // The same private lobby reopens between instances. Keep its PIN and
+    // kick list inside the authority, never in the public room snapshot.
     Lobby->Invitations.Reset();
-    Lobby->Kicked.Reset();
-    Lobby->Pin.Empty();
     return true;
 }
 
@@ -428,6 +453,92 @@ bool FFrontierSquad::CanAct(int32 Id) const
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "FrontierRewards.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierContinuationTest,"Frontier.Data.Continuation",
+    EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |
+    EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FFrontierContinuationTest::RunTest(const FString&)
+{
+    using namespace FrontierRewards;
+    TestTrue(TEXT("Campaign skips retired slot and replays the finale"),
+        CampaignAfter(1)==2 && CampaignAfter(15)==17 && CampaignAfter(16)==0 &&
+        CampaignAfter(FrontierMissions::Last)==FrontierMissions::Last);
+    for(int32 I=1;I<FrontierMissions::Count;++I)
+        TestEqual(TEXT("Campaign follows playable order"),CampaignAfter(FrontierMissions::Id(I)),FrontierMissions::Id(I+1));
+    for(const bool Team:{false,true})
+        for(const bool Lost:{false,true})
+            for(const bool Ready:{false,true})
+                for(const bool Picker:{false,true})
+                {
+                    if((Lost && !Team) || (Picker && (!Team || !Ready))) continue;
+                    TSet<int32> Actions;
+                    Buttons(Team,Lost,Ready,Picker,[&](FButton B)
+                    {
+                        TestFalse(TEXT("Distinct buttons"),Actions.Contains(B.Action));
+                        Actions.Add(B.Action);
+                        TestTrue(TEXT("Fits 1280 by 720 safe canvas"),FMath::Abs(B.X)+B.W*.5f<=640 &&
+                            FMath::Abs(B.Y)+B.H*.5f<=360 && B.H>=54);
+                        for(float SX:{-.5f,0.f,.5f})
+                            for(float SY:{-.5f,0.f,.5f})
+                                TestEqual(TEXT("Full button including edges"),Choice(Team,Lost,Ready,Picker,
+                                    B.X+SX*B.W,B.Y+SY*B.H),B.Action);
+                        for(float Side:{-1.f,1.f})
+                        {
+                            TestEqual(TEXT("No horizontal spill"),Choice(Team,Lost,Ready,Picker,
+                                B.X+Side*(B.W*.5f+1),B.Y),0);
+                            TestEqual(TEXT("No vertical spill"),Choice(Team,Lost,Ready,Picker,
+                                B.X,B.Y+Side*(B.H*.5f+1)),0);
+                        }
+                    });
+                    if(Picker)
+                    {
+                        TestTrue(TEXT("Picker blocks underlying controls"),Actions.Contains(FrontierRewards::Close) &&
+                            !Actions.Contains(FrontierRewards::Menu) && !Actions.Contains(FrontierRewards::Proceed));
+                        for(int32 I=1;I<=FrontierMissions::Last;++I)
+                            TestEqual(TEXT("Exactly playable map IDs"),Actions.Contains(I),FrontierMissions::Playable(I));
+                    }
+                    else
+                    {
+                        TestTrue(TEXT("Menu is always available"),Actions.Contains(FrontierRewards::Menu));
+                        TestEqual(TEXT("Incomplete claim cannot travel"),Actions.Contains(FrontierRewards::Proceed),Ready && !Lost);
+                        TestEqual(TEXT("Only team can switch maps"),Actions.Contains(FrontierRewards::Change),Ready && Team);
+                        TestEqual(TEXT("Team replay on victory and loss"),Actions.Contains(FrontierRewards::Again),Ready && Team);
+                    }
+                }
+    FFrontierSquad S;
+    if(!TestTrue(TEXT("Private team"),S.Register(1,TEXT("Kora")) && S.Register(2,TEXT("Nova")) &&
+        S.Register(3,TEXT("Atlas")) && S.Register(4,TEXT("Echo")) && S.Create(1,4,5,TEXT("007")))) return false;
+    const int32 Room=S.RoomOf(1);
+    TestTrue(TEXT("Host keeps control"),S.Join(2,Room,2,TEXT("007")) && S.Join(3,Room,3,TEXT("007")) &&
+        !S.SetMap(2,5) && !S.SetMap(1,16) && !S.Regroup(1) && S.Start(1));
+    TestTrue(TEXT("No travel while active"),!S.SetMap(1,1) && !S.Regroup(1) && S.Room(Room).Map==4);
+    for(int32 I=1;I<=3;++I)
+        TestTrue(TEXT("Cleared stage despite casualty"),S.Die(2) && S.Checkpoint(Room,I));
+    TestTrue(TEXT("Original result locked until host resumes"),S.Finish(Room,true) && S.Eligible(Room,2) &&
+        !S.Regroup(2) && !S.SetMap(1,5) && S.Regroup(1) && !S.Regroup(1));
+    const auto ReadyRoom=S.Room(Room);
+    TestTrue(TEXT("Menu retains roster and resets instance"),ReadyRoom.bPrivate && !ReadyRoom.bStarted &&
+        !ReadyRoom.bWon && !ReadyRoom.bFinished && !ReadyRoom.Stage && ReadyRoom.Members.Num()==3 &&
+        ReadyRoom.Map==4 && S.Member(1).Role==5 && S.Member(2).Role==2 && S.Member(3).Role==3 &&
+        S.Member(2).Lives==3 && !S.Eligible(Room,2) && !S.CanAct(1));
+    TestTrue(TEXT("Replay same map without restoring a leaver"),S.Start(1) && S.Leave(3) && S.Ban(3)==180 &&
+        S.Finish(Room,false) && S.Regroup(1) && S.Room(Room).Members.Num()==2 && !S.RoomOf(3) && S.Ban(3)==180);
+    TestTrue(TEXT("PIN survives reopening"),!S.Join(4,Room,4,TEXT("008")) && S.Join(4,Room,4,TEXT("007")));
+    TestTrue(TEXT("Swap map and preserve host and remaining classes"),S.SetMap(1,17) && S.Start(1) &&
+        S.Room(Room).Map==17 && S.Member(2).Role==2 && S.Member(4).Role==4 && S.Room(Room).Host==1);
+    for(int32 I=0;I<3;++I)
+        TestTrue(TEXT("Use all three lives"),S.Die(1) && S.Die(2) && S.Die(4));
+    TestTrue(TEXT("Wipe restarts with three lives per player"),S.Room(Room).bFinished && !S.Room(Room).bWon &&
+        S.Regroup(1) && S.Start(1) && S.Member(1).Lives==3 && S.Member(2).Lives==3 && S.Member(4).Lives==3);
+    TestTrue(TEXT("Outstanding reconnection cannot be bypassed"),S.Disconnect(2) && S.Finish(Room,false) &&
+        !S.Regroup(1) && S.Grace(2)==30);
+    S.Tick(31);
+    TestTrue(TEXT("Timed out member is not pulled back"),S.Regroup(1) && S.Room(Room).Members.Num()==2 &&
+        !S.RoomOf(2) && S.Ban(2)>0 && !S.Start(2));
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierCoopPolicyTest,"Frontier.Data.CoopPolicy",
     EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext |

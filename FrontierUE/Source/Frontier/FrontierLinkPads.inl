@@ -2,7 +2,7 @@
 // Input contains intent for our own seat only. Hits and cooldowns belong to the host.
 void FFrontierLink::ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,float Dt)
 {
-    if(!FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))) return;
+    if(!Practice && !FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))) return;
     int32 W=0,H=0;
     const FFrontierSurface Surface(PC,W,H);
     if(W<=0 || H<=0) return;
@@ -52,7 +52,7 @@ void FFrontierLink::ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,
         for(int32 J=0;J<(PvP()?View.Count:Targets);++J)
         {
             const auto& T=View.Rows[PvP()?J:Max+J];
-            if(T.HP<=0 || (PvP() && T.Team==R.Team)) continue;
+            if(T.HP<=0 || (PvP() && (T.Team==R.Team || FrontierLinked::Hidden(T)))) continue;
             const auto Delta=T.At()-R.At();
             if(FMath::Abs(Delta.Z)<250 && Delta.Size2D()<1800 &&
                FVector::DotProduct(Facing,Delta.GetSafeNormal2D())>.995 && ClearPath(P,R.At(),T.At()))
@@ -65,7 +65,7 @@ void FFrontierLink::ReadPads(AFrontierPilot& P,APlayerController& PC,FPacket& D,
 
 void FFrontierLink::DrawPads(AFrontierHUD& HUD,AFrontierPilot& P)
 {
-    if(!FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch")) || Status ||
+    if((!Practice && !FParse::Param(FCommandLine::Get(),TEXT("FrontierLinkTouch"))) || Status ||
        !View.Started || Self<0 || Self>=View.Count || View.Rows[Self].HP<=0) return;
     auto& Canvas=*HUD.Canvas;
     const FrontierTouch::FLayout Layout(Canvas.SizeX,Canvas.SizeY,P.Preferences.Get());
@@ -97,8 +97,8 @@ void FFrontierLink::DrawPads(AFrontierHUD& HUD,AFrontierPilot& P)
         Ring(Center,Radius,Ink,P.Pads.Held(Type)?6.f:2.f);
         FrontierDeck::DrawCaption(Canvas,Line,Center,Radius*1.72,Radius*.34,Ink,.5f);
     };
-    Key(KeyType::Jump,Layout.Jump,EN?TEXT("JUMP"):TEXT("SKOK"),Light);
-    Key(KeyType::Dodge,Layout.Dodge,EN?TEXT("DODGE"):TEXT("UNIK"),Light);
+    if(!Arena) Key(KeyType::Jump,Layout.Jump,EN?TEXT("JUMP"):TEXT("SKOK"),Light);
+    if(!Arena) Key(KeyType::Dodge,Layout.Dodge,EN?TEXT("DODGE"):TEXT("UNIK"),Light);
     Key(KeyType::Fire,Layout.Trigger,EN?TEXT("FIRE"):TEXT("OGIEŃ"),Amber);
     const auto& R=View.Rows[Self];
     Key(KeyType::Power,Layout.Power,R.PowerCooldown>0?FString::Printf(TEXT("%.1f"),R.PowerCooldown):

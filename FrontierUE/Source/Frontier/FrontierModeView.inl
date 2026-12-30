@@ -40,9 +40,16 @@ if (D.Page==P::PvE || D.Page==P::Versus)
         Icon(I::Arrow,Left+TileW-39,554,26,Tile.Color);
         EdgeBox(Left,204,TileW,406,Hot?White:Edge);
     }
-    if(PvP && FrontierMobile::Enabled())
-        Text(L(TEXT("Podgląd nagród   /   Dobieranie graczy online jest jeszcze niedostępne"),
-            TEXT("Reward preview   /   Online matchmaking is not yet available")),50,664,1340,17,Ice,.5f);
+    if(PvP && Pilot.NetworkDesk)
+    {
+        const auto& Party=Pilot.NetworkDesk->ArenaParty;
+        for(int32 N=0;N<=FrontierArena::Deathmatch;++N)
+            Button(A::ArenaMode,FrontierArena::Title(N,EN),35+276*N,625,266,61,false,Party.Pick==N,N);
+        if(Pilot.NetworkDesk->ReturnSeat.Valid(Career.OwnerId()))
+            Button(A::Requeue,L(TEXT("KONTYNUUJ ZE SKŁADEM"),TEXT("CONTINUE WITH SQUAD")),891,115,514,65,true);
+        else Text(Party.Size?FString::Printf(TEXT("%s   /   %dv%d   ·   %s"),EN?TEXT("Squad ready"):TEXT("Skład gotowy"),Party.Size,Party.Size,EN?TEXT("Training"):TEXT("Trening")):
+            L(TEXT("30 aren   /   3 życia"),TEXT("30 arenas   /   3 lives")),860,146,534,18,Gold,1);
+    }
     return;
 }
 if (D.Page==P::Endless)

@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "FrontierWatch.h"
 #include "FrontierMissions.h"
+#include "FrontierRewards.h"
 #include "FrontierBotRuns.h"
 #include "Engine/GameInstance.h"
 #include "Misc/Paths.h"
@@ -379,6 +380,21 @@ void AFrontierPilot::VerifyCrew()
     }
 
     const bool Travel=FParse::Param(Args,TEXT("FrontierCrewTravel"));
+    const bool ContinueQA=Travel && FParse::Param(Args,TEXT("FrontierCrewPay")) &&
+        FParse::Param(Args,TEXT("FrontierCrewContinue"));
+    if(ContinueQA && Service.ContinueStep==3 && !Shared->Crew.Count)
+    {
+        const auto Room=Rules.Room(Rules.RoomOf(1));
+        if(!Check(Deck.bOpen && Deck.Page==P::Home && !Service.LaunchRoom && Service.Run.IsEmpty() &&
+            Room.Id>0 && Room.Map==17 && Room.bPrivate && !Room.bStarted && !Room.bFinished &&
+            Room.Members.Num()==3 && Room.Host==1 && Rules.RoomOf(2)==Room.Id && Rules.RoomOf(4)==Room.Id &&
+            Rules.Member(1).Lives==3 && Rules.Member(2).Lives==3 && Rules.Member(4).Lives==3 &&
+            Rules.Member(1).Role==5 && Rules.Member(2).Role==2 && Rules.Member(4).Role==5 &&
+            Career->ForRole(5).Chests>=3 && !Rules.Ban(1),TEXT("menu lost party or rewards"))) return;
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_CONTINUE PASS maps=4,4,17 chests=9 party=3 home=1"));
+        CrewFrame=-1;
+        return;
+    }
     const bool Leave=FParse::Param(Args,TEXT("FrontierCrewForfeit"));
     const bool Timeout=FParse::Param(Args,TEXT("FrontierCrewTimeout"));
     if(Travel && (Leave || Timeout) && !Shared->Crew.Count && Rules.Ban(1))
@@ -397,14 +413,16 @@ void AFrontierPilot::VerifyCrew()
         // survive travel, including the owner and both bot loadouts.
         if (CrewFrame==12)
         {
-            if (!Check(Travel && Shared->MapId==4 && Shared->Crew.Count==3 && Shared->Crew.Room>0 && Shared->Crew.Room==Service.LaunchRoom &&
+            const int32 ExpectedMap=ContinueQA && Service.ContinueStep==2?17:4;
+            if (!Check(Travel && Shared->MapId==ExpectedMap && Shared->Crew.Count==3 && Shared->Crew.Room>0 && Shared->Crew.Room==Service.LaunchRoom &&
+                (!ContinueQA || (Service.Run!=Service.PriorCrewRun && !Shared->Crew.Stage && !Shared->Settlements)) &&
                 !Service.Run.IsEmpty() && !Deck.bOpen && !Deck.bPaused && Rules.Room(Shared->Crew.Room).bStarted &&
                 Shared->Crew.Seat[0].Id==1 && Shared->Crew.Seat[1].Id==2 && Shared->Crew.Seat[2].Id==4 &&
                 Shared->Crew.Seat[0].Role==5 && Shared->Crew.Seat[1].Role==2 && Shared->Crew.Seat[2].Role==5 &&
                 RoleIndex==5 && Rules.CanAct(1) && Rules.CanAct(2) && Rules.CanAct(4) && !Rules.RoomOf(3) &&
                 Shared->Crew.Age>0 && PilotGear->Life>0,TEXT("OpenLevel lost crew, loadout or mission"))) return;
             Shot(TEXT("arrival"));
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_LOBBY PASS transfer=1 map=4 size=3"));
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_LOBBY PASS transfer=1 map=%d size=3"),Shared->MapId);
             if(!Leave && !Timeout && !FParse::Param(Args,TEXT("FrontierCrewPay"))) CrewFrame=-1;
         }
         if(CrewFrame==18)
@@ -453,6 +471,12 @@ void AFrontierPilot::VerifyCrew()
                     !Profiles.Contains(Person->BoundProfile),TEXT("recipient binding"))) return;
                 Profiles.Add(Person->BoundProfile);
                 Chests[I]=Person->Recipient->ForRole(Seat.Role).Chests;
+                if(ContinueQA)
+                {
+                    if(!Service.ContinueStep) Service.ContinueProfiles[I]=Person->BoundProfile;
+                    if(!Check(Service.ContinueProfiles[I]==Person->BoundProfile && Chests[I]==Service.ContinueStep,
+                        TEXT("party profile or accumulated reward changed on travel"))) return;
+                }
             }
             SettleMission(0,false);
             SettleMission(0,false);
@@ -476,7 +500,43 @@ void AFrontierPilot::VerifyCrew()
         }
         if(Shared->bCleared && OutcomeAge>2.3f)
         {
-            Shot(TEXT("mvp"));
+            if(!ContinueQA || Service.PriorCrewRun!=Service.Run)
+            {
+                Shot(TEXT("mvp"));
+                if(ContinueQA)
+                {
+                    // Capture the settled frame before launching a new run.
+                    Service.PriorCrewRun=Service.Run;
+                    return;
+                }
+            }
+            if(ContinueQA)
+            {
+                if(!Check(NextDestination()==FrontierMissions::Next(Shared->MapId),TEXT("next action unavailable"))) return;
+                if(Service.ContinueStep==1 && !bShowCrewMaps)
+                {
+                    ResultTap(22,FrontierRewards::Center(true));
+                    if(!Check(bShowCrewMaps && !Deck.bTravel,TEXT("map picker unavailable"))) return;
+                    ResultTap(423,-249);
+                    if(!Check(!bShowCrewMaps && !Deck.bTravel,TEXT("could not cancel selection"))) return;
+                    ResultTap(22,FrontierRewards::Center(true));
+                    Shot(TEXT("map-picker"));
+                    return;
+                }
+                switch(Service.ContinueStep++)
+                {
+                case 0:
+                    ResultTap(-233,FrontierRewards::Center(true));
+                    break;
+                case 1:
+                    ResultTap(403.5f,125);
+                    break;
+                default:
+                    ResultTap(-449,FrontierRewards::Center(true));
+                    break;
+                }
+                if(!Check(Deck.bTravel,TEXT("result tap did not travel"))) return;
+            }
             CrewFrame=-1;
         }
         return;
