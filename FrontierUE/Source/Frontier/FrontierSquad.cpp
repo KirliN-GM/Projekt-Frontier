@@ -70,25 +70,31 @@ bool FFrontierSquad::SetLocalCallsign(const FString& Name)
     using FrontierSquadRules::LookupName;
     const FString Key=LookupName(Name);
     if (Key.IsEmpty() || !Accounts.Contains(1)) return false;
-    const auto Replace=[&](int32 Id,const FString& NewName)
+    // Rebuild local aliases together, so Mira -> Mira02 -> Mira never leaves
+    // permanent suffixes. Validate the entire change before updating any room.
+    const TCHAR* Bots[]={TEXT("Mira"),TEXT("Atlas"),TEXT("Żmija")};
+    FString Proposed[4]={Name};
+    for(int32 I=1;I<4;++I)
     {
-        FAccount& User=Accounts.FindChecked(Id);
-        Names.Remove(LookupName(User.Name));
-        User.Name=NewName;
-        Names.Add(LookupName(NewName),Id);
-        if (FLobby* Lobby=Rooms.Find(User.Current))
-            if (auto* Entry=Lobby->Find(Id)) Entry->Name=NewName;
-    };
-    // The local training roster may already have a bot called Mira or Atlas.
-    // Match UFrontierSession::Open, retaining IDs, existing rooms and penalties.
-    if (const int32* Taken=Names.Find(Key); Taken && *Taken!=1)
-    {
-        const int32 BotId=*Taken;
-        const FString Alias=Accounts.FindChecked(BotId).Name+TEXT("02");
-        if (BotId<2 || BotId>4 || !FrontierCallsign::Valid(Alias) || Names.Contains(LookupName(Alias))) return false;
-        Replace(BotId,Alias);
+        Proposed[I]=Bots[I-1];
+        if(Key==LookupName(Proposed[I])) Proposed[I]+=TEXT("02");
     }
-    Replace(1,Name);
+    for(int32 I=0;I<4;++I)
+    {
+        if(!Accounts.Contains(I+1)) continue;
+        const int32* Taken=Names.Find(LookupName(Proposed[I]));
+        if(Taken && (*Taken<1 || *Taken>4)) return false;
+    }
+    for(int32 I=1;I<=4;++I)
+        if(const auto* User=Accounts.Find(I)) Names.Remove(LookupName(User->Name));
+    for(int32 I=1;I<=4;++I)
+        if(auto* User=Accounts.Find(I))
+        {
+            User->Name=Proposed[I-1];
+            Names.Add(LookupName(User->Name),I);
+            if(FLobby* Lobby=Rooms.Find(User->Current))
+                if(auto* Entry=Lobby->Find(I)) Entry->Name=User->Name;
+        }
     return true;
 }
 
@@ -223,8 +229,20 @@ bool FFrontierSquad::Regroup(int32 Host)
     View.Members.RemoveAll([this,RoomId](const FFrontierMember& M){return RoomOf(M.Id)!=RoomId;});
     for(auto& M:View.Members) M.Lives=LivesPerPlayer;
     View.Stage=0;
+    View.Run.Invalidate();
     View.bStarted=View.bFinished=View.bWon=false;
+    // Keep the host who successfully authorized this action at centre.
+    SelectLeader(*Lobby);
     return true;
+}
+
+bool FFrontierSquad::Relaunch(int32 Host,int32 Map,const FGuid& Previous)
+{
+    const FLobby* Lobby=Rooms.Find(RoomOf(Host));
+    // A delayed press from an earlier result must never retire a newer result.
+    if(!Previous.IsValid() || !Lobby || Lobby->View.Run!=Previous ||
+        !FrontierMissions::Playable(Map) || !Regroup(Host)) return false;
+    return SetMap(Host,Map) && Start(Host);
 }
 
 bool FFrontierSquad::Start(int32 Host)
@@ -232,6 +250,7 @@ bool FFrontierSquad::Start(int32 Host)
     FLobby* Lobby=Rooms.Find(RoomOf(Host));
     if (!Lobby || Lobby->View.Host!=Host || Lobby->View.bStarted) return false;
     Lobby->View.bStarted=true;
+    Lobby->View.Run=FGuid::NewGuid();
     // The same private lobby reopens between instances. Keep its PIN and
     // kick list inside the authority, never in the public room snapshot.
     Lobby->Invitations.Reset();
@@ -292,35 +311,37 @@ bool FFrontierSquad::Depart(int32 Id,bool Forfeit,double When)
     {
         View.Members.RemoveAll([Id](const FFrontierMember& M){return M.Id==Id;});
     }
-    if (View.Host==Id)
+    // A spectator can still manage their own party. A different pilot
+    // leaving must not hand the lobby to a bot or change the seat order.
+    if(View.Host==Id)
     {
         Lobby->Invitations.Reset();
-        View.Host=0;
-        // Prefer a connected survivor. Keep disconnected
-        // players and their reconnect deadlines even if the last peer leaves.
-        int32 Successor=INDEX_NONE;
-        int32 Highest=INDEX_NONE;
-        for (int32 I=0;I<View.Members.Num();++I)
-        {
-            const FFrontierMember& Candidate=View.Members[I];
-            if (RoomOf(Candidate.Id)!=View.Id) continue;
-            const int32 Priority=(Candidate.bIdle ? 0 : 2)+(Candidate.Lives>0 ? 1 : 0);
-            if (Priority>Highest)
-            {
-                Highest=Priority;
-                Successor=I;
-            }
-        }
-        if (Successor==INDEX_NONE)
-        {
-            const int32 EmptyId=View.Id;
-            Rooms.Remove(EmptyId);
-            return true;
-        }
-        if (Successor!=0) View.Members.Swap(0,Successor);
-        View.Host=View.Members[0].Id;
+        SelectLeader(*Lobby);
     }
+    if(!View.Host) { const int32 Empty=View.Id; Rooms.Remove(Empty); }
     return true;
+}
+
+void FFrontierSquad::SelectLeader(FLobby& Lobby)
+{
+    auto& View=Lobby.View;
+    int32 Successor=INDEX_NONE, Highest=INDEX_NONE;
+    for(int32 I=0;I<View.Members.Num();++I)
+    {
+        const auto& Candidate=View.Members[I];
+        if(RoomOf(Candidate.Id)!=View.Id || Candidate.bLeft) continue;
+        const int32 Priority=(Candidate.bIdle ? 0 : 2)+(Candidate.Lives>0 ? 1 : 0);
+        if(Priority>Highest || (Priority==Highest && Candidate.Id==View.Host))
+        {
+            Highest=Priority;
+            Successor=I;
+        }
+    }
+    // Runtime slots stay tied to their owner. Only the lobby presentation
+    // changes order, and only after the previous run has been retired.
+    if(Successor==INDEX_NONE) { View.Host=0; return; }
+    View.Host=View.Members[Successor].Id;
+    if(!View.bStarted && Successor) View.Members.Swap(0,Successor);
 }
 
 bool FFrontierSquad::DetachBots(int32 RoomId,int32 EliminatedOwner)
@@ -537,6 +558,12 @@ bool FFrontierContinuationTest::RunTest(const FString&)
     S.Tick(31);
     TestTrue(TEXT("Timed out member is not pulled back"),S.Regroup(1) && S.Room(Room).Members.Num()==2 &&
         !S.RoomOf(2) && S.Ban(2)>0 && !S.Start(2));
+    S.Tick(181.);
+    TestTrue(TEXT("Watching host retains their lobby when another guest leaves"),
+        S.Join(3,Room,3,TEXT("007")) && S.Start(1) &&
+        S.Die(1) && S.Die(1) && S.Die(1) && S.Leave(3) && S.Room(Room).Host==1 &&
+        !S.CanAct(1) && S.CanAct(4) && S.Finish(Room,false) &&
+        S.Regroup(1) && S.Room(Room).Members.Num()==2 && S.Start(1) && S.Member(1).Lives==3);
     return true;
 }
 

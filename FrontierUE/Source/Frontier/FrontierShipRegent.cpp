@@ -133,11 +133,12 @@ void FFrontierPatrol::AdvanceRegent(AFrontierPilot& P,FGuard& G,float Dt)
     }
 
     const int32 Priority=Team>1?P.CoopTargetSlot(G.Location):0;
-    if ((!Priority && P.RoleIndex==0 && P.PilotGear->PowerLeft>0) || Regent.Recoil>0) return;
+    if ((!Priority && (P.PilotGear->Life<=0 || (P.RoleIndex==0 && P.PilotGear->PowerLeft>0))) || Regent.Recoil>0) return;
     const auto Feet=Position(Priority);
     const auto Hero=XY(Feet);
     const FVector Gap=Feet-G.Location;
     const double Range=Gap.Size2D();
+    if (Range>FrontierDisengage::BossCm) return;
     const auto Axis=Gap.GetSafeNormal2D();
     G.Yaw=FMath::FixedTurn(G.Yaw,float(Axis.Rotation().Yaw),220.f*Dt);
     DodgeWait-=Dt;

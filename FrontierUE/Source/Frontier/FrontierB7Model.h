@@ -8,6 +8,7 @@
 #include "FrontierBaseRules.h"
 #include "FrontierCoopStages.h"
 #include "FrontierDuel.h"
+#include "FrontierDisengage.h"
 #include "FrontierFirstAid.h"
 #include "FrontierMotion.h"
 #include "FrontierTactics.h"
@@ -166,7 +167,7 @@ struct Foe
     RNG attacks;
     FFrontierDuel pool;
     FAttack move{};
-    float range=0,wait=0;
+    float range=0,wait=0,lowest=-1.f;
     int phase=1,step=0,repeat=0,target=-1;
     bool winding=false;
     void reset()
@@ -400,7 +401,9 @@ struct Run
         if(boss) damage*=FrontierBalance::BossPenetration(map.id,p.k.talents);
         const float before=target.pool.HP+target.pool.Armor;
         target.pool.Hit(damage);
-        const float useful=before-(target.pool.HP+target.pool.Armor);
+        const float after=target.pool.HP+target.pool.Armor;
+        const float useful=float(FrontierDisengage::Credit(before,after,target.lowest));
+        if(useful>0) target.lowest=after;
         p.m.useful+=useful;
         if(boss) p.m.bossDmg+=useful;
         if(!target.alive()) ++p.m.kills;
@@ -432,7 +435,7 @@ struct Run
         for(int i=0;i<size;++i) a[i].acquire();
         for(int ticks=0;;++ticks)
         {
-            if(ticks>=50000) return false;
+            if(ticks>=ResearchLimit*10000) return false;
             frame(true);
             auto& t=enemies[target];
             for(int i=0;i<size && t.alive();++i)
@@ -462,14 +465,27 @@ struct Run
                 enemy(enemies[j],busy);
             }
             if(busy<0 || busy>n) return false;
+            // Solo and squad attempts obey the same wipe rule as the live
+            // encounter. Keep dead guards and the earned damage floor.
+            if(std::none_of(a,a+size,[](const Actor& member){return member.alive();}))
+            {
+                for(int j=target;j<n;++j)
+                {
+                    auto& e=enemies[j];
+                    if(!e.alive() || (!e.winding && e.pool.HP==e.pool.MaxHP && e.pool.Armor==e.pool.MaxArmor)) continue;
+                    e.pool.HP=e.pool.MaxHP;
+                    e.pool.Armor=e.pool.MaxArmor;
+                    e.phase=1;
+                    e.reset();
+                }
+                busy=0;
+            }
             if(size==1 && !a[0].alive())
             {
                 if(a[0].m.deaths()>=ResearchLimit) return false;
                 const float remaining=boss && FrontierMilestone::IsMap(map.id)?a[0].cooldown:0.f;
                 a[0].spawn();
                 a[0].cooldown=remaining;
-                for(int j=target;j<n;++j) enemies[j].reset();
-                busy=0;
             }
             if(size==3 && std::all_of(a,a+size,[](const Actor& p){return p.m.deaths()==3;})) return false;
             if(!t.alive())

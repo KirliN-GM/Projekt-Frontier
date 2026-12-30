@@ -74,7 +74,7 @@ void AFrontierPilot::VerifyCrew()
                     Job.Reward.XP=35;
                     Job.Reward.Credits=55;
                     Job.Reward.Objectives=1;
-                    Job.Enemies.Add({1,1,I?120.f:5.f,0.f});
+                    Job.Enemies.Add({1,1,I?120.f:5.f,0.f,I?120.f:5.f});
                     auto& Fighter=Job.Bots.AddDefaulted_GetRef();
                     Fighter.HP=Fighter.MaxHP=I?1.f:100.f;
                     Fighter.Lives=1;

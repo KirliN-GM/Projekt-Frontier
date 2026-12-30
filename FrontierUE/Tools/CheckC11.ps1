@@ -10,6 +10,9 @@ param(
     [string]$Engine="$env:USERPROFILE\Epic Games\UE_5.9\Engine",
     [switch]$Full,
     [switch]$Evade,
+    [switch]$DropLeader,
+    [switch]$CycleLeader,
+    [ValidateSet('Terminal','Boss','FinalHit','Extraction')][string]$CutAt='Terminal',
     [switch]$Quality,
     [ValidateSet(-1,0,60,120,200)][int]$Rtt=-1,
     [ValidateSet(-1,0,1,5)][int]$Loss=-1,
@@ -29,11 +32,13 @@ $Root=Split-Path -Parent $PSScriptRoot
 $Editor=Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe'
 $Project=Join-Path $Root 'Frontier.uproject'
 if (!$Through) { $Through=$Map }
+if (($DropLeader -or $CutAt -ne 'Terminal') -and $Scenario -ne 'Client') { throw 'Choose Client to interrupt a pilot.' }
 if ($Quality -and $Scenario -ne 'Run') { throw 'Use -Quality only for the Run scenario.' }
 if (($Steady -or !$Quality) -and ($OutageMs -ne 900 -or $SuspendMs -ne 1550)) { throw 'Interruptions require -Quality without -Steady.' }
 if (!$Quality -and ($Rtt -ne -1 -or $Loss -ne -1 -or $Jitter -ne -1 -or $ProfileOffset -or $Steady)) { throw 'Network settings require -Quality.' }
 if ($Through -eq 16 -or $Map -eq 16) { throw 'Map 16 is a retired fixture.' }
 $MapIds=@($Map..$Through | Where-Object { $_ -ne 16 })
+if ($CycleLeader -and ($Scenario -ne 'Run' -or $Directory -or $Quality -or $Full)) {throw 'Use CycleLeader on the loopback route alone.'}
 if ($Through -lt $Map -or ($Through -ne $Map -and $Scenario -ne 'Run')) { throw 'Invalid map sequence.' }
 $Run=Join-Path $Root ('Saved\C11_'+[guid]::NewGuid().ToString('N').Substring(0,8))
 $Mailbox=Join-Path $Run 'FrontierDeferred'
@@ -64,6 +69,7 @@ $Common=@('-game','-FrontierNetProbe','-FrontierMatchProbe','-FrontierC11','-una
     '-NoUBA','-NoXGE','-NoDependsGathering','-NoMessaging','-NoZen','-NoSharedDDC','-NoRemoteShaderCompile','-FrontierMobileQA','-corelimit=2','-DDC=(EnginePak=InstalledEnginePak,Local)',
     '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol,AIAssistant,LauncherChunkInstaller,Sentry',
     '-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True,[Zen]:AutoLaunch=False,[CrashReportClient]:bSendLogFile=False,[CrashReportClient]:bAgreeToCrashUpload=False,[CrashReportClient]:bSendUnattendedBugReports=False,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False,[/Script/Engine.Engine]:MediumFontName=/Engine/EngineFonts/Roboto.Roboto,[/Script/Engine.Engine]:SmallFontName=/Engine/EngineFonts/Roboto.Roboto','-ExecCmds="t.MaxFPS 40"')
+if ($CycleLeader) { $Common+='-FrontierCycleLeader' }
 if ($GearTier -ge 0) { $Common+=@('-FrontierGear',"-FrontierGearTier=$GearTier") }
 if ($Full) { $Common+='-FrontierFullEncounter' }
 if ($Evade) {
@@ -83,7 +89,7 @@ if ($InterruptAuthority -and (!$Directory -or $Scenario -ne 'Run' -or $Quality -
 }
 $Case="$Scenario M$Map-$Through x$Party Full=$Full C12=$Quality Evade=$Evade"
 $Time=[Diagnostics.Stopwatch]::StartNew()
-$Budget=135+$MapIds.Count*$(if ($Full) { 460 } else { 120 })
+$Budget=510+$MapIds.Count*$(if ($Full) { 460 } else { 120 })
 $ErrorPattern='(?im)Fatal error:|Ensure condition failed|Assertion failed|TravelFailure|FRONTIER_(?:CREATURE|RIG) missing|FRONTIER_\w+ FAIL(?:ED)?\b.*|Failed to compile Material|Failed to find shader'
 
 function Start-FrontierMission([int]$N,[bool]$Resume=$false) {
@@ -105,7 +111,11 @@ function Start-FrontierMission([int]$N,[bool]$Resume=$false) {
         switch ($Scenario) {
             'Host' { $Options+='-C11LeaveHost' }
             'Observer' { $Options+='-FrontierC13Observer' }
-            'Client' { $Options+='-C11LoseClient' }
+            'Client' {
+                $Options+='-C11LoseClient'
+                $Options+="-C11Cut=$CutAt"
+                if ($DropLeader) { $Options+='-C11DropLeader' }
+            }
             'Restart' {
                 if (!$N) { $Options+=if ($RestartAt -eq 'Transit') { '-C11LoseServer' } else { "-FrontierCrash$RestartAt" } }
             }
@@ -305,7 +315,16 @@ try {
                 continue
             }
             $Proofs=[regex]::Matches($Body,'FRONTIER_C11 PASS map=(\d+) party=(\d+) seat=(-?\d+) ready=(\d+) terminals=7 boss=1 split=(\d+) deaths=(\d+) resumed=(\d+) restored=(\d+) exits=(\d+) digest=([A-F0-9]+)')
-            if ($Proofs.Count -ne $MapIds.Count) { throw "Unexpected mission count $($Proofs.Count) in $($Info.File)" }
+        $Awards=[regex]::Matches($Body,'FRONTIER_A3 PASS map=(\d+) leader=([123]) mvp=([123])')
+        $Catalogs=[regex]::Matches($Body,'FRONTIER_CATALOG map=(\d+) code=([A-F0-9]+) props=(\d+)')
+        if ($Catalogs.Count -ne $MapIds.Count) { throw 'Mission catalogs missing or repeated' }
+        if ($CycleLeader -and !$Info.Number -and
+            (([regex]::Matches($Body,'FRONTIER_C11 REJOIN seat=0 ')).Count -ne $MapIds.Count -or
+             ([regex]::Matches($Body,'FRONTIER_A1 LEADER previous=1 current=[23] ')).Count -lt $MapIds.Count)) {
+             throw 'Missing reconnect or leader handover'
+        }
+        if ($Awards.Count -ne $MapIds.Count) { throw "Missing mission authority or MVP in $($Info.File)" }
+        if ($Proofs.Count -ne $MapIds.Count) { throw "Unexpected mission count $($Proofs.Count) in $($Info.File)" }
             if (!$Info.Number) {
                 if ($GearTier -ge 0) {
                     $audits=[regex]::Matches($Body,"FRONTIER_GEAR PASS seats=$Party spent=(\d+) left=(\d+) replay=(\d+)")
@@ -318,7 +337,9 @@ try {
                 }
                 if ($Scenario -eq 'Restart' -and $Body -notmatch 'FRONTIER_C11 RESTORED') { throw 'Missing server restore' }
                 if ($Scenario -in 'Restart','Chest','Client' -and $Body -notmatch 'FRONTIER_C11 REJOIN') { throw 'No authenticated return' }
-                if ($Scenario -eq 'Host' -and $Body -notmatch 'FRONTIER_C11 EXIT seat=0') { throw 'No host departure' }
+                if ($DropLeader -and ($Body -notmatch 'FRONTIER_C11 REJOIN seat=0' -or
+                $Body -notmatch 'FRONTIER_A1 LEADER previous=1 current=[23]')) { throw 'Missing leader succession and return' }
+            if ($Scenario -eq 'Host' -and $Body -notmatch 'FRONTIER_C11 EXIT seat=0') { throw 'No host departure' }
             }
             elseif ($Info.Resumed -and $Scenario -eq 'Chest' -and $Body -notmatch 'CLAIM granted=0 already=1 failed=0') { throw 'Invalid post-chest replay' }
             foreach ($Proof in $Proofs) {
@@ -326,7 +347,17 @@ try {
                 if ([int]$G[2].Value -ne $Party -or [int]$G[4].Value -ne (1 -shl $Party)-1) { throw 'Incomplete roster' }
                 if (!$Info.Number -and ($Scenario -eq 'Restart' -or $Recovered) -and
                     (([int]$G[7].Value -bor $SavedReceipts) -ne (1 -shl $Party)-1 -or [int]$G[8].Value -ne 1)) { throw 'Incomplete party after restart' }
-                $Checks+=[pscustomobject]@{ Map=[int]$G[1].Value; Seat=[int]$G[3].Value; Digest=$G[10].Value; Split=$G[5].Value; Respawns=$G[6].Value; Resumed=$G[7].Value }
+                $number=[int]$G[1].Value
+            $stamp=@($Catalogs | Where-Object { [int]$_.Groups[1].Value -eq $number })
+            $result=@($Awards | Where-Object { [int]$_.Groups[1].Value -eq $number })
+            if ($stamp.Count -ne 1 -or $result.Count -ne 1) {throw "Missing exact map $number"}
+            if ($CycleLeader -and ([int]$G[7].Value -band 1) -ne 1) { throw "Seat zero did not return on $number" }
+            if ($CycleLeader -and [int]$G[3].Value -eq 0) {
+                $cutIndex=($number-1-[int]($number -gt 16))%4
+                if (([regex]::Matches($Body,"FRONTIER_A3 CUT map=$number point=$cutIndex ")).Count -ne 1 -or
+                    ([regex]::Matches($Body,"FRONTIER_A3 REOPEN map=$number ")).Count -ne 1) { throw "Missed cut on $number" }
+            }
+            $Checks+=[pscustomobject]@{ Map=$number; Catalog=$stamp[0].Groups[2].Value; Leader=$result[0].Groups[2].Value; MVP=$result[0].Groups[3].Value; Seat=[int]$G[3].Value; Digest=$G[10].Value; Split=$G[5].Value; Respawns=$G[6].Value; Resumed=$G[7].Value }
             }
         }
         Start-Sleep -Milliseconds 120
@@ -336,6 +367,10 @@ try {
     foreach($M in $MapIds) {
         $Slice=@($Checks | Where-Object { $_.Map -eq $M })
         $Count=1+$Party-[int]($Scenario -in 'Host','Observer')
+        if (@($Slice.Catalog | Sort-Object -Unique).Count -ne 1 -or
+            @($Slice.Leader | Sort-Object -Unique).Count -ne 1 -or @($Slice.MVP | Sort-Object -Unique).Count -ne 1) {
+            throw "Inconsistent world, leader or MVP on $M"
+        }
         if ($Slice.Count -ne $Count -or @($Slice.Seat | Sort-Object -Unique).Count -ne $Count -or @($Slice.Digest | Sort-Object -Unique).Count -ne 1) { throw "Different authority and client states on $M" }
     }
     $Checks | Export-Csv -LiteralPath (Join-Path $Run 'proofs.csv')

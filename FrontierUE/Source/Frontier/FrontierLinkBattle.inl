@@ -109,6 +109,7 @@ void FFrontierLink::Wave(AFrontierPilot& P,bool Boss)
         auto& R=World.Rows[Max+J];
         R=FRow{}; R.Team=2; R.Lives=0;
         Brains[J]=FBrain{};
+        if(Expedition) Ledger.Remaining[J]=0;
         if(Boss && J>0) continue;
         R.Lives=1;
         R.Role=Boss?FrontierLinked::BossPage(World.Map):FrontierCoopStages::SpeciesFor(World.Map,World.Stage,J);
@@ -117,6 +118,7 @@ void FFrontierLink::Wave(AFrontierPilot& P,bool Boss)
         // Only accelerated isolated QA starts with worn armour/health.
         const auto Maxima=FrontierLinked::Health(Data,World.Count,R.Role,Boss,J==0,ShortFixture());
         R.HP=float(Maxima.X); R.Armor=float(Maxima.Y);
+        if(Expedition) Ledger.Remaining[J]=R.HP+R.Armor;
         Brains[J].Delay=.85f+.38f*J;
         R.Place(Post(Heading+(J==0?0.:J==1?-.61:.49),Boss?830.:J==0?760.:610.,J,false));
         R.Yaw=float((Centre-R.At()).Rotation().Yaw);
@@ -136,6 +138,8 @@ void FFrontierLink::ProjectFields(AFrontierPilot& P,float Dt)
         const float Limit=Loadout(P,I,R.Role).HP;
         const float Pump=R.Role==2?FMath::Min(R.PowerLeft,Dt):0;
         float Covered=Pump;
+        uint8 Medics=0;
+        if(Expedition) Ledger.Drones[I]=0;
         for(int32 J=0;J<World.Count;++J)
         {
             const auto& E=World.Rows[J];
@@ -143,12 +147,26 @@ void FFrontierLink::ProjectFields(AFrontierPilot& P,float Dt)
             const auto Centre=E.Role==2?E.Anchor():E.At();
             const auto Delta=R.At()-Centre;
             if(!FrontierBalance::InsideField(E.Role,Delta.SizeSquared(),Delta.Z) || !ClearPath(P,Centre,R.At(),85.)) continue;
-            if(E.Role==2) { Covered=FMath::Max(Covered,FMath::Min(Dt,E.PowerLeft)); R.Effects|=FrontierLinked::Care; }
-            else R.Effects|=FrontierLinked::Drone;
+            if(E.Role==2)
+            {
+                Covered=FMath::Max(Covered,FMath::Min(Dt,E.PowerLeft));
+                R.Effects|=FrontierLinked::Care;
+                if(J!=I) Medics|=uint8(1u<<J);
+            }
+            else
+            {
+                R.Effects|=FrontierLinked::Drone;
+                if(Expedition && J!=I) Ledger.Drones[I]|=uint8(1u<<J);
+            }
         }
         const float AfterPump=FrontierBalance::HealSelf(R.HP,Limit,Pump);
         R.HP=FrontierBalance::Heal(AfterPump,Limit,Covered-Pump);
         if(R.HP>AfterPump) ++Heals;
+        if(Expedition && Medics && R.HP>AfterPump)
+        {
+            const double Aid=(R.HP-AfterPump)/(Limit*FMath::CountBits(uint32(Medics)));
+            for(int32 J=0;J<World.Count;++J) if(Medics&(1u<<J)) Ledger.Players[J].Support+=Aid;
+        }
     }
 }
 
@@ -160,6 +178,13 @@ void FFrontierLink::DamagePilot(AFrontierPilot& P,int32 Target,float Power)
     const bool Active=R.PowerLeft>0;
     const float Taken=Raw*FrontierBalance::Defence(R.Role,Active,(R.Effects&FrontierLinked::Drone)!=0);
     if(FMath::Min(Taken,R.HP)<FMath::Min(R.HP,Raw*FrontierBalance::Defence(R.Role,Active,false))) ++Shields;
+    if(Expedition && Ledger.Drones[Target])
+    {
+        const float Prevented=FMath::Max(0.f,FMath::Min(R.HP,Raw*FrontierBalance::Defence(R.Role,Active,false))-FMath::Min(R.HP,Taken));
+        const uint8 Sources=Ledger.Drones[Target];
+        const double Aid=Prevented/(Loadout(P,Target,R.Role).HP*FMath::CountBits(uint32(Sources)));
+        for(int32 J=0;J<World.Count;++J) if(Sources&(1u<<J)) Ledger.Players[J].Support+=Aid;
+    }
     Hit(P,Target,Taken);
 }
 
@@ -257,7 +282,7 @@ void FFrontierLink::Engage(AFrontierPilot& P,float Dt)
     {
         auto& S=Seats[I]; auto& R=World.Rows[I];
         if(S.Departed) continue;
-        if(Now-S.Last>30.)
+        if(!Expedition && Now-S.Last>=30.)
         {
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
             if(LocalRoster && !LocalRoster->Depart(I,R.Lives)) { Fail(TEXT("C13 timeout not recorded")); return; }
@@ -358,6 +383,7 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
     using namespace FrontierLinked;
     static_assert(Max+Targets==Fuel);
     float Damage[Fuel+1]={};
+    float Shares[Targets][3]={};
     float Objects[64]={};
     uint32 Salvo=0,FuelSalvo=0;
     const bool Gate=Trial && World.FinalBoss && !BossGate;
@@ -421,8 +447,10 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
                 if(Pausing) ++PausedShots;
                 if(Target==Fuel) FuelSalvo|=1u<<I;
                 else if(World.FinalBoss) { BossShooters|=1u<<I; Salvo|=1u<<I; }
-                Damage[Target]+=Power*(World.FinalBoss && Target==Max?
+                const float Effective=Power*(World.FinalBoss && Target==Max?
                     FrontierBalance::BossPenetration(World.Map,K.TalentMask):1.f);
+                Damage[Target]+=Effective;
+                if(Expedition && Target>=Max && Target<Fuel) Shares[Target-Max][I]+=Effective;
             }
             return true;
         };
@@ -468,5 +496,9 @@ void FFrontierLink::ShootVolley(AFrontierPilot& P,float Dt)
         }
     }
     for(int32 I=0;I<World.Count;++I) if(Damage[I]>0) DamagePilot(P,I,Damage[I]);
-    for(int32 T=Max;T<Fuel;++T) if(Damage[T]>0) Hit(P,T,Damage[T]);
+    for(int32 T=Max;T<Fuel;++T) if(Damage[T]>0)
+    {
+        if(Expedition) CreditStrike(T,Shares[T-Max],Damage[T],Damage[T]);
+        Hit(P,T,Damage[T]);
+    }
 }

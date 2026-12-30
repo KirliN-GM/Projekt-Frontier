@@ -2,10 +2,11 @@
 [CmdletBinding()]
 param([string]$Engine="$env:USERPROFILE\Epic Games\UE_5.9\Engine",[string]$Output,[ValidateRange(640,3840)][int]$Width=1800,
       [ValidateRange(360,2160)][int]$Height=810,[switch]$Inset,[switch]$Slate,[switch]$Career,
-      [ValidateSet('Deck','Ship','Crew','Private','Modes')][string]$Scenario='Deck',[switch]$LinkTouch)
+      [ValidateSet('Deck','Ship','Crew','Private','Modes','Nick')][string]$Scenario='Deck',[switch]$LinkTouch)
 $ErrorActionPreference='Stop'
 if($Career -and $Scenario -ne 'Deck'){ throw 'Use Career only with Deck' }
 if($LinkTouch -and $Scenario -ne 'Modes'){ throw 'Use LinkTouch only with Modes (local UX, no connection)' }
+if($Scenario -eq 'Nick' -and !$Slate){throw 'Use -Slate for the nickname scenario'}
 $root=Split-Path -Parent $PSScriptRoot
 if (!$Output){ $Output=Join-Path $root 'Saved\WindowsQA\B7Touch' }
 $Output=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
@@ -35,6 +36,24 @@ $oldCache=[Environment]::GetEnvironmentVariable('UE-LocalDataCachePath','Process
 try {
     [Environment]::SetEnvironmentVariable('UE-LocalDataCachePath',"$root\Saved\Cache",'Process')
     $env:Temp=$env:TMP=$dir
+    if($Scenario -eq 'Nick'){
+        $initial=$flags
+        foreach($restart in 0,1){
+            $log=Join-Path $dir "Nickname$restart.log"
+            $flags=@($initial | Where-Object {$_ -notlike '-abslog=*'})+('-abslog="'+$log+'"')
+            if($restart){$flags+='-FrontierNickRestart'}
+            "NICK_LOG=$log"
+            $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
+            if(!$run.WaitForExit(540000)){ $run.Kill(); throw "Timed out: $log" }
+            $body=[IO.File]::ReadAllText($log)
+            Select-String -Path $log -Pattern 'FRONTIER_TOUCH' |ForEach-Object {$_.Line}
+            if($run.ExitCode -ne 0 -or $body -match '(?im)^Log\w+: (Error|Fatal):|FRONTIER_TOUCH FAIL|Ensure condition failed|TravelFailure' -or
+                !$body.Contains("FRONTIER_TOUCH NAME PASS restart=$restart owner=1 receipt=1 lobby=1")){
+                throw "Nickname or account persistence failure. See $log"
+            }
+        }
+        return
+    }
     $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
 } finally {
     $env:Temp=$OldTemp; $env:TMP=$OldTmp

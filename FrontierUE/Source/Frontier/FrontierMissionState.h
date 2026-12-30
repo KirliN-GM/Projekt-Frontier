@@ -56,7 +56,7 @@ public:
 
 struct FFrontierAssistWindow
 {
-    double Maximum=0;
+    double Maximum=0,Lowest=-1.;
     // One target per window. Pending damage is credited only once and
     // expires even if the same attacker keeps firing uninterrupted.
     struct FHit { int32 Account; double At, Fraction; };
@@ -105,6 +105,7 @@ public:
     bool BeginFrame(AFrontierPilot& Pilot,uint64 Serial);
     void RecordHit(int32 Account,const FString& Target,double Before,double Damage,double After);
     void CompleteGoal(int32 Account,int32 Key);
+    void BreakContact(const FString& Target);
     void LockResult(const FFrontierSquad* Directory);
 private:
     TSet<int32> CompletedGoals;

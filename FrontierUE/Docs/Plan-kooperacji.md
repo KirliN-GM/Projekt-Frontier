@@ -1,34 +1,34 @@
 # Project Frontier · plan kooperacji
 
-Aktualizacja z 30.12.2026. [Wyniki 0.1.16](QA-0116.md) · [Kryteria do 100/100 dla każdego punktu](Kryteria-100.md) · [Poprzednia wersja](QA-0115.md). Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. [Pierwotne założenia](Przed-multiplayerem.md) mają charakter historyczny.
+Aktualizacja z 30.12.2026. [Wyniki 0.1.17](QA-0117.md) · [Kryteria do 100/100 dla każdego punktu](Kryteria-100.md) · [Poprzednia wersja](QA-0116.md). Przy zamykaniu każdego zadania należy powtórzyć trzy etapy i wszystkie trzynaście punktów w odpowiedzi, zaktualizować oceny w tym pliku i krótko wskazać dowody. Zachować numerację. Procenty są oceną wykonania poszczególnych punktów. Nie należy ich uśredniać jako gotowości gry online. [Pierwotne założenia](Przed-multiplayerem.md) mają charakter historyczny.
 
 ## A · Reguły i architektura
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 1 | Zasady kooperacji PvE | 92% | W 0.1.16 w osobnych procesach UE sprawdzono 2 i 3 osoby, 3 życia, brak wypłaty po klęsce, osobiste wypłaty za wygraną i mnożniki 140/170%. Lokalnie 4 → 4 → 17 → menu zachowało skład i 9 skrzyń. Do zamknięcia próby z ludźmi, granice powrotu, PIN, zaproszenia i zmiana prowadzącego w trakcie misji. |
-| 2 | Przebudowa architektury rozgrywki | 96% | Dane i logika kampanii obejmują 20 tras. Zachowano próby bez prezentacji i lokalnego kontrolera. Pozostaje rozdzielenie efektów od obiektów reguł. |
-| 3 | Jeden wspólny świat misji | 96% | Wspólny GameState, jeden MVP i zgodne rozliczenia w C12. Sprawdzić ciągłość świata przy utracie prowadzącego podczas samej walki. |
-| 4 | Identyfikacja wszystkich obiektów | 97% | 30 aren z oddzielną numeracją i stałymi identyfikatorami czterech beczek. Na 20 mapach dodano 494 deterministyczne grupy zniszczeń i zweryfikowano 738 brył kolizji. Następna próba obejmie te same pozycje w działającej misji sieciowej. |
-| 5 | Walka pod kontrolą serwera | 96% | Serwer sprawdza stan magazynka i sam ustawia czas przeładowania. Potwierdzono działanie w meczach z SI. Weryfikacja pilota, umiejętności, ruchu i apteczek. C12 sprawdza przerwy i powtórzenia poleceń. Pozostają dłuższe pojedynki przy pełnych parametrach. |
-| 6 | Zapisy kariery i ekwipunku | 97% | W 0.1.16 sprawdzono jednorazowe wypłaty, migrację starszych skrzyń i zakładanie właściwej kopii łupu. Testy obejmują pełny magazyn, błąd zapisu i ponowne dotknięcie. Pozostaje trwałe konto usługi i rozwiązywanie konfliktu rewizji między klientami. |
+| 1 | Zasady kooperacji PvE | 99% w UE | PIN 007, zaproszenia, duplikaty klas, zmiana lidera bez przeniesienia postaci, powrót przed i odmowa na granicy 30 s, kara do 180 s. Następna próba to jednoczesne wejście dwóch osób na ostatnie miejsce i restart w stanie gotowości. |
+| 2 | Przebudowa architektury rozgrywki | 99% w UE | Po oddzieleniu efektów umiejętności zgodność na mapie 4 z kontrolerem i bez niego oraz przy renderowaniu, 4023 klatki i 606 strzałów. Powtórzyć ślad na statku i przy obu kolosach. |
+| 3 | Jeden wspólny świat misji | 99% w UE | W 20 misjach UE zgodne wyniki, układ, lider i MVP. Przerwania przy terminalu, zapowiedzi ataku bossa, po ostatnim trafieniu i ewakuacji. Sprawdzić jednoczesną utratę lidera i procesu serwera. |
+| 4 | Identyfikacja wszystkich obiektów | 99% w UE | 20 zgodnych układów w osobnych procesach UE i odczyt 2251 rekordów po restarcie. Dla każdej z 30 aren wykryto zmianę drabiny. Powtórzyć odtwarzanie zniszczeń 5v5 na wszystkich arenach. |
+| 5 | Walka pod kontrolą serwera | 99% w UE | W 2, 3, 6 i 10 miejscach przyjęto 112 poprawnych i odrzucono 5684 błędne polecenia. Rozszerzyć próby pełnych starć o zmianę profilu opóźnień w trakcie salwy. |
+| 6 | Zapisy kariery i ekwipunku | 99% w UE | Zachowanie właściciela, rewizji, dziennika i łupu przy zmianie nicku. Konflikt tego samego miejsca wymaga ponownego wyboru. Powtórzyć kolizję dwóch klientów po awarii zapisu na granicy wypłaty. |
 
 ## B · Balans i urządzenia
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 7 | Kompleksowy balans sześciu klas | 95% | W 0.1.16 wykonano 19 584 symulacje sześciu klas i 12 pełnych tras na mapach 10 oraz 20. Mocniejszy zestaw i wydane punkty zmniejszają liczbę zgonów. Potrzebne przejścia ludzkie, pomiar całej kariery i testy wszystkich klas na granicach 9–11 i 19–21. |
-| 8 | Optymalizacja mobilna | 100/100 w UE dla 0.1.13 | Brak nowej oceny wydajności 0.1.16. [Pomiary 0.1.13](QA-0113.md) obejmowały 60/60 widoków, 3/3 stany bazy i 15/15 scen. Odświeżyć pomiary Ares, kolosów, skrzyni oraz 5v5 na 30 arenach. Bateria, temperatura i FPS telefonu poza oceną UE. |
+| 7 | Kompleksowy balans sześciu klas | 93% | 19 584 próby po zmianie regeneracji. Na 20 w trzech życiach rozwinięta postać wygrywa 180/192 lub 33/192 przy częstej ekspozycji. Technik w drugim wariancie 0/32. Sprawdzić ustawianie osłon i postępy 19–21, zachowując różnice klas. |
+| 8 | Optymalizacja mobilna | 100/100 w UE dla 0.1.13 | [Wcześniejszy pomiar](QA-0113.md). W 0.1.17 brak nowej pełnej oceny czasu klatek. Zmierzyć koszt widoczności rannych przeciwników w falach, Ares i walki 5v5. |
 
 ## C · Multiplayer
 
 | Nr | Zadanie | Ocena | Podstawa i najbliższa praca |
 |---|---|---:|---|
-| 9 | Prototyp sieci na wszystkich aktywnych mapach | 95% | Procesy UE na jednym komputerze. Sprawdzono 20 map, duety i trójki. Pozostaje długa próba sterowania przez ludzi i obserwacja na nowych trasach. |
-| 10 | Wspólna walka i umiejętności drużynowe | 96% | [Zestawy kooperacyjne](C10-Wyposazenie.md). W 0.1.16 pełny duet i trio na 10 i 20 przegrały przy nieruchomej obronie i wygrały z unikami. Sprawdzić pozostałe składy, pociski AI oraz skraj zasięgu 10 m przy opóźnieniu. |
-| 11 | Pełna misja kooperacyjna | 96% | [Pełna misja](C11-Misja.md). Na mapach 10 i 20 zgodne wyniki z 7 procesów UE, 5 osobistych wypłat i kontrola powtórki. Pozostaje przejście przez ludzi od lobby przez założenie łupu do pierwszego trafienia w następnej misji. |
-| 12 | Testy jakości połączenia | 97% | [Pomiary C12](C12-siec.md) w UE. 50 lokalnych misji, 100 powrotów i 30 201 zgodnych porównań stanu. Do rozszerzenia o pełną kombinację profili na żywo i sprawdzenie przełączeń rzeczywistej sieci. |
-| 13 | Infrastruktura online | 64% | [Kolejka PvP](PvP-kolejka.md) i [odzyskiwanie misji](C13-lokalnie.md). Zaliczone 64 testy usługi oraz lokalne dobieranie kolejnej drużyny w UE. Kolejne kroki to trwałe konta i synchronizacja kariery, wdrożenie i próby z zewnątrz. |
+| 9 | Prototyp sieci na wszystkich aktywnych mapach | 96% | 20 map w osobnych procesach UE, 76 porównywalnych stanów. Dodać rotację składów i zmianę perspektywy obserwatora po ponownym wejściu. |
+| 10 | Wspólna walka i umiejętności drużynowe | 97% | [Zestawy kooperacyjne](C10-Wyposazenie.md). Pełny duet na mapie 10 wygrał bez zgonu po zużyciu 8 z 10 apteczek. Sprawdzić pomoc na granicy 10 m z innymi parami klas. |
+| 11 | Pełna misja kooperacyjna | 97% | [Pełna misja](C11-Misja.md). Na skróconych trasach 56 wypłat i 56 bezpiecznych powtórek. Połączyć odbiór, zmianę wyposażenia i pierwszy strzał w kolejnej instancji. |
+| 12 | Testy jakości połączenia | 97% | [Próby jakości](C12-siec.md). Pełna misja przy RTT 120 ms i 1% strat, 7384 zgodne porównania, dwa powroty. Zmniejszyć 14 korekt pozycji powyżej 1 m. |
+| 13 | Infrastruktura online | 64% | [Kolejka PvP](PvP-kolejka.md) i [odzyskiwanie misji](C13-lokalnie.md). Nadal brakuje trwałych kont usługi, synchronizacji kariery i testów awarii poza jednym komputerem. |
 
 ## 30.12.2026 · Dalsza gra z drużyną w 0.1.14
 

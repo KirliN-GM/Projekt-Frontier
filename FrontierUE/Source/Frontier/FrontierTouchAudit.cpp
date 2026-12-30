@@ -30,7 +30,11 @@ struct FFrontierTouchAudit
         Disconnect, Rejoin, AskLeave, CancelLeave, Resume, Die1, Die2, Die3, Next, Prev, Status, Watch, CrewEnd,
         Side, Main, Use, Help, Close, Key0=340, Defeat=360, Retry, Reward, Reveal, WearArmor, WearAgain, WearGun, ShipEnd, PrivateRoom, JoinedRoom,
         NameSpace, NamePunctuation, NameAccepted, SwipeNext, SwipePrev, ModesSummary, SurvivalArrival, LegacyCampaign,
-        SurvivalLoss, SurvivalChoice, SurvivalReturned, WearNext, WearArrival };
+        SurvivalLoss, SurvivalChoice, SurvivalReturned, WearNext, WearArrival,
+        NameSetup, NameCancel, NameBadEdit, NameRename, NameRecase, NameRestore, NameCheck };
+    FGuid NickOwner;
+    int64 NickCareerRevision=0;
+    bool NickRestart=false;
     TArray<FStep> Route;
     TSet<int32> Actions, Pages, Entries, Triggered;
     int32 Cursor=0, Taps=0, Samples=0, Errors=0, Blocked=0, Windows=0;
@@ -63,6 +67,23 @@ struct FFrontierTouchAudit
             Push(A::CrewOpen,0); Push(A::TeamMaps); Push(A::Map,1); Push(A::Start);
         };
         const auto ExitBoard=[&]() { Push(A::CrewBack); Push(A::Home); Push(A::Home); };
+        if(FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchNick")))
+        {
+            NickRestart=FParse::Param(FCommandLine::Get(),TEXT("FrontierNickRestart"));
+            Panel(NameSetup);
+            Push(A::Profile); Push(A::Nick);
+            if(NickRestart) Panel(NameRestore);
+            else
+            {
+                Panel(NameAccepted);
+                Push(A::Nick); Panel(NameCancel);
+                Push(A::Nick); Panel(NameBadEdit); Panel(NameRename);
+                Push(A::Home); Push(A::Options); Push(A::Account,0);
+                Push(A::Nick); Panel(NameRecase);
+            }
+            Panel(NameCheck);
+            return;
+        }
         if(FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchPrivate")))
         {
             TeamBoard(); Panel(PrivateRoom); Push(A::CrewJoin);
@@ -442,6 +463,47 @@ bool AFrontierPilot::AuditTouch()
         MenuHold=2;
         return true;
     }
+#if WITH_EDITOR && PLATFORM_WINDOWS
+    if(Id==Q::NameSetup || Id==Q::NameCheck)
+    {
+        if(!UFrontierMenuSave::IsNicknameProbe() || !QA.Slate || !NetworkDesk || !Career ||
+            Career->IsTransientCareer() || Career->IsReadOnly() || !Deck.bOpen || TextOverlay || QA.Errors)
+            return Fail(TEXT("nickname sandbox"));
+        if(Id==Q::NameSetup)
+        {
+            // Reserve a single synthetic receipt before editing a name. On the second
+            // launch the old receipt must still belong to this exact account.
+            using FrontierPersonalLoot::EClaim;
+            const FGuid Receipt(20261230,17,1,1);
+            if(!Career->EnsureSavedOwner() ||
+                Career->SettleTraining(Career->OwnerId(),Receipt,RoleIndex,true,1,1)!=
+                    (QA.NickRestart?EClaim::AlreadyClaimed:EClaim::Granted) ||
+                (QA.NickRestart?!Preferences->Nick.Equals(TEXT("mIrA"),ESearchCase::CaseSensitive):!Preferences->Nick.IsEmpty()))
+                return Fail(TEXT("nickname career or preference restart"));
+            QA.NickOwner=Career->OwnerId();
+            QA.NickCareerRevision=Career->CurrentRevision();
+            ++QA.Cursor;
+            return true;
+        }
+        const FString Required=QA.NickRestart?TEXT("7Łódź42"):TEXT("mIrA");
+        const auto* SavedPreferences=UFrontierMenuSave::Read();
+        const auto* SavedProfile=UFrontierCareer::Read();
+        if(!HasButton(A::Nick) || !SavedPreferences || !SavedProfile ||
+            !SavedPreferences->Nick.Equals(Required,ESearchCase::CaseSensitive) ||
+            !NetworkDesk->Directory.Member(1).Name.Equals(Required,ESearchCase::CaseSensitive) ||
+            SavedProfile->OwnerId()!=QA.NickOwner || Career->OwnerId()!=QA.NickOwner ||
+            SavedProfile->CurrentRevision()!=QA.NickCareerRevision || Career->CurrentRevision()!=QA.NickCareerRevision ||
+            SavedProfile->GetCredits()!=Career->GetCredits() || SavedProfile->GetCredits()<=0 ||
+            SavedProfile->ForRole(RoleIndex).Experience!=Career->ForRole(RoleIndex).Experience ||
+            SavedProfile->GetItems().Num()!=Career->GetItems().Num() || SavedProfile->GetMaterials()!=Career->GetMaterials())
+            return Fail(TEXT("rename changed career, failed to persist or removed editor"));
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TOUCH NAME PASS restart=%d owner=1 receipt=1 lobby=1 taps=%d checks=%d"),
+            int32(QA.NickRestart),QA.Taps,QA.Samples);
+        QA.Done=true;
+        FPlatformMisc::RequestExit(false);
+        return false;
+    }
+#endif
     if(Id==Q::Fixture)
     {
         if(!Career || !Career->IsTransientCareer() || !Career->EquipTrial(3,1)) return Fail(TEXT("B7 trial"));
@@ -502,7 +564,8 @@ bool AFrontierPilot::AuditTouch()
         if(Type==ETouchType::Moved) return App.RoutePointerMoveEvent(Path,Touch,false);
         return App.RoutePointerUpEvent(Path,Touch).IsEventHandled();
     };
-    if(Id==Q::DialogConfirm || Id==Q::DialogCancel || (Id>=Q::NameSpace && Id<=Q::NameAccepted))
+    const bool RenameEdit=Id>=Q::NameCancel && Id<=Q::NameRestore;
+    if(Id==Q::DialogConfirm || Id==Q::DialogCancel || (Id>=Q::NameSpace && Id<=Q::NameAccepted) || RenameEdit)
     {
         if(!TextOverlay) return Fail(TEXT("text dialog missing"));
         TArray<TSharedRef<SWidget>> Buttons;
@@ -516,14 +579,27 @@ bool AFrontierPilot::AuditTouch()
         };
         Visit(TextOverlay.ToSharedRef());
         if(Buttons.Num()!=2) return Fail(TEXT("dialog buttons missing"));
-        if(Id>=Q::NameSpace)
+        const auto OldName=Preferences->Nick;
+        if(RenameEdit)
         {
-            if(!NameInput || !Preferences->Nick.IsEmpty() || !NetworkDesk || !Career->IsTransientCareer())
+            const FString Expected=Id==Q::NameRestore?TEXT("mIrA"):Id==Q::NameRecase?TEXT("Mira"):TEXT("7ŁÓdź2z");
+            if(!NameInput || !QA.NickOwner.IsValid() || !OldName.Equals(Expected,ESearchCase::CaseSensitive) ||
+                !NameInput->GetText().ToString().Equals(Id==Q::NameRename?TEXT("Bad Nick"):Expected,ESearchCase::CaseSensitive))
+                return Fail(TEXT("rename did not prefill previously saved name or retain invalid draft"));
+            const auto Value=Id==Q::NameCancel?TEXT("Discarded"):Id==Q::NameBadEdit?TEXT("Bad Nick"):
+                Id==Q::NameRename?TEXT("Mira"):Id==Q::NameRecase?TEXT("mIrA"):TEXT("7Łódź42");
+            NameInput->SetText(FText::FromString(Value));
+        }
+        else if(Id>=Q::NameSpace)
+        {
+            if(!NameInput || !Preferences->Nick.IsEmpty() || !NetworkDesk ||
+                (!Career->IsTransientCareer() && !QA.NickOwner.IsValid()))
                 return Fail(TEXT("nickname form"));
             const auto Value=Id==Q::NameSpace?TEXT("7Łódź 2"):Id==Q::NamePunctuation?TEXT("7Łódź_2"):TEXT("7ŁÓdź2z");
             NameInput->SetText(FText::FromString(Value));
         }
-        const auto& Button=Buttons[Id==Q::DialogCancel?0:1];
+        const bool Cancel=Id==Q::DialogCancel || Id==Q::NameCancel;
+        const auto& Button=Buttons[Cancel?0:1];
         const auto Box=Button->GetTickSpaceGeometry();
         const FVector2D Size=Box.GetLocalSize();
         for(double X:{2.,Size.X*.5,Size.X-2.})
@@ -536,7 +612,17 @@ bool AFrontierPilot::AuditTouch()
         const FVector2D Local=Geometry.AbsoluteToLocal(Box.LocalToAbsolute(Size-FVector2D(2,2)));
         const FVector2D Pos=Local*FVector2D(Raw)/FVector2D(Geometry.GetLocalSize())-Offset;
         if(!Packet(0,Pos,ETouchType::Began) || !Packet(0,Pos,ETouchType::Ended) ||
-            (Id==Q::DialogCancel || Id==Q::NameAccepted)==TextOverlay.IsValid()) return Fail(TEXT("dialog validation or cancel"));
+            (Cancel || Id==Q::NameAccepted || (RenameEdit && Id!=Q::NameBadEdit))==TextOverlay.IsValid())
+            return Fail(TEXT("dialog validation or cancel"));
+        if(RenameEdit)
+        {
+            const FString Wanted=Id==Q::NameRename?TEXT("Mira"):Id==Q::NameRecase?TEXT("mIrA"):
+                Id==Q::NameRestore?TEXT("7Łódź42"):OldName;
+            if(Deck.bSaveError || !Preferences->Nick.Equals(Wanted,ESearchCase::CaseSensitive) ||
+                !NetworkDesk->Directory.Member(1).Name.Equals(Wanted,ESearchCase::CaseSensitive) ||
+                !UFrontierMenuSave::Read()->Nick.Equals(Wanted,ESearchCase::CaseSensitive))
+                return Fail(TEXT("rename validation, persistence or lobby"));
+        }
         if(Id==Q::NameAccepted)
         {
             if(Deck.bSaveError || !Preferences->Nick.Equals(TEXT("7ŁÓdź2z"),ESearchCase::CaseSensitive) ||
@@ -706,7 +792,7 @@ bool AFrontierPilot::AuditTouch()
             ++QA.SliderTap;
         }
         else Point=Aim(Rect(Deck.Targets[Index]));
-        Photo=Step.Action==A::Swap || QA.Cursor==0 ||
+        Photo=Step.Action==A::Swap || QA.Cursor==0 || (QA.NickOwner.IsValid() && Step.Action==A::Nick) ||
             (Step.Action==A::RecycleSave && (Deck.RecycleDraft & FrontierRecycle::Enabled)) ||
             (QA.Modes && ((Step.Action==A::Format && Id==1) || Step.Action==A::Survival || Step.Action==A::Deploy ||
             (Step.Action==A::Map && (Id==2 || Id==17 || Id==21)))) || (Step.Action==A::Quality && Id==0) || (Step.Action==A::Entry && Id==43);

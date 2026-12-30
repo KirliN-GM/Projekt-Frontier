@@ -1,6 +1,7 @@
 #include "FrontierWorld.h"
 #include "FrontierMissions.h"
 #include "FrontierIdentity.h"
+#include "Misc/Crc.h"
 #include "FrontierCareer.h"
 #include "FrontierWorldRules.h"
 #include "FrontierHabitatView.h"
@@ -756,6 +757,42 @@ void FFrontierWorld::LinkFX(AFrontierPilot& P,float Seconds)
     Pool.Render(FFrontierFrustum(*P.View),P.Feet(),P.Feet(),P.GetActorForwardVector(),false);
 }
 
+// The link uses ordinal bits for destroyed props. Verify their exact order,
+// including placement and kind, separately from mutable health and visuals.
+bool FFrontierWorld::LinkCatalog(const AFrontierPilot& P,int32 Map,uint32& Code,uint64& Allowed) const
+{
+    using namespace FrontierWeather;
+    Code=0; Allowed=0;
+    if (!State || State->Map!=Map || !State->HasVault || State->Props.IsEmpty()) return false;
+    const auto& S=*State;
+    int32 Ordinal=0;
+    for (const FSite& Entry:Sites)
+    {
+        if (Entry.Map!=Map) continue;
+        const FVector Site(Entry.X,Entry.Y,Entry.Z);
+        const auto Expected=Entry.Kind<0 ? FAnchor::Site(Map,TEXT("V"),Site,Entry.Yaw)
+            : FAnchor::Site(Map,TEXT("P"),Site,Entry.Kind*360+(Entry.Yaw%360+360)%360);
+        if (Entry.Kind<0)
+        {
+            if (Expected.Id!=S.VaultSite.Id || Expected.At!=S.VaultSite.At) return false;
+        }
+        else
+        {
+            if (Ordinal>=LinkSlots || !S.Props.IsValidIndex(Ordinal)) return false;
+            const auto& Item=S.Props[Ordinal];
+            if (Item.Anchor.Id!=Expected.Id || Item.Anchor.At!=Expected.At || Item.Kind!=Entry.Kind ||
+                !Item.Hull.IsValid()) return false;
+            Allowed|=uint64(1)<<Ordinal++;
+        }
+        Code=FCrc::StrCrc32(*Expected.Id,Code);
+    }
+    for (const auto& Plate:S.Plates) Code=FCrc::StrCrc32(*Plate.Anchor.Id,Code);
+    for(const auto& A:P.Shared->Field.Agents) Code=FCrc::StrCrc32(*A.ObjectId,Code);
+    for(const auto& G:P.Shared->Patrol.Guards) Code=FCrc::StrCrc32(*G.ObjectId,Code);
+    if (!Code) Code=1;
+    return Ordinal==S.Props.Num();
+}
+
 bool FFrontierWorld::CaptureObjects(FFrontierObjects& Out) const
 {
     using namespace FrontierWeather;
@@ -890,7 +927,11 @@ bool FFrontierWorld::VerifyRestore(AFrontierPilot& P)
     OK &= RestoreObjects(P,Original,true);
     OK &= RestoreObjects(P,Changed,false) && S.Vault.Door==0;
     for(const auto& Obj:S.Props) OK &= CheckProp(Obj,true);
+    uint32 InitialCode=0, RestoredCode=0;
+    uint64 InitialMask=0, RestoredMask=0;
+    OK &= LinkCatalog(P,S.Map,InitialCode,InitialMask) && InitialCode && InitialMask;
     Algo::Reverse(S.Props);
+    OK &= !LinkCatalog(P,S.Map,RestoredCode,RestoredMask);
     for(int32 Pass=0;Pass<2;++Pass)
     {
         OK &= RestoreObjects(P,Changed,true) && S.Vault.Door==.5f && !S.Vault.Claimed &&
@@ -901,6 +942,7 @@ bool FFrontierWorld::VerifyRestore(AFrontierPilot& P)
     // Distinct HP values in the original set must bind by ID after reversal.
     OK &= RestoreObjects(P,Original,true);
     Algo::Reverse(S.Props);
+    OK &= LinkCatalog(P,S.Map,RestoredCode,RestoredMask) && InitialCode==RestoredCode && InitialMask==RestoredMask;
     for(const auto& Obj:S.Props) OK &= CheckProp(Obj,true) && Obj.HP==Specs[Obj.Kind].Health;
     OK &= P.PendingSounds.Num()==Sounds && Award==Supplies() && Life==P.PilotGear->Life && S.Vault.Scan==0;
     OK &= !FVault{0,1,0,false}.Valid() && !FVault{1,1,.1f,false}.Valid() &&

@@ -88,10 +88,10 @@
             if (Shared->Duel.Phase==2 && !bTestRetried)
             {
                 bTestRetried=true;
-                const float SavedHP=Shared->Duel.HP, SavedPlate=Shared->Duel.Armor;
+                const float FullHP=Shared->Duel.MaxHP, FullPlate=Shared->Duel.MaxArmor;
                 PilotGear->Life=0;
                 Retry();
-                if (PilotGear->Life<=0 || Shared->Duel.HP!=SavedHP || Shared->Duel.Armor!=SavedPlate || !Shared->bCheckpoint || !Shared->Duel.bActive)
+                if (PilotGear->Life<=0 || Shared->Duel.HP!=FullHP || Shared->Duel.Armor!=FullPlate || Shared->Duel.Phase!=1 || !Shared->bCheckpoint || !Shared->Duel.bActive)
                 { UE_LOG(LogTemp,Error,TEXT("FRONTIER_TRAVERSE checkpoint reset map=%d"),Shared->MapId); }
                 else { UE_LOG(LogTemp,Display,TEXT("FRONTIER_RETRY PASS map=%d"),Shared->MapId); }
                 return;

@@ -3,6 +3,7 @@
 #include "FrontierSession.h"
 #include "FrontierDeferred.h"
 #include "FrontierCreature.h"
+#include "FrontierDisengage.h"
 
 class AFrontierPilot;
 class AFrontierHUD;
@@ -28,6 +29,8 @@ struct FFrontierLink
     ~FFrontierLink();
 private:
     friend class FFrontierLinkedGearTest;
+    friend class FFrontierBoundaryTest;
+    friend class FFrontierLinkReliefTest;
     enum { Max=10, Targets=3, Hello=1, Input=2, State=3, Leave=4, Busy=5, Settled=6, Confirm=7 };
     struct FRow
     {
@@ -65,12 +68,15 @@ private:
     };
     struct FPacket
     {
-        uint32 Magic=0x46523C02,Op=0,Sequence=0,Ack=0,Mask=0;
+        uint32 Magic=0x46523C03,Op=0,Sequence=0,Ack=0,Mask=0;
         FGuid Run,Key;
         int32 Map=0,Count=0,Duel=0,Seat=-1,Joined=0,Started=0,Winner=-1,Stage=0;
         float Forward=0,Right=0,Angle=0;
         int32 Firing=0;
-        uint32 Cast=0,Menu=0,FinalBoss=0,BossKills=0;
+        uint32 Cast=0;
+        // The three seat fields are authority-owned. Seat numbers use 1..3.
+        uint8 Menu=0,Leader=0,MVP=0,Vacant=0;
+        uint32 FinalBoss=0,BossKills=0;
         FCanister Fuel;
         uint32 BrokenLo=0,BrokenHi=0;
         uint64 Broken() const { return (uint64(BrokenHi)<<32)|BrokenLo; }
@@ -83,7 +89,7 @@ private:
         FGuid Owner,Key;
         TSharedPtr<FInternetAddr> Address;
         double Last=0,Respawn=0;
-        uint32 Ack=0,Cast=0;
+        uint32 Ack=0,Cast=0,Seen=0;
         FVector Motion=FVector::ZeroVector,Origin=FVector::ZeroVector;
         float Delay=0;
         float RushLeft=0;
@@ -117,6 +123,7 @@ private:
         int32 Role=0;
     };
     TArray<FProbeSeat> ProbeSeats;
+    double LinkDropAt=0.;
     bool IsProbeSeat=false;
 #endif
     TSharedPtr<FFrontierLineQuality> Quality;
@@ -128,6 +135,30 @@ private:
     int32 Respawns=0,HostExits=0;
     bool SavedRestored=false,LeftForTest=false;
     void StartHop(AFrontierPilot& P,int32 I,FVector Intent);
+    struct FCredit
+    {
+        double Damage=0, Goals=0, Support=0;
+    };
+    struct FTeamLedger
+    {
+        FCredit Players[3];
+        double Remaining[3]={};
+        uint8 Drones[3]={};
+    } Ledger;
+    bool Replaceable() const;
+    uint32 ExtractionFrame=0;
+    double ExtractionLimit=0.;
+    bool ExtractionStalled(int32 I) const
+    {
+        return !Finish && ExtractionFrame && Now>=ExtractionLimit && World.Rows[I].Lives &&
+            Seats[I].Seen<ExtractionFrame;
+    }
+    bool AwaitingReturn() const;
+    void ChooseLeader();
+    void CloseLedger();
+    void CreditStrike(int32 Target,const float* Shares,float Total,float Damage);
+    bool DepartSeat(int32 Index);
+    void Vacate(int32 Index);
     void CampaignStep(AFrontierPilot& P,float Dt);
     void CampaignInput(AFrontierPilot& P,FPacket& D);
     bool LocateSector(AFrontierPilot& P,int32 Index);
@@ -141,6 +172,10 @@ private:
     FSocket* Socket=nullptr;
     TSharedPtr<FInternetAddr> ServerAddress;
     FPacket World,View;
+    // Cast is input-only. In authority snapshots the field identifies the
+    // immutable map catalog without increasing the UDP packet size.
+    uint64 BreakableMask=0;
+    uint32 CatalogCode=0;
     TSharedPtr<FFrontierLinkedLoadout> Loadouts[3];
     uint8 ChosenPocket=255,ExpectedStock=0;
     bool EquipSeat(const TArray<FFrontierClass>& Classes,int32 Index,int32 Role,const FPacket& V,bool Fresh);
@@ -153,7 +188,13 @@ private:
     FSeat Seats[Max];
     FCrewSeat Models[Max];
     FFrontierCreature Foes[Targets];
-    struct FBrain { float Delay=0; int32 Step=0,Phase=0,Remaining=0; bool Echo=false; };
+    struct FBrain
+    {
+        float Delay=0;
+        int32 Step=0,Phase=0,Remaining=0;
+        bool Echo=false;
+        FrontierDisengage::FClock Disengage;
+    };
     FBrain Brains[Targets];
     bool Status=false,SkillTap=false,Trial=false,FullTrial=false;
     uint32 CastSerial=0,LastBurst=0,Casters=0,BarrelShooters=0,BossShooters=0;
@@ -195,6 +236,7 @@ private:
     void Register(AFrontierPilot& P,const FGuid& Owner,int32 Role,TSharedPtr<FInternetAddr> From,FGuid PreviousKey={},uint32 ResumeCast=0);
     FrontierDeferred::FTicket Ticket(int32 Index) const;
     void Accept(AFrontierPilot& P,const FPacket& Data);
+    bool ValidOrder(const FPacket& D,int32 Index) const;
     void Command(AFrontierPilot& P,const FPacket& Data,int32 Index);
     void Snapshot(AFrontierPilot& P);
     void Simulate(AFrontierPilot& P,float Dt);

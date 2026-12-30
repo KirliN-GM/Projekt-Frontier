@@ -184,7 +184,7 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& OrderI
         AddActorWorldRotation(FRotator(0,Step.TurnDegrees,0));
     const FVector Direction(Step.X,Step.Y,0);
     Shared->WorldFx.Tick(*this,Seconds);
-    if (PilotGear->Life<=0) return;
+    if (PilotGear->Life<=0) { RecoverEnemies(0.f); return; }
     LogTimer+=Seconds;
     if (LogTimer>=12.f)
     {
@@ -235,6 +235,7 @@ void AFrontierPilot::SimulateMission(float Seconds,const FFrontierIntent& OrderI
         if (PilotGear->Life>0 && !Shared->Survival.Active) UpdateDuel(Seconds);
     }
     else Shared->Patrol.Tick(*this,Seconds);
+    RecoverEnemies(Seconds);
     if (CoopStage()>Shared->CapturedStage && !Shared->bFinal)
     {
         TArray<uint8> Snapshot;

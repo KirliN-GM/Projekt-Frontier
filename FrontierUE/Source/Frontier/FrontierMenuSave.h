@@ -91,7 +91,12 @@ public:
         const int32 Seen=InboxRead|InboxDeleted;
         return int32(!(Seen&1))+int32(!(Seen&2));
     }
+    // The Unity importer only seeds an empty profile. User edits always use SaveNickname.
     bool SetFirstNick(const FString& Value);
+    bool SaveNickname(const FString& Value);
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+    static bool IsNicknameProbe();
+#endif
     static UFrontierMenuSave* Read();
     bool Write();
 
@@ -101,5 +106,8 @@ private:
     UPROPERTY(SaveGame) int32 Version = CurrentVersion;
     bool HasValidSettings() const;
     static UFrontierMenuSave* ReadSlot(const FString& Slot);
-    bool WriteSlot(const FString& Slot);
+    // Older slots start at revision zero. An old open menu cannot undo a later rename.
+    UPROPERTY(SaveGame) int64 NickRevision = 0;
+    bool WriteSlot(const FString& Slot,const FString* ExpectedNick=nullptr);
+    bool SaveNicknameSlot(const FString& Slot,const FString& Value);
 };

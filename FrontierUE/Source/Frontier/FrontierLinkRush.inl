@@ -7,6 +7,7 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
     static_assert(Max+4*Targets<=32);
     FVector Ends[Max],Impulse[Max+Targets];
     float Strikes[Max+Targets]={};
+    float Shares[Targets][3]={};
     for(auto& V:Impulse) V=FVector::ZeroVector;
     const bool Duel=PvP(),Boss=!Duel && World.FinalBoss!=0;
     const int32 First=Duel?0:Max,Limit=Duel?World.Count:Max+Targets;
@@ -61,7 +62,9 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
                 const double Push=(WaveHit?900.:700.)*(Rank==3?.13:Rank==2?.60:1.);
                 S.Contacts|=Bit;
                 Impulse[T]+=Away.GetSafeNormal2D()*Push;
-                Strikes[T]+=Boss?FrontierBalance::BossPenetration(World.Map,Loadout(P,I,R.Role).TalentMask):1.f;
+                const float Force=Boss?FrontierBalance::BossPenetration(World.Map,Loadout(P,I,R.Role).TalentMask):1.f;
+                Strikes[T]+=Force;
+                if(Expedition && T>=Max) Shares[T-Max][I]+=Force;
             }
         };
         const double Old=FrontierTitanRush::Travel(FrontierTitanRush::Seconds-S.RushLeft);
@@ -91,7 +94,11 @@ void FFrontierLink::Rush(AFrontierPilot& P,float Dt)
         auto& E=World.Rows[T];
         const float Damage=FrontierTitanRush::Damage(0)*Strikes[T];
         if(Duel) DamagePilot(P,T,Damage);
-        else Hit(P,T,Damage);
+        else
+        {
+            if(Expedition) CreditStrike(T,Shares[T-Max],Strikes[T],Damage);
+            Hit(P,T,Damage);
+        }
         if(!Live(E)) continue;
         if(!Duel)
         {

@@ -27,16 +27,33 @@ bool AFrontierMissionState::BeginFrame(AFrontierPilot& Pilot,uint64 Serial)
     return true;
 }
 
+void AFrontierMissionState::BreakContact(const FString& Target)
+{
+    if (auto* Window=Assists.Find(Target))
+    {
+        Window->Pending.Reset();
+        Window->LastHit.Reset();
+    }
+}
+
 void AFrontierMissionState::RecordHit(int32 Account,const FString& Target,double Before,double Damage,double After)
 {
     auto* Attacker=Member(Account);
     if (!Attacker || bFinal || Damage<=0 || !FMath::IsFinite(Damage)) return;
+    if (Target.IsEmpty()) return;
+    auto& Window=Assists.FindOrAdd(Target);
+    Damage=FMath::Min(Damage,FrontierDisengage::Credit(Before,After,Window.Lowest));
+    if (!(Damage>0.)) return;
+    Window.Lowest=After;
     Attacker->Contribution.Damage+=Damage;
-    if (Target.IsEmpty() || Roster.Num()<2) return;
+    if (Roster.Num()<2)
+    {
+        if (After<=0.) Assists.Remove(Target);
+        return;
+    }
 
     // One point for a target's full pool of coordinated damage. No repeated
     // credit for a prior hit, no double points for three shooters or pellets.
-    auto& Window=Assists.FindOrAdd(Target);
     Window.Maximum=FMath::Max(Window.Maximum,Before);
     const double Now=Debrief.ActiveSeconds;
     Window.Pending.RemoveAllSwap([Now](const auto& H){ return Now-H.At>3.; });

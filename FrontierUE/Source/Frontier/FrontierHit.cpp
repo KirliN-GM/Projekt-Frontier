@@ -168,6 +168,7 @@ FVector FFrontierHit::Resolve(AFrontierPilot& Lead,AFrontierPilot& Shooter,const
         const float Armor=M.Duel.Armor;
         const float Pool=M.Duel.HP+Armor;
         M.Duel.Hit(Damage);
+        if (M.Field.Agents.IsValidIndex(M.Field.Leader)) M.Field.Agents[M.Field.Leader].Disengage.Contact();
         Lead.CreditDamage(Pool,M.Duel.HP+M.Duel.Armor,M.BossId);
         M.WorldFx.BossHit(Lead,Point,Ray,Damage,Armor);
         if (M.Duel.HP<=0 && Lead.CanRecordCareer())

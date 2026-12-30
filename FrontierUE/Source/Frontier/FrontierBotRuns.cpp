@@ -43,7 +43,8 @@ bool FFrontierBotRun::Valid() const
     }
     for(const FEnemy& E:Enemies)
         if(!FrontierEncounters::IsUnit(E.Id) || E.Sector<0 ||
-           !(E.HP>0 && FMath::IsFinite(E.HP) && E.Delay>=0 && E.Delay<=60)) return false;
+           !(E.HP>0 && FMath::IsFinite(E.HP) && E.Delay>=0 && E.Delay<=60 &&
+               FMath::IsFinite(E.SpawnHP) && E.SpawnHP>=E.HP)) return false;
     for(const int32 Id:Defeated)
         if(!FrontierEncounters::IsDrop(Id))
             return false;
@@ -95,7 +96,15 @@ void FFrontierBotRun::Advance()
                 return true;
             });
     }
-    if(!Alive || Transit>0) return;
+    // Detached PvE companions have no world positions. While at least one
+    // remains alive their current target stays engaged. A wipe resets every
+    // surviving pool, including when a checkpoint respawn is still pending.
+    if(!Alive)
+    {
+        for(auto& E:Enemies) E.HP=E.SpawnHP;
+        return;
+    }
+    if(Transit>0) return;
     if(Enemies.IsEmpty())
     {
         int32 Earned=0;
@@ -153,7 +162,12 @@ bool FFrontierBotRun::Serialize(FArchive& Ar,uint32 Version)
     Count=Enemies.Num();
     if(!BotCount(Ar,Count,MaxGuards)) return false;
     if(Ar.IsLoading()) Enemies.SetNum(Count);
-    for(auto& E:Enemies) Ar<<E.Id<<E.Sector<<E.HP<<E.Delay;
+    for(auto& E:Enemies)
+    {
+        Ar<<E.Id<<E.Sector<<E.HP<<E.Delay;
+        if(Version>=3) Ar<<E.SpawnHP;
+        else if(Ar.IsLoading()) E.SpawnHP=E.HP; // v1/v2 did not retain the pre-detachment cap
+    }
     Count=Defeated.Num();
     if(!BotCount(Ar,Count,MaxGuards)) return false;
     if(Ar.IsLoading()) Defeated.SetNum(Count);

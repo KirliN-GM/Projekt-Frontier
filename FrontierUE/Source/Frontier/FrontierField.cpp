@@ -449,6 +449,7 @@ void FFrontierField::Retry(AFrontierPilot& P)
         A.Step=A.Repeat=0;
         A.Phase=1;
         A.Action=A.Visible=false;
+        A.Disengage={};
         A.HitAt=-100.f;
         A.Wind=A.Flash=A.Notice=A.Kick=0;
         A.Memory=A.CoverTime=A.Radio=A.ThinkDebt=A.CoverCooldown=0;
@@ -624,6 +625,7 @@ void FFrontierField::HitAgent(AFrontierPilot& P,FAgent& Target,const FVector& En
     const float PreviousPool=Target.HP;
     Target.HP=FMath::Max(0.f,PreviousPool-DamageValue);
     if (!P.Shared->Survival.Active) P.CreditDamage(PreviousPool,Target.HP,Target.ObjectId);
+    Target.Disengage.Contact();
     Target.HitAt=Timer;
     const auto Before=FFrontierVitals::Field(Target.RecordId(),P.Shared->MapId,
         Target.SurvivalScale>0?Target.SurvivalScale:FrontierCoopStages::Scale(P.CoopSize(),Target.Captain),PreviousPool);
@@ -714,7 +716,8 @@ void FFrontierField::Strike(AFrontierPilot& P,FAgent& A)
         {
             FRotator Rotation=Aim;
             Rotation.Yaw+=(N-(Number-1)*.5)*M.Width;
-            Shots.Add(FProjectile{From,Rotation.Vector()*Speed,M.Reach*100.f/Speed,M.Power,Salvo});
+            Shots.Add(FProjectile{From,Rotation.Vector()*Speed,M.Reach*100.f/Speed,M.Power,Salvo,0,
+                int32(&A-Agents.GetData())});
         }
     }
     else if (M.Kind==Blast && P.HasMissionView())
@@ -809,7 +812,8 @@ void FFrontierField::Think(AFrontierPilot& P,FAgent& A,float Dt,TArrayView<FAgen
     const FVector Player=Slot?P.CoopAllyFeet(Slot):P.Feet(),Delta=Player-A.Feet;
     const double Range=Delta.Size2D();
     const bool Hidden=!Slot && P.PilotGear->PowerLeft>0 && P.RoleIndex==0;
-    const bool Seen=!Hidden && (A.Boss || Range<(A.Notice>0?2600.f:Pressure.AlertCm)) &&
+    const bool Seen=!Hidden && (Slot || P.PilotGear->Life>0) &&
+        Range<(A.Boss?FrontierDisengage::BossCm:(A.Notice>0?FrontierDisengage::AlertCm:Pressure.AlertCm)) &&
         !FrontierArena::Blocked(P,A.Feet+FVector(0,0,120),Player+FVector(0,0,120));
     A.Memory-=Dt;
     A.Radio-=Dt;

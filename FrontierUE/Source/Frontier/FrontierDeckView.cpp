@@ -1,6 +1,5 @@
 #include "FrontierGame.h"
 #include "FrontierVoiceIds.h"
-#include "FrontierCallsign.h"
 #include "FrontierInspection.h"
 #include "FrontierAres.h"
 #include "FrontierPersonalLoot.h"
@@ -598,8 +597,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         Portrait(Pref.Portrait,57,175,88);
         const bool FaceHot=Hit(A::Portraits,0,57,175,88,88);
         EdgeBox(57,175,88,88,FaceHot?White:Aqua);
-        Text(Pref.Nick.IsEmpty()?RoleName:Pref.Nick,163,197,196,20,White);
-        Text(FString::Printf(TEXT("%s   %02d"),EN?TEXT("LEVEL"):TEXT("POZIOM"),Stats.Level),163,230,190,14,Gold);
+        Text(Pref.Nick.IsEmpty()?RoleName:Pref.Nick,163,164,196,19,White);
+        Text(FString::Printf(TEXT("%s   %02d"),EN?TEXT("LEVEL"):TEXT("POZIOM"),Stats.Level),163,193,190,14,Gold);
+        Button(A::Nick,Pref.Nick.IsEmpty()?L(TEXT("USTAW NICK"),TEXT("SET NAME")):
+            L(TEXT("ZMIEŃ NICK"),TEXT("EDIT NAME")),158,213,201,50);
         Text(RoleName,57,290,152,13,Ice);
         Text(Stats.Threshold()==0 ? TEXT("MAX") : FString::Printf(TEXT("%d / %d XP"),Stats.Experience,Stats.Threshold()),197,290,160,13,White,1);
         Box(57,310,300,6,Edge);
@@ -998,11 +999,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             }
             else
             {
-                const bool NeedsCorrection=!Pref.Nick.IsEmpty() && !FrontierCallsign::Valid(Pref.Nick);
-                Caption(NeedsCorrection?L(TEXT("Stary nick możesz poprawić jeden raz."),TEXT("You can correct your old nickname once.")):
-                    L(TEXT("Nick można ustawić raz na tym urządzeniu."),TEXT("Set your nickname once on this device.")),455,Ice);
-                if (Pref.Nick.IsEmpty() || NeedsCorrection) Button(A::Nick,L(TEXT("USTAW NICK"),TEXT("SET NICKNAME")),459,502,444,73,true);
-                else Caption(Pref.Nick,538,Aqua);
+                Caption(L(TEXT("Nick może zawierać od 3 do 20 liter lub cyfr. Zmiana zachowuje postęp."),
+                    TEXT("Use 3–20 letters or digits. Changing your name keeps your progress.")),455,Ice);
+                Button(A::Nick,Pref.Nick.IsEmpty()?L(TEXT("USTAW NICK"),TEXT("SET NICKNAME")):
+                    L(TEXT("ZMIEŃ NICK"),TEXT("CHANGE NICKNAME")),459,502,444,73,true);
                 const FString LocalId=Career.OwnerId().ToString(EGuidFormats::Digits).Left(8);
                 Caption(Career.HasSavedOwner() && !Career.IsTransientCareer() ?
                     L(TEXT("Profil lokalny "),TEXT("Local profile "))+LocalId+

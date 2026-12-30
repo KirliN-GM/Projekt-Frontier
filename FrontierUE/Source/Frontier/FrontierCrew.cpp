@@ -354,7 +354,7 @@ bool AFrontierPilot::EndLocalObservation()
             Run.Budget+=FrontierEncounters::Species[Post.Id].XP;
         for(const auto& Guard:Shared->Patrol.Guards)
             if(Guard.Alive()) Run.Enemies.Add({Guard.Post.Id,Guard.Post.Sector,
-                Guard.HP.Life+Guard.HP.Armor,FMath::Max(0.f,Guard.Cooldown)});
+                Guard.HP.Life+Guard.HP.Armor,FMath::Max(0.f,Guard.Cooldown),Guard.MaxHP+Guard.MaxArmor});
     }
     else
     {
@@ -364,7 +364,9 @@ bool AFrontierPilot::EndLocalObservation()
         for(const auto& Agent:Shared->Field.Agents)
         {
             const float Pool=Agent.Boss?Shared->Duel.HP+Shared->Duel.Armor:Agent.HP;
-            if(Pool>0) Run.Enemies.Add({Agent.RecordId(),Agent.Sector,Pool,FMath::Max(0.f,Agent.Delay)});
+            const float Limit=Agent.Boss?Shared->Duel.MaxHP+Shared->Duel.MaxArmor:
+                FrontierEncounters::Levels[Agent.Id][Shared->MapId-1].Integrity*FrontierCoopStages::Scale(CoopSize(),Agent.Captain);
+            if(Pool>0) Run.Enemies.Add({Agent.RecordId(),Agent.Sector,Pool,FMath::Max(0.f,Agent.Delay),Limit});
         }
     }
     Run.Enemies.StableSort([](const auto& A,const auto& B)
@@ -440,6 +442,7 @@ void AFrontierPilot::CrewStatus(float Seconds)
         if(Local && !Shared->Crew.Spectating) Shared->WorldFx.Fall(*this,Seconds);
         if(Shared->bShip) Shared->Patrol.Tick(*this,Seconds);
         else Shared->Field.Tick(*this,Seconds);
+        RecoverEnemies(Seconds);
         if(Local)
         {
             if(Shared->bShip) Shared->Patrol.Present(*this,Seconds);

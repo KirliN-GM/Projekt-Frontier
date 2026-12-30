@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "FrontierCreature.h"
+#include "FrontierDisengage.h"
 #include "FrontierAim.h"
 #include "FrontierEncounterRules.h"
 #include "FrontierCoopStages.h"
@@ -48,7 +49,8 @@ private:
         int32 Skin=INDEX_NONE;
         int32 RecordId() const {return Skin==INDEX_NONE?Id:Skin;}
         float HitAt=-100.f;
-        float SurvivalScale=0,RecycleAt=0;
+        float SurvivalScale=0,RecycleAt=0,SpawnHP=0;
+        FrontierDisengage::FClock Disengage;
         FFrontierCreature Figure;
         float HP=0,Delay=0,Wind=0,Heading=0,Flash=0,Notice=0,Kick=0;
         bool Boss=false,Action=false,Visible=false;
@@ -65,6 +67,7 @@ private:
         float Left,Damage;
         uint32 Salvo=0;
         uint8 Struck=0;
+        int32 Source=INDEX_NONE;
     };
     uint32 NextSalvo=0;
     bool FitsBoss(const AFrontierPilot& Pilot,const FVector& From,const FVector& To) const;

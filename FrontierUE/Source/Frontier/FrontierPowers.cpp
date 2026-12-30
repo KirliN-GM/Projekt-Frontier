@@ -179,9 +179,8 @@ void AFrontierPilot::ClearPower()
     RushTime=-1.f;
     ShockLeft=0.f;
     RushImpacts.Reset();
-    for (auto& Light:RushLights) Light->SetVisibility(false);
-    for (auto& Item : Drone) Item->SetVisibility(false);
-    if (auto* ArmorActor = Suit->GetChildActor()) ArmorActor->SetActorHiddenInGame(false);
+    bPowerVisualReset=true;
+    bPowerVisualDirty=false;
     if (Campaign.Classes.IsValidIndex(RoleIndex))
         GetCharacterMovement()->MaxWalkSpeed = Campaign.Classes[RoleIndex].Speed*100;
 }
@@ -257,11 +256,6 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
         }
         FieldAnchor = Feet();
         if (RoleIndex==1) GetCharacterMovement()->MaxWalkSpeed = Kit.Speed*135;
-        if (HasMissionView() && RoleIndex==3)
-        {
-            BuildDrone();
-            for (auto& Item : Drone) Item->SetVisibility(true);
-        }
         if (RoleIndex==4 && bGroundRush && GetCharacterMovement()->IsMovingOnGround())
         {
             RushHeading=Heading.SizeSquared2D()<.001 ? GetActorForwardVector().GetSafeNormal2D() : Heading.GetSafeNormal2D();
@@ -324,11 +318,7 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
         }
     }
     if (PilotGear->PowerLeft<=0) return;
-    // Enemies already see a cloaked target from frame zero via PowerLeft.
-    // Leave the suit visible only for the initial helmet activation gesture.
-    if (HasMissionView() && RoleIndex==0 && Kit.Duration-PilotGear->PowerLeft+Seconds>=.27f)
-        if (auto* ArmorActor=Suit->GetChildActor(); ArmorActor && !ArmorActor->IsHidden())
-            ArmorActor->SetActorHiddenInGame(true);
+    bPowerVisualDirty=RoleIndex==0 || RoleIndex==3;
     if (RoleIndex==4)
     {
         // EnemyMovement.PushAway eases to rest. Keep completed entries until the
@@ -348,12 +338,6 @@ void AFrontierPilot::UpdatePower(float Seconds, bool bPressed,const FVector& Hea
                 break;
             }
         }
-    }
-    if (RoleIndex==3 && Drone.Num()==6)
-    {
-        const FVector Pivot(-48,105,142+14*FMath::Sin(GetWorld()->GetTimeSeconds()*4));
-        for (int32 I=0; I<Drone.Num(); ++I)
-            Drone[I]->SetRelativeLocation(Pivot + FVector(I==1 ? 22 : 0, I<2 ? 0 : I<4 ? -43 : 43, 0));
     }
     PilotGear->PowerLeft=FrontierAbility::Elapse(PilotGear->PowerLeft,Seconds);
     if (PilotGear->PowerLeft<=0) ClearPower();
@@ -468,6 +452,7 @@ void FFrontierField::Rush(AFrontierPilot& P,const FVector& Start,const FVector& 
         const float ArmorBefore=P.Shared->Duel.Armor;
         const float PreviousPool=P.Shared->Duel.HP+ArmorBefore;
         P.Shared->Duel.Hit(DamageValue);
+        if (Agents.IsValidIndex(Leader)) Agents[Leader].Disengage.Contact();
         P.CreditDamage(PreviousPool,P.Shared->Duel.HP+P.Shared->Duel.Armor,P.Shared->BossId);
         P.Shared->WorldFx.BossHit(P,P.BossPosition()+FVector(0,0,156.*FrontierBalance::BossScale(P.Shared->MapId)),
             P.BossPosition()-Start,DamageValue,ArmorBefore);
@@ -510,6 +495,36 @@ bool FFrontierField::Repel(AFrontierPilot& P,int32 Index,const FVector& Delta)
     const bool Moved=P.PushEnemy(A.Feet,Delta,A.Boss?FrontierBalance::BossRadius(P.Shared->MapId):60.f+6.f*FrontierEncounters::Species[A.Id].Rank);
     if (Moved) Refresh=0;
     return Moved;
+}
+
+// Consume cosmetic requests after the authoritative frame, even when a
+// terminal, a death or a cutscene bypasses PresentMission. Never build
+// meshes or mutate visibility from a combat rule.
+void AFrontierPilot::PresentPower()
+{
+    const bool Reset=bPowerVisualReset, Refresh=bPowerVisualDirty;
+    bPowerVisualReset=bPowerVisualDirty=false;
+    if ((!Reset && !Refresh) || !HasMissionView() || !Suit || !PilotGear) return;
+    if (Reset)
+    {
+        for (auto& Light:RushLights) if (Light) Light->SetVisibility(false);
+        for (auto& Item:Drone) if (Item) Item->SetVisibility(false);
+        if (Suit->IsVisible())
+            if (auto* Armor=Suit->GetChildActor()) Armor->SetActorHiddenInGame(false);
+    }
+    if (!Refresh || PilotGear->PowerLeft<=0 || !Campaign.Classes.IsValidIndex(RoleIndex)) return;
+    if (RoleIndex==0 && Campaign.Classes[RoleIndex].Duration-PilotGear->PowerLeft>=.27f)
+    {
+        if (auto* Armor=Suit->GetChildActor(); Armor && !Armor->IsHidden()) Armor->SetActorHiddenInGame(true);
+    }
+    if (RoleIndex!=3) return;
+    BuildDrone();
+    const FVector Pivot(-48,105,142+14*FMath::Sin(GetWorld()->GetTimeSeconds()*4));
+    for (int32 I=0; I<Drone.Num(); ++I)
+    {
+        if (!Drone[I]->IsVisible()) Drone[I]->SetVisibility(true);
+        Drone[I]->SetRelativeLocation(Pivot + FVector(I==1 ? 22 : 0, I<2 ? 0 : I<4 ? -43 : 43, 0));
+    }
 }
 
 void AFrontierPilot::RushEffects(float Seconds)

@@ -24,7 +24,8 @@ struct FFrontierRoom
     bool bStarted=false;
     bool bFinished=false;
     bool bWon=false;
-    TArray<FFrontierMember> Members; // Host first (centre podium).
+    FGuid Run; // One identity for the whole mission, independent of the current leader.
+    TArray<FFrontierMember> Members; // Host first before launch, stable by account during combat.
 };
 
 // One authority for all lobbies, independent of the lifetime of a map or pawn.
@@ -52,6 +53,7 @@ public:
     bool Choose(int32 Id,int32 Role);
     bool SetMap(int32 Host,int32 Map);
     bool Regroup(int32 Host);
+    bool Relaunch(int32 Host,int32 Map,const FGuid& Previous);
     bool Start(int32 Host);
     bool Leave(int32 Id);
     bool DetachBots(int32 RoomId,int32 EliminatedOwner);
@@ -74,6 +76,7 @@ public:
 
 private:
     friend class UFrontierSession;
+    friend class FFrontierReliefTest;
     // Only the local session may replace its temporary callsign after a save.
     bool SetLocalCallsign(const FString& Name);
     struct FAccount
@@ -105,4 +108,5 @@ private:
     bool Offer(int32 Host,int32 Id);
     bool Depart(int32 Id,bool Forfeit,double When);
     void Admit(FLobby& Lobby,int32 Id,int32 Role);
+    void SelectLeader(FLobby& Lobby);
 };

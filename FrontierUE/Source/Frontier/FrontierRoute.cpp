@@ -274,11 +274,61 @@ void AFrontierPilot::DriveRoute(FFrontierIntent& Input)
                         Target=Exposed;
                 }
             }
+            // React only to already visible telegraphs. The same normal input
+            // stream is captured for replay. No timers or combat state change.
+            if(!Run.RushStep && !PilotGear->PilotMotion.Dodging() &&
+                GetCharacterMovement()->IsMovingOnGround())
+            {
+                bool Danger=false;
+                bool Volley=false;
+                if(Shared->bShip)
+                {
+                    using R=FrontierShip::FRegent;
+                    const auto& Attack=Shared->Patrol.Regent;
+                    const FrontierShip::FPoint Body{Here.X,Here.Y};
+                    if(Attack.Attack!=R::Rest && Attack.Delay<=.32f)
+                    {
+                        Danger=Attack.Hits(Body,Here.Z) || (Attack.Attack==R::Ram &&
+                            Attack.HitsRam({Boss.X,Boss.Y},R::Get(R::Ram).Speed*.34,Body,Here.Z));
+                    }
+                    for(int32 I=0;I<Attack.ShotCount;++I)
+                        Volley|=R::HitsBolt(Attack.Bolts[I],R::Get(R::Rivets).Speed*.32,Body,Here.Z);
+                }
+                else if(Shared->Field.Agents.IsValidIndex(Shared->Field.Leader))
+                {
+                    const auto& A=Shared->Field.Agents[Shared->Field.Leader];
+                    if(A.Action && A.Wind<=.32f)
+                    {
+                        const double Radius=FMath::Max(85.,A.Move.Width*100.)*
+                            (A.Repeat>0 && !A.Move.Cells && Shared->MapId==6?1.77:1.)+95.;
+                        if(A.Move.Kind==FrontierEncounters::Blast)
+                        {
+                            for(const auto& Mark:A.Pattern)
+                                Danger|=FVector::Dist2D(Mark,Here)<Radius;
+                        }
+                        else if(A.Move.Kind==FrontierEncounters::Dash)
+                            Danger=FVector::Dist2D(FMath::ClosestPointOnSegment(Here,A.Start,A.Lock),Here)<Radius;
+                        else if(A.Move.Kind!=FrontierEncounters::Shot)
+                            Danger=FVector::Dist2D(Here,A.Start)<A.Move.Reach*100.+95.;
+                    }
+                    for(const auto& Bolt:Shared->Field.Shots)
+                    {
+                        const FVector End=Bolt.Position+Bolt.Velocity*.32;
+                        const FVector Nearest=FMath::ClosestPointOnSegment(Here+FVector(0,0,100),Bolt.Position,End);
+                        Volley|=FVector::Dist2D(Here,Nearest)<95.;
+                    }
+                }
+                if(Danger || Volley)
+                {
+                    Input.Dodge=PilotGear->PilotMotion.Remaining()<=0 && Run.BossDryFrames<120;
+                    Input.Jump=!Input.Dodge;
+                }
+            }
             // Titan rush follows the movement stick, not the reticle.
             // Restrict the test to a sealed fight: don't outrun a console,
             // captain or other mission objective. Favour contact, otherwise
             // reposition with a lateral charge and fire under the shield.
-            if(RoleIndex==4 && Run.AidTrial>=0 && CanActivatePower() &&
+            if(RoleIndex==4 && Run.AidTrial>=0 && !Input.Jump && !Input.Dodge && CanActivatePower() &&
                 GetCharacterMovement()->IsMovingOnGround() && Gap<1650. && Gap>1. && Visible(Target))
             {
                 for(double Angle:{0.,35.,-35.,65.,-65.,90.,-90.})

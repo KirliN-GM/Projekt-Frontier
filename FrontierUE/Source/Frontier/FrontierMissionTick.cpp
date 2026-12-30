@@ -24,7 +24,7 @@ void AFrontierPilot::Tick(float Seconds)
     Super::Tick(Seconds);
     if (!Shared || !Shared->BeginFrame(*this,GFrameCounter)) return;
     // Expire even an unconsumed input on pause, travel, observation or death.
-    ON_SCOPE_EXIT { PilotGear->Commands.Discard(); FlushSounds(); };
+    ON_SCOPE_EXIT { PilotGear->Commands.Discard(); PresentPower(); FlushSounds(); };
     if (!bReady || !HasAuthority() || !FMath::IsFinite(Seconds) || Seconds<=0.f) return;
     // Never let one long suspended frame dispatch a backlog of combat.
     Seconds=FMath::Min(Seconds,.1f); // Same simulation budget as field and patrol.
@@ -64,6 +64,31 @@ void AFrontierPilot::Tick(float Seconds)
             else FPlatformMisc::RequestExit(false);
         }
         return;
+    }
+    if(bCheckRun)
+    {
+        const bool All=FParse::Param(FCommandLine::Get(),TEXT("FrontierAllMaps"));
+        const bool Recovery=FParse::Param(FCommandLine::Get(),TEXT("FrontierDisengageTest"));
+        if(Recovery || (All && FParse::Param(FCommandLine::Get(),TEXT("FrontierIdentityTest"))))
+        {
+            int32 Size=0;
+            FParse::Value(FCommandLine::Get(),TEXT("FrontierCoopTest="),Size);
+            if(Size!=CoopSize())
+            {
+                UE_LOG(LogTemp,Error,TEXT("FRONTIER_SERIES FAIL size=%d wanted=%d"),CoopSize(),Size);
+                FPlatformMisc::RequestExit(false);
+                return;
+            }
+            if(Recovery) VerifyDisengage();
+            if(All && Shared->MapId!=FrontierMissions::Last)
+            {
+                const int32 Next=FrontierMissions::Next(Shared->MapId);
+                UGameplayStatics::OpenLevel(this,TEXT("/Game/Maps/RedArsenal"),true,
+                    FString::Printf(TEXT("Mission=%d?Pilot=1?Launch"),Next));
+            }
+            else FPlatformMisc::RequestExit(false);
+            return;
+        }
     }
     if (bCheckRun && Shared->Survival.Active && FParse::Param(FCommandLine::Get(),TEXT("FrontierSurvivalTest")))
     {
@@ -113,6 +138,9 @@ void AFrontierPilot::Tick(float Seconds)
         if (Shared->Deaths>=(WalkRoute?100:40)) { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT retry limit")); FPlatformMisc::RequestExit(false); return; }
         const auto Integrity=[&]() { return Shared->bShip?Shared->Patrol.Guards.Last().HP.Life+Shared->Patrol.Guards.Last().HP.Armor:Shared->Duel.HP+Shared->Duel.Armor; };
         const float Prev=Integrity();
+        const float Full=Shared->bShip ? Shared->Patrol.Guards.Last().MaxHP+Shared->Patrol.Guards.Last().MaxArmor:
+            Shared->Duel.MaxHP+Shared->Duel.MaxArmor;
+        const float Expected=CoopSize()>1 || Prev<=0.f?Prev:Full;
         const bool WasArena=Shared->bCheckpoint;
         const float CooldownBefore=PilotGear->PowerCooldown;
         const bool CheckTimer=WasArena && !Shared->Survival.Active && Shared->Duel.HP>0 &&
@@ -131,7 +159,7 @@ void AFrontierPilot::Tick(float Seconds)
             TestRoute->LastCooldown=PilotGear->PowerCooldown;
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_ROUTE respawn map=%d count=%d arena=%d pos=%s cooldown=%.2f"),Shared->MapId,Shared->Deaths,int32(WasArena),*Feet().ToCompactString(),PilotGear->PowerCooldown);
         }
-        if (PilotGear->Life<=0 || Shared->bCheckpoint!=WasArena || (WasArena && Integrity()!=Prev))
+        if (PilotGear->Life<=0 || Shared->bCheckpoint!=WasArena || (WasArena && !FMath::IsNearlyEqual(Integrity(),Expected,.01f)))
         { UE_LOG(LogTemp,Error,TEXT("FRONTIER_COMBAT invalid retry map=%d"),Shared->MapId); }
         else if (!WalkRoute) { UE_LOG(LogTemp,Display,TEXT("FRONTIER_COMBAT recovered map=%d count=%d boss=%.2f"),Shared->MapId,Shared->Deaths,Prev); }
         return;

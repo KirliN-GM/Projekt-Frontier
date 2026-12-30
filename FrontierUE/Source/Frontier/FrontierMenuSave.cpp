@@ -5,10 +5,23 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+bool UFrontierMenuSave::IsNicknameProbe()
+{
+    FString Sandbox;
+    return FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchNick")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierMenuTest")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("FrontierTouchAudit")) &&
+        FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Sandbox) &&
+        FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Sandbox);
+}
 #endif
 
 namespace
@@ -16,6 +29,9 @@ namespace
     FString FrontierMenuSlot()
     {
 #if !UE_BUILD_SHIPPING
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        if (UFrontierMenuSave::IsNicknameProbe()) return TEXT("FrontierNickMenuQA");
+#endif
         if (FParse::Param(FCommandLine::Get(), TEXT("FrontierStickTest"))) return TEXT("FrontierStickTest");
         if (FParse::Param(FCommandLine::Get(), TEXT("FrontierLobbyTest"))) return TEXT("FrontierLobbyTest");
         if (FParse::Param(FCommandLine::Get(), TEXT("FrontierMenuTest")))
@@ -36,9 +52,28 @@ namespace
 
 bool UFrontierMenuSave::SetFirstNick(const FString& Value)
 {
-    if (FrontierCallsign::Valid(Nick) || !FrontierCallsign::Valid(Value)) return false;
+    if (!Nick.IsEmpty() || !FrontierCallsign::Valid(Value)) return false;
     Nick=Value;
     return true;
+}
+
+bool UFrontierMenuSave::SaveNickname(const FString& Value)
+{
+    return SaveNicknameSlot(FrontierMenuSlot(),Value);
+}
+
+bool UFrontierMenuSave::SaveNicknameSlot(const FString& Slot,const FString& Value)
+{
+    if (!FrontierCallsign::Valid(Value)) return false;
+    if (Nick.Equals(Value,ESearchCase::CaseSensitive)) return true;
+    if (NickRevision==MAX_int64) return false;
+    const FString Original=Nick;
+    Nick=Value;
+    ++NickRevision;
+    if (Slot==TEXT("FrontierMenuTest") ? Write() : WriteSlot(Slot,&Original)) return true;
+    Nick=Original;
+    --NickRevision;
+    return false;
 }
 
 bool UFrontierMenuSave::HasValidSettings() const
@@ -71,7 +106,7 @@ bool UFrontierMenuSave::HasValidSettings() const
         && BatteryMode>=0 && BatteryMode<=2
         && FrontierPilotVoice::ValidVoice(PilotVoice)
         && InboxRead>=0 && InboxRead<=3 && InboxDeleted>=0 && InboxDeleted<=3 && NoticesRead>=0 && NoticesRead<=7
-        && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
+        && NickRevision>=0 && (Nick.IsEmpty() || (Nick.Len()>=3 && Nick.Len()<=20))
         && Version == CurrentVersion && ViewMode >= 0 && ViewMode <= 2 && Portrait >= 0 && Portrait < 24 && Role >= 0 && Role < 6
         && FrontierMissions::Playable(Map) && (FrameRate == 30 || FrameRate == 60);
 }
@@ -102,7 +137,7 @@ bool UFrontierMenuSave::Write()
     return Loaded && Loaded->HasValidSettings();
 }
 
-bool UFrontierMenuSave::WriteSlot(const FString& Slot)
+bool UFrontierMenuSave::WriteSlot(const FString& Slot,const FString* ExpectedNick)
 {
     if (!HasValidSettings()) return false;
     // Recheck the stored version even when this object was created before another build wrote it.
@@ -110,10 +145,15 @@ bool UFrontierMenuSave::WriteSlot(const FString& Slot)
     {
         const auto* Saved = LoadMenuPreferences(Slot);
         if (!Saved || !Saved->HasValidSettings()) return false;
-        // Grandfather an old spelling. It can be corrected once, but a stale
-        // writer cannot erase, recase or replace an already valid callsign.
-        if (!Saved->Nick.Equals(Nick,ESearchCase::CaseSensitive) &&
-            (FrontierCallsign::Valid(Saved->Nick) || !FrontierCallsign::Valid(Nick))) return false;
+        // Compare both the original spelling and revision, including A -> B -> A.
+        // Ordinary preference writes may seed an empty legacy slot, never rename it.
+        if (ExpectedNick)
+        {
+            if (Saved->NickRevision!=NickRevision-1 || !Saved->Nick.Equals(*ExpectedNick,ESearchCase::CaseSensitive) ||
+                !FrontierCallsign::Valid(Nick)) return false;
+        }
+        else if (Saved->NickRevision!=NickRevision || (!Saved->Nick.Equals(Nick,ESearchCase::CaseSensitive) &&
+            (!Saved->Nick.IsEmpty() || !FrontierCallsign::Valid(Nick)))) return false;
     }
     else if (!Nick.IsEmpty() && !FrontierCallsign::Valid(Nick)) return false;
     return UGameplayStatics::SaveGameToSlot(this, Slot, 0);
@@ -145,7 +185,7 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     TestTrue(TEXT("Numeric, maximum and mixed Polish names"),FrontierCallsign::Valid(TEXT("007")) &&
         FrontierCallsign::Valid(TEXT("12345678901234567890")) && FrontierCallsign::Valid(TEXT("9ŁóDŹ3")));
     TestTrue(TEXT("Preserve spelling and leading digits"),Defaults->SetFirstNick(TEXT("9V3gA2")));
-    TestFalse(TEXT("No second change"),Defaults->SetFirstNick(TEXT("Nova")));
+    TestFalse(TEXT("Import cannot override an existing name"),Defaults->SetFirstNick(TEXT("Nova")));
     Defaults->MusicLevel=0; Defaults->EffectsLevel=72; Defaults->Quality=3;
     Defaults->MusicTrack=FrontierPlaylist::Count-1;
     Defaults->InboxRead=1; Defaults->NoticesRead=4;
@@ -167,6 +207,20 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
         const TGuardValue<FString> Changed(Saved->Nick,TEXT("9v3ga2"));
         TestFalse(TEXT("No recasing from a stale writer"),Saved->WriteSlot(Slot));
     }
+    auto* PriorName=UFrontierMenuSave::ReadSlot(Slot);
+    TestTrue(TEXT("Recase an existing name then reload"),Saved->SaveNicknameSlot(Slot,TEXT("9v3ga2")) &&
+        UFrontierMenuSave::ReadSlot(Slot)->Nick.Equals(TEXT("9v3ga2"),ESearchCase::CaseSensitive));
+    TestTrue(TEXT("Multiple renames, including a return to the original name"),
+        Saved->SaveNicknameSlot(Slot,TEXT("01Żmija")) && Saved->SaveNicknameSlot(Slot,TEXT("9V3gA2")) &&
+        Saved->NickRevision==3 && Saved->SaveNicknameSlot(Slot,TEXT("9V3gA2")) && Saved->NickRevision==3);
+    TestTrue(TEXT("Stale settings and stale rename cannot roll back a newer name revision"),
+        !PriorName->WriteSlot(Slot) && !PriorName->SaveNicknameSlot(Slot,TEXT("Pilot77")) &&
+        PriorName->NickRevision==0 && PriorName->Nick.Equals(TEXT("9V3gA2"),ESearchCase::CaseSensitive));
+    for (const TCHAR* Bad : {TEXT(""),TEXT("12"),TEXT("Bad_1"),TEXT("A B"),TEXT("7Łódź ")})
+        TestFalse(TEXT("Invalid rename"),Saved->SaveNicknameSlot(Slot,Bad));
+    auto* Renamed=UFrontierMenuSave::ReadSlot(Slot);
+    TestTrue(TEXT("Name changes keep other settings"),Renamed->NickRevision==3 && Renamed->Portrait==18 &&
+        Renamed->Role==0 && Renamed->bEnglish && Renamed->Nick.Equals(TEXT("9V3gA2"),ESearchCase::CaseSensitive));
     TestEqual(TEXT("Restore selected track even when muted"),Saved->MusicTrack,FrontierPlaylist::Count-1);
     Saved->MusicTrack=FrontierPlaylist::Count;
     TestFalse(TEXT("Reject unknown music track"),Saved->WriteSlot(Slot));
@@ -282,9 +336,10 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     Migrated->Nick=TEXT("Vega_01");
     TestTrue(TEXT("Simulate legacy callsign"),UGameplayStatics::SaveGameToSlot(Migrated,Slot,0));
     auto* Legacy=UFrontierMenuSave::ReadSlot(Slot);
-    TestTrue(TEXT("Keep old profile and permit one correction"),Legacy->Nick==Migrated->Nick &&
-        Legacy->Role==Migrated->Role && Legacy->WriteSlot(Slot) && Legacy->SetFirstNick(TEXT("01VEGA")) &&
-        Legacy->WriteSlot(Slot) && !Legacy->SetFirstNick(TEXT("02VEGA")) && !Migrated->WriteSlot(Slot));
+    TestTrue(TEXT("Keep old profile and permit repeat corrections"),Legacy->Nick==Migrated->Nick &&
+        Legacy->Role==Migrated->Role && Legacy->WriteSlot(Slot) && Legacy->SaveNicknameSlot(Slot,TEXT("01VEGA")) &&
+        Legacy->SaveNicknameSlot(Slot,TEXT("02VEGA")) && !Migrated->WriteSlot(Slot) &&
+        UFrontierMenuSave::ReadSlot(Slot)->Nick.Equals(TEXT("02VEGA"),ESearchCase::CaseSensitive));
     Saved->Map = 15;
     Saved->FrameRate = 33;
     TestFalse(TEXT("Reject invalid frame rate"), Saved->WriteSlot(Slot));
@@ -296,6 +351,8 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     auto* Fallback = UFrontierMenuSave::ReadSlot(Slot);
     TestEqual(TEXT("Safe pilot for unsupported format"), Fallback->Role, 4);
     TestFalse(TEXT("Preserve newer data"), Fallback->WriteSlot(Slot));
+    TestTrue(TEXT("Incompatible save rolls back rename in memory"),
+        !Fallback->SaveNicknameSlot(Slot,TEXT("Pilot01")) && Fallback->Nick.IsEmpty() && Fallback->NickRevision==0);
     TestFalse(TEXT("Reject stale writer"), Defaults->WriteSlot(Slot));
     const auto* Untouched = Cast<UFrontierMenuSave>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
     TestTrue(TEXT("Future format intact"), Untouched && Untouched->Version == Saved->Version);

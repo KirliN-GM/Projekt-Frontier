@@ -267,7 +267,46 @@ bool FFrontierDebrief::Equip(UFrontierCareer& Career,int32 Role,int32 Card)
     return false;
 }
 
+// A concurrent session may have paid a different mission. Replay the
+// user's exact selection once, only on the same account and unchanged slot.
+bool FFrontierDebrief::EquipLatest(TObjectPtr<UFrontierCareer>& Profile,int32 Role,int32 Card)
+{
+    if(!Profile || !Gear.IsValidIndex(Card) || GearRole!=Role || Profile->OwnerId()!=GearOwner) return false;
+    if(Equip(*Profile,Role,Card)) return true;
+    if(!Profile->IsReadOnly() || Profile->IsTransientCareer() || Profile->bLogDirty ||
+       !Profile->HasSavedOwner() || Profile->SlotBase.IsEmpty()) return false;
+    auto* Newest=UFrontierCareer::ReadSlot(Profile->SlotBase);
+    if(!Newest || Newest->IsReadOnly() || !Newest->HasSavedOwner() || Newest->OwnerId()!=GearOwner ||
+       Newest->CurrentRevision()<=Profile->CurrentRevision()) return false;
+    const auto Current=[&](const UFrontierCareer& Save)->FString
+    {
+        const int32 Worn=Save.EquippedAt(Role,Gear[Card].Slot());
+        return Save.Items.IsValidIndex(Worn)?Save.Items[Worn].InstanceId:FString();
+    };
+    const bool SameSlot=Current(*Newest)==Current(*Profile);
+    Profile=Newest;
+    StorageRevision=-1;
+    const FOffer Latest=Offer(*Profile,Role,Card);
+    if(Latest.State==EFit::Worn) { FailedCard=INDEX_NONE; return true; }
+    if(!SameSlot || Latest.State!=EFit::Ready || Latest.Transfer!=MIN_int32)
+    { FailedCard=Card; return false; }
+    return Equip(*Profile,Role,Card);
+}
+
+bool AFrontierPilot::EquipReward(FFrontierDebrief& Awards,int32 ForClass,int32 Card)
+{
+    auto* Previous=Career.Get();
+    if(!Previous) return false;
+    auto* Member=Shared?Shared->Member(ActiveAccount()):nullptr;
+    const bool Worn=Awards.EquipLatest(Career,ForClass,Card);
+    if(Member && Career.Get()!=Previous && Member->Recipient==Previous && Member->BoundProfile==Career->OwnerId())
+        Member->Recipient=Career;
+    return Worn;
+}
+
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Kismet/GameplayStatics.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/AutomationTest.h"
 #include "FrontierRewards.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierDebriefTest,"Frontier.Data.Debrief",
@@ -314,6 +353,39 @@ bool FFrontierDebriefTest::RunTest(const FString&)
         TestEqual(TEXT("Outside the button"),EquipAt(Layout,Count,B.X+B.W*.5f+1,B.Y),-1);
     }
     TGuardValue<int32> Both(FrontierPersonalLoot::ForcedGearMask,3);
+    {
+        const FString Base=FString(TEXT("FrontierEquipQA_"))+FGuid::NewGuid().ToString(EGuidFormats::Digits);
+        const TArray<FString> Slots={Base+TEXT("_A"),Base+TEXT("_B"),Base+TEXT("_Journal")};
+        for(const auto& Path:Slots) if(UGameplayStatics::DoesSaveGameExist(Path,0)) return false;
+        ON_SCOPE_EXIT
+        {
+            for(const auto& Path:Slots) if(UGameplayStatics::DoesSaveGameExist(Path,0))
+                TestTrue(TEXT("Clear isolated selection test"),UGameplayStatics::DeleteGameInSlot(Path,0));
+        };
+        FFrontierDebrief Awards;
+        TObjectPtr<UFrontierCareer> Local=UFrontierCareer::ReadSlot(Base);
+        const FGuid Run=FGuid::NewGuid();
+        for(int32 Stage=1;Stage<=2;++Stage)
+        {
+            const int32 At=Local->Items.Num();
+            Awards.Claim=Local->SettleSurvival(Run,1,Stage);
+            Awards.BindLoot(*Local,1,At,Stage>1);
+            if(!TestTrue(TEXT("Durable gear"),Awards.Claim==EClaim::Granted && Awards.Gear.Num()==2*Stage)) return false;
+        }
+        auto* OtherClient=UFrontierCareer::ReadSlot(Base);
+        const int64 Generation=Local->CurrentRevision();
+        if(!TestTrue(TEXT("Unrelated newer career change is retained with exact selected item"),
+            OtherClient->RecordDeath(1) && Awards.EquipLatest(Local,1,0) && Local->CurrentRevision()==Generation+2 &&
+            Awards.Offer(*Local,1,0).State==FFrontierDebrief::EFit::Worn &&
+            Local->ForRole(1).Deaths==OtherClient->ForRole(1).Deaths)) return false;
+        OtherClient=UFrontierCareer::ReadSlot(Base);
+        if(!TestTrue(TEXT("A different slot selection needs another tap, no silent overwrite"),
+            Awards.Equip(*OtherClient,1,1) && !Awards.EquipLatest(Local,1,3) &&
+            Local->CurrentRevision()==Generation+3 && Awards.Offer(*Local,1,1).State==FFrontierDebrief::EFit::Worn)) return false;
+        if(!TestTrue(TEXT("An identical selection is acknowledged without writing again"),
+            Awards.Equip(*OtherClient,1,3) && Awards.EquipLatest(Local,1,3) &&
+            Local->CurrentRevision()==Generation+4 && Local->SettleSurvival(Run,1,2)==EClaim::AlreadyClaimed)) return false;
+    }
     auto* Other=UFrontierCareer::NewSimulatedProfile();
     for (int32 Role=0;Role<FrontierStash::RoleCount;++Role)
     {

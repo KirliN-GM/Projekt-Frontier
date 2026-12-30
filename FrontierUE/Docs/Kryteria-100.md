@@ -1,10 +1,12 @@
 # Project Frontier · czego brakuje do 100/100
 
-Stan na 30 grudnia 2026 r. · [Oceny i podział prac](Plan-kooperacji.md) · [Próby wersji 0.1.16](QA-0116.md)
+Stan na 30 grudnia 2026 r. · [Oceny i podział prac](Plan-kooperacji.md) · [Próby wersji 0.1.17](QA-0117.md) · [Poprzednie pomiary](QA-0116.md)
 
 Proponowane kryteria odbioru. Każdy punkt oceniamy w jego własnym zakresie. Sam wynik 100% automatycznych prób jednej wersji nie potwierdza gotowości do wydania. Wynik zamykamy po powtórzeniu scenariuszy na danej wersji bez utraty postępu, blokady ukończenia i możliwości sterowania cudzą postacią. Próby na telefonie są oddzielnym etapem użytkownika.
 
 ## A · Reguły i architektura
+
+W 0.1.17 oceniamy lokalnie UE. Gracze online nie wchodzą do mianownika. Oddzielamy testy reguł w pamięci, świat jednej instancji, osobne procesy połączone przez pętlę lokalną i docelową usługę C13. Raport 0.1.17 wymienia wykonane scenariusze i luki. Poniższe warunki dotyczą także późniejszego odbioru z udziałem graczy.
 
 ### 1. Zasady kooperacji PvE
 

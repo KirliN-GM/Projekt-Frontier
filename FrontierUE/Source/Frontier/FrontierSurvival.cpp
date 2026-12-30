@@ -242,7 +242,8 @@ bool FFrontierField::SpawnSurvivorFoe(AFrontierPilot& P)
         A.Home=A.Feet=S.Point(S.Portals[Pick]);
         S.Sparks[S.Spawned%4]={A.Feet,S.Age};
         const int32 Rank=FrontierEncounters::Species[A.Id].Rank;
-        A.HP=(Rank?105.f:56.f)*S.Strength();
+        A.Disengage={};
+        A.SpawnHP=A.HP=(Rank?105.f:56.f)*S.Strength();
         A.SurvivalScale=A.HP/FrontierEncounters::Levels[A.Id][P.Shared->MapId-1].Integrity;
         A.Move={FrontierEncounters::Cut,Rank?1.95f:1.6f,Rank?65.f:52.f,1,Rank?.52f:.38f,
                 (Rank?10.f:6.f)*(1.f+.067f*S.Round),0.f,Rank?1.28f:1.06f,0,0};

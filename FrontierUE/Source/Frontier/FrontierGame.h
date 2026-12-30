@@ -126,6 +126,7 @@ private:
     int32 ActiveAccount() const;
     void CreditDamage(float BeforePool,float AfterPool,const FString& Target);
     void CreditTeam(float Points);
+    void RecoverEnemies(float Seconds);
     bool SupportInRange(const FCrewSeat& Seat) const;
     void SyncEscort(int32 Slot);
     bool EscortFire(AFrontierPilot& Lead,float Seconds);
@@ -137,6 +138,7 @@ private:
     bool VerifyMissionWorld();
     void VerifyObjectState();
     void VerifyMissionResult();
+    void VerifyDisengage();
 #endif
     bool bMissionView=true;
     bool CanAcceptInput() const;
@@ -267,6 +269,7 @@ private:
     UPROPERTY() TObjectPtr<UFrontierCareer> Career;
     bool bCareerWriteError = false, bPractice = false;
     bool CanRecordCareer() const;
+    bool EquipReward(FFrontierDebrief& Awards,int32 Role,int32 Card);
     FrontierTouch::FState Pads;
     FrontierTouch::FStickEditor StickEditor;
     FrontierDeck::FDeck Deck;
@@ -336,6 +339,8 @@ private:
     float IncomingMultiplier(float Incoming=0.f) const;
     bool CanSupport(const AFrontierPilot& Ally) const;
     void BuildDrone();
+    void PresentPower();
+    bool bPowerVisualDirty=false, bPowerVisualReset=false;
     bool CanChoose() const;
     int32 SectorIndex() const;
     void InspectFrame();

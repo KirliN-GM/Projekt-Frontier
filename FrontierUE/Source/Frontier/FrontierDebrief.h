@@ -23,6 +23,7 @@ struct FFrontierDebrief
     int32 Page=0, FailedCard=INDEX_NONE;
     void BindLoot(const UFrontierCareer& Career,int32 Role,int32 First,bool Append=false);
     FOffer Offer(const UFrontierCareer& Career,int32 Role,int32 Card) const;
+    bool EquipLatest(TObjectPtr<UFrontierCareer>& Profile,int32 Role,int32 Card);
     bool Equip(UFrontierCareer& Career,int32 Role,int32 Card);
 
     FString Clock() const

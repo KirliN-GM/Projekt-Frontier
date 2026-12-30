@@ -83,7 +83,7 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
              Curve::Solo(Id,Curve::Plate(1)*6).Force>Curve::Solo(Id,Curve::Plate(2)*6).Force)))) return false;
     }
     TestTrue(TEXT("Retired map bypasses solo curve"),Curve::Solo(16,0.f).Force==1.f);
-    FString Output=TEXT("map,role,stage,trials,within3,deaths,bossDeaths,small,large,shots,force,seconds,bossSeconds,exposed\n");
+    FString Output=TEXT("map,role,stage,trials,within3,deaths,bossDeaths,small,large,shots,force,seconds,bossSeconds,exposed,completed,atLimit,netBossDamage,bossPool\n");
     int32 Count=0;
     // Pair each idealised encounter with the historical B7 exposure arm.
     // It models an extra 1.8 s per six spent regaining aim during combat,
@@ -114,7 +114,17 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
             int32(Mission.objectives.size())==Zone.ObjectivesPL.Num())) return false;
 
         int32 Lost[Stages]{},Cleared[Stages]{},BossLoss[Stages]{},Completions[Stages]{};
-        double Arena[Stages]{};
+        // Corresponding array cells get the same map, role, exposure, seed,
+        // starting inventory and aim policy. Only the talent mask changes.
+        struct FAttempt
+        {
+            uint32 Seed;
+            float Skill;
+            bool Assisted,Won;
+            int32 Deaths;
+            double Damage,Seconds;
+        };
+        FAttempt Results[Stages][Model::Roles][Trials]{};
         for(int32 Role=0;Role<Model::Roles;++Role)
         for(int32 Stage=0;Stage<Stages;++Stage)
         {
@@ -122,14 +132,17 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
             auto& Kit=Outfits[Stage][Role];
             if(Stage) Kit.pressure=Curve::Resolve(Id,*Accounts[Stage][Role],Role,0,false);
             int32 Deaths=0,BossDeaths=0,Small=0,Large=0,Shots=0,WithinThree=0;
-            double Elapsed=0.,BossSeconds=0.;
+            double Elapsed=0.,BossSeconds=0.,NetDamage=0.;
+            int32 Completed=0;
             for(int32 Trial=0;Trial<Trials;++Trial)
             {
                 // A fixed initial stock of four small kits and one large kit matches
                 // the real UE route bot. Alternate assisted and manual aim.
                 Model::RNG Stream(20261230u^(uint32(Trial/2+1)*0x9E3779B9u)^uint32(Id*45139));
                 const float Skill=.08f+.9f*Stream.unit();
-                Model::Run Battle(Mission,Role,1,Stream.next(),Skill,Outfits[Stage],Trial%2==0,true,false,Exposed);
+                const uint32 Seed=Stream.next();
+                const bool Assisted=Trial%2==0;
+                Model::Run Battle(Mission,Role,1,Seed,Skill,Outfits[Stage],Assisted,true,false,Exposed);
                 auto& Player=Battle.a[0];
                 Player.stock[0]=Player.stock[1]=2;
                 Player.stock[2]=1;
@@ -138,6 +151,7 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
                 const auto& M=Player.m;
                 if(!Player.valid || M.small+M.large+Player.stock[0]+Player.stock[1]+Player.stock[2]!=5 ||
                     M.small>4 || M.large>1 || M.hits>M.shots || M.shots<=0 ||
+                    !FMath::IsFinite(M.bossDmg) || M.bossDmg<0. || M.bossDmg>double(Mission.life)+Mission.armor+1. ||
                     (!Won && M.deaths()!=Model::ResearchLimit) ||
                     (Won && (M.jobs!=Zone.ObjectivesPL.Num() || M.arena<=0.f ||
                         FMath::Abs(M.bossDmg-Mission.life-Mission.armor)>1.f)))
@@ -146,6 +160,9 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
                         Id,Role,Stage,Trial,int32(Exposed),int32(Won),M.jobs,M.bossDmg,Mission.life+Mission.armor,M.deaths(),M.shots));
                     return false;
                 }
+                Results[Stage][Role][Trial]={Seed,Skill,Assisted,Won,M.deaths(),M.bossDmg,M.arena};
+                NetDamage+=M.bossDmg;
+                Completed+=int32(Won);
                 ++Count;
                 Completions[Stage]+=int32(Won);
                 WithinThree+=int32(Won && M.deaths()<3);
@@ -155,11 +172,11 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
             }
             Lost[Stage]+=Deaths;
             BossLoss[Stage]+=BossDeaths;
-            Arena[Stage]+=BossSeconds;
             Cleared[Stage]+=WithinThree;
-            Output+=FString::Printf(TEXT("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.4f,%.2f,%.2f,%d\n"),
+            Output+=FString::Printf(TEXT("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.4f,%.2f,%.2f,%d,%d,%d,%.4f,%.4f\n"),
                 Id,Role,Stage,Trials,WithinThree,Deaths,BossDeaths,Small,Large,Shots,
-                Kit.pressure.Force,Elapsed,BossSeconds,int32(Exposed));
+                Kit.pressure.Force,Elapsed,BossSeconds,int32(Exposed),Completed,Trials-Completed,
+                NetDamage,double(Mission.life)+Mission.armor);
         }
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_PRESSURE map=%d n=%d deaths=%d/%d/%d/%d/%d within3=%d/%d/%d/%d/%d exposed=%d"),
             Id,Trials*Model::Roles,Lost[0],Lost[1],Lost[2],Lost[3],Lost[4],
@@ -172,12 +189,61 @@ bool FFrontierCampaignPressureTest::RunTest(const FString&)
         {
             UE_LOG(LogTemp,Display,TEXT("FRONTIER_COLOSSUS_B7 map=%d exposed=%d n=%d deaths0_6=%d/%d deaths0_9=%d/%d clears9=%d"),
                 Id,int32(Exposed),Trials*Model::Roles,BossLoss[5],BossLoss[3],BossLoss[6],BossLoss[7],Completions[7]);
-            TestTrue(TEXT("Both trained builds spend less time fighting the same giant"),
-                Arena[3]<Arena[5] && Arena[7]<Arena[6]);
-            TestTrue(TEXT("Veteran field kit completes every run inside the research limit"),
-                Completions[7]==Trials*Model::Roles);
-            TestTrue(TEXT("Training on the same kit reduces boss deaths"),
-                BossLoss[3]<BossLoss[5] && BossLoss[7]<BossLoss[6]);
+            // A wipe now restores the entire boss. Forty deaths censor a
+            // failed run, they no longer purchase a guaranteed victory. A
+            // weaker kit may spend less time at the boss just by dying on
+            // patrol. Compare times only where BOTH won. All attempts,
+            // including failures, count towards wins, deaths and net damage.
+            for(int32 Trained:{3,7})
+            {
+                const int32 Base=Trained==3?5:6;
+                int32 Gained=0,LostWins=0,Joint=0,Fewer=0,More=0;
+                double DeltaHP=0.,JointBase=0.,JointTrained=0.;
+                for(int32 Role=0;Role<Model::Roles;++Role)
+                {
+                    int32 Before=0,After=0;
+                    for(int32 Trial=0;Trial<Trials;++Trial)
+                    {
+                        const auto& A=Results[Base][Role][Trial];
+                        const auto& B=Results[Trained][Role][Trial];
+                        if(A.Seed!=B.Seed || A.Skill!=B.Skill || A.Assisted!=B.Assisted)
+                        {
+                            AddError(TEXT("Unpaired campaign pressure inputs"));
+                            return false;
+                        }
+                        Before+=int32(A.Won);
+                        After+=int32(B.Won);
+                        Gained+=int32(!A.Won && B.Won);
+                        LostWins+=int32(A.Won && !B.Won);
+                        Fewer+=int32(B.Deaths<A.Deaths);
+                        More+=int32(B.Deaths>A.Deaths);
+                        DeltaHP+=B.Damage-A.Damage;
+                        if(A.Won && B.Won)
+                        {
+                            ++Joint;
+                            JointBase+=A.Seconds;
+                            JointTrained+=B.Seconds;
+                        }
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("FRONTIER_TALENT_ROLE map=%d exposed=%d stage=%d role=%d n=%d wins=%d/%d failed=%d"),
+                        Id,int32(Exposed),Trained,Role,Trials,Before,After,Trials-After);
+                    if(!Exposed && Trained==7)
+                        TestTrue(TEXT("Each trained veteran role can win a majority of standard runs"),After>Trials/2);
+                }
+                UE_LOG(LogTemp,Display,TEXT("FRONTIER_TALENT_PAIRS map=%d exposed=%d stage=%d gained=%d lost=%d fewer=%d more=%d netDelta=%.2f joint=%d seconds=%.2f/%.2f"),
+                    Id,int32(Exposed),Trained,Gained,LostWins,Fewer,More,DeltaHP,Joint,JointBase,JointTrained);
+                TestTrue(TEXT("Training wins more matched trials and converts more in three lives"),
+                    Gained>LostWins && Cleared[Trained]>Cleared[Base]);
+                TestTrue(TEXT("Training reduces total deaths and helps more attempts than it hurts"),
+                    Lost[Trained]<Lost[Base] && Fewer>More);
+                TestTrue(TEXT("Training removes more non-duplicated boss HP and armour"),DeltaHP>0.);
+                if(!Exposed)
+                    TestTrue(TEXT("Training shortens paired successful standard encounters"),
+                        Joint>0 && JointTrained<JointBase);
+            }
+            if(!Exposed)
+                TestTrue(TEXT("At least 90 percent of trained veterans complete standard runs within the cap"),
+                    Completions[7]*10>=9*Trials*Model::Roles);
         }
         if(!Exposed)
             TestTrue(TEXT("Most pilots with rare gear can finish in three lives"),

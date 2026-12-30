@@ -249,8 +249,8 @@ void FFrontierPatrol::Retry(AFrontierPilot& P)
 {
     UnlockCoop(P);
     const int32 Sector=P.CoopSize()?FrontierCoopStages::ShipEntry(P.CoopStage()):FMath::Clamp(P.SectorIndex(),0,4);
-    // Keep defeats and damage, especially against the Regent. Resume at the
-    // current section's entry rather than invoking the Arsenal duel reset.
+    // The checkpoint and all defeated units survive a retry.
+    // Remaining enemies recover when the last living pilot goes down.
     const FVector Origin=Sector==0 ? P.Campaign.Spawn:FVector(800,FrontierCoopStages::ShipDepth(Sector),0);
     if (P.HasMissionView()) P.Pads.Clear();
     P.PilotGear->PilotMotion.Stop();
@@ -267,6 +267,7 @@ void FFrontierPatrol::Retry(AFrontierPilot& P)
     for (auto& G:Guards)
     {
         G.Memory=G.Tell=G.Burst=G.Red=G.Stun=0;
+        G.Disengage={};
         G.HitAt=-100.f;
         G.TargetSlot=0;
         G.Location=G.Goal=FrontierWatch::Post(G.Post);
@@ -294,6 +295,7 @@ void FFrontierPatrol::HitGuard(AFrontierPilot& P,FGuard* Victim,float Power)
     const float PreviousPool=Victim->HP.Life+Victim->HP.Armor;
     Victim->HP.Hit(Power);
     P.CreditDamage(PreviousPool,Victim->HP.Life+Victim->HP.Armor,Victim->ObjectId);
+    Victim->Disengage.Contact();
     Victim->Red=.12f;
     Victim->HitAt=Time;
     Victim->Memory=5;
@@ -485,7 +487,8 @@ void FFrontierPatrol::Update(AFrontierPilot& P,FGuard& G,int32 Index,float Dt)
     using namespace FrontierWatch;
     const auto& K=Kit(G.Post.Id);
     if (G.Tell<=0) G.TargetSlot=P.CoopSize()>1?P.CoopTargetSlot(G.Location):0;
-    const bool Hidden=G.TargetSlot ? !P.CoopAllyAlive(G.TargetSlot) : P.RoleIndex==0 && P.PilotGear->PowerLeft>0;
+    const bool Hidden=G.TargetSlot ? !P.CoopAllyAlive(G.TargetSlot) :
+        P.PilotGear->Life<=0 || (P.RoleIndex==0 && P.PilotGear->PowerLeft>0);
     const FVector Mount=G.Location+FVector(0,0,K.Height*.80);
     const FVector Player=G.TargetSlot && !Hidden?P.CoopAllyFeet(G.TargetSlot)+FVector(0,0,100):P.GetActorLocation();
     const double Distance=FVector::Dist2D(Player,G.Location);

@@ -114,7 +114,7 @@ void AFrontierPilot::ResultTap(float X,float Y,bool Back)
         const int32 Row=FrontierRewards::EquipAt(FrontierRewards::ELayout::Mission,Result.Gear.Num(),X,Y);
         if(Row!=INDEX_NONE)
         {
-            if(Result.Equip(*Career,RoleIndex,Row)) PlayCue(TEXT("Uplink"));
+            if(EquipReward(Result,RoleIndex,Row)) PlayCue(TEXT("Uplink"));
             return;
         }
     }
@@ -171,7 +171,7 @@ void AFrontierPilot::ReadResult(APlayerController* PC,float Seconds)
             const int32 Row=EquipAt(ELayout::Survival,Result.Gear.Num()-First,DX,DY);
             if(Row!=INDEX_NONE)
             {
-                if(Result.Equip(*Career,RoleIndex,First+Row)) PlayCue(TEXT("Uplink"));
+                if(EquipReward(Result,RoleIndex,First+Row)) PlayCue(TEXT("Uplink"));
                 return;
             }
             if (Turn(-1).Hit(DX,DY) && Result.Page>0) { --Result.Page; return; }

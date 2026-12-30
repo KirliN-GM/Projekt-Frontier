@@ -66,7 +66,9 @@ void AFrontierPilot::VerifyObjectState()
 
     TArray<uint8> Fresh,Changed,After;
     if (!M.CaptureObjects(Fresh) || Fresh.Num()<128) return Fail(TEXT("initial-catalog"));
-    const FString Root=FPaths::ProjectSavedDir()/TEXT("ObjectQA");
+    FString Root=FPaths::ProjectSavedDir()/TEXT("ObjectQA");
+    if (FParse::Param(FCommandLine::Get(),TEXT("FrontierAllMaps")))
+        Root/=FString::FromInt(M.MapId);
     const FString InitialPath=Root/TEXT("Initial.bin"),ChangedPath=Root/TEXT("Changed.bin");
     int32 Count=0;
     FMemory::Memcpy(&Count,Fresh.GetData()+12,4);

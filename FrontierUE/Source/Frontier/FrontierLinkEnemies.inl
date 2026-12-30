@@ -9,6 +9,35 @@ void FFrontierLink::EnemyTurn(AFrontierPilot& P,float Dt)
         const bool Boss=World.FinalBoss!=0;
         const auto& Map=P.Campaign.Maps[World.Map-1];
         const FVector Origin=R.At();
+        const double Alert=Boss?FrontierDisengage::BossCm:FrontierDisengage::AlertCm;
+        // Only the authority advances combat clocks. Reuse the same scaled
+        // pools as Wave() and send their real values through the normal rows.
+        const auto Maxima=FrontierLinked::Health(Map,World.Count,R.Role,Boss,J==0,ShortFixture());
+        bool Living=false,Engaged=false;
+        for(int32 I=0;I<World.Count;++I)
+        {
+            const auto& T=World.Rows[I];
+            if(Seats[I].Departed || !FrontierLinked::Live(T)) continue;
+            Living=true;
+            if(FVector::DistSquared2D(Origin,T.At())<=Alert*Alert && ClearPath(P,Origin,T.At()))
+            { Engaged=true; break; }
+        }
+        if(Brain.Disengage.Restore(R.HP,R.Armor,float(Maxima.X),float(Maxima.Y),Dt,Living,Engaged))
+        {
+            Brain=FBrain{};
+            Brain.Delay=.85f+.38f*J;
+            R.PowerLeft=R.PowerCooldown=0.f;
+            R.Ammo=R.Effects=0;
+            R.Lock(Origin);
+            if(Probe) UE_LOG(LogTemp,Display,TEXT("FRONTIER_LINK RECOVER map=%d stage=%d boss=%d row=%d hp=%.1f armor=%.1f"),
+                World.Map,World.Stage,int32(Boss),J,R.HP,R.Armor);
+        }
+        if(!Living)
+        {
+            R.PowerLeft=R.PowerCooldown=0.f;
+            R.Effects=0;
+            continue;
+        }
         // Keep the hull out of the landing party, even if a dash runs through
         // the locked attack point. Damage still uses the telegraphed lane.
         auto Advance=[&](FVector Goal)
@@ -92,7 +121,8 @@ void FFrontierLink::EnemyTurn(AFrontierPilot& P,float Dt)
         {
             const auto& T=World.Rows[I];
             const double D=FVector::Dist2D(T.At(),Origin);
-            if(!FrontierLinked::Live(T) || FrontierLinked::Hidden(T) || D>=RangeToPilot || !ClearPath(P,Origin,T.At())) continue;
+            if(!FrontierLinked::Live(T) || Seats[I].Departed || FrontierLinked::Hidden(T) || D>Alert ||
+                D>=RangeToPilot || !ClearPath(P,Origin,T.At())) continue;
             Index=I; RangeToPilot=D;
         }
         if(Index<0) continue;

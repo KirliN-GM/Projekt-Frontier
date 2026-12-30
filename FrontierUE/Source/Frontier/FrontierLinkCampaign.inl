@@ -64,6 +64,7 @@ bool FFrontierLink::Persist(AFrontierPilot& P,bool Load,int32 Decision)
     struct FSave
     {
         FPacket State;
+        FTeamLedger Contributions;
         FBrain Enemies[Targets];
         FRecord Pilots[3];
         FVector Centre;
@@ -82,7 +83,7 @@ bool FFrontierLink::Persist(AFrontierPilot& P,bool Load,int32 Decision)
     const auto Time=FDateTime::UtcNow().ToUnixTimestamp();
     if(!Load)
     {
-        V.State=World; V.Centre=SectorCentre; V.Pending=Decision;
+        V.State=World; V.Contributions=Ledger; V.Centre=SectorCentre; V.Pending=Decision;
         V.Full=uint8(FullTrial);
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
         V.Snapshots=Sent;
@@ -108,6 +109,7 @@ bool FFrontierLink::Persist(AFrontierPilot& P,bool Load,int32 Decision)
     if(!FrontierCheckpoint::Image(V,Name,true) || V.State.Magic!=World.Magic ||
        V.Full!=uint8(FullTrial) || (V.Pending!=-1 && V.Pending!=0 && V.Pending!=2) ||
        V.State.Map!=World.Map || V.State.Count!=World.Count || V.State.Joined!=World.Count ||
+       V.State.Cast!=CatalogCode || (V.State.Broken()&~BreakableMask)!=0 ||
        V.State.Route.Campaign!=1 || !V.State.Started || !V.State.Run.IsValid() ||
        V.State.Stage<0 || V.State.Stage>3 || V.State.Route.Phase<Landing || V.State.Route.Phase>Summary ||
        Time<V.Saved || Time-V.Saved>=30 || V.Centre.ContainsNaN() ||
@@ -174,6 +176,15 @@ bool FFrontierLink::Persist(AFrontierPilot& P,bool Load,int32 Decision)
             if(!EquipSeat(P.BaseClasses,I,V.State.Rows[I].Role,V.State,false)) return false;
         if(!MatchLoadouts(P.BaseClasses,V.State)) return false;
     }
+    if(V.State.MVP>V.State.Count || V.State.Leader>V.State.Count || V.State.Vacant) return false;
+    for(int32 I=0;I<V.State.Count;++I)
+    {
+        const auto& C=V.Contributions.Players[I];
+        if(!(C.Damage>=0 && C.Damage<1.e9 && C.Goals>=0 && C.Goals<=3.001 &&
+             C.Support>=0 && C.Support<1.e7)) return false;
+    }
+    for(double Value:V.Contributions.Remaining) if(!(Value>=0 && Value<1.e8)) return false;
+    Ledger=V.Contributions;
     World=V.State; SectorCentre=V.Centre; Start=Now-V.Age; PhaseTime=Now-V.PhaseAge;
     HitCount=V.Hits; Respawns=V.Revivals; HostExits=V.Departures;
     Frame=V.LastFrame+128; SavedRestored=true;
@@ -303,16 +314,29 @@ void FFrontierLink::StartHop(AFrontierPilot& P,int32 I,FVector Intent)
 void FFrontierLink::CampaignStep(AFrontierPilot& P,float Dt)
 {
     auto& Route=World.Route;
+    for(int32 I=0;I<World.Joined;++I)
+    {
+        auto& S=Seats[I];
+        if(S.Departed || (World.Vacant&(1u<<I))) continue;
+        if(!World.Started && Now-S.Last>.60)
+        {
+            S.ReadyToPlay=false;
+            Route.ReadyMask&=uint8(~(1u<<I));
+            if(Now-S.Last>=30. && Replaceable()) Vacate(I);
+        }
+        else if(World.Started && (Now-S.Last>=30. || ExtractionStalled(I)) && !DepartSeat(I)) return;
+    }
+    ChooseLeader();
     if(!World.Started)
     {
-        if(World.Joined!=World.Count || Route.ReadyMask!=(1u<<World.Count)-1u) return;
+        if(World.Vacant || World.Joined!=World.Count || Route.ReadyMask!=(1u<<World.Count)-1u) return;
         for(int32 I=0;I<World.Count;++I) if(!Seats[I].ReadyToPlay || Now-Seats[I].Last>.6) return;
         World.Started=1; Start=Now; SetPhase(Landing);
     }
     if(SavedRestored)
     {
         for(int32 I=0;I<World.Count;++I)
-            if(!Seats[I].Departed && !Seats[I].Address && Now-Seats[I].Last<=30.) return;
+            if(!Seats[I].Departed && !Seats[I].Address && Now-Seats[I].Last<30.) return;
     }
     const auto Begin=[&](bool Boss)
     {
@@ -327,8 +351,15 @@ void FFrontierLink::CampaignStep(AFrontierPilot& P,float Dt)
         Route.Progress=float(FMath::Min(1.,(Now-PhaseTime)/Duration));
         if(Route.Progress>=1)
         {
-            if(Pickup) { End(P,0); return; }
-            Begin(false);
+            if(Pickup)
+            {
+                // A just-disconnected player may still be inside the normal input
+                // jitter window. Require one fresh view of the completed extraction.
+                // Input alone cannot renew the final snapshot deadline.
+                if(!ExtractionFrame) { ExtractionFrame=Frame+1; ExtractionLimit=Now+30.; }
+                if(!AwaitingReturn()) { End(P,World.Leader?0:2); return; }
+            }
+            else Begin(false);
         }
     }
     else
@@ -390,16 +421,18 @@ void FFrontierLink::CampaignStep(AFrontierPilot& P,float Dt)
         }
         else if(Route.Phase==Uplink)
         {
-            bool Occupied=false;
+            uint8 Occupied=0;
             for(int32 I=0;I<World.Count;++I)
             {
                 const auto& R=World.Rows[I];
                 if(FrontierLinked::Live(R) && !Seats[I].Menu && Now-Seats[I].Last<.35 &&
-                   FVector::Dist(R.At(),Route.Goal())<=155. && ClearPath(P,R.At(),Route.Goal())) Occupied=true;
+                   FVector::Dist(R.At(),Route.Goal())<=155. && ClearPath(P,R.At(),Route.Goal())) Occupied|=uint8(1u<<I);
             }
             Route.Progress=Occupied?FMath::Min(1.f,Route.Progress+Dt/(ShortFixture()?.38f:1.75f)):0.f;
             if(Route.Progress>=1)
             {
+                const double Share=1./FMath::CountBits(uint32(Occupied));
+                for(int32 I=0;I<World.Count;++I) if(Occupied&(1u<<I)) Ledger.Players[I].Goals+=Share;
                 Route.TerminalMask|=uint8(1u<<(World.Stage-1));
                 if(!LocateSector(P,World.Stage)) { Fail(TEXT("No valid landing on destination deck")); return; }
                 SetPhase(Transit);
@@ -467,6 +500,12 @@ void FFrontierLink::CampaignInput(AFrontierPilot& P,FPacket& D)
     const auto& Route=View.Route;
     if(Route.Phase==Defence || Route.Phase==Finale)
     {
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+        // Let the enemy begin its real attack before interrupting the leader.
+        if(Probe && !Authority && Route.Phase==Finale && (FrontierMissions::Ordinal(View.Map)-1)%4==1 &&
+           FParse::Param(FCommandLine::Get(),TEXT("FrontierCycleLeader")) &&
+           View.Rows[Max].Fire==0 && View.Rows[Max].PowerLeft<=0) return;
+#endif
         CastInput(P,D);
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
         // Optional human-like comparison for C11. Decisions use the HUD's
@@ -586,7 +625,7 @@ void FFrontierLink::AuditMission(AFrontierPilot& P)
 {
     const auto& V=Authority?World:View;
     const auto& Route=V.Route;
-    if(Route.Phase!=Summary || V.Stage!=3 || !V.FinalBoss || !V.BossKills || Route.TerminalMask!=7 ||
+    if(!V.MVP || V.MVP>V.Count || !V.Leader || V.Leader>V.Count || Route.Phase!=Summary || V.Stage!=3 || !V.FinalBoss || !V.BossKills || Route.TerminalMask!=7 ||
        Route.ReadyMask!=(1u<<V.Count)-1u || (Authority && ShortFixture() && !Respawns) ||
        (World.Map>=12 && ShortFixture() && !Route.Split))
     { Fail(TEXT("Campaign incomplete")); return; }
@@ -601,6 +640,10 @@ void FFrontierLink::AuditMission(AFrontierPilot& P)
     PublicRoute.Resumed=0;
     Digest=FCrc::MemCrc32(&PublicRoute,sizeof(PublicRoute),Digest);
     Digest=FCrc::MemCrc32(&V.Winner,sizeof(V.Winner),Digest);
+    Digest=FCrc::MemCrc32(&V.Leader,sizeof(V.Leader),Digest);
+    Digest=FCrc::MemCrc32(&V.MVP,sizeof(V.MVP),Digest);
+    UE_LOG(LogTemp,Display,TEXT("FRONTIER_A3 PASS map=%d leader=%d mvp=%d"),
+        V.Map,int32(V.Leader),int32(V.MVP));
     if(!Authority)
     {
         const auto Revision=P.Career->CurrentRevision();

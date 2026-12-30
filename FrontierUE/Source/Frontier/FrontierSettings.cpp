@@ -324,7 +324,7 @@ void AFrontierPilot::EnterCrewName() { EditAccount(false); }
 void AFrontierPilot::EditAccount(bool bName)
 {
     if (TextOverlay.IsValid() || !GetWorld()->GetGameViewport() || !FSlateApplication::IsInitialized()) return;
-    if (bName && FrontierCallsign::Valid(Preferences->Nick)) return;
+    if (!Preferences) return;
     const bool EN=Preferences->bEnglish;
     auto L=[EN](const TCHAR* PL,const TCHAR* English){return FText::FromString(EN?English:PL);};
     const bool bInvite=Deck.Page==FrontierDeck::EPage::Coop;
@@ -332,7 +332,7 @@ void AFrontierPilot::EditAccount(bool bName)
         bName?L(TEXT("Nick pilota  /  3–20 znaków"),TEXT("Pilot nickname  /  3–20 characters")):
         L(TEXT("Opisz problem  /  10–1000 znaków"),TEXT("Describe the issue  /  10–1000 characters"));
     const auto Warning=bInvite?L(TEXT("Wielkość liter nie ma znaczenia."),TEXT("Names are case insensitive.")):
-        bName?L(TEXT("Tylko litery i cyfry w dowolnej kolejności. Nick zapiszesz raz."),TEXT("Letters and digits in any order. You can set your name once.")):
+        bName?L(TEXT("Litery i cyfry w dowolnej kolejności. Bez spacji."),TEXT("Letters and digits in any order. No spaces.")):
         L(TEXT("Nie podawaj haseł ani danych osobowych."),TEXT("Do not enter passwords or personal details."));
     const auto Invalid=bInvite?L(TEXT("Sprawdź nick i dostępność gracza."),TEXT("Check the name and player availability.")):
         bName?L(TEXT("Wpisz 3–20 liter lub cyfr, bez spacji i znaków specjalnych."),TEXT("Use 3–20 letters or digits without spaces or punctuation.")):
@@ -344,6 +344,9 @@ void AFrontierPilot::EditAccount(bool bName)
     if (bName || bInvite)
     {
         Input=SAssignNew(NameInput,SEditableTextBox).Font(BodyFont)
+            .Text(bName ? FText::FromString(Preferences->Nick) : FText::GetEmpty())
+            .SelectAllTextWhenFocused(bName)
+            .VirtualKeyboardTrigger(EVirtualKeyboardTrigger::OnAllFocusEvents)
             .VirtualKeyboardType(Keyboard_AlphaNumeric).VirtualKeyboardOptions(FVirtualKeyboardOptions())
             .HintText(FText::FromString(TEXT("7Nova42")));
     }
@@ -355,6 +358,7 @@ void AFrontierPilot::EditAccount(bool bName)
     {
         if (auto* Pawn=OwnerPilot.Get())
         {
+            if (!Pawn->TextOverlay || !Pawn->Preferences) return FReply::Handled();
             const FString Value=NameInput ? NameInput->GetText().ToString() : ReportInput->GetText().ToString().TrimStartAndEnd();
             if (bInvite)
             {
@@ -363,12 +367,10 @@ void AFrontierPilot::EditAccount(bool bName)
             }
             else if (bName)
             {
-                const FString Original=Pawn->Preferences->Nick;
-                if (!Pawn->Preferences->SetFirstNick(Value)) { Status->SetText(Invalid); return FReply::Handled(); }
-                Pawn->SaveChoices();
+                if (!FrontierCallsign::Valid(Value)) { Status->SetText(Invalid); return FReply::Handled(); }
+                Pawn->Deck.bSaveError=!Pawn->Preferences->SaveNickname(Value);
                 if (Pawn->Deck.bSaveError)
                 {
-                    Pawn->Preferences->Nick=Original;
                     Status->SetText(FText::FromString(EN?TEXT("Save failed. Try again."):TEXT("Zapis się nie udał. Spróbuj ponownie.")));
                     return FReply::Handled();
                 }

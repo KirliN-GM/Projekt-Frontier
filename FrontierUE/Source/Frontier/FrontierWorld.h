@@ -17,6 +17,7 @@ struct FFrontierWorld
     void StageLanding(AFrontierPilot& Pilot);
     void PrepareObjects(AFrontierPilot& Pilot);
     bool CaptureObjects(FFrontierObjects& Out) const;
+    bool LinkCatalog(const AFrontierPilot& P,int32 Map,uint32& Code,uint64& Allowed) const;
     bool RestoreObjects(AFrontierPilot& Pilot,const FFrontierObjects& In,bool Apply);
 #if WITH_DEV_AUTOMATION_TESTS
     void VerifyRescue(AFrontierPilot& Pilot);

@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierDisengage.h"
 
 #include "CoreMinimal.h"
 #include "FrontierCreature.h"
@@ -43,6 +44,7 @@ private:
         FrontierRangeRules::FPost Post{};
         FrontierRangeRules::FShield HP;
         float MaxHP=1, MaxArmor=0, HitAt=-100.f;
+        FrontierDisengage::FClock Disengage;
         FString ObjectId;
         FVector Location=FVector::ZeroVector, Goal=FVector::ZeroVector, Aim=FVector::ZeroVector;
         FVector LastContact=FVector::ZeroVector;

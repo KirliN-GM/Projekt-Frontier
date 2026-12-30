@@ -165,6 +165,9 @@ void AFrontierPilot::BeginPlay()
 #endif
     bStickProbe = FParse::Param(FCommandLine::Get(),TEXT("FrontierStickTest"));
     FreshSettings |= bMenuProbe || bStickProbe || FParse::Param(FCommandLine::Get(),TEXT("FrontierLobbyTest"));
+#if WITH_EDITOR && PLATFORM_WINDOWS
+    if (UFrontierMenuSave::IsNicknameProbe()) FreshSettings=false;
+#endif
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
     if (!ArenaTravel && Shared->MapId>1 && FrontierMissions::Playable(Shared->MapId) && !FFrontierColony::Build(*GetWorld(),Shared->MapId,Campaign,LoadError,Preferences->bEnglish,HasMissionView()))
@@ -174,7 +177,7 @@ void AFrontierPilot::BeginPlay()
         return;
     }
     // Future network worlds must never open the local campaign as their account store.
-    Career = (HasMissionView() || FFrontierLink::TestClient(*this)) && GetNetMode()==NM_Standalone && !(bCheckRun && Shared->Survival.Active) ?
+    Career = (HasMissionView() || FFrontierLink::TestClient(*this)) && GetNetMode()==NM_Standalone && !(bCheckRun && (Shared->Survival.Active || FParse::Param(FCommandLine::Get(),TEXT("FrontierDisengageTest")))) ?
         UFrontierCareer::Read() : UFrontierCareer::NewSimulatedProfile();
     if (HasMissionView() && GetNetMode()==NM_Standalone && Career && !Career->IsTransientCareer() && GetGameInstance())
         if (auto* ActiveBots=GetGameInstance()->GetSubsystem<UFrontierBotRuns>()) ActiveBots->Resume(*Career);
@@ -497,6 +500,7 @@ bool AFrontierPilot::CanRecordCareer() const
 
 void AFrontierPilot::Retry()
 {
+    if (PilotGear->Life<=0) RecoverEnemies(0.f);
     Shared->WorldFx.ResetFeedback(*this);
     AimPitch=0;
     if (Shared->bShip) { Shared->Patrol.Retry(*this); return; }
@@ -506,16 +510,12 @@ void AFrontierPilot::Retry()
     if (!Rejoin && !Shared->Survival.Active)
     {
         const auto& Arena = Campaign.Maps[Shared->MapId-1];
-        // A retry resumes this encounter. Fresh deployments and practice still reset.
-        const bool ResumeBoss=Shared->bCheckpoint && PilotGear->Life<=0 && Shared->Duel.MaxHP>0;
-        const float RemainingLife=Shared->Duel.HP, RemainingPlate=Shared->Duel.Armor;
+        // A living boss resets on a solo wipe. A kill before extraction
+        // is permanent, even if a lingering hazard kills the last pilot.
+        const bool Defeated=Shared->bCheckpoint && PilotGear->Life<=0 && Shared->Duel.MaxHP>0 && Shared->Duel.HP<=0;
         const float Durability=FrontierCoopStages::Scale(CoopSize());
         Shared->Duel.Reset(Arena.HP*Durability,Arena.Armor*Durability);
-        if (ResumeBoss)
-        {
-            Shared->Duel.HP=FMath::Clamp(RemainingLife,0.f,Shared->Duel.MaxHP);
-            Shared->Duel.Armor=FMath::Clamp(RemainingPlate,0.f,Shared->Duel.MaxArmor);
-        }
+        if (Defeated) Shared->Duel.HP=Shared->Duel.Armor=0.f;
         Shared->Duel.X = Campaign.Boss.Y * .01f;
         Shared->Duel.Z = Campaign.Boss.X * .01f;
         if (HasMissionView() && Shared->MapId==16) Commander.Update(BossPosition(),FVector(-100,0,0),Shared->Duel);

@@ -1,4 +1,4 @@
-# Cooked Win64 Development test runner. Each case uses a private -UserDir.
+# Runs in UE Editor by default, using an isolated -UserDir. -Package selects an existing development fixture.
 # .\Tools\CheckCoop.ps1 -UI -MobilePreview
 # .\Tools\CheckCoop.ps1 -UI -Travel
 # .\Tools\CheckCoop.ps1 -Life
@@ -27,6 +27,7 @@ param(
     [ValidateNotNullOrEmpty()][ValidateRange(1,21)][ValidateScript({$_ -ne 16})][int[]]$Maps=(1..15)+(17..21),
     [ValidateNotNullOrEmpty()][ValidateRange(1,3)][int[]]$Size=@(3),
     [ValidateRange(0,5)][int]$ForcePilot=1,
+    [ValidateRange(-1,8)][int]$CampaignKit=-1,
     [switch]$MobilePreview
 )
 $ErrorActionPreference='Stop'
@@ -39,14 +40,22 @@ if ($Travel -and !$UI) {throw '-Travel requires -UI.'}
 if ($Outcome -ne 'Arrival' -and !$Travel) {throw '-Outcome requires -UI -Travel.'}
 if ($Limited -and !$Route) {throw '-Limited requires -Route.'}
 $root=Split-Path -Parent $PSScriptRoot
-if (!$Package) {$Package=Join-Path $root 'Builds\Windows'}
+$editorMode=!$Package
+if ($editorMode) {
+    $project=Join-Path $root 'Frontier.uproject'
+    $engine=if($env:FRONTIER_ENGINE){$env:FRONTIER_ENGINE}else{Join-Path $env:USERPROFILE 'Epic Games\UE_5.9\Engine'}
+    $exe=Join-Path $engine 'Binaries\Win64\UnrealEditor-Cmd.exe'
+    if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {throw "Set FRONTIER_ENGINE to the UE Engine directory. Missing $exe"}
+}
 if (!$Output) {$Output=Join-Path $root 'Saved\WindowsQA\Coop'}
-$Package=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Package)
+if (!$editorMode) { $Package=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Package) }
 $Output=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+if (!$editorMode) {
 $exe=Join-Path $Package 'Frontier\Binaries\Win64\Frontier.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {throw "Missing $exe"}
 $packs=Get-ChildItem -LiteralPath (Join-Path $Package 'Frontier\Content\Paks') -Filter '*.pak' -File
 if (!$packs) {throw "Missing cooked content in $Package"}
+}
 
 $ini='-ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True'
 if ($MobilePreview) {
@@ -55,7 +64,7 @@ if ($MobilePreview) {
 $common=@('-unattended','-nosplash','-NoSound','-benchmark','-fps=30','-windowed','-RenderOffscreen',
     '-NoP4','-NoCrashDialog','-NoLoadingScreen','-NoCrashReportClient','-NoOnlineSubsystem','-NoEOS','-NoNetwork',
     '-NoAnalytics','-NoEpicPortal','-NoSendAnalytics','-NoScreenMessages','-NoLogTimes','-forcelogflush',
-    '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol',
+    '-DisablePlugins=RuntimeTelemetry,StudioTelemetry,EditorTelemetry,HttpInsights,OnlineSubsystemEOS,EOSShared,EOSVoiceChat,ModelContextProtocol,AIAssistant,LauncherChunkInstaller,Sentry',
     $ini,'-dx11','-NoVSync')
 if ($MobilePreview) {$common+='-FrontierMobileQA'}
 if ($Headless) {
@@ -73,8 +82,14 @@ function Invoke-FrontierCoopCase {
     [void][IO.Directory]::CreateDirectory($Profile)
     $flags=$Options+$common+@(('-UserDir="'+$Profile+'"'),('-abslog="'+$log+'"'))
     $begin=[DateTime]::UtcNow
+    if ($editorMode) {
+        $flags=@(('"'+$project+'"'),$flags[0],'-game','-NoTurnkey','-NoAutoSDK','-NoRemoteShaderCompile','-NoXGE',
+            '-NoUBA','-NoMessaging','-NoDependsGathering','-Multiprocess','-corelimit=4','-DDC=(EnginePak=InstalledEnginePak,Local)','-NoSharedDDC','-NoZen',
+            '-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')+$flags[1..($flags.Count-1)]
+        if (!$Headless -and $MobilePreview) {$flags+=@('-FeatureLevelES31','-MobilePreview','-PreviewFeatureLevel=ES3_1')}
+    }
     $run=Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -ArgumentList $flags -WindowStyle Hidden -PassThru
-    if (!$run.WaitForExit(240000)) {
+    if (!$run.WaitForExit(600000)) {
         $run.Kill()
         $run.WaitForExit()
         throw "Timeout $Name. Check $log"
@@ -156,6 +171,7 @@ function Invoke-FrontierCoopCase {
     else {
         if (!$MinFrames) {Write-Output "PASS $Name $($pass[0].Value)";return}
         $screens=Join-Path $out 'Saved\Screenshots\Windows'
+        if($editorMode){$screens+='Editor'}
         $shots=@(Get-ChildItem -LiteralPath $screens -Filter '*.png' -File |
             Where-Object {$_.LastWriteTimeUtc -ge $begin -and $_.Length -gt 4096})
         if ($shots.Count -lt $MinFrames) {throw "Only $($shots.Count) valid new images for $Name, expected at least $MinFrames. Check $log"}
@@ -262,6 +278,7 @@ else {
                 '-FrontierRoute','-FrontierFlightTest','-FrontierCombat',"-FrontierCoopTest=$count",
                 '-seconds=1800','-ResX=640','-ResY=360','-ExecCmds="showflag.Rendering 0"')
             if ($Headless) {$options=@($options | Where-Object {$_ -notlike '-ExecCmds=*'})}
+            if ($CampaignKit -ge 0) {$options+=@('-FrontierKitTrial=1',"-FrontierCampaignKit=$CampaignKit")}
             if ($Limited) {
                 Invoke-FrontierCoopCase "Limit-$count-$map-$ForcePilot" $options "FRONTIER_(?:LIMIT (?:defeat|observer)|ROUTE PASS) map=$map\b[^\r\n]*" 0 $map $count
             }

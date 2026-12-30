@@ -21,6 +21,8 @@ void FFrontierLink::BeginArena(AFrontierPilot& P,const FrontierArena::FBoard& B)
     if(Arena) Arena->Scene.Clear();
     Arena=MakeShared<FrontierArena::FMatch>();
     Arena->Layout.Build(B.Id);
+    World.Cast=CatalogCode=FrontierCatalog::Arena(Arena->Layout);
+    if(Probe || Audit) UE_LOG(LogTemp,Display,TEXT("FRONTIER_CATALOG arena=%d code=%08X"),int32(B.Id),CatalogCode);
     if(!Headless && P.HasMissionView()) Arena->Scene.Create(P,Arena->Layout);
     if(!Headless && P.NetworkDesk)
     {

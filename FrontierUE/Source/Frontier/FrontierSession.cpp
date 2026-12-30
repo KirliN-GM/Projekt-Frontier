@@ -77,19 +77,22 @@ void AFrontierPilot::SetupCoop()
     bool Launch=GetWorld()->URL.HasOption(TEXT("Crew")) && GetWorld()->URL.HasOption(TEXT("Launch"));
 #if WITH_DEV_AUTOMATION_TESTS
     int32 Size=0;
+    // A series travels within one editor process. Each destructive fixture
+    // must release its previous synthetic room before the next Create.
+    if(bCheckRun && FParse::Param(FCommandLine::Get(),TEXT("FrontierAllMaps"))) Service.Retire();
     if(bCheckRun && FParse::Value(FCommandLine::Get(),TEXT("FrontierCoopTest="),Size) &&
         Size>=1 && Size<=3 && Rules.Create(1,Shared->MapId,RoleIndex))
     {
         Service.LaunchRoom=Rules.RoomOf(1);
         for(int32 I=2;I<=Size;++I) Rules.Join(I,Service.LaunchRoom,Service.Choice[I]);
         Launch=Rules.Start(1);
-        Service.Run=FGuid::NewGuid().ToString();
+        if(Launch) Service.Run=Rules.Room(Service.LaunchRoom).Run.ToString();
         Shared->Crew.Drill=FParse::Param(FCommandLine::Get(),TEXT("FrontierCoopDrill"));
     }
 #endif
     const auto Active=Rules.Room(Service.LaunchRoom);
     if(!Launch || !Active.bStarted || Active.bFinished || Active.Map!=Shared->MapId ||
-       Rules.RoomOf(1)!=Service.LaunchRoom || Service.Run.IsEmpty())
+       Rules.RoomOf(1)!=Service.LaunchRoom || !Active.Run.IsValid() || Service.Run!=Active.Run.ToString())
     {
         Service.Retire();
         return;
@@ -141,13 +144,14 @@ bool AFrontierPilot::StartCrewMap(int32 Map,bool Rematch)
     if(!Room || Rules.Room(Room).Host!=1 || Rules.Ban(1)) return false;
     if(Rematch)
     {
+        FGuid Prior;
         if(!Shared->bFinal || !CoopSize() || Shared->Crew.Room!=Room || Service.LaunchRoom!=Room ||
-           !Rules.Regroup(1)) return false;
+           !FGuid::Parse(Service.Run,Prior) || !Rules.Relaunch(1,Map,Prior)) return false;
     }
-    else if(Service.LaunchRoom || CoopSize() || !Deck.bOpen || Lobby.Mode!=ECrewUI::Lobby) return false;
-    if(!Rules.SetMap(1,Map) || !Rules.Start(1)) return false;
+    else if(Service.LaunchRoom || CoopSize() || !Deck.bOpen || Lobby.Mode!=ECrewUI::Lobby ||
+            !Rules.SetMap(1,Map) || !Rules.Start(1)) return false;
     Service.LaunchRoom=Room;
-    Service.Run=FGuid::NewGuid().ToString();
+    Service.Run=Rules.Room(Room).Run.ToString();
     Deck.bTravel=true;
     Lobby.Close();
     UGameplayStatics::OpenLevel(this,Map==1?FName(TEXT("/Game/Maps/MapOne")):FName(TEXT("/Game/Maps/RedArsenal")),

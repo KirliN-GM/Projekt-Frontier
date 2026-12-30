@@ -21,6 +21,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "FrontierMenuSave.h"
 #include "Misc/ScopeExit.h"
 #endif
 
@@ -570,6 +571,7 @@ UFrontierCareer* UFrontierCareer::ReadSlot(const FString& Base,TArray<uint8>* Re
 UFrontierCareer* UFrontierCareer::Read()
 {
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR && PLATFORM_WINDOWS
+    if (UFrontierMenuSave::IsNicknameProbe()) return ReadSlot(TEXT("FrontierNickCareerQA"));
     // A single isolated, on-disk account for the cross-map Slate receipt test.
     // The usual menu probe is intentionally volatile on every map change.
     FString Sandbox;

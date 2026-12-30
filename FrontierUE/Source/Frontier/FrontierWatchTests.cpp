@@ -86,7 +86,7 @@ bool FFrontierBotRunTest::RunTest(const FString&)
         Win.Budget=5;
         Win.KillXP=200;
         Win.Transit=1.f;
-        Win.Enemies.Add({1,1,18.f,.1f});
+        Win.Enemies.Add({1,1,18.f,.1f,31.f});
         auto& Bot=Win.Bots.AddDefaulted_GetRef();
         Bot.HP=Bot.MaxHP=100;
         Bot.Lives=2;
@@ -100,7 +100,7 @@ bool FFrontierBotRunTest::RunTest(const FString&)
         Loss.Bots[0].HP=1.f;
         Loss.Bots[0].Lives=1;
         Loss.Bots[0].Delay=1.5f;
-        Loss.Enemies[0].HP=1200.f;
+        Loss.Enemies[0].SpawnHP=Loss.Enemies[0].HP=1200.f;
         for(int32 Step=0;Step<5;++Step) Win.Advance();
         TestTrue(TEXT("Exit never settles immediately"),Win.State==EState::Running && !Win.Reward.bEligible);
         TArray<uint8> Bytes;
@@ -110,6 +110,13 @@ bool FFrontierBotRunTest::RunTest(const FString&)
         FRun Resume;
         if(!TestTrue(TEXT("Resume same ticket"),Resume.Serialize(Reader) && Resume.Ticket.Run==Win.Ticket.Run)) return false;
         TestEqual(TEXT("Resume training per combatant"),Resume.Bots[0].TalentMask,195);
+        TestTrue(TEXT("Retains pre-detachment cap"),Resume.Enemies.Num()==1 && Resume.Enemies[0].SpawnHP==31.f);
+        FRun Wipe=Resume;
+        Wipe.Bots[0].HP=0;
+        Wipe.Bots[0].Respawn=1.f;
+        Wipe.Advance();
+        TestTrue(TEXT("Wipe restores cap before bot respawn"),Wipe.Enemies.Num()==1 &&
+            Wipe.Enemies[0].HP==31.f && Wipe.Bots[0].HP==0.f && !Wipe.Reward.bEligible);
         TArray<uint8> LegacyBytes;
         FMemoryWriter LegacyWriter(LegacyBytes);
         if(!TestTrue(TEXT("Legacy record"),Win.Serialize(LegacyWriter,1))) return false;

@@ -18,7 +18,7 @@ struct FFrontierBotRun
     struct FEnemy
     {
         int32 Id=0,Sector=0;
-        float HP=0,Delay=0;
+        float HP=0,Delay=0,SpawnHP=0;
     };
     FrontierDeferred::FTicket Ticket;
     FrontierPersonalLoot::FExtraction Reward;
@@ -32,7 +32,7 @@ struct FFrontierBotRun
 
     bool Valid() const;
     void Advance();
-    static constexpr uint32 SnapshotVersion=2;
+    static constexpr uint32 SnapshotVersion=3;
     bool Serialize(FArchive& Ar,uint32 Version=SnapshotVersion);
 };
 
