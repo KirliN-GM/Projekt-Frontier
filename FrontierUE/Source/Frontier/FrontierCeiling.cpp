@@ -1,4 +1,7 @@
 #include "FrontierGame.h"
+#if WITH_EDITOR
+#include "AssetCompilingManager.h"
+#endif
 #include "FrontierHabitatView.h"
 #include "FrontierOrbits.inl"
 #include "FrontierBridge.inl"
@@ -59,7 +62,7 @@ struct FFrontierCanopy
         using namespace FrontierCanopy;
         Indoor=Site.bIndoor && !Orbital;
         const int32 Map=Site.Id;
-        const bool Fine=!FrontierMobile::Enabled();
+        const bool Fine=FrontierMobile::ArtDetail();
         auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
         auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
         UMaterialInstanceDynamic* Lamps=nullptr;
@@ -161,7 +164,15 @@ void AFrontierPilot::UpdateCeiling(bool Enabled)
     const auto& Site=Campaign.Maps[Map-1];
     const bool Orbital=Shared->Shuttle && (Map==1 || Map==8);
     if(HiddenBackdrop.IsValid() && !Deck.bOpen && !Range.Active())SetMenuBackdropHidden(false);
-    if(!Canopy && !Enabled && !Orbital && Map!=1)return;
+    // A standalone editor game can start with an empty shader cache. Stage
+    // the hidden sky alongside the terrain so switching from Top to Shoulder
+    // does not expose a black dome while its material is being built.
+#if WITH_EDITOR
+    const bool StageScene=!Canopy && !GIsEditor && GetNetMode()==NM_Standalone && FrontierMissions::Playable(Map);
+#else
+    constexpr bool StageScene=false;
+#endif
+    if(!Canopy && !Enabled && !Orbital && Map!=1 && !StageScene)return;
     if(!Canopy)Canopy=MakeShared<FFrontierCanopy>();
     auto& C=*Canopy;
     if(C.MotionFrame!=GFrameCounter)
@@ -180,6 +191,15 @@ void AFrontierPilot::UpdateCeiling(bool Enabled)
     const FVector Eye=View->GetComponentLocation();
     C.Present(Enabled || Orbital,Map,Eye,Orbital);
     if(Map==1)C.Forward.Present(*this,C.Motion,Eye,!Orbital);
+#if WITH_EDITOR
+    if(StageScene)
+    {
+        auto& Compiler=FAssetCompilingManager::Get();
+        const int32 Pending=Compiler.GetNumRemainingAssets();
+        Compiler.FinishAllCompilation();
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_SCENE_READY map=%d pending=%d remaining=%d"),Map,Pending,Compiler.GetNumRemainingAssets());
+    }
+#endif
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

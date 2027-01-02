@@ -123,6 +123,75 @@ namespace
         // Leave the aim reticle and action cluster clear in this case.
         return {16,Weapon?226.f:152.f,36};
     }
+
+    struct FFrontierCommsCard
+    {
+        float X,Y,Width,Height;
+        bool Inline=false;
+    };
+
+    FFrontierCommsCard PlaceFrontierComms(float W,float H,float Scale,const UFrontierMenuSave* Preferences,
+        bool Weapon,bool CrewOverlay,bool TwoLines,const FVector2D& Sight)
+    {
+        const float Mid=W*.5f/Scale,Height=TwoLines?56.f:44.f;
+        // The expanded squad ends at CY+201. Controls and the key strip are hidden.
+        if(CrewOverlay) return {Mid-232,H*.5f/Scale+217,464,Height};
+
+        const FrontierTouch::FLayout Layout(W,H,Preferences);
+        using FFootprint=FrontierTouch::FLayout::FFootprint;
+        const auto Free=[&](const FFrontierCommsCard& Card)
+        {
+            const FVector2D Half(Card.Width*.5,Card.Height*.5);
+            const FFootprint Region{(FVector2D(Card.X,Card.Y)+Half)*Scale,Half*Scale,0};
+            const double Gap=6*Scale;
+            if(Region.Overlaps({Sight,FVector2D::ZeroVector,18*Scale},Gap)) return false;
+            for(int32 I=0;I<2;++I)
+            {
+                if(Region.Overlaps({Layout.Hat[I],FVector2D::ZeroVector,Layout.StickReach[I]},Gap)) return false;
+                const auto Label=Layout.Hat[I]+FVector2D(0,Layout.StickRadius[I]+20*Layout.Scale);
+                if(Region.Overlaps({Label,FVector2D(66,24)*Layout.Scale,0},Gap)) return false;
+            }
+            for(int32 I=0;I<FrontierTouch::ButtonCount;++I)
+            {
+                if(!Weapon && FrontierTouch::Buttons[I]==FrontierTouch::EControl::Weapon) continue;
+                if(Region.Overlaps(Layout.Bounds(I,Layout.Position(I)),Gap)) return false;
+            }
+            return true;
+        };
+        // Use the top of the hit area, not the smaller kit artwork. This keeps
+        // the card below the world notice at 70% height and above the keyboard.
+        const float Bottom=(Layout.AidCenter.Y-48*Layout.Scale)/Scale-8.f;
+        for(float Width:{464.f,420.f,388.f,348.f})
+            for(float Offset:{0.f,-44.f,44.f,-88.f,88.f,-136.f,136.f})
+            {
+                const FFrontierCommsCard Card{Mid+Offset-Width*.5f,Bottom-Height,Width,Height};
+                if(Free(Card)) return Card;
+            }
+        // A custom pad can fill the whole lower lane. Use the clear strip
+        // between the target gauge (ends at 70) and squad notice (starts at 126).
+        for(float Width:{536.f,464.f,400.f,352.f})
+            for(float Offset:{0.f,-48.f,48.f,-112.f,112.f})
+            {
+                if(Width*.5f+FMath::Abs(Offset)>290.f) continue;
+                const FFrontierCommsCard Card{Mid+Offset-Width*.5f,77,Width,42,true};
+                if(Free(Card)) return Card;
+            }
+        // Even a relocated trigger leaves this part of the header clear.
+        // If a projected shot crosses it, keep the wider side of the sight.
+        const float Left=Mid-288,Right=Mid+64,AimX=float(Sight.X/Scale);
+        const bool UseLeft=AimX>(Left+Right)*.5f;
+        const float Room=FMath::Min(Right-Left,(UseLeft?AimX-Left:Right-AimX)-24.f);
+        for(float Width:{320.f,280.f,244.f,192.f})
+        {
+            if(Width<=Room) break;
+            for(float Offset:{0.f,-44.f,44.f,-88.f,88.f,-136.f,136.f})
+            {
+                const FFrontierCommsCard Card{Mid+Offset-Width*.5f,Bottom-Height,Width,Height};
+                if(Free(Card)) return Card;
+            }
+        }
+        return {UseLeft?Left:Right-Room,77,Room,42,true};
+    }
 }
 
 void AFrontierHUD::GroundLine(const FVector& A, const FVector& B, FLinearColor Color, float Thickness)
@@ -651,6 +720,7 @@ void AFrontierHUD::DrawHUD()
     const FVector2D Dir = FVector2D(Relative.Y,-Relative.X).GetSafeNormal();
     const bool CloseView=P->Preferences->ViewMode!=0;
     const FVector2D Tip(W*.5 + 100*Scale*Dir.X,(CloseView?240*Scale:H*.5) + 100*Scale*Dir.Y);
+    FVector2D SightPixel(-W,-H);
     if (P->PilotGear->Life>0 && !P->PilotGear->PilotMotion.Dodging() && !P->IsRushing() && !P->Shared->bCleared)
     {
         const auto& Point=P->SightPoint();
@@ -671,11 +741,13 @@ void AFrontierHUD::DrawHUD()
         const bool Blocked=FVector::DistSquared(Point,P->Feet())<FMath::Square(165.) && P->AimBody==INDEX_NONE;
         if (Blocked && OnScreen(9.f*Scale))
         {
+            SightPixel=FVector2D(Aim.X,Aim.Y);
             for (float Sign:{-1.f,1.f})
                 DrawLine(Aim.X-7*Scale,Aim.Y-Sign*7*Scale,Aim.X+7*Scale,Aim.Y+Sign*7*Scale,HudDangerTint,3*Scale);
         }
         else if (OnScreen(14.f*Scale))
         {
+            SightPixel=FVector2D(Aim.X,Aim.Y);
             for (const FVector2D Axis : {FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1)})
             {
                 const FVector2D Start=FVector2D(Aim.X,Aim.Y)+Axis*5*Scale;
@@ -898,6 +970,30 @@ void AFrontierHUD::DrawHUD()
         return;
     }
     P->Shared->WorldFx.Draw(*P,*this);
+    const auto Comms=[&](const FString& Speaker,const FString& Channel,const FString& Message,FLinearColor Accent)
+    {
+        FString First,Second;
+        FrontierStory::Split(Message,First,Second);
+        const bool TwoLines=!Second.IsEmpty();
+        const auto Card=PlaceFrontierComms(W,H,Scale,P->Preferences.Get(),P->PilotGear->SecondaryIndex!=INDEX_NONE,
+            CrewOverlay,TwoLines,SightPixel);
+        const float X=Card.X,Y=Card.Y,Width=Card.Width;
+        Block(X,Y,Width,Card.Height,FLinearColor(.003f,.012f,.026f,CloseView?.78f:.91f));
+        Block(X,Y,3,Card.Height,Accent);
+        if(Card.Inline && Width>=352)
+        {
+            Text(Speaker.ToUpper(),X+12,Y+(Channel.IsEmpty()?21:12),92,10,Accent);
+            Text(Channel,X+12,Y+30,92,10,Ice);
+            Text(First,X+114,Y+(TwoLines?12:21),Width-124,12,HudPaperTint);
+            if(TwoLines) Text(Second,X+114,Y+30,Width-124,12,HudPaperTint);
+            return;
+        }
+        const float ChannelWidth=Channel.IsEmpty()?0.f:FMath::Min(120.f,Width*.4f);
+        Text(Speaker.ToUpper(),X+12,Y+(Card.Inline?7:10),Width-ChannelWidth-30,Card.Inline?9:11,Accent);
+        Text(Channel,X+Width-12-ChannelWidth,Y+(Card.Inline?7:10),ChannelWidth,Card.Inline?9:10,Ice,1);
+        Text(First,X+12,Y+(Card.Inline?21:TwoLines?27:30),Width-24,Card.Inline?9:TwoLines?12:14,HudPaperTint);
+        if(TwoLines) Text(Second,X+12,Y+(Card.Inline?35:46),Width-24,Card.Inline?9:12,HudPaperTint);
+    };
     if (P->RadioTime>0 && P->RadioEvent && !P->Shared->bCleared && !P->Shared->Crew.Lost)
     {
         const auto& Radio=FrontierStory::Chapters[Arena.Id-1];
@@ -921,30 +1017,15 @@ void AFrontierHUD::DrawHUD()
             Speaker=TEXT("Kestrel 07");
             Message=(EN?Arena.BossEN:Arena.Boss)+(EN?TEXT(" on my scope. Keep the pad clear."):TEXT(" na radarze. Zostawcie wolne lądowisko."));
         }
-        FString TopLine,BottomLine;
-        FrontierStory::Split(Message,TopLine,BottomLine);
-        // Offset towards movement so the right-hand jump/fire buttons stay clear.
-        // Keep both subtitle lines below the live status panel at 16:9.
-        const float X=Total*.5f-(P->Shared->Crew.Status?266:312),Y=P->Shared->Crew.Status?H/Scale*.5f+217:H/Scale-159;
         const auto Accent=StoryReply || P->RadioEvent==FrontierStory::Request || P->RadioEvent==FrontierStory::Receipt?Gold:HudSignalTint;
-        Block(X,Y,532,73,FLinearColor(.003f,.012f,.026f,CloseView?.70f:.91f));
-        Block(X,Y,3,73,Accent);
-        Text(Speaker.ToUpper(),X+16,Y+14,325,11,Accent);
-        Text(FString::Printf(TEXT("%s   /   %02d"),StoryReply?(EN?TEXT("SQUAD"):TEXT("DRUŻYNA")):TEXT("COM"),Arena.Id),X+360,Y+14,156,10,Ice,1);
-        Text(TopLine,X+16,Y+(BottomLine.IsEmpty()?46:36),500,13,HudPaperTint);
-        if (!BottomLine.IsEmpty()) Text(BottomLine,X+16,Y+56,500,13,HudPaperTint);
+        Comms(Speaker,FString::Printf(TEXT("%s   /   %02d"),StoryReply?(EN?TEXT("SQUAD"):TEXT("DRUŻYNA")):TEXT("COM"),Arena.Id),Message,Accent);
     }
     if (!P->Shared->bCleared && !P->Shared->Crew.Lost && P->RadioTime<=0 && !P->PilotSubtitle.IsEmpty())
     {
-        const float X=Total*.5f-(P->Shared->Crew.Status?250:290),Y=P->Shared->Crew.Status?H/Scale*.5f+217:H/Scale-149;
-        Block(X,Y,500,63,FLinearColor(.003f,.012f,.026f,.91f));
         const bool Reply=Data.Classes.IsValidIndex(P->ReplySpeaker);
         const auto& Speaker=Reply?Data.Classes[P->ReplySpeaker]:Kit;
-        const auto Accent=Reply?Gold:HudSignalTint;
-        Block(X,Y,3,63,Accent);
-        Text((EN?Speaker.NameEN:Speaker.Name).ToUpper(),X+16,Y+15,310,11,Accent);
-        if(Reply) Text(EN?TEXT("SQUAD"):TEXT("DRUŻYNA"),X+326,Y+15,158,10,Ice,1);
-        Text(P->PilotSubtitle,X+16,Y+41,470,15,HudPaperTint);
+        Comms(EN?Speaker.NameEN:Speaker.Name,Reply?(EN?TEXT("SQUAD"):TEXT("DRUŻYNA")):TEXT(""),
+            P->PilotSubtitle,Reply?Gold:HudSignalTint);
     }
     if (!CrewOverlay) DrawControls(*P);
     if (InCrew) DrawCrew(*P,Scale);

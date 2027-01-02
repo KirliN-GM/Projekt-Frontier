@@ -14,7 +14,7 @@ namespace FrontierExposure
         switch(map)
         {
         // Light reflected from the ground stays warm. The sky lights the shadows.
-        case 2:  return {1.19f,.79f,.79f,1.055f,.945f,.935f,1.072f,.21f, .01f};
+        case 2:  return {1.16f,.96f,.92f,1.036f,.977f,.89f,1.039f,.20f, .08f};
         case 11: return {1.14f,.78f,.87f,1.045f,.958f,.920f,1.081f,.21f,-.04f};
         case 7:  return {1.16f,.74f,.91f,1.073f,.934f,.947f,1.067f,.32f,-.09f};
         case 13: return {1.18f,.76f,.86f,1.046f,.961f,.901f,1.069f,.26f,-.04f};

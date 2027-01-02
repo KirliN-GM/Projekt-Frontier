@@ -26,11 +26,21 @@ bool FFrontierSurfacePackagesTest::RunTest(const FString&)
         const FString Path=FString::Printf(TEXT("/Game/Frontier/Surfaces/Relief/T_PF_%s.T_PF_%s"),Map,Map);
         auto* Detail=LoadObject<UTexture2D>(nullptr,*Path);
         if(!TestNotNull(Map,Detail))continue;
+#if WITH_EDITOR
+        // An async texture build exposes the engine's placeholder dimensions.
+        // Wait for this tile before checking both the source and the actual resource.
+        const bool Pending=Detail->IsCompiling();
+        if(Pending) Detail->BlockOnAnyAsyncBuild();
+        TestFalse(FString::Printf(TEXT("%s finished compiling"),Map),Detail->IsCompiling());
+        TestEqual(FString::Printf(TEXT("%s source width"),Map),int32(Detail->Source.GetSizeX()),2048);
+        TestEqual(FString::Printf(TEXT("%s source height"),Map),int32(Detail->Source.GetSizeY()),2048);
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_TILE %s %dx%d waited=%d"),Map,Detail->GetSizeX(),Detail->GetSizeY(),int32(Pending));
+#endif
         TestFalse(TEXT("Linear masks"),bool(Detail->SRGB));
         TestTrue(TEXT("Packed roughness and normal data"),Detail->CompressionSettings==TC_Masks);
         TestTrue(TEXT("Square detail tile"),Detail->GetSizeX()>0 && Detail->GetSizeX()==Detail->GetSizeY());
         if(!PLATFORM_ANDROID)
-            TestTrue(TEXT("Full resolution source"),Detail->GetSizeX()==2048);
+            TestEqual(FString::Printf(TEXT("%s full resolution resource"),Map),Detail->GetSizeX(),2048);
     }
     TestNull(TEXT("Missing finish is optional"),FrontierRelief::Select(TEXT("Unshipped")));
     return true;
