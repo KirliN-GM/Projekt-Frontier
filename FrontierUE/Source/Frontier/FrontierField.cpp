@@ -2,6 +2,7 @@
 #include "FrontierVitals.h"
 #include "FrontierIdentity.h"
 #include "FrontierMissionPropsView.h"
+#include "FrontierFreighterView.h"
 #include "FrontierBalance.h"
 #include "FrontierGame.h"
 #include "FrontierColony.h"
@@ -70,6 +71,11 @@ namespace FrontierArena
         auto Pos=FFrontierColony::Route(2,Depth);
         Pos.Y=Side*100.;
         return Pos+FVector(0,0,5);
+    }
+    static const FrontierFreighter::FDrive& CargoRoute()
+    {
+        static const FrontierFreighter::FDrive Drive(Road);
+        return Drive;
     }
 }
 
@@ -184,7 +190,13 @@ void FFrontierField::PresentSide(AFrontierPilot& P)
         if(P.Shared->MapId==2 && Progress==1)
         {
             const FRotator Heading=(FrontierArena::Road(Depth+1.44)-FrontierArena::Road(Depth-.81)).Rotation();
-            Cache->SetWorldLocationAndRotation(Optional[Progress]+Heading.RotateVector(FVector(-75,0,180.5)),Heading);
+            if(Freight && Freight->Installed)
+            {
+                const auto Pose=FrontierArena::CargoRoute().At(Depth);
+                Cache->SetWorldLocationAndRotation(FrontierFreighter::Vec(Pose.Attached({-83,0,219})),
+                    FRotator(Pose.Pitch,Pose.Yaw,Pose.Roll));
+            }
+            else Cache->SetWorldLocationAndRotation(Optional[Progress]+Heading.RotateVector(FVector(-75,0,180.5)),Heading);
         }
     }
     // The Khepri truck already has its own mesh. A disconnected engine
@@ -351,6 +363,7 @@ void FFrontierField::Start(AFrontierPilot& P)
 {
     using namespace FrontierEncounters;
     const auto& Map=Finals[P.Shared->MapId-1];
+    if(Freight){Freight->Clear();Freight.Reset();}
     if (P.Shared->Survival.Active) StartSurvival(P);
     else
     {
@@ -406,6 +419,11 @@ void FFrontierField::Start(AFrontierPilot& P)
     if (P.Shared->MapId<=3) Breakable=P.Shared->MapId==2?390.f:840.f;
     }
     if (!P.HasMissionView()) return;
+    if(P.Shared->MapId==2 && !P.Shared->Survival.Active && !Optional.IsEmpty())
+    {
+        Freight=MakeShared<FrontierFreighter::FView>();
+        Freight->Install(P);
+    }
     if (!Optional.IsEmpty())
     {
         Cache=P.Marker(TEXT("SideSignal"),FColor(255,174,42),FVector(.52,.52,.9));
@@ -1112,6 +1130,16 @@ void FFrontierField::Present(AFrontierPilot& P)
 {
     if (!P.HasMissionView()) return;
     if (P.Shared->Survival.Active) P.Shared->Survival.AnimateRifts();
+    if(Freight && Freight->Installed)
+    {
+        const bool Show=P.Shared->MapId==2 && !P.Shared->bCheckpoint && FMath::Abs(Depth*100.-P.Feet().X)<7200;
+        Freight->Present(FrontierArena::CargoRoute(),Depth,Progress,Timer,Show);
+        if(!Freight->Installed)
+        {
+            Refresh=0;
+            if(Progress==1)SideEquipment=INDEX_NONE;
+        }
+    }
     PresentSide(P);
     if (Refresh<=0) { Render(P); Refresh=P.Preferences->Quality==0?.055f:.03f; }
 }
@@ -1307,7 +1335,7 @@ void FFrontierField::Render(AFrontierPilot& P)
                 Piece(A.Boss?8:6,{15.-J*19,0,145.+Rise-J*4},{15,15,44.+5*(A.Id%4)},FRotator(-28,0,0));
         }
     }
-    if (P.Shared->MapId==2 && !P.Shared->bCheckpoint && FMath::Abs(Depth*100.-P.Feet().X)<7200)
+    if ((!Freight || !Freight->Installed) && P.Shared->MapId==2 && !P.Shared->bCheckpoint && FMath::Abs(Depth*100.-P.Feet().X)<7200)
     {
         const auto Origin=FrontierArena::Road(Depth);
         const FQuat Rotation=(FrontierArena::Road(Depth+1.44)-FrontierArena::Road(Depth-.81)).Rotation().Quaternion();

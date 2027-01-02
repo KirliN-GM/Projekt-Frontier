@@ -6,6 +6,7 @@
 #include "FrontierEncounterRules.h"
 #include "FrontierCoopStages.h"
 #include "FrontierCampaignPressure.h"
+namespace FrontierFreighter { struct FView; }
 class AFrontierPilot;
 class AFrontierHUD;
 class UInstancedStaticMeshComponent;
@@ -87,6 +88,7 @@ private:
     TArray<FProjectile> Shots;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches;
     TWeakObjectPtr<UStaticMeshComponent> Cache;
+    TSharedPtr<FrontierFreighter::FView> Freight;
     int32 MainEquipment=INDEX_NONE,SideEquipment=INDEX_NONE;
     void PresentSide(AFrontierPilot& P);
     float Timer=0,Refresh=0;

@@ -1,4 +1,5 @@
 #include "FrontierColony.h"
+#include "FrontierFreighterDrive.h"
 #include "FrontierMissions.h"
 #include "FrontierTraversal.h"
 #include "FrontierTerrain.h"
@@ -439,6 +440,8 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
             if(Position.GetAbsMax()>120000.)return false;
             if(!View) { In.Pos+=6; continue; } // packed normal and RGB, range checked above
             auto& V=Mesh.ProcVertexBuffer.AddDefaulted_GetRef();
+            if(MapId==2 && (Sec==1 || Sec==2))
+                Position.Z=FrontierFreighter::RoadDetail(Position.X,Position.Y,Position.Z);
             V.Position=Position;
             V.Normal.X=In.Get<int8>()/127.;V.Normal.Y=In.Get<int8>()/127.;V.Normal.Z=In.Get<int8>()/127.;
             V.Normal.Normalize();

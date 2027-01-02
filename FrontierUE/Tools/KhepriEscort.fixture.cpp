@@ -1,7 +1,7 @@
 // Build using CheckKhepriEscort.py. The generated includes contain unmodified
 // production functions and route data. Minimal doubles below only stand in
 // for engine math, arrays, pilot observations, cues and scripted NPC state.
-// This is NOT a test of UE collision, steering, the truck mesh or networking.
+// This does not run UE physics, game rendering or networking.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -121,6 +121,7 @@ void FFrontierField::Start() {
     #include "EscortStart.inl"
 }
 
+#include "FreighterChecks.inl"
 using FrontierArena::Road;
 static bool Same(FVector a,FVector b){return (a-b).Size()<1.e-6;}
 
@@ -205,6 +206,7 @@ static int Run(int fps,bool interruptions,double reference) {
             if(ambush==10) f.Agents[interruptions ? 0 : 1].HP=0;
         }
         f.Step(p,dt);
+        CheckFreight::CheckStops(f.Depth,x);
         ++ticks;
         CHECK(ticks<20000);
         CHECK(f.Progress==before || f.Progress==before+1);
@@ -239,7 +241,8 @@ static int Run(int fps,bool interruptions,double reference) {
     return ticks;
 }
 
-int main(){
+int main(int argc,char** argv){
+    CheckFreight::Survey(argc==2 && std::strcmp(argv[1],"--ground")==0);
     const double reference=ReferenceLength();
     CheckPlayerGates();
     int total=0,runs=0;
@@ -251,4 +254,5 @@ int main(){
     }
     std::printf("PASS: %d scripted escort runs, %d updates, 12 reach and 8 clearance checks, route=%.6fm. fps=0 is jitter.\n",
                 runs,total,reference);
+    return 0;
 }

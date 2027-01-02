@@ -2,7 +2,8 @@
 
 Run 'python Tools/CheckKhepriEscort.py' from FrontierUE. Requires c++ on PATH
 or an MSVC Developer Command Prompt. No game/editor launch or file mutation.
-Only the map-2 centre samples are read. This is not a full FCR5 asset validator.
+With --ground, verify the rolling circles against the Khepri FCO5 hulls.
+The FCR5 reader only consumes the map-2 centre samples.
 """
 import argparse
 import os
@@ -41,7 +42,7 @@ def route_points(project):
     return ",\n".join(f"    {{{y}, {z}}}" for y, z in points)
 
 
-def compile_check(project, fixture, compiler, tmp):
+def compile_check(project, fixture, compiler, tmp, ground=False):
     source = project / "Source/Frontier"
     def read(name):
         return (source / name).read_text(encoding="utf-8-sig")
@@ -73,17 +74,23 @@ def compile_check(project, fixture, compiler, tmp):
         cmd = [compiler, "-std=c++17", "-Wall", "-Wextra", "-pedantic", "-I", str(tmp),
                str(fixture), "-o", str(exe)]
     subprocess.run(cmd, check=True, cwd=tmp)
-    subprocess.run([str(exe)], check=True, cwd=tmp)
+    subprocess.run([str(exe)] + (["--ground"] if ground else []), check=True, cwd=tmp)
+    if ground:
+        import sys
+        subprocess.run([sys.executable, str(fixture.with_name("CheckFreighterGround.py")),
+                        str(tmp / "contact.csv"), "--map", str(project / "Content/FrontierData/Colony02.bin")],
+                       check=True, cwd=tmp)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--cxx", default=os.environ.get("CXX") or shutil.which("cl") or "c++")
+    parser.add_argument("--ground", action="store_true", help="Also compare every wheel with Colony02.bin")
     args = parser.parse_args()
-    fixture = Path(__file__).resolve().with_name("KhepriEscort.fixture.cpp")
+    fixture = args.project.resolve() / "Tools/KhepriEscort.fixture.cpp"
     with tempfile.TemporaryDirectory(prefix="FrontierEscort-") as tmp:
-        compile_check(args.project.resolve(), fixture, args.cxx, Path(tmp))
+        compile_check(args.project.resolve(), fixture, args.cxx, Path(tmp), args.ground)
 
 
 if __name__ == "__main__":
