@@ -203,6 +203,7 @@ namespace FrontierWeather
                 Art.Box(Rot.RotateVector({78,0,Height-42.}),{6,51,10},Kind==EProp::Module?Ice:Amber,Rot);
             }
         }
+        Art.FitEquipmentUVs();
         return Art.Bake(Material);
     }
 
@@ -392,6 +393,9 @@ void FFrontierEnvironment::ChamberView(FrontierWeather::FWorkshop& W)
     }
     const auto Yaw=Room.Rotator();
     auto At=[&](FVector V){return Room.TransformPosition(V);};
+    // Panel vertices start with XY coordinates in centimetres. Use the same
+    // tangent basis and physical grain scale as the moving freight hardware.
+    for(FArt* PieceMesh:{&Canopy,&Panel,&Cover,&Cargo,&Body}) PieceMesh->FitEquipmentUVs();
     Roof=W.Model(Canopy.Bake(W.Metal),At({0,0,301}),Yaw);
     Door=W.Model(Panel.Bake(W.Metal),At({-222,0,143}),Yaw);
     Lid=W.Model(Cover.Bake(W.Metal),At({165,0,79}),Yaw);
@@ -526,6 +530,7 @@ bool FFrontierWorld::BuildStep(AFrontierPilot& P)
                     Art.Box({0,I*58.,4},{45,19,3},Frame);
                     Art.Box({0,I*58.,6},{26,6,2},Ice);
                 }
+                Art.FitEquipmentUVs();
                 Mesh=Art.Bake(W.Metal);
             }
             const int32 A=S.Map==7?3:S.Map==9?5:4;

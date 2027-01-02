@@ -449,7 +449,8 @@ struct FFrontierCargo
         Camera->ShowFlags.SetAtmosphere(false);
         Camera->ShowFlags.SetFog(false);
         Camera->ShowFlags.SetMotionBlur(false);
-        Camera->ShowFlags.SetDynamicShadows(false);
+        const bool DetailedPreview=FrontierMobile::ArtDetail();
+        Camera->ShowFlags.SetDynamicShadows(DetailedPreview);
         Camera->ShowFlags.SetTemporalAA(false);
         auto& Post=Camera->PostProcessSettings;
         Post.bOverride_AutoExposureMethod=true;
@@ -460,9 +461,8 @@ struct FFrontierCargo
         Post.AutoExposureBias=-.2f;
         Post.bOverride_BloomIntensity=true;
         Post.BloomIntensity=.22f;
-        const bool Mobile=FrontierMobile::Enabled();
-        if(Mobile) FrontierStudioCapture::ConfigureMobile(*Camera);
-        const int W=Mobile?576+FrontierStudioCapture::Quality()*96:960;
+        if(!DetailedPreview) FrontierStudioCapture::ConfigureMobile(*Camera);
+        const int W=DetailedPreview?1536:576+FrontierStudioCapture::Quality()*96;
         auto* Image=NewObject<UTextureRenderTarget2D>(Camera,NAME_None,RF_Transient);
         Image->RenderTargetFormat=RTF_RGBA8_SRGB;
         Image->TargetGamma=2.2f;
@@ -472,7 +472,7 @@ struct FFrontierCargo
         Camera->TextureTarget=Image;
         Camera->RegisterComponent();
 
-        auto Light=[&](V P,FLinearColor Color,float Power,float Radius)
+        auto Light=[&](V P,FLinearColor Color,float Power,float Radius,bool bKey=false)
         {
             auto* Source=NewObject<UPointLightComponent>(Actor,NAME_None,RF_Transient);
             Source->SetupAttachment(Root);
@@ -481,11 +481,11 @@ struct FFrontierCargo
             Source->SetLightColor(Color);
             Source->SetIntensity(Power);
             Source->SetAttenuationRadius(Radius);
-            Source->SetCastShadows(false);
+            Source->SetCastShadows(bKey && DetailedPreview);
             Source->RegisterComponent();
             return Source;
         };
-        Light(V(-96,-156,220),FLinearColor(1.f,.9f,.76f),5.5f,620.f);
+        Light(V(-96,-156,220),FLinearColor(1.f,.9f,.76f),5.5f,620.f,true);
         Light(V(210,-48,134),FLinearColor(.65f,.82f,1.f),3.7f,590.f);
         Light(V(-20,145,197),FLinearColor(.47f,.65f,.97f),6.2f,510.f);
         Beacon=Light(V(0,-3,79),Finish[Grade].Light,0,130.f);
@@ -499,7 +499,7 @@ struct FFrontierCargo
             auto* Part=NewObject<UProceduralMeshComponent>(Actor,NAME_None,RF_Transient);
             Part->SetupAttachment(Root);
             Part->SetVisibleInSceneCaptureOnly(true);
-            Part->SetCastShadow(false);
+            Part->SetCastShadow(DetailedPreview);
             Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Part->SetCanEverAffectNavigation(false);
             Part->SetMaterial(0,Enamel);

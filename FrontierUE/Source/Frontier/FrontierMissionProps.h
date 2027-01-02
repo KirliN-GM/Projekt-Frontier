@@ -66,6 +66,21 @@ namespace FrontierMissionProps
         return side?Optional[level-1][index]:Main[level-1][index];
     }
 
+    // Geometry is in metres. Align local brush marks to the panel, including
+    // walls where an XY projection collapses into a single row of texels.
+    struct PanelFrame
+    {
+        FrontierHabitat::Point u,v;
+        explicit PanelFrame(FrontierHabitat::Point normal)
+        {
+            using namespace FrontierHabitat;
+            u=Unit(Cross(std::abs(normal.z)<.93?Z:Y,normal));
+            v=Cross(normal,u);
+        }
+        double U(FrontierHabitat::Point p) const {return FrontierHabitat::Dot(p,u)/.37;}
+        double V(FrontierHabitat::Point p) const {return FrontierHabitat::Dot(p,v)/.37;}
+    };
+
     // Work in metres. Only the moving target indicator is centred on its
     // pivot; everything else stands on the surveyed point, including ramps.
     template<class Writer>

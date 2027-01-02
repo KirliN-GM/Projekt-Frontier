@@ -243,7 +243,9 @@ void Atmosphere(AActor& Site,int32 MapId,const FFrontierData& Data)
     // The orbital backdrop has its own atmospheric falloff. Keep the local
     // height fog on terrain and buildings, below the nearest comet's orbit.
     if (!Data.Maps[MapId-1].bIndoor) Fog->SetFogCutoffDistance(68000.f);
-    Fog->SetVolumetricFog(!FrontierMobile::Enabled() && Scalability::GetQualityLevels().EffectsQuality>=2);
+    // Touch input does not determine renderer support. Height fog remains
+    // available on shader platforms without volumetric rendering.
+    Fog->SetVolumetricFog(FrontierMobile::ArtDetail() && Scalability::GetQualityLevels().EffectsQuality>=2);
     Fog->RegisterComponent();
     auto Glow=[&](FVector At,FLinearColor Hue)
     {

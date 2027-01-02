@@ -1,5 +1,5 @@
 """Generate new, separately named UE packages from the project's authored surfaces.
-Called by BuildRelief.ps1 in a fresh editor process after the C++ atlas bake.
+Called by BuildRelief.cmd in a fresh editor process after the C++ atlas bake.
 """
 from pathlib import Path
 import unreal as ue

@@ -29,9 +29,13 @@ namespace FrontierMissionProps
             Builder.Group=bLight?Signal:Shell;
             const auto Axis=FrontierHabitat::Unit(FrontierHabitat::Cross(B-A,C-A));
             const FVector Normal(Axis.x,Axis.y,Axis.z);
+            const PanelFrame Grain(Axis);
             const auto Vertex=[&](FPoint P)
             {
-                return Builder.V(FVector(P.x*100.,P.y*100.,P.z*100.),Normal,bLight?0xffffffu:Paint);
+                const auto Id=Builder.V(FVector(P.x*100.,P.y*100.,P.z*100.),Normal,bLight?0xffffffu:Paint);
+                Builder.Attr.GetVertexInstanceTangents()[Id]=FVector3f(float(Grain.u.x),float(Grain.u.y),float(Grain.u.z));
+                Builder.Attr.GetVertexInstanceUVs()[Id]=FVector2f(float(Grain.U(P)),float(Grain.V(P)));
+                return Id;
             };
             const auto First=Vertex(A),Second=Vertex(B),Third=Vertex(C);
             Builder.Face(First,Second,Third);
@@ -48,7 +52,8 @@ namespace FrontierMissionProps
         auto* Lamp=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
         if(!Metal||!Lamp)return;
         FEquipmentSink Writer;
-        Model(Writer,Level,ModelKind,bSecondary,!FrontierMobile::Enabled());
+        const bool bFine=FrontierMobile::ArtDetail();
+        Model(Writer,Level,ModelKind,bSecondary,bFine);
         auto* Mesh=Writer.Builder.Bake(Metal,Lamp);
         if(!Mesh)return;
         auto* Emission=UMaterialInstanceDynamic::Create(Lamp,&Component);
@@ -64,7 +69,7 @@ namespace FrontierMissionProps
         Component.SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Component.SetGenerateOverlapEvents(false);
         Component.SetCanEverAffectNavigation(false);
-        Component.SetCastShadow(false);
+        Component.SetCastShadow(bFine && ModelKind!=K::Pin);
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_EQUIPMENT map=%d side=%d model=%d triangles=%d"),
             Level,int32(bSecondary),int32(ModelKind),Writer.Builder.Mesh.Triangles().Num());
     }

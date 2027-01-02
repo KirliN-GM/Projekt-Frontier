@@ -249,13 +249,13 @@ UTexture* FInspection::Render(AActor& Owner)
         LastGrade=Grade;
         Frames=0;
     }
-    const bool Mobile=FrontierMobile::Enabled();
-    if (Frames<(Mobile?2:3) || Yaw!=LastYaw || Pitch!=LastPitch || Zoom!=LastZoom || Offset!=LastOffset)
+    const bool ReducedCapture=!FrontierMobile::ArtDetail();
+    if (Frames<(ReducedCapture?2:3) || Yaw!=LastYaw || Pitch!=LastPitch || Zoom!=LastZoom || Offset!=LastOffset)
     {
         // Keep the pending input until a capture actually runs. A new item or
         // rarity bypasses the cadence limit so its label and mesh always agree.
         const double Now=FPlatformTime::Seconds();
-        if (Mobile && Frames>0 && !FrontierStudioCapture::Ready(Now-LastCapture,FrontierStudioCapture::MotionInterval))
+        if (ReducedCapture && Frames>0 && !FrontierStudioCapture::Ready(Now-LastCapture,FrontierStudioCapture::MotionInterval))
             return Lens->TextureTarget.Get();
         const auto Bounds=Weapon->GetStaticMesh()->GetBounds();
         const double Scale=55./FMath::Max(1.,Bounds.BoxExtent.X);
@@ -275,7 +275,7 @@ UTexture* FInspection::Render(AActor& Owner)
         Lens->FOVAngle=float(2.*FMath::RadiansToDegrees(FMath::Atan(HalfWidth/Distance)));
         const FVector Center=FVector(Offset.X,0,-Offset.Y)*(HalfWidth/625.);
         Weapon->SetRelativeTransform(FTransform(Rotation,Center-Rotation.RotateVector(Bounds.Origin*Scale),FVector(Scale)));
-        FrontierStudioCapture::Submit(*Lens,!Mobile || Frames==0);
+        FrontierStudioCapture::Submit(*Lens,!ReducedCapture || Frames==0);
         LastCapture=Now;
         LastYaw=Yaw; LastPitch=Pitch; LastZoom=Zoom; LastOffset=Offset;
         ++Frames;

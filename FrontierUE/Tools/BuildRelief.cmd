@@ -35,7 +35,7 @@ if exist "%log%" exit /b 1
 echo Frontier relief log "%log%"
 pushd "%root%" || exit /b 1
 "%editorCmd%" "%root%\Frontier.uproject" -run=pythonscript -script="%~dp0Relief.py" -FrontierBakeRelief ^
- -nullrhi -unattended -nosound -NoP4 -NoLiveCoding -NoSplash -NoEpicPortal -forcelogflush ^
+ -AllowCommandletRendering -RenderOffscreen -dx11 -unattended -nosound -NoP4 -NoLiveCoding -NoSplash -NoEpicPortal -forcelogflush ^
  -NoOnlineSubsystem -NoCrashDialog -NoNetwork -NoEOS -NoAnalytics -NoSendAnalytics ^
  -NoCrashReportClient -NoCrashReports -NoSourceControl -NoTurnkey -NoSharedDDC ^
  -NoZenAutoLaunch -NoZen -NoZenService -DDC=^(EnginePak=InstalledEnginePak,Local^) ^
