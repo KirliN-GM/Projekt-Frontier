@@ -161,7 +161,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         else { V+=Bias*DV*(1-Natural/Aspect); DV*=Natural/Aspect; }
         DrawTexture(Tex,X+x*S,Y+y*S,w*S,h*S,U,V,DU,DV,FLinearColor::White,BLEND_Opaque);
     };
-    auto PictureCard=[&](const FString& FileName,float x,float y,float w,float h)
+    auto PictureCard=[&](const FString& FileName,float x,float y,float w,float h,int32 Cell=-1)
     {
         const FName Key(*FileName);
         if(!DeckArt.Contains(Key))
@@ -179,7 +179,13 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
         {
             const float Aspect=(w*Picture->GetSizeY())/(h*Picture->GetSizeX());
             const float U=FMath::Min(1.f,Aspect), V=FMath::Min(1.f,1.f/Aspect);
-            DrawTexture(Picture,X+x*S,Y+y*S,w*S,h*S,(1-U)*.5f,(1-V)*.5f,U,V,FLinearColor::White,BLEND_Opaque);
+            // One decoded image for both mode cards. Leave a small guard
+            // band around each cell so bilinear filtering cannot sample its neighbour.
+            const float Span=Cell<0 ? 1.f : .49f;
+            const float CentreU=Cell<0 ? .5f : .25f+.5f*float(Cell%2);
+            const float CentreV=Cell<0 ? .5f : .25f+.5f*float(Cell/2);
+            DrawTexture(Picture,X+x*S,Y+y*S,w*S,h*S,CentreU-Span*U*.5f,CentreV-Span*V*.5f,
+                Span*U,Span*V,FLinearColor::White,BLEND_Opaque);
         }
         else Image(TEXT("RoleHangars"),x,y,w,h,2,3,4);
     };
@@ -440,7 +446,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 constexpr float Left=971,Width=434,Height=239;
                 const FLinearColor Tint=Versus?FLinearColor(1.f,.29f,.14f):Aqua;
                 const bool Hot=Hit(Versus?A::CrewPvP:A::CrewOpen,0,Left,Top,Width,Height);
-                PictureCard(Versus?FString::Printf(TEXT("Pvp%d"),FMath::Clamp(D.MatchArtwork,0,2)+1):FString(TEXT("Pve")),Left,Top,Width,Height);
+                const int32 Cell=Versus?FMath::Clamp(D.MatchArtwork,0,2)+1:0;
+                PictureCard(TEXT("Frontline"),Left,Top,Width,Height,Cell);
                 for (int32 J=0;J<24;++J) Box(Left,Top+Height-96+J*4,Width,4.2f,FLinearColor(.001f,.004f,.01f,.94f*J/24));
                 Box(Left+21,Top+Height-49,4,30,Tint);
                 Text(Versus?TEXT("PvP"):TEXT("PvE"),Left+40,Top+Height-35,260,32,White);

@@ -831,6 +831,8 @@ namespace FrontierHabitat
         }
 
 
+#include "FrontierMicroHabitat.inl"
+
         // Physical low cover. The centre, two uprights and top rails run to
         // the edges of the collision box. Thin inlays are purely cosmetic.
         void Shelter(const ShieldSite& site)
@@ -948,11 +950,23 @@ namespace FrontierHabitat
             }
             if(fine)
             {
+                CaseDetail(site,f,r,d,w,h);
                 for(double s:{-1.,1.})for(double q:{-1.,1.})
                 {
-                    const Point p=foot+f*(s*(d+.074))+r*(q*(w+.074))+Z*.055;
-                    Panel(p-f*(s*.15),f*.201,r*.043,c.mark);
-                    Panel(p-r*(q*.15),f*.043,r*.201,c.mark);
+                    // Chamfered footplates carry the two strips of safety
+                    // paint. Seat each plate slightly below the apron.
+                    const Point p=foot+f*(s*d)+r*(q*w);
+                    const Point hub=p-f*(s*.085)-r*(q*.085);
+                    const Point upper=hub+Z*.025;
+                    for(int i=0;i<8;++i)
+                    {
+                        const Point a=Polar(f,r,(i+.5)*Tau/8.)*.254;
+                        const Point b=Polar(f,r,(i+1.5)*Tau/8.)*.254;
+                        emit.quad(hub+a-Z*.012,hub+b-Z*.012,upper+b*.96,upper+a*.96,c.coat);
+                        emit.tri(upper,upper+a*.96,upper+b*.96,c.dark);
+                    }
+                    Panel(p-f*(s*.107)+r*(q*.069)+Z*.027,f*.104,r*.031,c.mark);
+                    Panel(p-r*(q*.107)+f*(s*.069)+Z*.027,f*.031,r*.104,c.mark);
                 }
             }
         }
@@ -984,7 +998,11 @@ namespace FrontierHabitat
                     const Point a=base+Y*(j*8.);
                     Box(a+Z*2.75,{.38,.54,5.5},c.coat);
                     Box(a+Z*2.57-X*(side*.21),{.084,.18,2.4},Bulb);
-                    if(fine)Box(a+Z*.59,{.61,.91,1.17},c.dark);
+                    if(fine)
+                    {
+                        Box(a+Z*.59,{.61,.91,1.17},c.dark);
+                        if(j==0)ServiceRiser(a,X*(-side),Y*(-side),sector);
+                    }
                     if(j==1)continue;
                     for(int i=0;i<(fine?3:1);++i)
                     {
@@ -1037,7 +1055,9 @@ namespace FrontierHabitat
                    std::abs(next.altitude-axis.altitude)>.017)continue;
                 const Point mid{x,axis.lateral,axis.altitude+.052};
                 const double sign=(j+sec)%2?-1.:1.;
-                if(j%2 || fine)Motif(mid+Y*(sign*(map>=11?3.96:3.26)),sec*10+j);
+                const Point shoulder=mid+Y*(sign*(map>=11?3.96:3.26));
+                if(j%2 || fine)Motif(shoulder,sec*10+j);
+                if(fine && (j+sec)%4<2)GroundFringe(shoulder,sec*10+j);
                 if(j==4 || j==8)
                 {
                     const Point label=mid-Y*(sign*3.48);

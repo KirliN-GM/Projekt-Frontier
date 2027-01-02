@@ -19,6 +19,7 @@
 #include "FrontierGame.h"
 #include "FrontierMenuSave.h"
 #include "FrontierRigMesh.h"
+#include "FrontierRelief.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
@@ -101,6 +102,7 @@ namespace FrontierBay
         Box(0,1.38,4.6,38,.18,.12,Paint);
         Box(0,1.14,4.6,38,.14,.11,Void);
         for (int32 I=-5;I<=5;++I) Box(I*3.6,.68,4.6,.18,1.34,.33,Steel);
+        B.FitEquipmentUVs();
         return B.Bake(Material);
     }
     UStaticMesh* Plate(UMaterialInterface* Material,uint32 Tint)
@@ -118,6 +120,7 @@ namespace FrontierBay
             const double Angle=.5*PI*I;
             B.Box(FVector(-.09,FMath::Cos(Angle)*.805,FMath::Sin(Angle)*.805),FVector(.084,.12,.12),Tint);
         }
+        B.FitEquipmentUVs();
         return B.Bake(Material);
     }
 
@@ -194,7 +197,8 @@ int32 FFrontierRange::AuditKeys(int32 W,int32 H,FVector2D Point,TArray<FBox2D>* 
 bool FFrontierRange::Build(AFrontierPilot& Pilot)
 {
     using namespace FrontierBay;
-    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+    auto* Material=FrontierRelief::Select(TEXT("Receiver"),
+            LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor")));
     if (!Material) return false;
     auto Spawn=[&](UStaticMesh* Mesh)
     {
@@ -216,6 +220,7 @@ bool FFrontierRange::Build(AFrontierPilot& Pilot)
     FBuild Rail(FVector::ZeroVector,100.);
     Rail.Box(FVector(.13,0,-.5),FVector(.12,.106,1),Steel);
     Rail.Box(FVector(.055,0,-.5),FVector(.035,.036,1),Ice);
+    Rail.FitEquipmentUVs();
     UStaticMesh* Guide=Rail.Bake(Material);
     UStaticMesh* Bright=Plate(Material,White);
     if (!Guide || !Bright) return false;

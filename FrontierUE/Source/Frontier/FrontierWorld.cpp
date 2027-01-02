@@ -1,4 +1,5 @@
 #include "FrontierWorld.h"
+#include "FrontierRelief.h"
 #include "FrontierMissions.h"
 #include "FrontierIdentity.h"
 #include "Misc/Crc.h"
@@ -469,7 +470,7 @@ bool FFrontierWorld::BuildStep(AFrontierPilot& P)
         Site->SetRootComponent(Root);
         Root->RegisterComponent();
         const bool WithView=P.HasMissionView();
-        S.BuildMetal.Reset(WithView?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")):nullptr);
+        S.BuildMetal.Reset(WithView?FrontierRelief::Select(TEXT("Vehicle"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"))):nullptr);
         if(!WithView && S.Map==1)FrontierHabitat::InstallShields(*Site,1);
         else if(S.Map==1)FrontierHabitat::Build(*Site,1,5,{});
     #if WITH_DEV_AUTOMATION_TESTS
@@ -594,8 +595,8 @@ void FFrontierWorld::PrepareObjects(AFrontierPilot& P)
 UStaticMeshComponent* FFrontierWorld::ShowFuel(AFrontierPilot& P,const FVector& At)
 {
     if(!P.HasMissionView()) return nullptr;
-    FrontierWeather::FWorkshop Workshop{&P,LoadObject<UMaterialInterface>(nullptr,
-        TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"))};
+    FrontierWeather::FWorkshop Workshop{&P,FrontierRelief::Select(TEXT("Vehicle"),LoadObject<UMaterialInterface>(nullptr,
+        TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")))};
     return Workshop.Metal?Workshop.Model(FrontierWeather::ContainerMesh(Workshop.Metal,0),At):nullptr;
 }
 

@@ -102,10 +102,27 @@ namespace FrontierRigMesh
         {
             auto UV=Attr.GetVertexInstanceUVs();
             const auto Positions=Attr.GetVertexPositions();
+            const auto Normals=Attr.GetVertexInstanceNormals();
+            auto Tangents=Attr.GetVertexInstanceTangents();
+            auto Signs=Attr.GetVertexInstanceBinormalSigns();
+            const FVector3f AxisU(1,.43f,0),AxisV(0,-.73f,1);
+            // V() stores (At-Pivot)*Scale. Project in assembled centimetres
+            // so splitting a rotor or magazine cannot offset its brushed grain.
+            const FVector3f Origin(Pivot*Scale);
             for (const FVertexInstanceID Id:Mesh.VertexInstances().GetElementIDs())
             {
-                const auto P=Positions[Mesh.GetVertexInstanceVertex(Id)];
+                const auto P=Positions[Mesh.GetVertexInstanceVertex(Id)]+Origin;
                 UV[Id]=FVector2f((P.X+.43f*P.Y)/37.f,(P.Z-.73f*P.Y)/37.f);
+                // Lay the signed normal-map basis on the same local projection as
+                // the brushed grain. Retain the original basis at a singularity.
+                const FVector3f N=Normals[Id];
+                FVector3f T=FVector3f::CrossProduct(AxisV,N);
+                if(T.Normalize())
+                {
+                    if(FVector3f::DotProduct(T,AxisU)<0.f) T=-T;
+                    Tangents[Id]=T;
+                    Signs[Id]=FVector3f::DotProduct(FVector3f::CrossProduct(N,T),AxisV)<0.f?-1.f:1.f;
+                }
             }
         }
 

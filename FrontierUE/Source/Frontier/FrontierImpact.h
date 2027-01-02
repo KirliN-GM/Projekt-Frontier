@@ -146,12 +146,14 @@ namespace FrontierImpact
             Chip.Box({-12,0,14},{76,73,5},0x9BAABE);
             Mark.Tube({-.1,0,0},{.1,0,0},50,48,0x11151C,8);
             Mark.Tube({.1,0,0},{.18,0,0},28,24,0x040505,6);
+            Chip.FitEquipmentUVs();
+            Mark.FitEquipmentUVs();
             auto* Tail=Streak.Bake(Glow);
             Batch[Hot].Init(Owner,Tail,Glow,{5.5f,1.58f,.27f});
             Batch[Ion].Init(Owner,Tail,Glow,{.13f,2.38f,5.1f});
             Batch[Plate].Init(Owner,Chip.Bake(Metal),nullptr,FLinearColor::White);
             Batch[Char].Init(Owner,Mark.Bake(Metal),nullptr,FLinearColor::White);
-            Batch[Shell].Init(Owner,Weapon.Init(Owner,Role,Shots,Metal),nullptr,FLinearColor::White);
+            Batch[Shell].Init(Owner,Weapon.Init(Owner,Role,Shots,Metal,!FrontierMobile::ArtDetail()),nullptr,FLinearColor::White);
             Sparks.Reserve(FrontierReaction::SparkBudget(3));
             Traces.Reserve(FrontierReaction::TraceBudget(3));
             Marks.Reserve(FrontierReaction::MarkBudget(3));
@@ -160,12 +162,22 @@ namespace FrontierImpact
 
         void Select(int32 Role,int32 Shots)
         {
-            if(Weapon.Role==Role || !Batch[Plate].Mesh.IsValid())return;
+            if(Weapon.Role!=Role)ConfigureWeapon(Role,Shots,!FrontierMobile::ArtDetail());
+        }
+
+        void ConfigureWeapon(int32 Role,int32 Shots,bool Reduced)
+        {
+            if(!Batch[Plate].Mesh.IsValid())return;
             auto* Owner=Batch[Plate].Mesh->GetOwner();
             if(!Owner)return;
-            Weapon.Reset(Shots);
-            Traces.Reset();
-            auto* NewCase=Weapon.Init(*Owner,Role,Shots,Batch[Plate].Mesh->GetMaterial(0));
+            // A quality change keeps the trigger edge, cast, in-flight brass
+            // and traces. Only a different weapon role starts a new sequence.
+            if(Weapon.Role!=Role)
+            {
+                Weapon.Reset(Shots);
+                Traces.Reset();
+            }
+            auto* NewCase=Weapon.Init(*Owner,Role,Shots,Batch[Plate].Mesh->GetMaterial(0),Reduced);
             if(auto* Part=Batch[Shell].Mesh.Get())
             {
                 Part->ClearInstances();
@@ -177,8 +189,9 @@ namespace FrontierImpact
         void Advance(float Dt,int32 Quality)
         {
             Detail=FrontierReaction::Quality(Quality);
-            if(FrontierMobile::Enabled()) Detail=FMath::Min(Detail,2);
-            Waves.Advance(Dt,Detail,FrontierMobile::Enabled());
+            const bool Reduced=FrontierDischarge::ReducedEffects(Detail,FrontierMobile::Enabled());
+            if(Weapon.Mobile!=Reduced)ConfigureWeapon(Weapon.Role,Weapon.Triggers.Rounds,Reduced);
+            Waves.Advance(Dt,Detail,Reduced);
             Weapon.Advance(Dt,Detail);
             for(int32 I=Sparks.Num()-1;I>=0;--I)
             {

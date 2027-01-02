@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierCareer.h"
+#include "Components/ChildActorComponent.h"
 #include "FrontierMenuSave.h"
 #include "FrontierCallsign.h"
 #include "FrontierPlaylist.h"
@@ -184,7 +185,14 @@ void AFrontierPilot::ApplyGraphics()
         Levels.FoliageQuality=FMath::Min(Preset,1);
         Levels.TextureQuality=FMath::Min(Preset,2);
     }
+    const bool HadFullRig=FrontierMobile::ArtDetail();
     Scalability::SetQualityLevels(Levels);
+    // Refresh only an existing live suit. Initial setup, preview captures and
+    // level transitions bind their own rig after selecting the role.
+    if(HadFullRig!=FrontierMobile::ArtDetail() && Suit && SuitRig.Model.IsValid()
+        && SuitRig.Model.Get()==Suit->GetChildActor() && Career && PilotGear
+        && Campaign.Classes.IsValidIndex(RoleIndex) && SuitRig.ClassId==RoleIndex)
+        SuitRig.Build(*this);
     // A previous adaptive step may have left sg.ResolutionQuality at the preset.
     if(FrontierMobile::Enabled() && !GIsEditor) SetSceneScale(SceneScale.Ceiling);
 #if WITH_DEV_AUTOMATION_TESTS

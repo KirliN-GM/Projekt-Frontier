@@ -1,4 +1,5 @@
 #include "FrontierAres.h"
+#include "FrontierRelief.h"
 #include "Async/ParallelFor.h"
 #include "FrontierJetSurface.inl"
 #include "FrontierRuinsFX.h"
@@ -255,9 +256,9 @@ bool FAres::Init(AActor& Owner)
     Fill->SetAttenuationRadius(19600.f);
     Fill->SetCastShadows(false);
     Fill->RegisterComponent();
-    auto* Rock=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail"));
-    auto* Alloy=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
-    auto* Enamel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy"));
+    auto* Rock=FrontierRelief::Select(TEXT("Ground"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail")));
+    auto* Alloy=FrontierRelief::Select(TEXT("Vehicle"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")));
+    auto* Enamel=FrontierRelief::Select(TEXT("Alloy"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy")));
     if(!Enamel) Enamel=Alloy;
     auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     if(!Rock || !Alloy || !Glow)

@@ -3,6 +3,7 @@
 #include "FrontierRigIK.h"
 #include "FrontierAvatarMotion.h"
 #include "FrontierBodyMotion.h"
+#include "FrontierSecondaryMotion.h"
 #include "FrontierOperatorAction.h"
 #include "FrontierShowcase.h"
 #include "FrontierReaction.h"
@@ -34,6 +35,24 @@ void SolveChain(FTransform* Pose,int32 Key,FVector Root,FVector End,FVector Pole
     Pose[Key]=FTransform(Upper,Root);
     Pose[Key+1]=FTransform(Lower,Bend);
     Pose[Key+2]=FTransform(Extremity,End);
+}
+
+// Apply the same rigid rotation to upper arm and forearm around the solved
+// wrist. Neither bone stretches. The wrist frame, gun, trigger and ammunition
+// remain exactly where the grip and convergence solvers placed them.
+static void CarryArm(FTransform* Pose,int32 Arm,const FrontierSecondaryMotion::FArm& Motion)
+{
+    if(Motion.Pitch==0. && Motion.Yaw==0. && Motion.Swivel==0.) return;
+    const FVector Centre=Pose[Arm+2].GetTranslation();
+    const FVector Span=Centre-Pose[Arm].GetTranslation();
+    if(Span.SizeSquared()<1.e-6) return;
+    const FQuat Swivel(Span.GetSafeNormal(),FMath::DegreesToRadians(Motion.Swivel));
+    const FQuat Arc=(FRotator(Motion.Pitch,Motion.Yaw,0.).Quaternion()*Swivel).GetNormalized();
+    for(int32 I=Arm;I<Arm+2;++I)
+    {
+        Pose[I].SetTranslation(Centre+Arc.RotateVector(Pose[I].GetTranslation()-Centre));
+        Pose[I].SetRotation((Arc*Pose[I].GetRotation()).GetNormalized());
+    }
 }
 
 FQuat WristTurn(const FrontierAvatarMotion::FExchange& Feed)
@@ -312,6 +331,8 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const double LoadShift=Gesture.Press*Signal.Sink;
     const double LoadTwist=Gesture.Follow*Signal.Twist;
 
+    const auto FollowThrough=FrontierSecondaryMotion::Sample(ClassId,Gait,BarrelTip.X,Weapon.Rate,
+        Breath,Feed.Hold,Act.Wave+Act.Vest+Gesture.Offhand+Fall.Hand,(1.-Tuck)*(1.-Collapse));
     FTransform Pose[Count];
     const FQuat Tilt=FRotator(-9.*Tuck,6.*Swing*Forward+10.*Side-.28*LoadTwist-.41*Dodge.Twist,
         Weight.BeltRoll-4.*HurtSide).Quaternion();
@@ -427,9 +448,12 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         const int32 J=I*SideStride;
         SolveChain(Pose,ThighL+J,Hips+Root[I],Ankle[I],FVector(1,S*(.12+.32*Collapse+.16*Tuck)+Side*.25,0),
             FVector(0,S*2.1844663,-48.300976),FVector(0,S*.24271756,-47.087377),Boot[I]);
-        Pose[CoatL+J]=FTransform(FRotator(-7.-9.*Forward-7.*S*Swing*Walk,5.*S*Swing*Drive,S*4.+Side*7.),
+        const auto& Panel=FollowThrough.Panel[I];
+        Pose[CoatL+J]=FTransform(FRotator(-7.-9.*Forward-3.5*S*Swing*Walk+Panel.Pitch,
+            2.*S*Swing*Drive+Panel.Yaw,S*4.+Side*7.+Panel.Roll),
             Hands ? FVector(-2.,S*26.,7.):Heavy && I ? FVector(-3.6,23.8,8.9):FVector(0,S*12.135922,8.009708))*Pose[Pelvis];
-        Pose[HemL+J]=FTransform(FRotator(-4.-7.*Drive*Swing+Breath+S*7.*Sway,0,S*(3.+8.*Gait.Air)),
+        Pose[HemL+J]=FTransform(FRotator(-4.-2.4*Drive*Swing+.46*Breath+S*4.*Sway+Panel.HemPitch,
+            0,S*(3.+8.*Gait.Air)+Panel.HemRoll),
             Hands ? FVector(0.,S*.4,-18.):Heavy && I ? FVector(-3.6,4.1,-24.9):FVector(0,S*4.368932,-33.009702))*Pose[CoatL+J];
     }
     const double Pulse=IdleBlend*Breath;
@@ -635,11 +659,68 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         const double Blend=FrontierAvatarMotion::Ramp(Tuck,0.,.42);
         Pilot.Suit->AddRelativeLocation(FVector(0,0,FMath::Max(-20.,Depth)*Blend));
     }
+    // Resolve the roll's floor contact before adding any shoulder or head
+    // motion. Floor correction moves the entire suit, including the muzzle.
+    if(!FirstPerson)
+    {
+        const auto Offset=FRotator(FollowThrough.Nod,FollowThrough.Look,FollowThrough.Bank).Quaternion();
+        Pose[Head].SetRotation((Offset*Pose[Head].GetRotation()).GetNormalized());
+        CarryArm(Pose,ShoulderL,FollowThrough.Arm[0]);
+        CarryArm(Pose,ShoulderR,FollowThrough.Arm[1]);
+    }
     Muzzle=Pose[Gun].TransformPosition(BarrelTip);
     Apply(Pose,Portrait,FirstPerson);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierArmContactTest,"Frontier.Data.ArmContact",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
+bool FFrontierArmContactTest::RunTest(const FString&)
+{
+    using namespace FrontierRig;
+    double Peak=0.;
+    for(int32 Role=0;Role<FrontierStash::RoleCount;++Role)
+    for(bool Wide:{false,true})
+    for(int32 Frame=-1;Frame<=100;++Frame)
+    {
+        const double Phase=Frame*.01;
+        const auto Feed=FrontierAvatarMotion::Reload(Role,Role==3,Phase,0.);
+        FFrontierGait Gait;
+        Gait.Phase=float(Frame+1)/101.f;
+        Gait.Speed=.74f;
+        Gait.Turn=.56f;
+        Gait.Brace=.38f;
+        const auto Layer=FrontierSecondaryMotion::Sample(Role,Gait,67.,8.,.21,Feed.Hold,0.,1.);
+        FTransform Joints[Count];
+        Joints[Spine]=FTransform(FRotator(-7.,14.,2.),FVector(0,0,127.));
+        const auto Aim=FRotator(Feed.Rise+36.*Phase-18.,Feed.Sweep,Feed.Cant).Quaternion();
+        ReachGun(Joints,Aim,FVector(39.,Role==4?49.:14.,148.),Wide,Feed);
+        const FTransform Weapon=Joints[Gun];
+        for(int32 I=0;I<2;++I)
+        {
+            const int32 Arm=I?ShoulderR:ShoulderL;
+            const double S=I?1.:-1.;
+            const FVector Upper(0.,S*(Wide?5.6:6.0679615),Wide?-35.1:-30.09708);
+            const FVector Lower(0.,S*(Wide?1.6:1.4563113),Wide?-31.2:-25.970876);
+            const FVector Root=Joints[Arm].GetLocation();
+            const FTransform Hand=Joints[Arm+2];
+            CarryArm(Joints,Arm,Layer.Arm[I]);
+            Peak=FMath::Max(Peak,FVector::Dist(Joints[Arm].GetLocation(),Root));
+            if(!Joints[Arm].TransformPosition(Upper).Equals(Joints[Arm+1].GetLocation(),.0001)
+                || !Joints[Arm+1].TransformPosition(Lower).Equals(Hand.GetLocation(),.0001)
+                || !Joints[Arm+2].Equals(Hand) || !Joints[Gun].Equals(Weapon)
+                || !Joints[Arm].GetRotation().IsNormalized() || !Joints[Arm+1].GetRotation().IsNormalized())
+            {
+                AddError(FString::Printf(TEXT("Arm contact lost at class=%d wide=%d frame=%d side=%d"),
+                    Role,int32(Wide),Frame,I));
+                return false;
+            }
+        }
+    }
+    TestTrue(TEXT("Shoulder travel between 0.05 and 3 cm for this grip"),Peak>.05 && Peak<3.);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFrontierCameraGloveTest,"Frontier.Data.FirstPersonGrips",
     EAutomationTestFlags::ClientContext|EAutomationTestFlags::EditorContext|EAutomationTestFlags::CommandletContext|EAutomationTestFlags::ProductFilter)
 bool FFrontierCameraGloveTest::RunTest(const FString&)

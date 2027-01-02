@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierRelief.h"
 #include "FrontierMissions.h"
 
 #include "FrontierMissionProps.h"
@@ -43,7 +44,7 @@ namespace FrontierMissionProps
     inline void Install(UStaticMeshComponent& Component,int32 Level,Kind ModelKind,bool bSecondary)
     {
         if(!FApp::CanEverRender()||!FrontierMissions::Playable(Level)||ModelKind==K::Empty)return;
-        auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
+        auto* Metal=FrontierRelief::Select(TEXT("Vehicle"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")));
         auto* Lamp=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
         if(!Metal||!Lamp)return;
         FEquipmentSink Writer;

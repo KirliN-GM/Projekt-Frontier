@@ -22,6 +22,13 @@ if /I "%~1"=="-check" (
     echo OK "%GAME%" /Game/Maps/RedArsenal
     exit /b 0
 )
+rem Prepare generated material packages only for a user-requested editor or game launch.
+rem The existing -check path above is read-only and never starts the editor.
+powershell.exe -NoProfile -NonInteractive -File "%~dp0Tools\BuildRelief.ps1"
+if errorlevel 1 (
+    echo Nie udalo sie przygotowac materialow. Sprawdz wersje FrontierEditor i log w Saved\Relief.
+    echo Gra uruchomi sie z dostepnymi materialami.
+)
 if /I "%~1"=="-editor" (
     start "Frontier" /D "%~dp0." "%EDITOR%" "%GAME%" /Game/Maps/RedArsenal -dx11 -NoLiveCoding
 ) else (

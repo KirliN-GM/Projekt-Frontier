@@ -74,6 +74,12 @@ if ($LASTEXITCODE -ne 0 -or !(Select-String -Quiet -LiteralPath "$logs\AndroidSD
 }
 if ($CheckOnly) { Write-Output 'Android toolchain OK. No APK built.'; return }
 if ($ReuseCook) {
+    $assets=& "$PSScriptRoot\BuildRelief.ps1" -ListPackages
+    foreach ($asset in $assets) {
+        if (!(Test-Path -LiteralPath "$root\Saved\Cooked\Android_ETC2\Frontier\Content\Frontier\Surfaces\Relief\$asset" -PathType Leaf)) {
+            throw "Stale cook, missing $asset. Run a full cook before using -ReuseCook."
+        }
+    }
     foreach ($asset in 'Maps\MapOne.umap','Maps\RedArsenal.umap') {
         if (!(Test-Path -LiteralPath "$root\Saved\Cooked\Android_ETC2\Frontier\Content\$asset" -PathType Leaf)) {
             throw "Missing cooked package $asset. Run a full build first."
@@ -86,6 +92,8 @@ if (!$CookOnly) {
     if ($CompileOnly) { return }
 }
 if (!$SkipEditor -and !$ReuseCook) { & "$PSScriptRoot\Build.ps1" -UnrealRoot $UnrealRoot }
+# Only a new cook needs editor packages. CompileOnly and CheckOnly exit above.
+if (!$ReuseCook) { & "$PSScriptRoot\BuildRelief.ps1" -UnrealRoot $UnrealRoot }
 $cookFlags='-SkipZenStore -Multiprocess -NoAssetRegistryCache -NoP4 -NoSound -NoLiveCoding -NoTurnkey -NoAnalytics -NoSendAnalytics -NoSourceControl -NoEpicPortal -NoOnlineSubsystem -NoNetwork -NoEOS -NoCrashReportClient -NoZenAutoLaunch -NoZen -NoZenService -NoSharedDDC -DDC=(EnginePak=InstalledEnginePak,Local) -NoEditorDomain -NoXGE -NoUBA -corelimit=6 -ini:Engine:[HTTP]:bEnableHttp=False,[HTTP]:bUseNullHttp=True'
 # A local file cook needs neither the Zen oplog nor connected editor services.
 $cookFlags+=' -ini:Editor:[EditorDomain]:CookAttachmentsEnabled=False -NoCrashReports -NoCrashDialog -NoEditorDomainRead -NoEditorDomainWrite'
@@ -109,7 +117,7 @@ if ($CookOnly) { return }
 $outputs=@(Get-ChildItem -LiteralPath "$root\Binaries\Android" -File -Filter 'Frontier*arm64*.apk' |
     Where-Object { $_.Name -match '^Frontier(?:-Android-Development)?-arm64(?:-es3[12])?\.apk$' })
 if ($outputs.Count -ne 1) { throw "Expected one ARM64 development APK. Found $($outputs.Count)." }
-& "$PSScriptRoot\CheckAndroid.ps1" -Apk $outputs[0].FullName -Sdk $Sdk -UnrealRoot $UnrealRoot -ExpectedVersionCode $release.Code -ExpectedVersionName $release.Version
+& "$PSScriptRoot\CheckAndroid.ps1" -Apk $outputs[0].FullName -Sdk $Sdk -UnrealRoot $UnrealRoot -ExpectedVersionCode $release.Code -ExpectedVersionName $release.Version -RequireRelief
 $destination=$release.Path
 [void][IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
 Copy-Item -LiteralPath $outputs[0].FullName -Destination $destination -Force

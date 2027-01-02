@@ -1,4 +1,5 @@
 #include "FrontierCreature.h"
+#include "FrontierRelief.h"
 #include "FrontierCreatureDetail.h"
 #include "FrontierCreatureMetrics.h"
 #include "FrontierEncounterRules.h"
@@ -669,19 +670,23 @@ bool FFrontierCreature::Draw(AActor& Owner,int32 Index,const FVector& Feet,float
     if(Detail && Create && FParse::Param(FCommandLine::Get(),TEXT("FrontierVitalsQA")))
         UE_LOG(LogTemp,Display,TEXT("FRONTIER_NEAR id=%d tris=%d"),Index,Rig->Indices.Num()/3);
 #endif
-    if(!Part)
+    if(NewActor)
     {
-        UMaterialInterface* Paint=nullptr;
-        Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
+        const auto* Finish=FrontierCreature::Ornament(Index).Shape.Organic?TEXT("Chitin"):TEXT("Actuator");
+        auto* Paint=FrontierRelief::Select(Finish,
+            LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate")));
         if(!Paint)Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
         if(!Paint)return false;
-        Part=NewObject<UFrontierPoseMesh>(&Owner,NAME_None,RF_Transient);
-        Part->SetMobility(EComponentMobility::Movable);
-        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Part->SetGenerateOverlapEvents(false);
-        Part->SetCanEverAffectNavigation(false);
+        if(!Part)
+        {
+            Part=NewObject<UFrontierPoseMesh>(&Owner,NAME_None,RF_Transient);
+            Part->SetMobility(EComponentMobility::Movable);
+            Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Part->SetGenerateOverlapEvents(false);
+            Part->SetCanEverAffectNavigation(false);
+            Mesh=Part;
+        }
         Part->SetMaterial(0,Paint);
-        Mesh=Part;
     }
     Part->SetCastShadow(Full);
     const float Scale=Height/Rig->Height;

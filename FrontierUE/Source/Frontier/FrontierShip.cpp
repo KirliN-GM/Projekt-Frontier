@@ -1,4 +1,5 @@
 #include "FrontierPatrol.h"
+#include "FrontierRelief.h"
 #include "FrontierGate.h"
 #include "FrontierMissionPropsView.h"
 
@@ -149,7 +150,7 @@ void FFrontierPatrol::BuildShip(AFrontierPilot& P)
 void FFrontierPatrol::BuildShipView(AFrontierPilot& P)
 {
     using namespace FrontierShip;
-    auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
+    auto* Armor=FrontierRelief::Select(TEXT("Vehicle"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")));
     auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     auto Part=[&](UStaticMesh* Mesh,FVector Position)
     {

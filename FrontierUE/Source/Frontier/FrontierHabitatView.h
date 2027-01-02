@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierRelief.h"
 #include "FrontierMissions.h"
 
 #include "CoreMinimal.h"
@@ -49,6 +50,7 @@ namespace FrontierHabitat
 
     inline UMaterialInterface* Coating(UMaterialInterface* Basic,int32 Level=0)
     {
+        if(auto* Relief=FrontierRelief::Select(FrontierRelief::Climate(Level)))return Relief;
         if(FrontierMissions::Voyage(Level))
             return LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Voyage.M_Voyage"));
         // The station shader reads the material code in vertex alpha on both renderers.

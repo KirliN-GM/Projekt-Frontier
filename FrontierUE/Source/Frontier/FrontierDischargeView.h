@@ -74,16 +74,21 @@ namespace FrontierDischarge
             auto* Vapor=UMaterialInstanceDynamic::Create(Material,Part);
             Vapor->SetTextureParameterValue(TEXT("Operator"),Mask);
             Part->SetMaterial(0,Vapor);
+            Resize(*Part,Mobile);
+            Part->SetVisibility(false);
+            Part->RegisterComponent();
+            Sheet=Part;
+        }
+        void Resize(UProceduralMeshComponent& Part,bool Mobile)
+        {
             Capacity=CloudLimit(3,Mobile);
+            while(Fumes.Num()>Capacity) Fumes.Pop(EAllowShrinking::No);
             P.Init(FVector::ZeroVector,Capacity*4);
             UV.Init(FVector2D::ZeroVector,Capacity*4);
             TArray<int32> Faces;
             for(int32 I=0;I<Capacity*4;I+=4)
                 Faces.Append({I,I+1,I+2,I,I+2,I+3});
-            Part->CreateMeshSection(0,P,Faces,{},UV,{},{},false);
-            Part->SetVisibility(false);
-            Part->RegisterComponent();
-            Sheet=Part;
+            Part.CreateMeshSection(0,P,Faces,{},UV,{},{},false);
         }
         void Advance(float Dt,int32 Quality,bool Mobile)
         {
@@ -232,7 +237,7 @@ namespace FrontierDischarge
     {
         FTriggers Triggers;
         FOutlet Outlet;
-        bool Mobile=false;
+        bool Mobile=false; // Reduced FX profile, also used by the automation probe.
         int32 Role=0, Detail=0;
         FClouds Clouds;
         TArray<FCase,TInlineAllocator<18>> Brass;
@@ -244,9 +249,9 @@ namespace FrontierDischarge
 
         // A mission can change role in the staging zone. Reuse the same
         // light and cloud sheet, changing only the current casing geometry.
-        UStaticMesh* Init(AActor& Owner,int32 Pilot,int32 Rounds,UMaterialInterface* Material)
+        UStaticMesh* Init(AActor& Owner,int32 Pilot,int32 Rounds,UMaterialInterface* Material,bool Reduced)
         {
-            Mobile=FrontierMobile::Enabled();
+            Mobile=Reduced;
             Role=Pilot;
             Triggers.Rounds=Rounds;
             if(!Mobile && !Light.IsValid())
@@ -261,8 +266,13 @@ namespace FrontierDischarge
             }
             if(auto* Lamp=Light.Get())
             {
+                if(Mobile && Lit){Lamp->SetIntensity(0.f);Lit=false;}
                 Lamp->SetLightColor(Gear(Role).Cold()?FLinearColor(.07f,.5f,1.f):FLinearColor(1.f,.51f,.19f));
                 Lamp->SetAttenuationRadius(Role==5?310.f:216.f);
+            }
+            if(auto* Sheet=Clouds.Sheet.Get())
+            {
+                if(Clouds.Capacity!=CloudLimit(3,Mobile))Clouds.Resize(*Sheet,Mobile);
             }
             if(!Gear(Pilot).Eject)return nullptr;
             if(!Clouds.Sheet.IsValid())Clouds.Init(Owner,Mobile);
@@ -275,6 +285,7 @@ namespace FrontierDischarge
             Case.Tube({44,0,0},{50,0,0},48,43,Body,Steps);
             Case.Tube({50,0,0},{50.25,0,0},34,34,0x271A10,Steps);
             if(!Mobile) Case.Tube({-50.01,0,0},{-51,0,0},16,16,0x78542A,8);
+            Case.FitEquipmentUVs();
             return Case.Bake(Material);
         }
         void Reset(int32 Rounds)
@@ -338,7 +349,7 @@ namespace FrontierDischarge
             const float Flame=1.f-FrontierReaction::Smooth(Age/Shape.FlashLife());
             if(auto* Lamp=Light.Get())
             {
-                if(Detail>=2 && Flame>0.f)
+                if(!Mobile && Detail>=2 && Flame>0.f)
                 {
                     Lamp->SetWorldLocation(Origin+Bore*7.);
                     // Keep the operator readable above reflective ice and pale decking.

@@ -1,4 +1,5 @@
 #include "FrontierRig.h"
+#include "FrontierRelief.h"
 #include "FrontierRigMesh.h"
 #include "FrontierPilotSurface.h"
 #include "FrontierPilotKit.h"
@@ -115,8 +116,8 @@ UStaticMesh* BakeArmPart(const FrontierArms::Mesh& Surface,unsigned Start,unsign
 UStaticMesh* InspectionMesh(const FString& Id,int32 Kind,int32 Grade,int32 Livery,int32 Stars)
 {
     const auto Surface=FrontierArms::Build(TCHAR_TO_UTF8(*Id),Kind,Grade,true,Livery,Stars);
-    auto* Plate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
-    if (!Plate) Plate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+    auto* Plate=FrontierRelief::Select(TEXT("Receiver"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate")));
+    if (!Plate) Plate=FrontierRelief::Select(TEXT("Armour"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor")));
     return BakeArmPart(Surface,0,unsigned(Surface.indices.size()),FVector::ZeroVector,Plate);
 }
 
@@ -437,6 +438,10 @@ UPoseableMeshComponent* Bind(AActor& Owner,int32 Index,int32* Map)
     Body->SetSkinnedAssetAndUpdate(Asset);
     // Restore the authored LOD0 on High and Ultra, including the portrait studio.
     const bool Tailored=IsTailored(Body,Index);
+    if(Tailored)
+    {
+        if(auto* Finish=FrontierRelief::Select(TailoredNames[Index]))Body->SetMaterial(0,Finish);
+    }
     if(Tailored && !FrontierMobile::ArtDetail()) Body->OverrideMinLOD(1);
     if(!Tailored && Index<4 && !FrontierPilotSurface::Dress(*Body,Index))
         UE_LOG(LogTemp,Warning,TEXT("FRONTIER_SURFACE missing suit material, class %d"),Index);
@@ -605,7 +610,10 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
     }
 #endif
     const bool SameOwner=&Owner==Model.Get();
-    const bool Reuse=SameOwner && ClassId==Role;
+    // The chosen detail affects the skeletal LOD, shadow flags, articulated
+    // fingers and receiver. Rebind the skin on either side of a tier change.
+    const bool FullDetail=FrontierMobile::ArtDetail();
+    const bool Reuse=SameOwner && ClassId==Role && bFoldingTips==FullDetail;
     if (Reuse && Appearance==Kit.Signature) return;
     LastVisibility=-1;
 #if WITH_DEV_AUTOMATION_TESTS
@@ -649,14 +657,14 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         return true;
     };
     BarrelTip=Loadout.Muzzle-(Role==5?FVector(37.,12.,146.):Socket);
-    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
-    auto* Plate=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate"));
+    auto* Material=FrontierRelief::Select(TEXT("Armour"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor")));
+    auto* Plate=FrontierRelief::Select(TEXT("Receiver"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_FieldPlate.M_FieldPlate")));
     if (!Plate) Plate=Material;
     const auto& Finish=Kit.Weapon;
     const int32 Kind=FrontierStash::WeaponKinds[Role];
     const auto* Design=FrontierArsenal::Find(TCHAR_TO_UTF8(*Loadout.Weapon));
     FeedShape=Design && Design->Kind==Kind ? FrontierArms::PatternFor(Kind,Design->Style).clip : 0;
-    bFoldingTips=FrontierMobile::ArtDetail();
+    bFoldingTips=FullDetail;
     bDropActive=false;
     const auto Parts=FrontierArms::Build(TCHAR_TO_UTF8(*Loadout.Weapon),Kind,FMath::Max(0,Finish.Grade),
         bFoldingTips,Finish.Livery,Finish.Stars,&Kit.Modules);
@@ -690,15 +698,17 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         bSegmented=(!Scanned && (Role==4 || Role==5)) || !Skin.IsValid();
         if (Scanned)
         {
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SCAN bound class=%d bones=%d minLOD=%d"),Role,Bones,FrontierMobile::ArtDetail()?0:1);
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SCAN bound class=%d bones=%d minLOD=%d"),Role,Bones,FullDetail?0:1);
         }
         const auto BreacherPaint=PlateColors(Kit);
-        static TWeakObjectPtr<UStaticMesh> BareBreacher[Count];
+        static TWeakObjectPtr<UStaticMesh> BareHands[2][FrontierStash::RoleCount][Count];
+        auto& BareBreacher=BareHands[FullDetail?1:0][Role];
         // Keep authored local coordinates and pivots, not a rescaled scout body.
         TUniquePtr<FrontierAvatarTitan::FSculpt> Heavy;
         // A portrait and the field player can share bare surfaces. These weak
         // handles never pin geometry after the final operator has been removed.
-        static TWeakObjectPtr<UStaticMesh> BareTitan[Bones];
+        static TWeakObjectPtr<UStaticMesh> TitanMeshes[2][Bones];
+        auto& BareTitan=TitanMeshes[FullDetail?1:0];
         // The extra high-detail articulations have a single material and
         // share geometry between previews and play when no gloves are worn.
         static TWeakObjectPtr<UStaticMesh> Digits[2][Count-FingerIndex];
@@ -776,7 +786,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                         Shell.Attr.GetPolygonGroupMaterialSlotNames()[Writer.Signal]=TEXT("Signal");
                     }
                 }
-                FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,FrontierMobile::ArtDetail()};
+                FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,FullDetail};
                 if(I==Sleeve || I==WristL || I==WristR) Suit.hand(I==WristR?1.:-1.,I==Sleeve,true);
                 else Suit.joint(I);
                 if(I==Sleeve)
@@ -828,7 +838,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                         continue;
                     }
                     if (!Bare) B.FitEquipmentUVs();
-                    else FrontierPilotKit::Add(B,Role,I,FrontierMobile::ArtDetail());
+                    else FrontierPilotKit::Add(B,Role,I,FullDetail);
                     if (!Heavy) Heavy=MakeUnique<FrontierAvatarTitan::FSculpt>();
                     HeavySurface(B,Heavy->Parts[I]);
                     if (Bare)
@@ -841,7 +851,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                 else
                 {
                     if (I<Bones && B.Mesh.Triangles().Num()==0)
-                        FrontierPilotKit::Add(B,Role,I,FrontierMobile::ArtDetail());
+                        FrontierPilotKit::Add(B,Role,I,FullDetail);
                     if (bSegmented && I>=ThighL)
                         Limb(B,I>=ThighR ? I-SideStride:I,I>=ThighR?1:-1,false);
                 }
@@ -975,6 +985,20 @@ bool FFrontierRigGeometryTest::RunTest(const FString&)
     }
     auto* Packed=LoadObject<UTexture2D>(nullptr,TEXT("/Game/Frontier/Surfaces/T_OperatorWear.T_OperatorWear"));
     TestTrue(TEXT("Packed material data survives cook without gamma transfer"),Packed && !Packed->SRGB);
+    {
+        FBuilder Preview, RotorProbe(FVector(29.6,0,-18)), Metres(FVector(.296,0,-.18),100.);
+        const FVector Point(42.15,3.8,-16.2);
+        const auto A=Preview.V(Point,FVector::RightVector,Steel);
+        const auto B=RotorProbe.V(Point,FVector::RightVector,Steel);
+        const auto C=Metres.V(Point*.01,FVector::RightVector,Steel);
+        Preview.FitEquipmentUVs();
+        RotorProbe.FitEquipmentUVs();
+        Metres.FitEquipmentUVs();
+        const FVector2f Expected=Preview.Attr.GetVertexInstanceUVs()[A];
+        TestTrue(TEXT("Weapon grain survives pivot split and unit conversion"),
+            Expected.Equals(RotorProbe.Attr.GetVertexInstanceUVs()[B],1.e-6f) &&
+            Expected.Equals(Metres.Attr.GetVertexInstanceUVs()[C],1.e-6f));
+    }
     for (int32 Id=0;Id<4;++Id)
     {
         auto* Sample=NewObject<UPoseableMeshComponent>();

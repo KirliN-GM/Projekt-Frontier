@@ -7,12 +7,14 @@ param(
     # For a fresh, trusted local build, also verify media against the source files.
     [string]$UnrealRoot,
     [ValidateRange(1,2100000000)][int]$ExpectedVersionCode,
-    [ValidateNotNullOrEmpty()][string]$ExpectedVersionName
+    [ValidateNotNullOrEmpty()][string]$ExpectedVersionName,
+    [switch]$RequireRelief
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $tracks=@(1..10 | ForEach-Object { 'Music/{0:00}.bin' -f $_ })
 $cards=@('Modes/Pvp1.jpg','Modes/Pvp2.jpg','Modes/Pvp3.jpg','Modes/Pve.jpg')
+if ($RequireRelief) { $cards+=@('Modes/HangarDawn.jpg','Modes/Frontline.jpg') }
 if ($ExpectedVersionCode -ge 11) { $cards+=@('Campaign','Squad','Survival','Duel','Battle','Port11','Port12','Port13') | ForEach-Object { "Modes/$_.jpg" } }
 $fauna=@('Fauna/Field.bin','Fauna/Guide.bin') + @(0..47 | ForEach-Object { 'Fauna/{0:00}.bin' -f $_ })
 $cast=@(0..5 | ForEach-Object { "CastPL$_.bin"; "CastEN$_.bin" })
@@ -172,6 +174,9 @@ function Test-FrontierPayload([IO.Compression.ZipArchive]$Archive) {
     $pending+=@(0..5 | ForEach-Object { "PilotPL$_.bin"; "PilotEN$_.bin" })
     $pending+=$cast
     if ($orbitArt) { $pending+=$orbitArt }
+    if ($RequireRelief) {
+        $pending+=@(& "$PSScriptRoot\BuildRelief.ps1" -ListPackages)
+    }
     $pending+='Gunshots.bin'
     $mediaNames=@($tracks+$cards+$fauna | ForEach-Object { [IO.Path]::GetFileName($_) } | Sort-Object -Unique)
     $pending+=$mediaNames

@@ -55,6 +55,13 @@ namespace FrontierDischarge
         return Weapon ? ForKind(Weapon->Kind):Gear(Role);
     }
 
+    // The pool updates both local and linked views from the selected quality.
+    // Only the two lower handheld presets use the smaller effects batches.
+    constexpr bool ReducedEffects(int Detail,bool Handheld)
+    {
+        return Handheld && FrontierReaction::Quality(Detail)<2;
+    }
+
     constexpr int CaseLimit(int Detail,bool Mobile)
     {
         return Mobile ? 3+FrontierReaction::Quality(Detail) : 6+4*FrontierReaction::Quality(Detail);

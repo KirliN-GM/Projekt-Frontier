@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierRelief.h"
 #include "CoreMinimal.h"
 #include "FrontierFreighterAxle.h"
 #include "FrontierFreighterBody.h"
@@ -78,7 +79,7 @@ struct FView
     {
         Clear();
         if(!FApp::CanEverRender())return;
-        auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
+        auto* Metal=FrontierRelief::Select(TEXT("Vehicle"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")));
         auto* Lamp=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
         if(!Metal||!Lamp)return;
         FFreightSink Writer;

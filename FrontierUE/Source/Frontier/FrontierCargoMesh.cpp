@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierRelief.h"
 #include "FrontierMenuSave.h"
 #include "FrontierStudioCapture.h"
 #include "FrontierRewards.h"
@@ -417,7 +418,7 @@ struct FFrontierCargo
     {
         using namespace FrontierCargo;
         Grade=Rarity;
-        auto* Enamel=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy"));
+        auto* Enamel=FrontierRelief::Select(TEXT("Alloy"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy")));
         auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
         if(!Enamel || !Signal)
         {

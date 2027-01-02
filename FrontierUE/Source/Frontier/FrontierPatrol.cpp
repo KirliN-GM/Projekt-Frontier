@@ -1,4 +1,5 @@
 #include "FrontierPatrol.h"
+#include "FrontierRelief.h"
 #include "FrontierIdentity.h"
 #include "FrontierCoopStages.h"
 #include "FrontierBalance.h"
@@ -186,7 +187,7 @@ void FFrontierPatrol::Start(AFrontierPilot& Pilot)
 void FFrontierPatrol::BuildPatrolView(AFrontierPilot& Pilot)
 {
     using namespace FrontierWatch;
-    auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+    auto* Armor=FrontierRelief::Select(TEXT("Armour"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor")));
     auto* Signal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
     UStaticMesh* Hulls[7]={};
     // Generate the old fallback geometry only when the rig library is missing.

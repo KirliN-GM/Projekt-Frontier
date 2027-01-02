@@ -64,6 +64,26 @@ int main()
         assert(CaseLimit(q,true)<CaseLimit(q,false) && CaseLimit(q,false)<=18);
         assert(CloudLimit(q,true)<CloudLimit(q,false) && CloudLimit(q,false)<=10);
     }
+    constexpr int Cases[2][4]={{6,10,14,18},{3,4,14,18}};
+    constexpr int Clouds[2][4]={{4,6,8,10},{2,3,8,10}};
+    for(bool handheld:{false,true})
+    {
+        int changes=0;
+        bool previous=ReducedEffects(0,handheld);
+        for(int q:{0,1,2,3,2,1,0})
+        {
+            const bool reduced=ReducedEffects(q,handheld);
+            assert(reduced==(handheld && q<2));
+            assert(CaseLimit(q,reduced)==Cases[handheld][q]);
+            assert(CloudLimit(q,reduced)==Clouds[handheld][q]);
+            assert(CloudLimit(q,reduced)<=CloudLimit(3,reduced));
+            if(previous!=reduced)++changes;
+            previous=reduced;
+        }
+        assert(changes==(handheld?2:0));
+    }
+    assert(ReducedEffects(-1,true) && !ReducedEffects(4,true));
+    std::puts("PASS: desktop and handheld quality transitions, High and Ultra share full FX budgets.");
     for(double h:{0.,4.,85.,166.}) for(double v:{50.,140.,245.})
     {
         constexpr double G=FrontierReaction::Gravity;

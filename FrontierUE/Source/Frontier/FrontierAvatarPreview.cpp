@@ -1,6 +1,7 @@
 #include "FrontierRig.h"
 #include "FrontierGame.h"
 #include "FrontierRigMesh.h"
+#include "FrontierRelief.h"
 #include "FrontierAvatarMotion.h"
 #include "FrontierStudioCapture.h"
 #include "ContentStreaming.h"
@@ -61,7 +62,8 @@ namespace FrontierAvatar
 
     void Booth(AActor& Actor)
     {
-        auto* Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+        auto* Surface=FrontierRelief::Select(TEXT("Receiver"),
+            LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor")));
         if (!Surface) return;
         FrontierRigMesh::FBuilder B;
         B.Box(FVector(-180,0,120),FVector(6,520,490),0x071827);
@@ -96,6 +98,7 @@ namespace FrontierAvatar
             B.Box(Rotation.RotateVector(FVector(78,0,-2.8)),FVector(I%4?2:6,1,.4),
                 I%4?0x355868:0x5DD2D5,Rotation);
         }
+        B.FitEquipmentUVs();
         auto* Mesh=B.Bake(Surface);
         if (!Mesh) return;
         auto* Part=Fixed<UStaticMeshComponent>(Actor,FVector::ZeroVector);

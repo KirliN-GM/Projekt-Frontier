@@ -79,13 +79,16 @@ if ($PilotControls) {
             $report -match '(?m)^Log\w+: Error: |Fatal error:|Ensure condition failed|TravelFailure|FRONTIER_(STICKS|AUTO_AIM) FAIL'){
             throw "Failed $Name. Check $path"
         }
+        if ($report -match '(?im)Failed to compile Material.*M_PF_|Failed to load.*(M_PF_|T_PF_)') {
+            throw "Missing or invalid Frontier surface. Check $path"
+        }
         foreach ($check in $Checks){ if (!$report.Contains($check)){throw "Missing '$check' in $path"} }
         Write-Output "PASS $Name"
     }
     if (1 -in $Maps) {
-        $tests='MVP','CommandStream','TwinSticks','StickBounds','ButtonSizes','MenuSave','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','AmmoVisuals','EnemyBudget','Debrief','Career','SquadRules','CoopPolicy','PersonalLoot','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
+        $tests='MVP','CommandStream','TwinSticks','StickBounds','ButtonSizes','MenuSave','ArmContact','SurfacePackages','Pilot','English','MobileBudget','CampaignAndArsenal','BatteryMode','Radio','RenderBudget','HudProfiles','CombatFX','AmmoVisuals','EnemyBudget','Debrief','Career','SquadRules','CoopPolicy','PersonalLoot','Stash','Builds','Settlement','Workshop','UnitySnapshot','PilotRig','Range','Ragdoll'
         Invoke-FrontierControlCheck 'PilotSuite' @('/Game/Maps/RedArsenal?Launch','-FrontierVerify',
-            '-ExecCmds="Automation RunTests Frontier.Data.MVP+Frontier.Data.CommandStream+Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.AmmoVisuals+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.CoopPolicy+Frontier.Data.PersonalLoot+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
+            '-ExecCmds="Automation RunTests Frontier.Data.MVP+Frontier.Data.CommandStream+Frontier.Data.TwinSticks+Frontier.Data.StickBounds+Frontier.Data.ButtonSizes+Frontier.Data.MenuSave+Frontier.Data.ArmContact+Frontier.Art.SurfacePackages+Frontier.Audio+Frontier.Data.MobileBudget+Frontier.Data.CampaignAndArsenal+Frontier.Data.BatteryMode+Frontier.Data.Radio+Frontier.Data.RenderBudget+Frontier.Data.HudProfiles+Frontier.Data.CombatFX+Frontier.Data.AmmoVisuals+Frontier.Data.EnemyBudget+Frontier.Data.Debrief+Frontier.Data.Career+Frontier.Data.SquadRules+Frontier.Data.CoopPolicy+Frontier.Data.PersonalLoot+Frontier.Data.Stash+Frontier.Data.Builds+Frontier.Data.Settlement+Frontier.Data.Workshop+Frontier.Data.UnitySnapshot+Frontier.Data.PilotRig+Frontier.Data.Range+Frontier.Data.Ragdoll;Quit"',
             '-TestExit="Automation Test Queue Empty"') @($tests|ForEach-Object {"Result={Success} Name={$_}"})
         # A fixed timestep/benchmark suppresses UE's actual FPS limiter.
         $normalFlags=$common

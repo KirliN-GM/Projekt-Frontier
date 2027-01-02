@@ -1,4 +1,5 @@
 #include "FrontierInspection.h"
+#include "FrontierRelief.h"
 #include "FrontierArsenal.h"
 #include "FrontierCareer.h"
 #include "FrontierRig.h"
@@ -57,7 +58,7 @@ namespace ArmoryStudio
     // and the aperture in a hollow stock should read on a dim mobile screen.
     void Backdrop(AActor& Owner,USceneCaptureComponent2D& Lens)
     {
-        auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+        auto* Paint=FrontierRelief::Select(TEXT("Armour"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor")));
         if (!Paint) return;
         FrontierRigMesh::FBuilder Panel;
         FVertexInstanceID Points[21][11];

@@ -1,4 +1,5 @@
 #pragma once
+#include "FrontierRelief.h"
 
 #include "FrontierRigMesh.h"
 #include "Components/PoseableMeshComponent.h"
@@ -9,8 +10,8 @@ namespace FrontierPilotSurface
 {
     inline UMaterialInterface* Alloy()
     {
-        return LoadObject<UMaterialInterface>(nullptr,
-            TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy"));
+        return FrontierRelief::Select(TEXT("Alloy"),LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy")));
     }
 
     // The four original skins each have an authored atlas and matching UVs.

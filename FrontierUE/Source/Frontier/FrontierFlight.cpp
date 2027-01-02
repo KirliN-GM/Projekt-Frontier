@@ -1,4 +1,5 @@
 #include "FrontierFlight.h"
+#include "FrontierRelief.h"
 #include "FrontierMissions.h"
 #include "FrontierPlayerController.h"
 #include "FrontierKestrel.inl"
@@ -316,11 +317,11 @@ struct FFrontierShuttle
         FReader In;
         if (!FFileHelper::LoadFileToArray(In.Data,*(FPaths::ProjectContentDir()/TEXT("FrontierData/Kestrel.bin"))) ||
             !In.Fits(8) || In.Next<int32>()!=0x3154534B || In.Next<int32>()!=Count) return false;
-        auto* Armor=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor"));
+        auto* Armor=FrontierRelief::Select(TEXT("Armour"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Pilots/M_Armor.M_Armor")));
         auto* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_Signal.M_Signal"));
-        auto* Alloy=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy"));
-        auto* Metal=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail"));
-        auto* Stone=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail"));
+        auto* Alloy=FrontierRelief::Select(TEXT("Alloy"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_OperatorAlloy.M_OperatorAlloy")));
+        auto* Metal=FrontierRelief::Select(TEXT("Vehicle"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_DeckDetail.M_DeckDetail")));
+        auto* Stone=FrontierRelief::Select(TEXT("Ground"),LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Frontier/Surfaces/M_ColonyDetail.M_ColonyDetail")));
         if (!Armor || !Glow) return false;
         if (!Metal) Metal=Armor;
         if (!Stone) Stone=Armor;

@@ -1,5 +1,6 @@
 #include "FrontierColony.h"
 #include "FrontierFreighterDrive.h"
+#include "FrontierPracticalLights.h"
 #include "FrontierMissions.h"
 #include "FrontierExposure.h"
 #include "FrontierTraversal.h"
@@ -10,10 +11,13 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "FrontierRelief.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Compression.h"
 #include "Misc/FileHelper.h"
@@ -423,7 +427,7 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
     const bool bHandheld=View && !FrontierMobile::ArtDetail();
     // Select real light sources from the luminous survey, one point per local
     // cluster. Skip overhead cutaways, which may be hidden by the top camera.
-    TArray<FVector> Fixtures;
+    FrontierPracticalLights::FSurveyLights Candidates;
     const int32 Chunks=In.Int();
     if(Chunks<1||Chunks>512)return false;
     int32 Total=0;
@@ -488,30 +492,18 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
             }
         }
         if(!View || Mesh.ProcIndexBuffer.IsEmpty()) continue;
-        if(Light>0 && Cut==0 && !bHandheld && Fixtures.Num()<80)
+        if(Light>0 && Cut==0 && !bHandheld)
         {
-            for(int32 I=0;I+2<Mesh.ProcIndexBuffer.Num() && Fixtures.Num()<80;I+=3)
+            for(int32 I=0;I+2<Mesh.ProcIndexBuffer.Num();I+=3)
             {
                 const auto& A=Mesh.ProcVertexBuffer[Mesh.ProcIndexBuffer[I]];
                 const FVector B=Mesh.ProcVertexBuffer[Mesh.ProcIndexBuffer[I+1]].Position;
                 const FVector C=Mesh.ProcVertexBuffer[Mesh.ProcIndexBuffer[I+2]].Position;
                 const double Area=.5*FVector::CrossProduct(B-A.Position,C-A.Position).Size();
-                if(Area<300. || Area>85000.) continue;
+                if(Area<FrontierPracticalLights::MinArea || Area>FrontierPracticalLights::MaxArea)continue;
                 const FVector At=(A.Position+B+C)/3.+A.Normal*28.;
-                if(At.Z>1850. || At.Z<-900. || FMath::Abs(At.Y)>3200.) continue;
-                if(Fixtures.ContainsByPredicate([&](const FVector& Other)
-                    { return FVector::DistSquared(At,Other)<FMath::Square(510.); })) continue;
-                Fixtures.Add(At);
-                auto* Practical=Piece<UPointLightComponent>(Site);
-                Practical->SetRelativeLocation(At);
-                Practical->SetCastShadows(false);
-                Practical->SetIntensityUnits(ELightUnits::Candelas);
-                Practical->SetSourceRadius(14.f);
-                Practical->SetAttenuationRadius(345.f);
-                Practical->SetIntensity(float(FMath::Clamp(FMath::Sqrt(Area)*.115,4.,17.)));
-                Practical->SetLightColor(Color(RGB[Light]));
-                Practical->SetMaxDrawDistance(3250.f);
-                Practical->RegisterComponent();
+                const FVector Axis=FFrontierColony::Route(MapId,At.X*.01);
+                Candidates.Offer({At.X,At.Y,At.Z,Area,Light,Sec},Axis.Y,Axis.Z);
             }
         }
         auto* Part=Piece<UProceduralMeshComponent>(Site);
@@ -526,7 +518,24 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
         if(Cut>0)View->Parts.Add(FCut{Part,Cut,Sec});
     }
     if(!In.Done()) return false;
-    if(View) UE_LOG(LogTemp,Display,TEXT("FRONTIER_PRACTICAL map=%d fixtures=%d"),MapId,Fixtures.Num());
+    if(View)
+    {
+        const auto Fixtures=Candidates.Select();
+        for(const auto& Source:Fixtures)
+        {
+            auto* Practical=Piece<UPointLightComponent>(Site);
+            Practical->SetRelativeLocation(FVector(Source.X,Source.Y,Source.Z));
+            Practical->SetCastShadows(false);
+            Practical->SetIntensityUnits(ELightUnits::Candelas);
+            Practical->SetSourceRadius(14.f);
+            Practical->SetAttenuationRadius(345.f);
+            Practical->SetIntensity(float(FMath::Clamp(FMath::Sqrt(Source.Area)*.115,4.,17.)));
+            Practical->SetLightColor(Color(RGB[Source.Signal]));
+            Practical->SetMaxDrawDistance(3250.f);
+            Practical->RegisterComponent();
+        }
+        UE_LOG(LogTemp,Display,TEXT("FRONTIER_PRACTICAL map=%d fixtures=%d"),MapId,int32(Fixtures.size()));
+    }
     if(!View)FrontierHabitat::InstallShields(Site,MapId);
     else if(const auto* Info=Survey(MapId))FrontierHabitat::Build(Site,MapId,Info->Count,Solids);
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_COLONY map=%d chunks=%d vertices=%d solids=%d"),MapId,Chunks,Total,Count);
@@ -542,8 +551,45 @@ void FFrontierColony::ProtectShip(UWorld& World)
     if (!Box) return;
     TArray<FTransform> Solids;
     TArray<FrontierTraversal::ESurface> Types;
+    const bool RenderShip=World.GetNetMode()!=NM_DedicatedServer && FApp::CanEverRender();
+    UMaterialInterface* Deck=RenderShip?FrontierRelief::Select(TEXT("DockFloor")):nullptr;
+    UMaterialInterface* Fittings=RenderShip?FrontierRelief::Select(TEXT("Dock")):nullptr;
+    UMaterialInterface* HullFinish=RenderShip?FrontierRelief::Select(TEXT("Ship")):nullptr;
+    TMap<UMaterialInterface*,UMaterialInstanceDynamic*> Paints;
     for (TActorIterator<AActor> It(&World);It;++It)
     {
+        if(Deck || Fittings || HullFinish)
+        {
+            // MapOne.py builds a separate instance per metal pigment. Preserve
+            // its linear tint and leave the separate MI_LED signal family alone.
+            TInlineComponentArray<UStaticMeshComponent*> Surfaces(*It);
+            for(auto* Component:Surfaces)
+            for(int32 Slot=0;Slot<Component->GetNumMaterials();++Slot)
+            {
+                auto* Original=Component->GetMaterial(Slot);
+                if(!Original)continue;
+                const FString Parent=Original->GetPathName();
+                if(Deck && Parent==TEXT("/Game/Frontier/MapOne/M_DockFloor.M_DockFloor"))Component->SetMaterial(Slot,Deck);
+                if(Fittings && Parent==TEXT("/Game/Frontier/MapOne/M_Dock.M_Dock"))Component->SetMaterial(Slot,Fittings);
+                if(HullFinish && Parent==TEXT("/Game/Frontier/MapOne/M_Ship.M_Ship"))Component->SetMaterial(Slot,HullFinish);
+                if(HullFinish && Parent.StartsWith(TEXT("/Game/Frontier/MapOne/MI_Metal_")))
+                {
+                    if(auto** Found=Paints.Find(Original))
+                    {
+                        Component->SetMaterial(Slot,*Found);
+                        continue;
+                    }
+                    auto* Base=Original->GetBaseMaterial();
+                    if(!Base || Base->GetPathName()!=TEXT("/Game/Frontier/MapOne/M_Ship.M_Ship"))continue;
+                    if(auto* Paint=UMaterialInstanceDynamic::Create(HullFinish,&World))
+                    {
+                        Paint->CopyMaterialUniformParameters(Original);
+                        Paints.Add(Original,Paint);
+                        Component->SetMaterial(Slot,Paint);
+                    }
+                }
+            }
+        }
         auto* Hull=It->FindComponentByClass<UInstancedStaticMeshComponent>();
         if (!Hull || !Hull->IsQueryCollisionEnabled() || Hull->GetStaticMesh()!=Box ||
             Hull->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) continue;
