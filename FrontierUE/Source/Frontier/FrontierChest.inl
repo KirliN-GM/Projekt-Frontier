@@ -90,7 +90,7 @@
                 Run.Claim==FrontierPersonalLoot::EClaim::AlreadyClaimed?L(TEXT("Skrzynia już przyznana"),TEXT("Chest already granted")):
                 L(TEXT("Nie udało się zapisać nagród"),TEXT("Could not save rewards"));
             Block(X+360,Y+157,732,369,SurfaceDark);
-            Text(Reason,X+374,Y+338,704,18,P->bPractice?Ice:Danger,.5f);
+            Text(Reason,X+374,Y+338,704,18,P->bPractice?Ice:HudDangerTint,.5f);
             DrawResultActions(*P,Scale);
             return;
         }
