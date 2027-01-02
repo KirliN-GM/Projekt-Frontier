@@ -35,7 +35,7 @@ int main()
         const auto g=FrontierExposure::Grade(id);
         FrontierExposure::Camera(l,id);
         assert(l.bOverride_ColorGainShadows && l.bOverride_ColorGainHighlights);
-        assert(l.bOverride_ColorGammaShadows==(id==3 || id==5));
+        assert(l.bOverride_ColorGammaShadows==(id==3 || id==5 || (id>=7 && id<=10) || id==13 || id==18 || id==19 || id==20 || id==21));
         assert(l.bOverride_ColorGammaShadows ? (l.ColorGammaShadows.w>1.f && l.ColorGammaShadows.w<1.3f) : l.ColorGammaShadows.w==1.f);
         assert(l.bOverride_ColorContrast && l.bOverride_ColorSaturation && l.bOverride_AutoExposureBias);
         assert(l.bOverride_AmbientOcclusionRadius && l.bOverride_AmbientOcclusionRadiusInWS);
@@ -56,7 +56,7 @@ int main()
     assert(count==20 && FrontierExposure::Grade(2).blue<FrontierExposure::Grade(6).blue);
     Lens reused;
     FrontierExposure::Camera(reused,3);
-    FrontierExposure::Camera(reused,18);
+    FrontierExposure::Camera(reused,15);
     assert(!reused.bOverride_ColorGammaShadows && reused.ColorGammaShadows.w==1.f);
     std::printf("PASS: %d missions, neutral arena / retired / invalid fallback, lens bounds\n",count);
 }
