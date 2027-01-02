@@ -3,7 +3,11 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
-struct Vector {float x,y,z,w;};
+struct Vector
+{
+    float x,y,z,w;
+    explicit Vector(float a=0,float b=0,float c=0,float d=0) : x(a),y(b),z(c),w(d) {}
+};
 struct Lens
 {
 #define FIELD(t,n) bool bOverride_##n=false; t n{}

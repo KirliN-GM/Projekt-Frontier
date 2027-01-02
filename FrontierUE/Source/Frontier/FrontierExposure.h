@@ -40,13 +40,13 @@ namespace FrontierExposure
     {
         const Stock p=Grade(map);
         s.bOverride_ColorContrast=true;
-        s.ColorContrast={1.f,1.f,1.f,p.contrast};
+        s.ColorContrast=decltype(s.ColorContrast){1.f,1.f,1.f,p.contrast};
         s.bOverride_ColorSaturation=true;
-        s.ColorSaturation={1.f,1.f,1.f,p.saturation};
+        s.ColorSaturation=decltype(s.ColorSaturation){1.f,1.f,1.f,p.saturation};
         s.bOverride_ColorGainShadows=true;
-        s.ColorGainShadows={.928f,1.006f,1.082f,1.f};
+        s.ColorGainShadows=decltype(s.ColorGainShadows){.928f,1.006f,1.082f,1.f};
         s.bOverride_ColorGainHighlights=true;
-        s.ColorGainHighlights={p.red,1.f,p.blue,1.f};
+        s.ColorGainHighlights=decltype(s.ColorGainHighlights){p.red,1.f,p.blue,1.f};
         s.bOverride_AutoExposureBias=true;
         s.AutoExposureBias=p.lift;
         s.bOverride_BloomIntensity=true;
