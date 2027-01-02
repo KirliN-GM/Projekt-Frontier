@@ -1,4 +1,5 @@
 #include "FrontierGame.h"
+#include "FrontierServiceDroneView.h"
 #include "FrontierBalance.h"
 #include "FrontierAbility.h"
 #include "FrontierTitanRush.h"
@@ -151,26 +152,13 @@ int32 AFrontierPilot::SectorIndex() const
 
 void AFrontierPilot::BuildDrone()
 {
-    if (Drone.Num()) return;
-    auto* Sphere = LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-    if (!Sphere) return;
-    const FColor Blue(67,176,255), Steel(74,91,112);
-    auto Part = [&](FName Label,FVector Offset,FVector Size,FColor Color)
-    {
-        auto* Item = Marker(Label,Color,Size);
-        Item->SetStaticMesh(Sphere);
-        Item->AttachToComponent(GetRootComponent(),FAttachmentTransformRules::KeepRelativeTransform);
-        Item->SetRelativeLocation(Offset);
-        Drone.Add(Item);
-    };
-    Part(TEXT("Guardian"),FVector::ZeroVector,FVector(.51,.66,.38),Steel);
-    Part(TEXT("Lens"),FVector(22,0,0),FVector(.16),Blue);
-    for (int32 Side : {-1,1})
-    {
-        const FVector Offset(0,43*Side,0);
-        Part(Side<0 ? TEXT("RotorL") : TEXT("RotorR"),Offset,FVector(.47,.43,.09),Blue);
-        Part(Side<0 ? TEXT("HubL") : TEXT("HubR"),Offset,FVector(.42,.39,.17),Steel);
-    }
+    if(Drone.Num()==FrontierServiceDrone::Parts && !Drone.ContainsByPredicate(
+        [](const TObjectPtr<UStaticMeshComponent>& Part){return !IsValid(Part.Get()) || !Part->IsRegistered();})) return;
+    for(auto& Part:Drone)if(IsValid(Part.Get()))Part->DestroyComponent();
+    Drone.Reset();
+    UStaticMeshComponent* ComponentsOut[FrontierServiceDrone::Parts]{};
+    if(FrontierServiceDrone::Install(*this,GetRootComponent(),ComponentsOut))
+        for(auto* Part:ComponentsOut)Drone.Add(Part);
 }
 
 void AFrontierPilot::ClearPower()
@@ -508,7 +496,7 @@ void AFrontierPilot::PresentPower()
     if (Reset)
     {
         for (auto& Light:RushLights) if (Light) Light->SetVisibility(false);
-        for (auto& Item:Drone) if (Item) Item->SetVisibility(false);
+        for (auto& Item:Drone) if (IsValid(Item.Get())) Item->SetVisibility(false);
         if (Suit->IsVisible())
             if (auto* Armor=Suit->GetChildActor()) Armor->SetActorHiddenInGame(false);
     }
@@ -519,12 +507,10 @@ void AFrontierPilot::PresentPower()
     }
     if (RoleIndex!=3) return;
     BuildDrone();
-    const FVector Pivot(-48,105,142+14*FMath::Sin(GetWorld()->GetTimeSeconds()*4));
-    for (int32 I=0; I<Drone.Num(); ++I)
-    {
-        if (!Drone[I]->IsVisible()) Drone[I]->SetVisibility(true);
-        Drone[I]->SetRelativeLocation(Pivot + FVector(I==1 ? 22 : 0, I<2 ? 0 : I<4 ? -43 : 43, 0));
-    }
+    const double Seconds=GetWorld()->GetTimeSeconds();
+    const FVector Pivot(-48,105,142+14*FMath::Sin(Seconds*4));
+    for(int32 I=0;I<Drone.Num();++I)
+        FrontierServiceDrone::Pose(*Drone[I],I,Pivot,0.,Seconds);
 }
 
 void AFrontierPilot::RushEffects(float Seconds)

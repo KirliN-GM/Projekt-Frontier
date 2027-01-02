@@ -73,11 +73,17 @@ if ($LASTEXITCODE -ne 0 -or !(Select-String -Quiet -LiteralPath "$logs\AndroidSD
     throw "Android SDK validation failed. See $logs\AndroidSDK-$PID.log"
 }
 if ($CheckOnly) { Write-Output 'Android toolchain OK. No APK built.'; return }
-if ($ReuseCook) {
+function Test-FrontierAndroidSurfaces {
     $assets=& "$PSScriptRoot\BuildRelief.ps1" -ListPackages
     foreach ($asset in $assets) {
-        if (!(Test-Path -LiteralPath "$root\Saved\Cooked\Android_ETC2\Frontier\Content\Frontier\Surfaces\Relief\$asset" -PathType Leaf)) {
-            throw "Stale cook, missing $asset. Run a full cook before using -ReuseCook."
+        $relative="Content\Frontier\Surfaces\Relief\$asset"
+        $built="$root\Saved\Cooked\Android_ETC2\Frontier\$relative"
+        if (!(Test-Path -LiteralPath $built -PathType Leaf) -or (Get-Item -LiteralPath $built).Length -lt 128) {
+            throw "Missing or incomplete Android material package $asset. Run a full cook."
+        }
+        if ($ReuseCook -and (Test-Path -LiteralPath "$root\$relative" -PathType Leaf) -and
+            (Get-Item -LiteralPath "$root\$relative").LastWriteTimeUtc -gt (Get-Item -LiteralPath $built).LastWriteTimeUtc) {
+            throw "The editor package $asset is newer than its cooked copy. Run a full cook."
         }
     }
     foreach ($asset in 'Maps\MapOne.umap','Maps\RedArsenal.umap') {
@@ -86,6 +92,7 @@ if ($ReuseCook) {
         }
     }
 }
+if ($ReuseCook) { Test-FrontierAndroidSurfaces }
 if (!$CookOnly) {
     & $dotnet $ubt Frontier Android Development "-Project=$project" "-Log=$logs\AndroidUBT-$PID.log" -NoHotReloadFromIDE -MaxParallelActions=4 -NoUBA "-UBARootDir=$logs\UBA" -SkipDeploy
     if ($LASTEXITCODE -ne 0) { throw "ARM64 compilation failed. See $logs\AndroidUBT-$PID.log" }
@@ -113,6 +120,14 @@ try {
     $env:UE_SKIP_UBT_SDK_SETUP=$previousSetup
 }
 if ($LASTEXITCODE -ne 0) { throw "AutomationTool failed. See $logs\AndroidPackage.log" }
+if (!$ReuseCook) {
+    # A fallback shader can still leave a correctly named file in the cook.
+    $failure='Failed to compile Material.*M_PF_|Failed to (load|find object).*(M_PF_|T_PF_)|Missing shader map for material .*M_PF_|M_PF_.*Default Material will be used'
+    if (Select-String -Quiet -LiteralPath "$logs\AndroidPackage.log" -Pattern $failure) {
+        throw "Android surface load or shader compilation failed. See $logs\AndroidPackage.log"
+    }
+    Test-FrontierAndroidSurfaces
+}
 if ($CookOnly) { return }
 $outputs=@(Get-ChildItem -LiteralPath "$root\Binaries\Android" -File -Filter 'Frontier*arm64*.apk' |
     Where-Object { $_.Name -match '^Frontier(?:-Android-Development)?-arm64(?:-es3[12])?\.apk$' })

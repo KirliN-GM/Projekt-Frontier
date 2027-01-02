@@ -1,4 +1,5 @@
 #include "FrontierColony.h"
+#include "FrontierGlacier.h"
 #include "FrontierFreighterDrive.h"
 #include "FrontierPracticalLights.h"
 #include "FrontierMissions.h"
@@ -370,6 +371,53 @@ void ProtectWalls(AActor& Site,UStaticMesh* Box,int32 MapId,const TArray<FTransf
         MapId,Limits.Num(),FixedLow,Low,Slopes,Supports,Raised);
 }
 
+// Operate only on validated, non-colliding scenery, before its render upload.
+// Incomplete rings at streaming boundaries keep their original indices.
+int32 RefineIce(FProcMeshSection& Mesh)
+{
+    using IcePoint=FrontierGlacier::Point;
+    const auto& Source=Mesh.ProcIndexBuffer;
+    auto& Buffer=Mesh.ProcVertexBuffer;
+    decltype(Mesh.ProcIndexBuffer) Output;
+    Output.Reserve(Source.Num());
+    int32 Count=0;
+    for(int32 I=0;I<Source.Num();)
+    {
+        const auto ReadPoint=[&](int Offset)
+        {
+            const auto& P=Buffer[Source[I+Offset]].Position;
+            return IcePoint{P.X,P.Y,P.Z};
+        };
+        FrontierGlacier::Spire GlacierSpire;
+        if(I+FrontierGlacier::SourceIndices>Source.Num() || Count>=64 ||
+           !FrontierGlacier::Identify(ReadPoint,GlacierSpire))
+        {
+            Output.Add(Source[I]);Output.Add(Source[I+1]);Output.Add(Source[I+2]);
+            I+=3;
+            continue;
+        }
+        const uint32 First=uint32(Buffer.Num());
+        FrontierGlacier::Carve(GlacierSpire,[&](IcePoint P,IcePoint N,IcePoint T,double U,double V,unsigned TintCode)
+        {
+            auto& Fresh=Buffer.AddDefaulted_GetRef();
+            Fresh.Position=FVector(P.x,P.y,P.z);
+            Fresh.Normal=FVector(N.x,N.y,N.z);
+            Fresh.Tangent=FProcMeshTangent(FVector(T.x,T.y,T.z),false);
+            Fresh.UV0=FVector2D(U,V);
+            Fresh.Color=FrontierHabitat::Tint(TintCode).ToFColor(false);
+            Fresh.Color.A=75; // Frost, no exposed metal
+            Mesh.SectionLocalBox+=Fresh.Position;
+        },[&](int A,int B,int C)
+        {
+            Output.Add(First+uint32(A));Output.Add(First+uint32(B));Output.Add(First+uint32(C));
+        });
+        I+=FrontierGlacier::SourceIndices;
+        ++Count;
+    }
+    if(Count)Mesh.ProcIndexBuffer=MoveTemp(Output);
+    return Count;
+}
+
 bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
 {
     auto* Box=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -433,6 +481,7 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
     const int32 Chunks=In.Int();
     if(Chunks<1||Chunks>512)return false;
     int32 Total=0;
+    int32 IceCount=0;
     for(int32 K=0;K<Chunks;K++)
     {
         const int32 Sec=In.Get<uint8>(), Cut=In.Get<uint8>(), Light=In.Get<uint8>(), Pad=In.Get<uint8>();
@@ -494,6 +543,8 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
             }
         }
         if(!View || Mesh.ProcIndexBuffer.IsEmpty()) continue;
+        if(MapId==6 && Cut==0 && Light==0 && !bHandheld)
+            IceCount+=RefineIce(Mesh);
         if(Light>0 && Cut==0 && !bHandheld)
         {
             for(int32 I=0;I+2<Mesh.ProcIndexBuffer.Num();I+=3)
@@ -522,6 +573,7 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
     if(!In.Done()) return false;
     if(View)
     {
+        if(MapId==6)UE_LOG(LogTemp,Display,TEXT("FRONTIER_GLACIER spires=%d"),IceCount);
         const auto Fixtures=Candidates.Select();
         for(const auto& Source:Fixtures)
         {

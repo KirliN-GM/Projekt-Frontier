@@ -1,3 +1,5 @@
+#include "FrontierServiceDroneView.h"
+
 // The last rendered snapshot is independent of the last received one. Several
 // datagrams can arrive in one UE tick, without replaying one-shot FX per packet.
 void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
@@ -57,29 +59,29 @@ void FFrontierLink::PresentCombat(AFrontierPilot& P,float Dt)
     {
         const auto& R=V.Rows[I];
         const auto& Old=Presented.Rows[I];
-        if(R.Role==3)
+        if(R.Role==3 || Guardians[I][0].IsValid())
         {
-            const bool Flying=FrontierLinked::Live(R) && R.PowerLeft>0;
-            if(Flying && !Guardians[I][0].IsValid())
+            const bool Flying=R.Role==3 && FrontierLinked::Live(R) && R.PowerLeft>0;
+            bool Ready=true;
+            for(int32 Part=0;Part<FrontierServiceDrone::Parts;++Part)
+                Ready &= Guardians[I][Part].IsValid() && Guardians[I][Part]->IsRegistered();
+            if(Flying && !Ready)
             {
-                auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-                for(int32 Part=0;Part<6;++Part)
+                for(auto& WeakPart:Guardians[I])
                 {
-                    const FVector Size=Part==0?FVector(.51,.66,.38):Part==1?FVector(.16):
-                        Part%2?FVector(.42,.39,.17):FVector(.47,.43,.09);
-                    auto* Body=P.Marker(FName(*FString::Printf(TEXT("LinkedDrone_%d_%d"),I,Part)),
-                        (Part==1 || Part==2 || Part==4)?FColor(67,176,255):FColor(74,91,112),Size);
-                    if(Sphere) Body->SetStaticMesh(Sphere);
-                    Guardians[I][Part]=Body;
+                    if(auto* OldPart=WeakPart.Get())OldPart->DestroyComponent();
+                    WeakPart.Reset();
                 }
+                UStaticMeshComponent* Built[FrontierServiceDrone::Parts]{};
+                if(FrontierServiceDrone::Install(P,nullptr,Built))
+                    for(int32 Part=0;Part<FrontierServiceDrone::Parts;++Part)Guardians[I][Part]=Built[Part];
             }
-            for(int32 Part=0;Part<6;++Part) if(auto* Body=Guardians[I][Part].Get())
+            const FVector Offset(-52,66,236+8*FMath::Sin(4*Clock+I));
+            const FVector Anchor=Models[I].At+FRotator(0,R.Yaw,0).RotateVector(Offset);
+            for(int32 Part=0;Part<FrontierServiceDrone::Parts;++Part)if(auto* Body=Guardians[I][Part].Get())
             {
-                Body->SetVisibility(Flying);
-                if(!Flying) continue;
-                const FRotator TurnTo(0,R.Yaw,0);
-                const FVector Offset(-52+(Part==1?22:0),66+(Part<2?0:Part<4?-43:43),236+8*FMath::Sin(4*Clock+I));
-                Body->SetWorldLocationAndRotation(Models[I].At+TurnTo.RotateVector(Offset),TurnTo);
+                if(Flying)FrontierServiceDrone::Pose(*Body,Part,Anchor,R.Yaw,Clock);
+                else Body->SetVisibility(false);
             }
         }
         if(!FrontierLinked::Live(R)) continue;

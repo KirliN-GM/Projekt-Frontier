@@ -14,6 +14,7 @@ struct Lens
     FIELD(Vector,ColorContrast);
     FIELD(Vector,ColorSaturation);
     FIELD(Vector,ColorGainShadows);
+    FIELD(Vector,ColorGammaShadows);
     FIELD(Vector,ColorGainHighlights);
     FIELD(float,AutoExposureBias);
     FIELD(float,BloomIntensity);
@@ -34,6 +35,8 @@ int main()
         const auto g=FrontierExposure::Grade(id);
         FrontierExposure::Camera(l,id);
         assert(l.bOverride_ColorGainShadows && l.bOverride_ColorGainHighlights);
+        assert(l.bOverride_ColorGammaShadows==(id==3 || id==5));
+        assert(l.bOverride_ColorGammaShadows ? (l.ColorGammaShadows.w>1.f && l.ColorGammaShadows.w<1.3f) : l.ColorGammaShadows.w==1.f);
         assert(l.bOverride_ColorContrast && l.bOverride_ColorSaturation && l.bOverride_AutoExposureBias);
         assert(l.bOverride_AmbientOcclusionRadius && l.bOverride_AmbientOcclusionRadiusInWS);
         assert(l.bOverride_AmbientOcclusionIntensity && l.AmbientOcclusionIntensity<=1.f && l.AmbientOcclusionRadiusInWS);
@@ -51,5 +54,9 @@ int main()
         else assert(g.key==1.f && g.fill==1.f && g.lift==0.f);
     }
     assert(count==20 && FrontierExposure::Grade(2).blue<FrontierExposure::Grade(6).blue);
+    Lens reused;
+    FrontierExposure::Camera(reused,3);
+    FrontierExposure::Camera(reused,18);
+    assert(!reused.bOverride_ColorGammaShadows && reused.ColorGammaShadows.w==1.f);
     std::printf("PASS: %d missions, neutral arena / retired / invalid fallback, lens bounds\n",count);
 }
