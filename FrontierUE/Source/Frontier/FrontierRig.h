@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "FrontierPivot.h"
 
 class AActor;
 class AFrontierPilot;
@@ -86,6 +87,7 @@ private:
     friend class AFrontierHUD;
     TSharedPtr<FFrontierAvatarPreview> Studio;
     TSharedPtr<FFrontierRagdollState> Death;
+    FFrontierPivot TurnInPlace;
     FVector LastVelocity=FVector::ZeroVector;
     void DeathPose(AFrontierPilot& Pilot,const FTransform* Animated);
     void EndDeath(AFrontierPilot& Pilot);

@@ -252,15 +252,67 @@ namespace FrontierWornKit
             Panel(Greave,10.4*Cut.Limb,16.3,4.4,Body,.63);
             Panel(Greave.Offset(.44),4.,13.1,.94,Cast,.72);
             Panel(Greave.Offset(.69),1.17,8.16,.39,F.Trim());
+
+            // A replaceable strip sits in the middle of the greave. Recess
+            // the ends in dark collars and fasten the outer rails to the
+            // plate, keeping the class colour visible between both clamps.
+            for(int32 End:{-1,1})
+            {
+                const FMount Collar=Greave.Offset(.73,0.,End*5.13);
+                Panel(Collar,2.52,1.36,.63,Seal,1.);
+                Panel(Collar.Offset(.13),1.89,.58,.32,Rail,1.);
+            }
+            if(!Kit.Fine) return;
+            for(int32 J:{-1,1})
+            {
+                const FMount Rib=Greave.Offset(.24,J*3.47*Cut.Limb,.82);
+                Panel(Rib,1.31*Cut.Limb,10.94,.69,Cast,.87);
+                for(int32 End:{-1,1}) Kit.Bolt(Rib.Offset(.03,0.,End*4.32));
+            }
+            // Outside edge only. The mirrored indicator clears the knee badge.
+            const FMount Tag=Greave.Offset(.22,S*2.7*Cut.Limb,6.74);
+            Panel(Tag,2.53*Cut.Limb,1.32,.56,Seal,1.);
+            Panel(Tag.Offset(.12),1.61*Cut.Limb,.49,.28,Cut.Light,1.);
         }
 
         void Boot(int32 S)
         {
-            const FMount Toe({Shell.Toe+1.09,S*.47,-9.6},S*4.,16.);
+            // The longest shell needs extra clearance at full toe-off.
+            const FMount Toe({Shell.Toe+1.09,S*.47,Kit.Role==4?-8.96:-9.6},S*4.,16.);
             Panel(Toe,13.4*Cut.Limb,5.4,5.8,Body);
             const FMount Heel({-Shell.Heel-1.03,0.,-8.1},180.);
             Panel(Heel,13.5*Cut.Limb,7.2,5.,Body);
             Panel(Heel.Offset(.32),8.6*Cut.Limb,1.4,.51,F.Trim());
+
+            // Keep the new hardware above the tread. The heel and toe attach
+            // to the ankle, so the profile follows the existing sole solver.
+            Panel(Toe.Offset(.29,0.,-.92),10.42*Cut.Limb,1.33,.68,Seal,1.);
+            Panel(Toe.Offset(.44,0.,-.92),7.51*Cut.Limb,.56,.31,Rail,1.);
+            for(int32 J:{-1,1})
+            {
+                const FMount Clip=Heel.Offset(.28,J*5.01*Cut.Limb,.23);
+                Panel(Clip,1.72*Cut.Limb,4.52,.68,Cast,.94);
+                if(Kit.Fine)
+                {
+                    for(int32 End:{-1,1}) Kit.Bolt(Clip.Offset(.02,0.,End*1.36));
+                    Kit.Bolt(Toe.Offset(.04,J*4.82*Cut.Limb,.91));
+                }
+            }
+            if(!Kit.Fine) return;
+            for(int32 J=-1;J<=1;++J)
+                Panel(Toe.Offset(.19,J*1.47*Cut.Limb,.98),.82*Cut.Limb,1.48,.45,Cast,.63);
+
+            // Lateral ratchet recessed into a heel bridge. The inner side
+            // stays smooth so the boots can pass each other while strafing.
+            const double Width=9.6*Cut.Limb;
+            const FMount Ratchet({-Shell.Heel+2.25,S*Width,-6.87},S*90.);
+            Panel(Ratchet,8.3,5.86,Width-3.4,Body,.79);
+            Kit.Disk(Ratchet.Offset(.33),2.61,.68,Seal);
+            Kit.Disk(Ratchet.Offset(.62),2.14,.48,Rail);
+            Kit.Disk(Ratchet.Offset(.81),1.61,.38,Cast);
+            Kit.Bolt(Ratchet.Offset(.85));
+            for(int32 J:{-1,1})
+                Panel(Ratchet.Offset(.99,J*1.12),.37,1.27,.36,Cut.Light,1.);
         }
 
         void Pack()

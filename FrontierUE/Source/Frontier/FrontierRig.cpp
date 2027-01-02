@@ -230,6 +230,7 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         }
         else if(Death && Pilot.Shared->WorldFx.DownAge>=.18f)
         {
+            TurnInPlace.Reset();
             DeathPose(Pilot,nullptr);
             return;
         }
@@ -273,8 +274,16 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     Feed.HandX+=Gesture.Slide;
     const double Brace=Gait.Brace*(1.-Feed.Hold)*(1.-Tuck);
     const double Plant=Brace*(1.-.62*Gait.Speed);
+    const double Ground=(1.-Gait.Air)*(1.-Tuck)*(1.-Collapse);
+    const double Walk=FFrontierGait::Smooth(Gait.Speed/.53f)*Ground;
+    const double Swing=FMath::Sin(Gait.Phase*2.*PI);
+    const bool Contact=!bCompanion && !Portrait && !FirstPerson && !Pilot.Shared->Shuttle &&
+        Pilot.PilotGear->Life>0 && Seconds>0 && Ground>.6 && Pilot.GetCharacterMovement()->IsMovingOnGround();
+    const bool OnDeck=Contact && !Pilot.PilotGear->PilotMotion.Dodging();
+    const auto TurnStep=TurnInPlace.Advance(Seconds,Pilot.GetActorRotation().Yaw,OnDeck && Ground>.97,
+        Gait.Speed<.015f && Pilot.GetVelocity().SizeSquared2D()<1.,Heavy);
     const bool Calm=Age>.8 && Phase<0 && Gesture.Press<.01 && Tuck<.01 && Gait.Air<.01 && Gait.Speed<.015 &&
-        FMath::Abs(Gait.Turn)<.035 && !FirstPerson && FMath::Abs(ElevationAngle)<3.;
+        FMath::Abs(Gait.Turn)<.035 && TurnStep.Sink==0. && !FirstPerson && FMath::Abs(ElevationAngle)<3.;
     IdleBlend=Portrait ? 1.:FMath::Clamp(IdleBlend+Seconds*(Calm?1.8:-8.),0.,1.);
     IdleTime=Portrait ? Clock:IdleBlend>0?IdleTime+Seconds:0.;
     const auto Idle=FrontierAvatarMotion::Idle(ClassId,Clock,IdleTime);
@@ -282,10 +291,8 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const auto Act=Portrait?FrontierShowcase::Sample(ClassId,Clock):FrontierShowcase::FAct{};
     const double Scan=IdleBlend*(1.-Act.Attention);
     const double AimPitch=Portrait ? (Breacher?-22.:-23.)+29.*Act.Raise-7.*Act.Wave-5.*Act.Vest:ElevationAngle;
-    const double Ground=(1.-Gait.Air)*(1.-Tuck)*(1.-Collapse);
-    const double Walk=FFrontierGait::Smooth(Gait.Speed/.53f)*Ground;
-    const double Swing=FMath::Sin(Gait.Phase*2.*PI);
-    const double Pivot=Gait.Turn*(1.-Gait.Speed)*Ground;
+    // Keep the stride animation on moving turns and non-gameplay models.
+    const double Pivot=Gait.Turn*(1.-Gait.Speed)*Ground*(OnDeck?Walk:1.);
     const double Drive=Gait.Speed*Ground;
     const double Breath=FMath::Lerp(FMath::Sin(Clock*2.7),Idle.Breath,IdleBlend)*(1.-Gait.Speed)*Ground;
     const double Kick=FrontierAvatarMotion::Kick(Age,Stance)*(1.-Tuck)/(1.+.045*Balance);
@@ -309,8 +316,8 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
     const FQuat Tilt=FRotator(-9.*Tuck,6.*Swing*Forward+10.*Side-.28*LoadTwist-.41*Dodge.Twist,
         Weight.BeltRoll-4.*HurtSide).Quaternion();
     FVector Hips(-2.-.3*Stride.HipSink+Stance.HipX*Plant-1.5*Absorb-3.1*Fall.Knee,
-        Weight.Across+Idle.Shift*IdleBlend+Stance.HipY*Plant-.5*Sway+.32*Dodge.Bank+3.4*HurtSide,
-        (Breacher?108.75:110.8)+.45*Breath-.8*Drive-3.*Weight.Compression-Stride.HipSink-8.*Tuck
+        TurnStep.Across+Weight.Across+Idle.Shift*IdleBlend+Stance.HipY*Plant-.5*Sway+.32*Dodge.Bank+3.4*HurtSide,
+        (Breacher?108.75:110.8)-TurnStep.Sink+.45*Breath-.8*Drive-3.*Weight.Compression-Stride.HipSink-8.*Tuck
         +Stance.HipZ*Plant-.9*Absorb-2.*Hurt-21.*Collapse-5.*Fall.Knee-LoadShift);
     FVector Root[2],Ankle[2];
     FQuat Boot[2];
@@ -331,20 +338,20 @@ void FFrontierRig::Solve(AFrontierPilot& Pilot,const FFrontierGait& Gait,float S
         const auto AirBoot=Flight.Boot(Gait.Lead*S>0.);
         const double Pitch=FMath::Clamp(Support.Roll+Along*.48*Forward*FMath::Min(1.,L/10.),-29.,19.)
             +AirBoot.Pitch-Tuck*32.-Collapse*(13.+S*6.)+6.*Fall.Recover;
-        const double Yaw=S*(5.-3.*Walk)+10.*Side+S*Collapse*21.+HurtSide*9.;
+        const auto& Turning=TurnStep.Boot[I];
+        const double Yaw=Turning.Yaw+S*(5.-3.*Walk)+10.*Side+S*Collapse*21.+HurtSide*9.;
         Boot[I]=FRotator(Pitch,Yaw,0).Quaternion();
         const double Toe=Pitch<0 ? (Wide?24.55:23.8) : (Wide?11.75:11.6);
         const double Angle=FMath::DegreesToRadians(Pitch);
         const double Floor=16.26*FMath::Cos(Angle)+Toe*FMath::Abs(FMath::Sin(Angle));
         const double Depth=-1.4+Along*Gait.Forward+S*9.*Side+10.*Pivot*Swing*S
             -(Breacher?S*(8.+3.*Brace)*(1.-Walk)*Ground:0.);
-        const double Lift=L+6.8*FMath::Max(0.,S*Swing)*FMath::Abs(Pivot);
+        const double Lift=Turning.Lift+L+6.8*FMath::Max(0.,S*Swing)*FMath::Abs(Pivot);
         Ankle[I]=FVector(Depth+AirBoot.X-Tuck*11.+S*11.*Dodge.Lead-Collapse*(11.+S*5.)-7.*S*HurtSide,
             S*(Lateral+(Wide ? 6.8-3.4*Walk : 0.)+2.8*Flight.Blend+6.*Collapse),
             Floor+Lift+AirBoot.Z+35.*Tuck+S*5.*Dodge.Lead+Fall.Knee*(6.+4.*S));
-        const bool Contact=!bCompanion && !Portrait && !FirstPerson && !Pilot.Shared->Shuttle && Pilot.PilotGear->Life>0 && Seconds>0 && Ground>.6 &&
-            Pilot.GetCharacterMovement()->IsMovingOnGround();
-        const bool Hold=Contact && !Pilot.PilotGear->PilotMotion.Dodging() && Walk>.02 && Support.Anchor>0.;
+        Turning.Rotate(Ankle[I].X,Ankle[I].Y);
+        const bool Hold=OnDeck && Walk>.02 && Support.Anchor>0.;
         const FVector Heading=FRotator(0,Yaw,0).Vector();
         if (Hold)
         {

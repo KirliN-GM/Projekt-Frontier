@@ -1027,6 +1027,30 @@ bool FFrontierRigGeometryTest::RunTest(const FString&)
                 Worn+=B.Mesh.Triangles().Num();
             }
             TestTrue(FString::Printf(TEXT("Worn apparel class %d slot %d"),Role,Slot),Worn>24);
+            if(Slot!=2) continue;
+            // Check the narrowest contact envelope in Solve. On either side
+            // of zero, clearance/cos(pitch) is affine in tan(pitch), so both
+            // extrema and zero cover the entire rocking interval.
+            for(bool Fine:{false,true})
+            for(int32 Ankle:{int32(AnkleL),int32(AnkleR)})
+            {
+                FBuilder Hardware;
+                FrontierWornKit::Attach(Hardware,Role,Ankle,Kit,Fine);
+                const auto Points=Hardware.Attr.GetVertexPositions();
+                bool Clear=Hardware.Mesh.Triangles().Num()>0;
+                for(double Pitch:{-29.,0.,19.})
+                {
+                    const double Angle=FMath::DegreesToRadians(Pitch);
+                    const double C=FMath::Cos(Angle), S=FMath::Sin(Angle);
+                    const double Floor=16.26*C+(Pitch<0.?23.8:11.6)*FMath::Abs(S);
+                    for(const FVertexInstanceID Id:Hardware.Mesh.VertexInstances().GetElementIDs())
+                    {
+                        const FVector3f P=Points[Hardware.Mesh.GetVertexInstanceVertex(Id)];
+                        Clear&=Floor+C*P.Z+S*P.X>.1;
+                    }
+                }
+                TestTrue(FString::Printf(TEXT("Boot clears deck, class %d joint %d fine %d"),Role,Ankle,int32(Fine)),Clear);
+            }
         }
         Kit.Slots[Slot]=FFinish{};
     }
