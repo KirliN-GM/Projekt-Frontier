@@ -110,7 +110,7 @@ namespace FrontierAvatar
     USceneCaptureComponent2D* StudioCamera(AActor& Actor,int32 Role,bool Cutout,double& IdleInterval)
     {
         if (!Cutout) Booth(Actor);
-        const bool Detailed=!FrontierMobile::Enabled() && FrontierStudioCapture::Quality()>=2;
+        const bool Detailed=FrontierStudioCapture::Quality()>=2;
         if (Detailed)
         {
             // A single shadow map for the studio key, isolated from the mission.
@@ -118,7 +118,7 @@ namespace FrontierAvatar
             auto* Lamp=Fixed<USpotLightComponent>(Actor,Key);
             Lamp->SetRelativeRotation((FVector(0,0,115)-Key).Rotation());
             Lamp->SetUseInverseSquaredFalloff(false);
-            Lamp->SetLightColor(FLinearColor::FromSRGBColor(FColor(255,235,211)));
+            Lamp->SetLightColor(FLinearColor::FromSRGBColor(FColor(255,224,190)));
             Lamp->SetIntensity(7.65f);
             Lamp->SetSpecularScale(Role==1?.25f:.84f);
             Lamp->SetInnerConeAngle(21.f);
@@ -129,10 +129,10 @@ namespace FrontierAvatar
             Lamp->RegisterComponent();
         }
         else Light(Actor,FVector(195,-136,265),FColor(255,235,215),5.2f);
-        Light(Actor,FVector(163,154,100),FColor(144,196,255),Detailed?2.45f:3.7f);
+        Light(Actor,FVector(163,154,100),FColor(151,205,238),Detailed?2.28f:3.7f);
         Light(Actor,FVector(-110,38,235),Role==1 || Role==4 || Role==5?FColor(255,154,65):FColor(56,224,255),Detailed?10.3f:7.3f);
         if (Detailed)
-            Light(Actor,FVector(-85,-157,185),FColor(130,193,248),5.5f);
+            Light(Actor,FVector(-85,-157,185),FColor(140,207,230),4.8f);
         const auto Lens=FrontierAvatarMotion::PortraitLens(Role);
         auto* Capture=Fixed<USceneCaptureComponent2D>(Actor,FVector(Lens.Distance,0,Lens.Height));
         Capture->SetRelativeRotation(FRotator(Lens.Pitch,180,0));
@@ -168,7 +168,7 @@ namespace FrontierAvatar
         Frame->RenderTargetFormat=Cutout?RTF_RGBA16f:RTF_RGBA8_SRGB;
         Frame->TargetGamma=Cutout?1.f:2.2f;
         Frame->ClearColor=Cutout?FLinearColor(0,0,0,1):FLinearColor(.006f,.018f,.033f,1.f);
-        if (FrontierMobile::Enabled())
+        if (FrontierMobile::Enabled() && !Detailed)
         {
             // Retain the 3:4 projection and inverse alpha of the HDR cutout.
             // Only the offscreen buffer changes, not the HUD or its hit areas.
@@ -243,7 +243,7 @@ UTexture* FFrontierRig::Preview(AFrontierPilot& Pilot,int32 Role,float YawDegree
         Capture->SetRelativeRotation(FRotator(CloseUp ? (Role==5 ? -4.74 : -4.04) : Lens.Pitch,180,0));
     }
     const double Elapsed=Now-Studio->LastCapture;
-    const bool Mobile=FrontierMobile::Enabled();
+    const bool Mobile=!FrontierMobile::ArtDetail();
     // At low frame rates leave at least one frame between idle captures for UI
     // work. A drag remains responsive and the first pose is always immediate.
     const bool Refresh=Mobile ?

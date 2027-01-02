@@ -200,7 +200,7 @@ void FFrontierPatrol::BuildPatrolView(AFrontierPilot& Pilot)
         Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Piece->SetGenerateOverlapEvents(false);
         Piece->SetCanEverAffectNavigation(false);
-        Piece->SetCastShadow(false);
+        Piece->SetCastShadow(Mesh!=nullptr);
         Piece->SetStaticMesh(Mesh ? Mesh:Pilot.Cube.Get());
         Piece->SetVisibility(false);
         if (!Mesh)

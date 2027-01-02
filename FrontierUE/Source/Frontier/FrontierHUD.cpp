@@ -29,10 +29,10 @@
 
 namespace
 {
-    const FLinearColor HudSignalTint(.09f,1.f,.72f);
+    const FLinearColor HudSignalTint(.16f,.96f,.87f);
     const FLinearColor Danger(1.f,.21f,.06f);
     const FLinearColor HudPaperTint(.90f,.93f,.99f);
-    const FLinearColor HudPanelTint(.009f,.018f,.035f,.88f);
+    const FLinearColor HudPanelTint(.006f,.014f,.021f,.905f);
     FVector Yard(float X, float Z) { return FVector(100.f*Z,100.f*X,14); }
 
     // The award is frozen by the mission rules. Resolve the name and role
@@ -716,7 +716,15 @@ void AFrontierHUD::DrawHUD()
         Text(Name,26,y,36,10,Color);
         Text(Values,62,y,142,11,HudPaperTint,1);
         Block(26,y+8,178,5,Track);
-        Block(26,y+8,178*FMath::Clamp(Fraction,0.f,1.f),5,Color);
+        const float Progress=178*FMath::Clamp(Fraction,0.f,1.f);
+        Block(26,y+8,Progress,5,Color);
+        if(Progress>0.f)
+        {
+            Block(26,y+8,Progress,1,FLinearColor(1,1,1,.35f));
+            if(Progress>=3.f) Block(26+Progress-2,y+8,2,5,HudPaperTint);
+        }
+        for(int32 TickMark=1; TickMark<10; ++TickMark)
+            Block(26+17.8f*TickMark,y+8,1,5,FLinearColor(.002f,.006f,.01f,.64f));
     };
     Gauge(44,TEXT("HP"),FString::Printf(TEXT("%d / %d"),FMath::Max(0,FMath::CeilToInt(P->PilotGear->Life)),FMath::CeilToInt(Kit.HP)),HP,Health);
     Gauge(66,TEXT("EXP"),Next>0?FString::Printf(TEXT("%d / %d"),Stats.Experience,Next):TEXT("MAX"),

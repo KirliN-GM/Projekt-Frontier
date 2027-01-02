@@ -160,7 +160,7 @@ namespace FrontierHabitat
         auto* FinishMaterial=Coating(Basic,Level);
         auto* Signal=UMaterialInstanceDynamic::Create(Light,&Site);
         if(!Signal)return;
-        const bool bDetail=!FrontierMobile::Enabled();
+        const bool bDetail=FrontierMobile::ArtDetail();
         Signal->SetVectorParameterValue(TEXT("Color"),Tint(Scheme[Level-1].lamp)*(Level==14?1.12f:.87f));
         const auto Sample=[Level](double Forward)
         {
@@ -192,8 +192,8 @@ namespace FrontierHabitat
             Component->SetCanEverAffectNavigation(false);
             Component->SetGenerateOverlapEvents(false);
             Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Component->SetCastShadow(false);
-            Component->SetCullDistance(bDetail?13900.f:7700.f);
+            Component->SetCastShadow(bDetail);
+            Component->SetCullDistance(bDetail?20500.f:7700.f);
             for(int32 J=0;J<2;++J)
             {
                 FProcMeshSection& Section=Sink.Sections[J];

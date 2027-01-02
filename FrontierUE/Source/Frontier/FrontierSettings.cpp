@@ -171,16 +171,16 @@ void AFrontierPilot::ApplyGraphics()
     Levels.SetFromSingleQualityLevel(Preset);
     SceneScale.Reset(FrontierMobile::RenderPercent(Preset,Mode));
     Levels.ResolutionQuality=SceneScale.Ceiling;
-    if (FrontierMobile::Enabled())
+    if (FrontierMobile::Enabled() && Preset<2)
     {
         // Keep the HUD at native canvas size. Budget the 3D pass independently.
-        Levels.ShadowQuality=Preset==3 ? 1 : 0;
+        Levels.ShadowQuality=0;
         Levels.GlobalIlluminationQuality=0;
         Levels.ReflectionQuality=0;
-        Levels.PostProcessQuality=Preset>=2 ? 1 : 0;
-        Levels.AntiAliasingQuality=Preset>=2 ? 1 : 0;
+        Levels.PostProcessQuality=0;
+        Levels.AntiAliasingQuality=0;
         Levels.EffectsQuality=FMath::Min(Preset,1);
-        Levels.ShadingQuality=Preset==3 ? 2 : FMath::Min(Preset,1);
+        Levels.ShadingQuality=Preset;
         Levels.FoliageQuality=FMath::Min(Preset,1);
         Levels.TextureQuality=FMath::Min(Preset,2);
     }
@@ -257,9 +257,11 @@ bool FFrontierBatteryModeTest::RunTest(const FString&)
             Last=Saver;
         }
     }
-    TestEqual(TEXT("Mobile high"),RenderPercent(2,BatteryAuto,true),74);
+    TestEqual(TEXT("Native scene on mobile"),RenderPercent(3,BatteryAuto,true),100);
+    TestEqual(TEXT("Native scene on desktop"),RenderPercent(3,BatteryAuto,false),100);
+    TestEqual(TEXT("Mobile high"),RenderPercent(2,BatteryAuto,true),94);
     TestEqual(TEXT("Mobile high Saver"),RenderPercent(2,BatterySaver,true),64);
-    TestEqual(TEXT("Desktop high"),RenderPercent(2,BatteryAuto,false),80);
+    TestEqual(TEXT("Desktop high"),RenderPercent(2,BatteryAuto,false),96);
     TestEqual(TEXT("Desktop high Saver"),RenderPercent(2,BatterySaver,false),74);
     TestEqual(TEXT("Runtime or QA scale"),RenderPercent(2,BatterySaver),Enabled()?64:74);
     TestEqual(TEXT("Runtime or QA menu rate"),MenuFPS(60,BatteryAuto),Enabled()?30:60);

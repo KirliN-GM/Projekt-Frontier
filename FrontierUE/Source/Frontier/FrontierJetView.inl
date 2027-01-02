@@ -8,7 +8,7 @@ namespace FrontierFlight
         FrontierJetSurface::FColumns Jets;
         void Stage(UProceduralMeshComponent* Item)
         {
-            const auto Profile=FrontierMobile::Enabled()?FrontierJet::Handheld:FrontierJet::Flight;
+            const auto Profile=FrontierMobile::ArtDetail()?FrontierJet::Flight:FrontierJet::Handheld;
             if(!Jets.Stage(Item,Profile))
             {
                 UE_LOG(LogTemp,Warning,TEXT("FRONTIER_EXHAUST heat material unavailable"));

@@ -1,5 +1,6 @@
 #include "FrontierGame.h"
 #include "FrontierMobile.h"
+#include "FrontierExposure.h"
 #include "FrontierLink.h"
 #include "FrontierBotRuns.h"
 #include "Engine/GameInstance.h"
@@ -170,6 +171,12 @@ void AFrontierPilot::BeginPlay()
 #endif
 #endif
     Preferences = FreshSettings ? NewObject<UFrontierMenuSave>() : UFrontierMenuSave::Read();
+    // The survey, character rigs and their shadow flags are constructed before SetupDeck.
+    if (HasMissionView())
+    {
+        if (FrontierMobile::Enabled()) ApplyGraphics();
+        FrontierExposure::Camera(View->PostProcessSettings,ArenaTravel?0:Shared->MapId);
+    }
     if (!ArenaTravel && Shared->MapId>1 && FrontierMissions::Playable(Shared->MapId) && !FFrontierColony::Build(*GetWorld(),Shared->MapId,Campaign,LoadError,Preferences->bEnglish,HasMissionView()))
     {
         if (LoadError.IsEmpty()) LoadError=TEXT("Nie udało się odtworzyć sektora");

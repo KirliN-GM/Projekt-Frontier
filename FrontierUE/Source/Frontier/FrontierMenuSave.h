@@ -70,12 +70,12 @@ public:
     UPROPERTY(SaveGame) float StickRSize = 1.f;
     UPROPERTY(SaveGame) int32 FrameRate = 60;
     UPROPERTY(SaveGame) int32 BatteryMode = 1;
-    UPROPERTY(SaveGame) bool bAdaptiveResolution = true;
+    UPROPERTY(SaveGame) bool bAdaptiveResolution = false;
     // Absent in older menu saves, default to the original overhead camera.
     UPROPERTY(SaveGame) int32 ViewMode = 0;
 
     // Additive fields: v1 slots without these fields retain class defaults.
-    UPROPERTY(SaveGame) int32 Quality = 2;
+    UPROPERTY(SaveGame) int32 Quality = 3;
     UPROPERTY(SaveGame) int32 EffectsLevel = 100;
     UPROPERTY(SaveGame) int32 MusicLevel = 35;
     // Older menu saves have no selected track and keep the first title.

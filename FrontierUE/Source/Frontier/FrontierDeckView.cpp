@@ -89,10 +89,10 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     if (W<=0 || H<=0) return;
     const FrontierDeck::FLayout Layout(W,H);
     const float S=Layout.Scale, X=Layout.Offset.X, Y=Layout.Offset.Y;
-    const FLinearColor White(.92f,.97f,1), Ice(.54f,.72f,.81f), Faded(.31f,.43f,.50f);
-    const FLinearColor Aqua(.10f,.92f,.81f), Gold(1,.56f,.085f), Night(.003f,.009f,.019f);
-    const FLinearColor Panel(.003f,.012f,.026f,.93f), Glass(.006f,.023f,.042f,.86f);
-    const FLinearColor Edge(.13f,.29f,.37f,.62f), Active(.01f,.14f,.177f,.92f);
+    const FLinearColor White(.96f,.975f,1), Ice(.63f,.78f,.81f), Faded(.35f,.48f,.51f);
+    const FLinearColor Aqua(.19f,.89f,.91f), Gold(1,.485f,.085f), Night(.004f,.007f,.011f);
+    const FLinearColor Panel(.009f,.015f,.022f,.955f), Glass(.008f,.017f,.022f,.88f);
+    const FLinearColor Edge(.16f,.246f,.266f,.52f), Active(.015f,.142f,.154f,.965f);
     auto Box=[&](float x,float y,float w,float h,FLinearColor c)
     {
         DrawRect(c,X+x*S,Y+y*S,w*S,h*S);
@@ -121,8 +121,22 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     {
         const bool Hot=Hit(Action,Index,x,y,w,h);
         const FLinearColor Fill=Primary?(Hot?FLinearColor(1,.74f,.25f):Gold):(Selected||Hot?Active:Glass);
+        // Preserve the original pointer and touch target. Light grazes the upper
+        // bevel. A solid inset line carries focus even against bright artwork.
         Box(x,y,w,h,Fill);
-        EdgeBox(x,y,w,h,Primary?FLinearColor(1,.85f,.42f):(Hot||Selected?Aqua:Edge));
+        const FLinearColor Trim=Primary?FLinearColor(1,.76f,.37f):(Hot||Selected?Aqua:Edge);
+        if (w>=58 && h>=32)
+        {
+            Box(x+1,y+1,w-2,2,FLinearColor(1,1,1,Primary?.22f:.055f));
+            Box(x+1,y+h-3,w-2,2,FLinearColor(0,0,0,.26f));
+            if (Primary || Hot || Selected)
+            {
+                Box(x+w-18,y,18,2,Trim);
+                Box(x+w-2,y,2,10,Trim);
+                Box(x,y+h-2,18,2,Trim);
+            }
+        }
+        EdgeBox(x,y,w,h,Trim);
         if (Selected) Box(x,y,4,h,Aqua);
         if (!Title.IsEmpty()) Text(Title,x+12,y+h*.5f,w-24,Primary?21:15,Primary?Night:(Hot||Selected?Aqua:White),.5f);
         return Hot;
@@ -204,8 +218,9 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
 #include "FrontierInspectionView.inl"
     const bool Dossier=D.bDossier && (D.Page==P::Classes || D.Page==P::Profile);
     const bool Roster=bHome || D.Page==P::Classes || D.Page==P::Weapons;
-    // Both heavy operators deploy from the armored bay.
-    if(D.Page!=P::Base) Image(TEXT("RoleHangars"),-X/S,84,BgWidth,631,2,3,Breacher?4:D.Role,.54f);
+    // An actual scene capture renders the operator, including the equipped kit.
+    // The full-width plate is cropped around its optical centre, never stretched.
+    if(D.Page!=P::Base) PictureCard(TEXT("HangarDawn"),-X/S,84,BgWidth,631);
 #include "FrontierLobbyView.inl"
     if (Roster && !RosterMaterial)
     {
@@ -306,8 +321,9 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
     const bool bColony=D.Page==P::Base && D.BaseTab==0;
     if (!bColony)
     {
-    Box(-X/S,-Y/S,W/S,84+Y/S,FLinearColor::FromSRGBColor(FColor(7,22,35)));
+    Box(-X/S,-Y/S,W/S,84+Y/S,FLinearColor::FromSRGBColor(FColor(12,21,26)));
     Box(-X/S,83,W/S,1.5f,Edge);
+    Box(38,82,72,2,Gold);
     Box(-X/S,715,W/S,95+Y/S,Panel);
     Box(-X/S,715,W/S,1,Edge);
     const bool CanReturn=!bHome && !bModal;
@@ -405,6 +421,8 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
             const float Y0=125+i*61;
             const bool Enabled=i<3 || (i==3 && !D.bPaused) || i==4 || i==7 || i==8;
             const bool Hot=Button(i==0?A::Profile:i==1?A::Stash:i==2?A::Storage:i==3 && !D.bPaused?A::Base:i==8?A::Guide:i==4||i==7?A::Account:A::None,TEXT(""),35,Y0,292,55,false,false,i==4?1:i==7?2:0);
+            if (Hot) Box(35,Y0+5,3,45,Aqua);
+            Box(90,Y0+15,1,25,Hot?Aqua:Edge);
             Icon(Marks[i],67,Y0+27.5f,24,Enabled?Aqua:Faded);
             Text(Labels[i],98,Y0+27.5f,175,16,Enabled?White:Ice,0,Enabled);
             if (!i && !D.bPaused && Career.FieldUpgrades(D.Role)>0)
@@ -439,6 +457,7 @@ void AFrontierHUD::DrawDeck(AFrontierPilot& Pilot)
                 }
                 Icon(I::Arrow,Left+398,Top+Height-32,21,Tint);
                 EdgeBox(Left,Top,Width,Height,Hot?White:Tint);
+                Box(Left,Top,Hot?Width:56.f,3,Tint);
             };
             ModeCard(114,true);
             ModeCard(366,false);

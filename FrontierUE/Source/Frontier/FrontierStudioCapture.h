@@ -11,12 +11,13 @@ namespace FrontierStudioCapture
 {
     inline int32 Quality()
     {
-        // View distance tracks all four presets. Mobile textures are capped at high.
+        // View distance tracks all four presets.
         return FMath::Clamp(Scalability::GetQualityLevels().ViewDistanceQuality,0,3);
     }
 
     inline void ConfigureMobile(USceneCaptureComponent2D& Lens)
     {
+        if (FrontierMobile::ArtDetail()) return;
         Lens.ShowFlags.SetBloom(false);
         Lens.ShowFlags.SetAmbientOcclusion(false);
         Lens.ShowFlags.SetScreenSpaceReflections(false);

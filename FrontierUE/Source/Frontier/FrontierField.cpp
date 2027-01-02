@@ -446,7 +446,7 @@ void FFrontierField::Start(AFrontierPilot& P)
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetCanEverAffectNavigation(false);
         Part->SetGenerateOverlapEvents(false);
-        Part->SetCastShadow(!PLATFORM_ANDROID && I!=3 && I!=7);
+        Part->SetCastShadow(I!=3 && I!=7);
         auto* M=UMaterialInstanceDynamic::Create((I==3 || I==7) && Lamp?Lamp:P.Surface.Get(),Part);
         M->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Ink[I]));
         Part->SetMaterial(0,M);

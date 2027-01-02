@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Scalability.h"
 
 namespace FrontierMobile
 {
@@ -17,6 +18,13 @@ namespace FrontierMobile
 #else
         return false;
 #endif
+    }
+
+    // Device input and presentation quality are independent. High and Ultra
+    // use full assemblies even on a phone. Keep the two reduced tiers explicit.
+    inline bool ArtDetail()
+    {
+        return !Enabled() || Scalability::GetQualityLevels().ViewDistanceQuality>=2;
     }
 
     // Persist the selected quality and frame limit independently. The saver
@@ -40,11 +48,12 @@ namespace FrontierMobile
 
     inline int32 RenderPercent(int32 Quality, int32 Mode, bool Mobile=Enabled())
     {
-        static constexpr int32 Desktop[] = {65, 72, 80, 94};
-        static constexpr int32 Handheld[] = {58, 66, 74, 85};
+        static constexpr int32 Desktop[] = {65, 76, 96, 100};
+        static constexpr int32 Handheld[] = {58, 70, 94, 100};
         static constexpr int32 HandheldSaver[] = {52, 58, 64, 70};
         const int32 Index = FMath::Clamp(Quality, 0, 3);
-        if (Mode==BatterySaver) return Mobile?HandheldSaver[Index]:Handheld[Index];
+        static constexpr int32 DesktopSaver[] = {58, 66, 74, 85};
+        if (Mode==BatterySaver) return Mobile?HandheldSaver[Index]:DesktopSaver[Index];
         return Mobile ? Handheld[Index] : Desktop[Index];
     }
 

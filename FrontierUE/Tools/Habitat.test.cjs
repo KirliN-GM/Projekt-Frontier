@@ -65,7 +65,8 @@ test('Both entry points separate non-colliding scenery and blocking tactical cas
     assert.match(view,/Expected=FrontierMissions::Voyage\(Level\)\?Count-1:Count/);
     assert.match(view,/if\(Parts==Expected\)InstallShields/);
     assert.match(view,/SetCanEverAffectNavigation\(false\)/);
-    assert.match(view,/SetCastShadow\(false\)/);
+    assert.match(view,/SetCastShadow\(bDetail\)/);
+    assert.match(view,/bDetail=FrontierMobile::ArtDetail\(\)/);
     assert.match(view,/FrontierMobile::Enabled/);
     assert.match(view,/M_OperatorAlloy/);
     assert.match(view,/M_ColonyDetail/);

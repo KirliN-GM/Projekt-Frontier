@@ -119,7 +119,7 @@ namespace FrontierWeather
     {
         FArt Art;
         const EProp Kind=EProp(Index);
-        const bool Fine=!FrontierMobile::Enabled();
+        const bool Fine=FrontierMobile::ArtDetail();
         if(Kind==EProp::Fuel || Kind==EProp::Plasma)
         {
             const uint32 Body=Index?0x225498:0xA72A20;
@@ -218,7 +218,7 @@ namespace FrontierWeather
             Skin->SetGenerateOverlapEvents(false);
             Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 #if PLATFORM_ANDROID
-            Skin->SetCastShadow(false);
+            Skin->SetCastShadow(FrontierMobile::ArtDetail());
 #endif
             Skin->SetWorldLocationAndRotation(At,Yaw);
             Skin->SetCullDistance(9900);
@@ -548,7 +548,16 @@ bool FFrontierWorld::BuildStep(AFrontierPilot& P)
     for(TActorIterator<AActor> It(World);It;++It)
     {
         if(auto* Sun=It->FindComponentByClass<UDirectionalLightComponent>())
+        {
+            if(S.Map==1 && Sun->ForwardShadingPriority>0 && FrontierMobile::ArtDetail())
+            {
+                Sun->SetCastShadows(true);
+                Sun->SetDynamicShadowDistanceMovableLight(6300.f);
+                Sun->SetLightSourceAngle(2.4f);
+                Sun->SetShadowBias(.38f);
+            }
             S.Suns.Add(FSun{Sun,Sun->Intensity});
+        }
         if(auto* Fog=It->FindComponentByClass<UExponentialHeightFogComponent>())
         {
             S.Haze=Fog;
@@ -1237,10 +1246,10 @@ void FFrontierEnvironment::Atmosphere(FVector Hero,int32 Quality)
     // A fixed world-space lattice wraps at the edges of a moving volume.
     // Walking, turning, switching cameras or pausing never drags the grains.
 #if PLATFORM_ANDROID
-    // Sample the absolute clock at up to 30 Hz for the decorative grains.
+    // Only the two reduced tiers sample decorative grains at 30 Hz.
     // Fog, visibility, warning sounds and gameplay continue on every tick.
-    const int32 N=64+FMath::Clamp(Quality,0,3)*32;
-    if(Clock.Time-LastGrainUpdate<.033f && Particles->GetInstanceCount()==N)return;
+    const int32 N=Quality>=2?96+FMath::Clamp(Quality,0,3)*96:64+FMath::Clamp(Quality,0,1)*32;
+    if(Quality<2 && Clock.Time-LastGrainUpdate<.033f && Particles->GetInstanceCount()==N)return;
     LastGrainUpdate=Clock.Time;
 #else
     const int32 N=96+FMath::Clamp(Quality,0,3)*96;

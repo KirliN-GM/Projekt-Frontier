@@ -279,6 +279,7 @@ namespace Art
     static UProceduralMeshComponent* Flush(AActor* Site,FLayer& Layer,UMaterialInterface* Hull,UMaterialInterface* Light,int32& Triangles)
     {
         auto* Mesh=Shell(Site);
+        Mesh->SetCastShadow(FrontierMobile::ArtDetail());
         for(int32 I=0;I<2;++I)
         {
             FProcMeshSection& Section=Layer.Sections[I];
@@ -389,7 +390,7 @@ void FScene::Create(AFrontierPilot& P,const FLayout& Layout)
         auto* Sun=NewObject<UDirectionalLightComponent>(Site,NAME_None,RF_Transient);
         Sun->SetupAttachment(Root);
         Sun->SetMobility(EComponentMobility::Movable);
-        Sun->SetCastShadows(false);
+        Sun->SetCastShadows(FrontierMobile::ArtDetail());
         Sun->SetRelativeRotation(FRotator(-61.,-33.,0.));
         Sun->SetLightColor(FrontierHabitat::Tint(Art::Key[Climate]));
         Sun->SetIntensity(Art::Exposure[Climate]);

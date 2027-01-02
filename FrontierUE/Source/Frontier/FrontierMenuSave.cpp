@@ -174,7 +174,7 @@ bool FFrontierMenuSaveTest::RunTest(const FString&)
     }
     auto* Defaults = UFrontierMenuSave::ReadSlot(Slot);
     TestTrue(TEXT("First launch"), Defaults->Role == 4 && Defaults->Map == 1 && Defaults->FrameRate == 60
-        && Defaults->HudSizes.IsEmpty() && Defaults->BatteryMode==1 && Defaults->bAdaptiveResolution
+        && Defaults->HudSizes.IsEmpty() && Defaults->BatteryMode==1 && !Defaults->bAdaptiveResolution && Defaults->Quality==3
         && Defaults->ActiveHudProfile==0 && Defaults->MusicTrack==0
         && Defaults->TopCameraCm==1200.f && Defaults->ViewMode == 0 && !Defaults->bSwap && !Defaults->bEnglish && !Defaults->bMuted
         && Defaults->bAutoAim && Defaults->PilotVoice==0 && Defaults->StickLSize==1.5f && Defaults->StickRSize==1.f);

@@ -1,6 +1,7 @@
 #include "FrontierColony.h"
 #include "FrontierFreighterDrive.h"
 #include "FrontierMissions.h"
+#include "FrontierExposure.h"
 #include "FrontierTraversal.h"
 #include "FrontierTerrain.h"
 #include "FrontierWorld.h"
@@ -209,28 +210,36 @@ template<typename T> T* Piece(AActor& Site)
 void Atmosphere(AActor& Site,int32 MapId,const FFrontierData& Data)
 {
     const FClimate& C=Climate[MapId-2];
+    const auto Stock=FrontierExposure::Grade(MapId);
     for(TActorIterator<AActor> It(Site.GetWorld());It;++It)
     {
         if(auto* Sun=It->FindComponentByClass<UDirectionalLightComponent>())
         {
             const bool Primary=Sun->ForwardShadingPriority>0;
             Sun->SetLightColor(Color(Primary?C.Sun:C.Fill));
-            Sun->SetIntensity(Primary?C.Intensity:(FrontierMissions::Voyage(MapId)?.68f:1.04f));
+            Sun->SetIntensity(Primary?C.Intensity*Stock.key:(FrontierMissions::Voyage(MapId)?.68f:1.04f)*Stock.fill);
+            if(Primary && FrontierMobile::ArtDetail())
+            {
+                Sun->SetCastShadows(true);
+                Sun->SetLightSourceAngle(Data.Maps[MapId-1].bIndoor?2.45f:1.07f);
+                Sun->SetDynamicShadowDistanceMovableLight(9700.f);
+                Sun->SetShadowBias(.39f);
+            }
         }
     }
     auto* Fog=Piece<UExponentialHeightFogComponent>(Site);
     Fog->SetRelativeLocation(FVector(0,0,350));
     Fog->SetFogHeightFalloff(.11f);
-    Fog->SetFogDensity(C.Density);
+    Fog->SetFogDensity(C.Density*Stock.fog);
     Fog->SetFogMaxOpacity(.92f);
     Fog->SetFogInscatteringColor(Color(C.Haze)*.74f);
     Fog->SetDirectionalInscatteringColor(Color(C.Sun)*.19f);
     Fog->SetDirectionalInscatteringExponent(5.f);
-    Fog->SetStartDistance(1800.f);
+    Fog->SetStartDistance(Data.Maps[MapId-1].bIndoor?1150.f:1600.f);
     // The orbital backdrop has its own atmospheric falloff. Keep the local
     // height fog on terrain and buildings, below the nearest comet's orbit.
     if (!Data.Maps[MapId-1].bIndoor) Fog->SetFogCutoffDistance(68000.f);
-    Fog->SetVolumetricFog(false);
+    Fog->SetVolumetricFog(!FrontierMobile::Enabled() && Scalability::GetQualityLevels().EffectsQuality>=2);
     Fog->RegisterComponent();
     auto Glow=[&](FVector At,FLinearColor Hue)
     {
@@ -238,7 +247,7 @@ void Atmosphere(AActor& Site,int32 MapId,const FFrontierData& Data)
         Lamp->SetRelativeLocation(At);
         Lamp->SetCastShadows(false);
         Lamp->SetIntensityUnits(ELightUnits::Candelas);
-        Lamp->SetIntensity(MapId==14?18.f:10.f);
+        Lamp->SetIntensity(MapId==14?26.f:16.f);
         Lamp->SetSourceRadius(42.f);
         Lamp->SetAttenuationRadius(575.f);
         Lamp->SetLightColor(Hue);
@@ -411,7 +420,10 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
         if (!Materials[0])return false;
         bAlloy=Materials[0]!=Basic;
     }
-    const bool bHandheld=View && FrontierMobile::Enabled();
+    const bool bHandheld=View && !FrontierMobile::ArtDetail();
+    // Select real light sources from the luminous survey, one point per local
+    // cluster. Skip overhead cutaways, which may be hidden by the top camera.
+    TArray<FVector> Fixtures;
     const int32 Chunks=In.Int();
     if(Chunks<1||Chunks>512)return false;
     int32 Total=0;
@@ -476,18 +488,45 @@ bool Install(AActor& Site,int32 MapId,FReader& In,FView* View)
             }
         }
         if(!View || Mesh.ProcIndexBuffer.IsEmpty()) continue;
+        if(Light>0 && Cut==0 && !bHandheld && Fixtures.Num()<80)
+        {
+            for(int32 I=0;I+2<Mesh.ProcIndexBuffer.Num() && Fixtures.Num()<80;I+=3)
+            {
+                const auto& A=Mesh.ProcVertexBuffer[Mesh.ProcIndexBuffer[I]];
+                const FVector B=Mesh.ProcVertexBuffer[Mesh.ProcIndexBuffer[I+1]].Position;
+                const FVector C=Mesh.ProcVertexBuffer[Mesh.ProcIndexBuffer[I+2]].Position;
+                const double Area=.5*FVector::CrossProduct(B-A.Position,C-A.Position).Size();
+                if(Area<300. || Area>85000.) continue;
+                const FVector At=(A.Position+B+C)/3.+A.Normal*28.;
+                if(At.Z>1850. || At.Z<-900. || FMath::Abs(At.Y)>3200.) continue;
+                if(Fixtures.ContainsByPredicate([&](const FVector& Other)
+                    { return FVector::DistSquared(At,Other)<FMath::Square(510.); })) continue;
+                Fixtures.Add(At);
+                auto* Practical=Piece<UPointLightComponent>(Site);
+                Practical->SetRelativeLocation(At);
+                Practical->SetCastShadows(false);
+                Practical->SetIntensityUnits(ELightUnits::Candelas);
+                Practical->SetSourceRadius(14.f);
+                Practical->SetAttenuationRadius(345.f);
+                Practical->SetIntensity(float(FMath::Clamp(FMath::Sqrt(Area)*.115,4.,17.)));
+                Practical->SetLightColor(Color(RGB[Light]));
+                Practical->SetMaxDrawDistance(3250.f);
+                Practical->RegisterComponent();
+            }
+        }
         auto* Part=Piece<UProceduralMeshComponent>(Site);
         Part->SetCanEverAffectNavigation(false);
         Part->SetGenerateOverlapEvents(false);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetCastShadow(!bHandheld && Light==0 && Cut!=1);
-        Part->SetCullDistance(bHandheld?(Light?7400.f:9900.f):(Light?11000.f:14300.f));
+        Part->SetCullDistance(bHandheld?(Light?7400.f:9900.f):(Light?15200.f:22000.f));
         Part->SetMaterial(0,Materials[Light]);
         Part->SetProcMeshSection(0,Mesh);
         Part->RegisterComponent();
         if(Cut>0)View->Parts.Add(FCut{Part,Cut,Sec});
     }
     if(!In.Done()) return false;
+    if(View) UE_LOG(LogTemp,Display,TEXT("FRONTIER_PRACTICAL map=%d fixtures=%d"),MapId,Fixtures.Num());
     if(!View)FrontierHabitat::InstallShields(Site,MapId);
     else if(const auto* Info=Survey(MapId))FrontierHabitat::Build(Site,MapId,Info->Count,Solids);
     UE_LOG(LogTemp,Display,TEXT("FRONTIER_COLONY map=%d chunks=%d vertices=%d solids=%d"),MapId,Chunks,Total,Count);

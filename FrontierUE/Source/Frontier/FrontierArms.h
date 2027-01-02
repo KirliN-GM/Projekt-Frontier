@@ -87,6 +87,40 @@ struct Surface
     // A convex XZ silhouette, mitred before extrusion. Each boundary has a
     // separate normal so that the fillet catches the studio lights at any yaw.
     struct XZ{double x,z;};
+    // Narrow edges catch the light even on a small projected silhouette. Mix
+    // only the chamfers, leaving the colour of the livery and badges intact.
+    static Color brushed(Color paint,unsigned amount)
+    {
+        Color outColor=0;
+        for(unsigned shift:{0u,8u,16u})
+        {
+            const auto part=(paint>>shift)&255u;
+            const auto metal=(0xC2CBD0u>>shift)&255u;
+            outColor|=((part*(256u-amount)+metal*amount)>>8)<<shift;
+        }
+        return outColor;
+    }
+    // Break the uniform glint on long painted edges into worn and sheltered
+    // sections. Subdivide the actual chamfer rather than draw a coplanar decal.
+    // Local geometry seeds the cut, so a reload or rotation cannot move it.
+    void exposed(Point a, Point b, Point c, Point d, Color paint, double bevel)
+    {
+        const Point outer=d-a,inner=c-b;
+        if(!high || bevel<.145 || std::min(outer.dot(outer),inner.dot(inner))<5.4)
+        {
+            quad(a,b,c,d,paint);
+            return;
+        }
+        const auto key=[](double t){return unsigned(int(std::round(t*137.)));};
+        const unsigned seed=(key(a.x)*73856093u ^ key(a.y)*19349663u ^ key(a.z)*83492791u);
+        const double offset=.17+.59*(seed%137)/137.;
+        const double span=std::min(.12, (.13+(seed%7)*.047)/std::sqrt(outer.dot(outer)));
+        const Point e=a+outer*offset,f=b+inner*(offset-.17*span);
+        const Point g=a+outer*(offset+span*.71),h=b+inner*(offset+span);
+        quad(a,b,f,e,paint);
+        quad(e,f,h,g,brushed(paint,50u+(seed%86u)));
+        quad(g,h,c,d,paint);
+    }
     void plate(std::initializer_list<XZ> profile,double half,Color col,double bevel=.22,double y=0)
     {
         Point p[16],q[16];
@@ -119,8 +153,9 @@ struct Surface
             quad(p[i]-h,p[i]+h,p[k]+h,p[k]-h,col);
             if(b>0)
             {
-                quad(q[i]-f,p[i]-h,p[k]-h,q[k]-f,col);
-                quad(p[i]+h,q[i]+f,q[k]+f,p[k]+h,col);
+                const Color edge=brushed(col,b<.07?10u:(p[k].x<p[i].x?42u:24u));
+                exposed(q[i]-f,p[i]-h,p[k]-h,q[k]-f,edge,b);
+                exposed(p[i]+h,q[i]+f,q[k]+f,p[k]+h,edge,b);
             }
         }
     }
@@ -240,7 +275,7 @@ struct Sculpt:Surface
         if(livery>0 && livery<=5)f.mark=Paint[livery];
         high=close;
         out.tip=tip;
-        out.vertices.reserve(15000);out.indices.reserve(22500);
+        out.vertices.reserve(high?42000:29000);out.indices.reserve(high?84000:55000);
     }
     void rail(double a,double b,double z,double width)
     {
@@ -560,10 +595,11 @@ struct Sculpt:Surface
             }
         }
     }
+    double foreEnd() const { return tip-(kind==2?22.:shortArm?9.6:kind==3?12.4:10.94)-(p.front==1?2.:0.); }
     void longGun()
     {
         stock();grip();receiver();
-        const double x=tip-(kind==2?22.:shortArm?9.6:kind==3?12.4:10.94)-(p.front==1?2.:0.);
+        const double x=foreEnd();
         shroud(x);muzzle(x);
         if(kind==1 && (p.stock==4 || style==3))
         {
@@ -1019,6 +1055,7 @@ struct Sculpt:Surface
             modulePanel(6.65+offset,13.+offset,low-1.41,low-.71,half+.15,mag.accent(),.21);
         }
     }
+    #include "FrontierArmsDetail.inl"
     void assemble(const Rack* kit=nullptr)
     {
         switch(kind)
@@ -1028,16 +1065,18 @@ struct Sculpt:Surface
         case 6:launcher();break;
         default:longGun();break;
         }
+        housingFinish();
         if(kit)
         {
             furniture(*kit);
             if(kind!=5) collars(*kit);
         }
         out.rotorStart=unsigned(out.indices.size());
-        if(kind==5)rotor();
+        if(kind==5){rotor();rotorFinish();}
         if(kit && kind==5) collars(*kit);
         out.feedStart=unsigned(out.indices.size());
         feed();
+        feedFinish();
         if(kit && (*kit)[3]) baseplate((*kit)[3]);
     }
 };

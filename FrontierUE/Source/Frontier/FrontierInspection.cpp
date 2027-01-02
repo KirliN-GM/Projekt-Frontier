@@ -47,7 +47,7 @@ namespace ArmoryStudio
         Surface->SetCanEverAffectNavigation(false);
         Surface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Surface->SetGenerateOverlapEvents(false);
-        Surface->SetCastShadow(false);
+        Surface->SetCastShadow(FrontierMobile::ArtDetail());
         Surface->RegisterComponent();
         Lens.ShowOnlyComponent(Surface);
         return Surface;
@@ -179,7 +179,7 @@ bool FInspection::CreateStudio(AActor& Owner)
     Lens->ShowFlags.SetAtmosphere(false);
     Lens->ShowFlags.SetFog(false);
     Lens->ShowFlags.SetMotionBlur(false);
-    Lens->ShowFlags.SetDynamicShadows(false);
+    Lens->ShowFlags.SetDynamicShadows(FrontierMobile::ArtDetail());
     Lens->ShowFlags.SetTemporalAA(false);
     auto& Post=Lens->PostProcessSettings;
     Post.bOverride_AutoExposureMethod=true;
@@ -189,9 +189,9 @@ bool FInspection::CreateStudio(AActor& Owner)
     Post.bOverride_AutoExposureBias=true;
     Post.AutoExposureBias=-.52f;
     Post.bOverride_ColorContrast=true;
-    Post.ColorContrast=FVector4(1,1,1,1.20);
+    Post.ColorContrast=FVector4(1,1,1,1.09);
     Post.bOverride_ColorSaturation=true;
-    Post.ColorSaturation=FVector4(1,1,1,1.23);
+    Post.ColorSaturation=FVector4(1,1,1,1.055);
     Post.bOverride_AmbientOcclusionIntensity=true;
     Post.AmbientOcclusionIntensity=.6f;
     Post.bOverride_AmbientOcclusionRadius=true;
@@ -204,7 +204,7 @@ bool FInspection::CreateStudio(AActor& Owner)
     Frame->RenderTargetFormat=RTF_RGBA8_SRGB;
     Frame->TargetGamma=2.2f;
     Frame->ClearColor=FLinearColor(.006f,.018f,.033f,1.f);
-    if (FrontierMobile::Enabled())
+    if (!FrontierMobile::ArtDetail())
     {
         // Keep the 5:2 projection identical for zoom, orbit and pan.
         static constexpr int32 Units[]={128,160,192,240};

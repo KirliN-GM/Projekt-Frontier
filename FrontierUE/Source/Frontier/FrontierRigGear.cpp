@@ -408,7 +408,7 @@ void Configure(UPrimitiveComponent& Piece,AActor& Owner)
     Piece.SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Piece.SetGenerateOverlapEvents(false);
     Piece.SetCanEverAffectNavigation(false);
-    Piece.SetCastShadow(false);
+    Piece.SetCastShadow(FrontierMobile::ArtDetail());
     Piece.SetVisibility(false);
 }
 
@@ -435,10 +435,9 @@ UPoseableMeshComponent* Bind(AActor& Owner,int32 Index,int32* Map)
     auto* Body=NewObject<UPoseableMeshComponent>(&Owner,NAME_None,RF_Transient);
     Configure(*Body,Owner);
     Body->SetSkinnedAssetAndUpdate(Asset);
-    // Keep fine silhouette and individual panels in the studio on PC. On
-    // mobile budget at most LOD1 and let projected size select LOD2/3.
+    // Restore the authored LOD0 on High and Ultra, including the portrait studio.
     const bool Tailored=IsTailored(Body,Index);
-    if(Tailored && FrontierMobile::Enabled()) Body->OverrideMinLOD(1);
+    if(Tailored && !FrontierMobile::ArtDetail()) Body->OverrideMinLOD(1);
     if(!Tailored && Index<4 && !FrontierPilotSurface::Dress(*Body,Index))
         UE_LOG(LogTemp,Warning,TEXT("FRONTIER_SURFACE missing suit material, class %d"),Index);
     Body->SetBoundsScale(2.3f);
@@ -657,7 +656,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
     const int32 Kind=FrontierStash::WeaponKinds[Role];
     const auto* Design=FrontierArsenal::Find(TCHAR_TO_UTF8(*Loadout.Weapon));
     FeedShape=Design && Design->Kind==Kind ? FrontierArms::PatternFor(Kind,Design->Style).clip : 0;
-    bFoldingTips=!PLATFORM_ANDROID && !PLATFORM_IOS && !FrontierMobile::Enabled();
+    bFoldingTips=FrontierMobile::ArtDetail();
     bDropActive=false;
     const auto Parts=FrontierArms::Build(TCHAR_TO_UTF8(*Loadout.Weapon),Kind,FMath::Max(0,Finish.Grade),
         bFoldingTips,Finish.Livery,Finish.Stars,&Kit.Modules);
@@ -691,7 +690,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
         bSegmented=(!Scanned && (Role==4 || Role==5)) || !Skin.IsValid();
         if (Scanned)
         {
-            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SCAN bound class=%d bones=%d minLOD=%d"),Role,Bones,FrontierMobile::Enabled()?1:0);
+            UE_LOG(LogTemp,Display,TEXT("FRONTIER_SCAN bound class=%d bones=%d minLOD=%d"),Role,Bones,FrontierMobile::ArtDetail()?0:1);
         }
         const auto BreacherPaint=PlateColors(Kit);
         static TWeakObjectPtr<UStaticMesh> BareBreacher[Count];
@@ -777,7 +776,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                         Shell.Attr.GetPolygonGroupMaterialSlotNames()[Writer.Signal]=TEXT("Signal");
                     }
                 }
-                FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,!PLATFORM_ANDROID && !PLATFORM_IOS && !FrontierMobile::Enabled()};
+                FrontierBreacher::Suit<FPlateWriter> Suit{Writer,BreacherPaint,FrontierMobile::ArtDetail()};
                 if(I==Sleeve || I==WristL || I==WristR) Suit.hand(I==WristR?1.:-1.,I==Sleeve,true);
                 else Suit.joint(I);
                 if(I==Sleeve)
@@ -829,7 +828,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                         continue;
                     }
                     if (!Bare) B.FitEquipmentUVs();
-                    else FrontierPilotKit::Add(B,Role,I,!FrontierMobile::Enabled());
+                    else FrontierPilotKit::Add(B,Role,I,FrontierMobile::ArtDetail());
                     if (!Heavy) Heavy=MakeUnique<FrontierAvatarTitan::FSculpt>();
                     HeavySurface(B,Heavy->Parts[I]);
                     if (Bare)
@@ -842,7 +841,7 @@ void FFrontierRig::BindModel(AFrontierPilot& Pilot,AActor& Owner,int32 Role,cons
                 else
                 {
                     if (I<Bones && B.Mesh.Triangles().Num()==0)
-                        FrontierPilotKit::Add(B,Role,I,!FrontierMobile::Enabled());
+                        FrontierPilotKit::Add(B,Role,I,FrontierMobile::ArtDetail());
                     if (bSegmented && I>=ThighL)
                         Limb(B,I>=ThighR ? I-SideStride:I,I>=ThighR?1:-1,false);
                 }

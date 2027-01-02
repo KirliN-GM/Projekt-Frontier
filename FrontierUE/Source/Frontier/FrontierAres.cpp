@@ -209,7 +209,7 @@ bool FAres::Init(AActor& Owner)
     Lens->ShowFlags.SetAtmosphere(false);
     Lens->ShowFlags.SetFog(false);
     Lens->ShowFlags.SetMotionBlur(false);
-    Lens->ShowFlags.SetDynamicShadows(false);
+    Lens->ShowFlags.SetDynamicShadows(FrontierMobile::ArtDetail());
     Lens->ShowFlags.SetTemporalAA(false);
     auto& Post=Lens->PostProcessSettings;
     Post.bOverride_AutoExposureMethod=true;
@@ -243,7 +243,8 @@ bool FAres::Init(AActor& Owner)
     Light->SetLightColor(FLinearColor(1.f,.70f,.42f));
     Light->SetIntensity(7.f);
     Light->SetAttenuationRadius(18300.f);
-    Light->SetCastShadows(false);
+    Light->SetCastShadows(FrontierMobile::ArtDetail());
+    Light->SetSourceRadius(126.f);
     Light->RegisterComponent();
     auto* Fill=NewObject<UPointLightComponent>(Actor,NAME_None,RF_Transient);
     Fill->SetupAttachment(Root);
@@ -287,17 +288,20 @@ bool FAres::Init(AActor& Owner)
     };
     Receiver=Make();
     Terrain=Make();
+    Terrain->SetCastShadow(FrontierMobile::ArtDetail());
     Terrain->SetMaterial(1,Enamel);
 
     for(int I=0;I<6;++I)
     {
         Districts[I]=Make();
+        Districts[I]->SetCastShadow(FrontierMobile::ArtDetail());
         Districts[I]->SetMaterial(1,Enamel);
         if(I!=5) Districts[I]->SetRelativeLocation(FrontierAres::Plot(I)*100.);
         LastLevels[I]=-1;
     }
     Works=Make();
     Life=Make();
+    Life->SetCastShadow(FrontierMobile::ArtDetail());
     Atmosphere=Make();
     Frames=BuildPhase=0;
     Activity=MakeShared<FrontierAres::FActivity>();
@@ -356,7 +360,7 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
     const int32 Q=FMath::Clamp(FrontierStudioCapture::Quality(),0,3);
     const int32 Cap=FMath::CeilToInt(100.*FMath::Max(6,5+Q)/6.);
     const int32 PixelBudget=FMath::CeilToInt(100.*PixelScale*(Q>=3?1.18:1.04));
-    const int32 Needed=FrontierMobile::Enabled()?FMath::Clamp(PixelBudget,80,Cap):184;
+    const int32 Needed=FrontierMobile::ArtDetail()?184:FMath::Clamp(PixelBudget,80,Cap);
     if(!FMath::IsNearlyEqual(ViewWidth,Span,.5) || Needed!=Samples)
     {
         Samples=Needed;
@@ -413,7 +417,7 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
             if(Dirty[6] || Pending)
             {
                 Dirty[6]=true;
-                Cache.Size=FrontierMobile::Enabled()?512+128*FrontierStudioCapture::Quality():1024;
+                Cache.Size=FrontierMobile::ArtDetail()?1536:512+128*FrontierStudioCapture::Quality();
                 Cache.Floor.Reset();
             }
             Pending=MakeUnique<FBake>(Cache.Size);
@@ -478,7 +482,7 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
         Changed=true;
         Pending.Reset();
     }
-    if(!Force && Frames>=4 && !FrontierStudioCapture::Ready(Clock-LastCapture,FrontierMobile::Enabled()?1./15.:1./30.))
+    if(!Force && Frames>=4 && !FrontierStudioCapture::Ready(Clock-LastCapture,FrontierMobile::ArtDetail()?1./30.:1./15.))
         return Lens->TextureTarget;
     const double Focus=FMath::SmoothStep(1.,2.05,double(Zoom));
     const FRotator Rot(-26.+Focus*3.,Yaw,0);
@@ -489,7 +493,7 @@ UTexture* FAres::Render(AActor& Owner,const FrontierBase::FState& State,int32 Si
     const double Range=FMath::Lerp(121.5,Site==0?163.:Site==3?151.:125.,Focus);
     const V Eye=Plot(Site)*Focus+Up*FMath::Lerp(-.2,TargetZ,Focus)-Rot.Vector()*(Range/Zoom);
     FKit& Motion=Activity->Motion;
-    const bool Overview=Zoom<1.55f && FrontierMobile::Enabled();
+    const bool Overview=Zoom<1.55f && !FrontierMobile::ArtDetail();
     const bool SameTraffic=Motion.Overview==Overview && !Changed;
     Motion.Reset();
     Motion.Overview=Overview;

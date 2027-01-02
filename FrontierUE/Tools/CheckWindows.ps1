@@ -52,7 +52,7 @@ if ($Roster) {
         if(!$report.Contains("FRONTIER_ART $name portrait=1024x1536")){throw "Missing art for $name"}
     }
     foreach($idx in 0..5){
-        if(!$report.Contains("FRONTIER_SCAN bound class=$idx bones=19 minLOD=$([int]$MobilePreview.IsPresent)")){throw "Missing skeletal rig for operator $idx"}
+        if(!$report.Contains("FRONTIER_SCAN bound class=$idx bones=19 minLOD=0")){throw "Missing skeletal rig for operator $idx"}
         if($SuitQA -and !$report.Contains("FRONTIER_KIT class=$idx slots=6 modules=10")){throw "Missing fitted gear for operator $idx"}
     }
     for($i=0;$i -lt 18;++$i) {
